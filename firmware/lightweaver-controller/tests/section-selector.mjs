@@ -124,6 +124,7 @@ globalThis.currentZone = currentZone;
 globalThis.activeIdNow = activeIdNow;
 globalThis.getSectionTarget = () => sectionTarget;
 globalThis.setSectionTarget = v => { sectionTarget = v; };
+globalThis.setPendingScene = v => { pendingSceneId = v; };
 globalThis.setZones = v => { zones = v; };
 globalThis.getZoneCurrentId = () => zoneCurrentId;
 globalThis.setApplySectionState = fn => { applySectionState = fn; };
@@ -170,6 +171,11 @@ assert.equal(
 );
 assert.equal(applyCount, 1, 'selecting a section must re-derive the controls from the newly selected zone');
 const reRow = getById('section-row');
+context.setPendingScene('fire');
+reRow.children[3].onclick();
+assert.equal(context.getSectionTarget(), 'inner-disc', 'a pending scene must keep its original section');
+assert.equal(applyCount, 1);
+context.setPendingScene('');
 // The pill's active state is carried on className ('section-pill on'), the
 // same way the real page marks it — not classList, which this stub only
 // wires up for the row's own show/hide toggle (see renderSections() above).

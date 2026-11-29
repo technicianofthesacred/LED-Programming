@@ -180,6 +180,50 @@ test('unsupported playlist firmware keeps existing light controls usable', async
   await expect(page.getByRole('button', { name: 'Save playlist', exact: true })).toHaveCount(0);
 });
 
+test('look switch stays pending through readback, then confirms or offers retry', async ({ page }, testInfo) => {
+  const state = await mockClientCard(page);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await connect(page);
+  const oldLook = page.getByRole('button', { name: 'Moon garden', exact: true });
+  const newLook = page.getByRole('button', { name: 'Amber tides', exact: true });
+  const otherLook = page.getByRole('button', { name: 'Stillwater', exact: true });
+  const readback = page.waitForRequest('http://lightweaver.local/api/patterns');
+  let releaseReadback!: () => void;
+  const holdReadback = new Promise<void>(resolve => { releaseReadback = resolve; });
+  await page.route('http://lightweaver.local/api/patterns', async route => {
+    await holdReadback;
+    return route.fulfill({ json: { currentId: samplePatterns[0].id, patterns: samplePatterns } });
+  }, { times: 1 });
+
+  try {
+    await newLook.click();
+    await expect(newLook).toContainText('Switching…');
+    await expect(newLook).toHaveAttribute('aria-pressed', 'false');
+    await expect(oldLook).toContainText('Playing');
+    await expect(otherLook).toBeDisabled();
+    await expect(newLook.locator('.cl-switch-spinner')).toHaveCSS('animation-name', 'none');
+    await readback;
+    expect(state.controls.at(-1)).toEqual({ patternId: 'artwork-amber', syncZones: true });
+    await expect(newLook).toContainText('Switching…');
+    await page.screenshot({ path: testInfo.outputPath('look-switching-320.png') });
+  } finally {
+    releaseReadback();
+  }
+
+  await expect(oldLook).toHaveAttribute('aria-pressed', 'true');
+  await expect(newLook).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByRole('alert')).toContainText('Couldn’t confirm');
+  const retry = page.getByRole('button', { name: 'Retry Amber tides' });
+  await expect(retry).toBeVisible();
+  await retry.click();
+  await expect(newLook).toContainText('Playing');
+  await expect(newLook).toHaveAttribute('aria-pressed', 'true');
+  await expect(oldLook).toHaveAttribute('aria-pressed', 'false');
+  await expect(retry).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
 test('a different card or boot cannot receive a stale control', async ({ page }) => {
   const state = await mockClientCard(page);
   await connect(page);

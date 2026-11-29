@@ -290,4 +290,73 @@ for (const [name, initial, next] of [
   await pendingRequest;
 }
 
+// Run the scene controls emitted by the visitor page with delayed replies.
+{
+  const literalFor = name => {
+    const match = source.match(new RegExp(`"const ${name}=.*?"\\n`));
+    assert.ok(match, `visitor page defines ${name}`);
+    return JSON.parse(match[0]);
+  };
+  const requests = [];
+  const rendered = [];
+  const sceneErrors = [];
+  const grid = {
+    classList: { toggle() {} },
+    setAttribute() {},
+  };
+  const sceneContext = {
+    $: () => grid,
+    controlPost: body => {
+      const response = deferred();
+      requests.push({ body: { ...body }, ...response });
+      return response.promise;
+    },
+    renderPat: () => rendered.push({
+      whole: vm.runInContext('currentId', sceneContext),
+      section: vm.runInContext('zoneCurrentId', sceneContext),
+      switching: vm.runInContext('pendingSceneId', sceneContext),
+    }),
+    showColorPanel() {},
+    showControlError: (message, retry) => sceneErrors.push({ message, retry }),
+    clearControlError() {},
+  };
+  vm.createContext(sceneContext);
+  vm.runInContext(`${embeddedJs}
+    let currentId='aurora',zoneCurrentId='sparkle',pendingSceneId='';
+    let sectionTarget='inside';
+    const activeIdNow=()=>zoneCurrentId;
+    const zoneField=()=>({zone:sectionTarget,syncZones:false});
+    ${literalFor('setScenePending')}
+    ${literalFor('sceneControl')}
+    ${literalFor('sendZonePattern')}
+  `, sceneContext);
+
+  const whole = vm.runInContext("sceneControl.request('ocean')", sceneContext);
+  assert.deepEqual(rendered.at(-1), { whole: 'aurora', section: 'sparkle', switching: 'ocean' });
+  requests[0].resolve({ appliedPatternId: 'ocean' });
+  await whole;
+  assert.deepEqual(rendered.at(-1), { whole: 'ocean', section: 'sparkle', switching: '' });
+
+  const section = vm.runInContext("sendZonePattern('fire')", sceneContext);
+  assert.deepEqual(requests[1].body, { patternId: 'fire', zone: 'inside', syncZones: false });
+  assert.deepEqual(rendered.at(-1), { whole: 'ocean', section: 'sparkle', switching: 'fire' });
+  requests[1].resolve({ confirmedLook: { patternId: 'fire', zone: 'outside' } });
+  await section;
+  assert.deepEqual(rendered.at(-1), { whole: 'ocean', section: 'sparkle', switching: '' });
+
+  const retryScene = sceneErrors.at(-1).retry;
+  vm.runInContext("sectionTarget='outside'", sceneContext);
+  await retryScene();
+  assert.equal(requests.length, 2, 'Retry cannot apply the failed look to a different section');
+  vm.runInContext("sectionTarget='inside'", sceneContext);
+  const retry = retryScene();
+  assert.deepEqual(rendered.at(-1), { whole: 'ocean', section: 'sparkle', switching: 'fire' });
+  requests[2].resolve({ confirmedLook: { patternId: 'fire', zone: 'inside' } });
+  await retry;
+  assert.deepEqual(rendered.at(-1), { whole: 'ocean', section: 'fire', switching: '' });
+
+  assert.match(source, /p\.id===pendingSceneId[^\n]*Switching/);
+  assert.match(source, /prefers-reduced-motion:reduce[^"]*\.tile-status:before\{animation:none/);
+}
+
 console.log('visitor-control-rollback tests passed');

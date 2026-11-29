@@ -610,7 +610,11 @@ void handleRoot() {
             ".card-origin{align-self:flex-start;border:1px solid #5a452d;border-radius:999px;padding:5px 9px;color:#c89b5c;font-size:10px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase}"
             ".grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}"
             ".tile{position:relative;background:#141414;border:1px solid #262626;border-radius:12px;padding:8px;display:flex;flex-direction:column;gap:6px;cursor:pointer;overflow:hidden}"
-            ".tile.active{border-color:#c89b5c}"
+            ".tile:active,.tile.active,.tile.switching{border-color:#c89b5c;background:#211a12}"
+            ".tile-status{position:absolute;top:12px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:4px;padding:4px 6px;border-radius:8px;background:#141414;color:#f4ede0;font-size:10px;white-space:nowrap}"
+            ".tile-status:before{content:'';width:8px;height:8px;border:1px solid #c89b5c;border-right-color:transparent;border-radius:50%;animation:scene-spin .7s linear infinite}"
+            "@keyframes scene-spin{to{transform:rotate(360deg)}}"
+            "@media(prefers-reduced-motion:reduce){.tile-status:before{animation:none}}"
             ".tile-edit{position:absolute;top:7px;right:7px;background:#c89b5c;color:#050505;border:0;border-radius:999px;padding:6px 9px;font-size:10px;font-weight:700;letter-spacing:0.8px;text-transform:uppercase;font-family:inherit;box-shadow:0 2px 8px rgba(0,0,0,0.35)}"
             ".tile .name{font-size:12px;font-weight:500;letter-spacing:0.2px;color:#f4ede0;text-align:center}"
             ".active-strip{background:#141414;border:1px solid #262626;border-radius:14px;padding:13px 14px;display:flex;align-items:center;justify-content:space-between;gap:12px}"
@@ -721,7 +725,7 @@ void handleRoot() {
             ".handoff.ok{border-color:#7fb069;color:#7fb069}.handoff.err{border-color:#e07856;color:#e07856}"
             ".control-error{display:none;align-items:center;gap:10px;background:#1d1110;border:1px solid #5a2a2a;border-radius:10px;padding:9px 11px;color:#e8a58d;font-size:12px;line-height:1.35}"
             ".control-error.on{display:flex}.control-error span{flex:1}.control-error button{background:transparent;border:1px solid #e07856;color:#e8a58d;border-radius:16px;padding:6px 11px;font-family:inherit;font-size:10px;font-weight:600;letter-spacing:1px;text-transform:uppercase;cursor:pointer}"
-            ".grid.pending .tile{pointer-events:none;opacity:0.45}"
+            ".grid.pending .tile{pointer-events:none}.grid.pending .tile:not(.active,.switching){opacity:.55}"
             "button:disabled,input:disabled{opacity:0.45;cursor:not-allowed}"
             ".drawer{background:#141414;border:1px solid #262626;border-radius:14px;padding:0;margin-top:12px;display:none;flex-direction:column;overflow:hidden}"
             ".drawer.open{display:flex}"
@@ -896,7 +900,7 @@ void handleRoot() {
             // is active while a specific section is selected (currentId keeps
             // doing that job for Whole piece, via sceneControl below).
             /*LW_SECTION_SELECTOR_START*/
-            "let zones=[],sectionTarget='',zoneCurrentId='',patZonePending=false;"
+            "let zones=[],sectionTarget='',zoneCurrentId='',pendingSceneId='';"
             "const currentZone=()=>zones.find(x=>x.id===sectionTarget)||zones[0]||{};"
             "const activeIdNow=()=>sectionTarget?zoneCurrentId:currentId;"
             "const zoneField=()=>sectionTarget?{zone:sectionTarget,syncZones:false}:{};"
@@ -908,7 +912,7 @@ void handleRoot() {
             // both the boot IIFE and every section pill's onclick.
             "let applySectionState=()=>{};"
             "const renderSections=()=>{const row=$('section-row');row.innerHTML='';if(zones.length<2){row.classList.remove('on');return}row.classList.add('on');"
-              "const mk=(id,label)=>{const b=document.createElement('button');b.type='button';b.className='section-pill'+(id===sectionTarget?' on':'');b.textContent=label;b.onclick=()=>{if(id===sectionTarget)return;sectionTarget=id;renderSections();applySectionState()};return b};"
+              "const mk=(id,label)=>{const b=document.createElement('button');b.type='button';b.className='section-pill'+(id===sectionTarget?' on':'');b.textContent=label;b.onclick=()=>{if(id===sectionTarget||pendingSceneId)return;sectionTarget=id;renderSections();applySectionState()};return b};"
               "row.appendChild(mk('','Whole piece'));"
               "zones.forEach(z=>row.appendChild(mk(z.id,z.label||z.id)))"
             "};"
@@ -920,9 +924,9 @@ void handleRoot() {
             "const openPatternStudio=(e,id)=>lwOpenStudio(e,studioUrlForPattern(id||activeIdNow()));"
             "$('edit-studio').onclick=e=>openPatternStudio(e,activeIdNow());"
             /*LW_CONFIRMED_CONTROL_START*/
-            "const makeConfirmedControl=({initial,render,setDisabled,send,description})=>{let confirmed=initial,activeRequest=0,failed=null,state='idle';const owner={};const request=async value=>{const requestId=++activeRequest;failed=null;state='pending';setDisabled(true);render(value);try{await send(value);if(requestId!==activeRequest)return;confirmed=value;state='confirmed';setDisabled(false);render(confirmed);clearControlError(owner)}catch(error){if(requestId!==activeRequest)return;failed=value;state='failed';setDisabled(false);render(confirmed);showControlError('Could not '+description+'. '+((error&&error.message)||'Try again.'),retry,owner)}};const retry=()=>{if(failed===null)return Promise.resolve();const value=failed;clearControlError(owner);return request(value)};const setConfirmed=value=>{activeRequest++;confirmed=value;failed=null;state='confirmed';render(value);setDisabled(false);clearControlError(owner)};const snapshot=()=>({state,confirmed,failed,activeRequest});return{request,retry,setConfirmed,snapshot}};"
+            "const makeConfirmedControl=({initial,render,setDisabled,send,description})=>{let confirmed=initial,activeRequest=0,failed=null,state='idle';const owner={};const request=async value=>{const requestId=++activeRequest;failed=null;state='pending';setDisabled(true,value);render(value);try{await send(value);if(requestId!==activeRequest)return;confirmed=value;state='confirmed';setDisabled(false);render(confirmed);clearControlError(owner)}catch(error){if(requestId!==activeRequest)return;failed=value;state='failed';setDisabled(false);render(confirmed);showControlError('Could not '+description+'. '+((error&&error.message)||'Try again.'),retry,owner)}};const retry=()=>{if(failed===null)return Promise.resolve();const value=failed;clearControlError(owner);return request(value)};const setConfirmed=value=>{activeRequest++;confirmed=value;failed=null;state='confirmed';render(value);setDisabled(false);clearControlError(owner)};const snapshot=()=>({state,confirmed,failed,activeRequest});return{request,retry,setConfirmed,snapshot}};"
             /*LW_CONFIRMED_CONTROL_END*/
-            "const controlPost=async body=>{const response=await fetch('/api/control',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const payload=await response.json().catch(()=>({}));if(!response.ok||payload.ok!==true)throw new Error(payload.error||('HTTP '+response.status));return payload};"
+            "const controlPost=async body=>{const payload=await post('/api/control',body);if(payload.ok!==true)throw new Error('The card did not confirm the change.');return payload};"
             // Generic coalescing sender per field
             "const makeSender=key=>{let pending=null,inflight=false;const flush=async()=>{if(inflight||pending===null)return;inflight=true;const v=pending;pending=null;try{await post('/api/control',{[key]:v,...zoneField()})}catch(e){}finally{inflight=false;if(pending!==null)flush()}};return v=>{pending=v;flush()}};"
             "const sendHue=makeSender('hue');"
@@ -963,28 +967,30 @@ void handleRoot() {
             "$('pal-warm').onclick=()=>setPalette(0,60);"
             "$('pal-cool').onclick=()=>setPalette(130,200);"
             "$('pal-rainbow').onclick=()=>setPalette(0,255);"
+            // The tile being requested is separate from the last confirmed look.
+            "const setScenePending=(on,id)=>{pendingSceneId=on?id:'';const grid=$('grid');grid.classList.toggle('pending',on);grid.setAttribute('aria-busy',String(on));$('control-retry').disabled=on};"
             // Pattern grid
             "const renderPat=()=>{const g=$('grid');g.innerHTML='';const active=selectedPattern();$('active-name').textContent=active?active.label:'Choose a pattern';$('active-preview').innerHTML=active?swatchHtml(active):'';patterns.forEach(p=>{"
               "const activeTile=p.id===activeIdNow();"
-              "const el=document.createElement('div');el.className='tile'+(activeTile?' active':'');"
+              "const el=document.createElement('div');el.className='tile'+(activeTile?' active':'')+(p.id===pendingSceneId?' switching':'');"
               // Label set via textContent (not innerHTML concat) — pattern labels
               // come from stored config and must not be interpreted as HTML.
-              "el.innerHTML=swatchHtml(p)+'<div class=\"name\"></div>'+(activeTile?'<button class=\"tile-edit\" type=\"button\">Edit</button>':'');"
+              "el.innerHTML=swatchHtml(p)+'<div class=\"name\"></div>'+(activeTile?'<button class=\"tile-edit\" type=\"button\">Edit</button>':'')+(p.id===pendingSceneId?'<span class=\"tile-status\">Switching&hellip;</span>':'');"
               "el.querySelector('.name').textContent=p.label;"
               "const edit=el.querySelector('.tile-edit');if(edit)edit.onclick=e=>{e.stopPropagation();openPatternStudio(e,p.id)};"
               "el.setAttribute('aria-disabled',$('grid').classList.contains('pending')?'true':'false');"
-              "el.onclick=()=>{if(sceneControl.snapshot().state==='pending'||patZonePending||p.id===activeIdNow())return;if(sectionTarget){sendZonePattern(p.id)}else{sceneControl.request(p.id)}};"
+              "el.onclick=()=>{if(pendingSceneId||p.id===activeIdNow())return;if(sectionTarget){sendZonePattern(p.id)}else{sceneControl.request(p.id)}};"
               "g.appendChild(el)"
             "})};"
             // Whole-piece scene taps: unchanged from before the Section
             // selector existed — always broadcasts to every zone. A specific
             // section's taps go through sendZonePattern below instead.
-            "const sceneControl=makeConfirmedControl({initial:currentId,description:'change scene',render:value=>{currentId=value;renderPat();showColorPanel(value==='custom-color')},setDisabled:on=>{$('grid').classList.toggle('pending',on);$('grid').setAttribute('aria-busy',String(on))},send:async value=>{const payload=await controlPost({patternId:value,syncZones:true});if(payload.appliedPatternId!==value)throw new Error('Card did not confirm the requested scene.');return payload}});"
+            "const sceneControl=makeConfirmedControl({initial:currentId,description:'change scene',render:value=>{if(!pendingSceneId)currentId=value;renderPat();showColorPanel(activeIdNow()==='custom-color')},setDisabled:setScenePending,send:async value=>{const payload=await controlPost({patternId:value,syncZones:true});if(payload.appliedPatternId!==value)throw new Error('Card did not confirm the requested scene.');return payload}});"
             // Section-targeted scene taps. A zone-targeted commit's
             // appliedPatternId is whole-piece truth (empty unless every zone
             // now agrees), so confirmation reads confirmedLook instead — the
             // response field that names the actual applied zone + pattern.
-            "const sendZonePattern=async id=>{if(patZonePending||id===activeIdNow())return;patZonePending=true;$('grid').classList.add('pending');$('grid').setAttribute('aria-busy','true');renderPat();try{const payload=await controlPost({patternId:id,...zoneField()});const confirmedOk=payload.confirmedLook&&payload.confirmedLook.patternId===id&&payload.confirmedLook.zone===sectionTarget;if(!confirmedOk)throw new Error('Card did not confirm the requested scene.');zoneCurrentId=id;showColorPanel(id==='custom-color');clearControlError('zone-pattern')}catch(e){showControlError('Could not change scene. '+((e&&e.message)||'Try again.'),()=>sendZonePattern(id),'zone-pattern')}finally{patZonePending=false;$('grid').classList.remove('pending');$('grid').setAttribute('aria-busy','false');renderPat()}};"
+            "const sendZonePattern=async(id,target=sectionTarget)=>{if(pendingSceneId||!target||target!==sectionTarget||id===activeIdNow())return;setScenePending(true,id);renderPat();try{const payload=await controlPost({patternId:id,...zoneField()});const confirmedOk=payload.confirmedLook&&payload.confirmedLook.patternId===id&&payload.confirmedLook.zone===target;if(!confirmedOk)throw new Error('Card did not confirm the requested scene.');zoneCurrentId=id;showColorPanel(id==='custom-color');clearControlError('zone-pattern')}catch(e){showControlError('Could not change scene. '+((e&&e.message)||'Try again.'),()=>sendZonePattern(id,target),'zone-pattern')}finally{setScenePending(false);renderPat()}};"
             "const brightnessControl=makeConfirmedControl({initial:1,description:'change brightness',render:value=>{const pct=Math.round(value*100);$('b-slider').value=pct;$('b-val').textContent=pct+'%'},setDisabled:on=>{$('b-slider').disabled=on},send:value=>controlPost({brightness:value,...zoneField()})});"
             "const blackoutControl=makeConfirmedControl({initial:blackoutOn,description:'change blackout',render:value=>{blackoutOn=value;const lightsOn=!value;$('off-btn').classList.toggle('on',lightsOn);$('off-btn').setAttribute('aria-checked',lightsOn?'true':'false');$('off-btn-state').textContent=lightsOn?'On':'Off'},setDisabled:on=>{$('off-btn').disabled=on},send:value=>controlPost({blackout:value,...zoneField()})});"
             "$('b-slider').onchange=e=>brightnessControl.request(parseInt(e.target.value,10)/100);"
@@ -1016,7 +1022,7 @@ void handleRoot() {
             // Section row can be built from it and every control below can be
             // re-derived per zone on demand, from applySectionState().
             "(async()=>{try{const e=await get('/api/zones');zones=e.zones||[];const p=await get('/api/patterns');patterns=p.patterns||[];sceneControl.setConfirmed(p.currentId||'');"
-              "applySectionState=()=>{const z=currentZone();zoneCurrentId=z.patternId||'';blackoutControl.setConfirmed(!!z.blackout);"
+              "applySectionState=()=>{clearControlError('zone-pattern');const z=currentZone();zoneCurrentId=z.patternId||'';blackoutControl.setConfirmed(!!z.blackout);"
                 "if(typeof z.customHue==='number'){customHue=z.customHue;customSat=z.customSaturation;customBreathe=!!z.customBreathe;customDrift=!!z.customDrift}"
                 "if(typeof z.driftHueMin==='number')driftMin=z.driftHueMin;"
                 "if(typeof z.driftHueMax==='number')driftMax=z.driftHueMax;"
