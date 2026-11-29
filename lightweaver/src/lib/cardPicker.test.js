@@ -1,0 +1,259 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  readCardPickerRecords,
+  rememberPickerCard,
+  renamePickerCard,
+  searchPickerCards,
+  selectPickerCard,
+} from './cardPicker.js';
+import { CARD_IDENTITY_STORAGE_KEY, persistCardIdentity, readPersistedCardIdentity } from './cardIdentity.js';
+import { resetCardWriteLeaseRegistryForTests } from './cardWriteLease.js';
+import { cardProjectFingerprint } from './cardProjectResolver.js';
+import { createDefaultProject } from './projectModel.js';
+import { PROJECT_LIBRARY_STORAGE_KEY } from './projectStorage.js';
+
+const cardA = 'lw-11111111a123';
+const cardB = 'lw-22222222b123';
+const cardC = 'lw-33333333c123';
+const hostA = '192.168.33.10';
+const hostB = '192.168.33.11';
+const hostC = '192.168.33.12';
+
+function storageFixture(t) {
+  const values = new Map();
+  const storage = {
+    get length() { return values.size; },
+    key: index => [...values.keys()][index] ?? null,
+    getItem: key => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+  };
+  t.mock.method(globalThis, 'fetch', async () => { throw new Error('Unexpected network request'); });
+  const previous = globalThis.window;
+  globalThis.window = { localStorage: storage };
+  t.after(() => {
+    resetCardWriteLeaseRegistryForTests();
+    if (previous === undefined) delete globalThis.window;
+    else globalThis.window = previous;
+  });
+  return storage;
+}
+
+function status(cardId, fields = {}) {
+  return {
+    app: 'Lightweaver', provisioningContractVersion: 1,
+    cardId, firmwareVersion: '1.2.15', buildId: 'test-build', bootId: 'boot-1',
+    runtimePhase: 'ready', knownGoodProject: true,
+    commandReady: true, outputReady: true, projectId: 'evening-loop',
+    piece: { name: 'Device nickname', hostname: 'lightweaver' },
+    ...fields,
+  };
+}
+
+function routeStatuses(routes, requests) {
+  return async (url, init) => {
+    requests.push({ url, init });
+    const body = routes[new URL(url).hostname];
+    return { ok: !!body, status: body ? 200 : 404, json: async () => body };
+  };
+}
+
+test('reads the single-card pairing and keeps duplicate labels with their original hardware through a project and address change', t => {
+  storageFixture(t);
+  persistCardIdentity({ id: cardA, address: hostA, name: 'Existing label' });
+  assert.equal(readCardPickerRecords()[0].id, cardA);
+  assert.ok(renamePickerCard(cardA, 'Lotus'));
+  assert.ok(rememberPickerCard({ id: cardB, host: hostB, address: hostB }));
+  assert.ok(renamePickerCard(cardB, 'Lotus'));
+  assert.ok(rememberPickerCard({ id: cardA, host: hostC, address: hostC, projectId: 'next-project' }));
+  const cards = readCardPickerRecords();
+  assert.deepEqual(cards.map(card => card.label), ['Lotus', 'Lotus']);
+  assert.equal(cards.find(card => card.id === cardA).address, hostC);
+  assert.equal(cards.find(card => card.id === cardA).projectId, 'next-project');
+  assert.equal(cards.find(card => card.id === cardB).address, hostB);
+  assert.equal(readPersistedCardIdentity().address, hostA);
+  assert.ok(renamePickerCard(cardA, ''));
+  assert.equal(readCardPickerRecords().find(card => card.id === cardA).label, '');
+});
+
+test('collects three hardware IDs in one search and deduplicates shared hostname replies', async t => {
+  storageFixture(t);
+  const requests = [];
+  const found = [];
+  const result = await searchPickerCards({
+    hosts: [hostA], sweep: true, onCard: card => found.push(card.id),
+    fetchImpl: routeStatuses({
+      [hostA]: status(cardA),
+      [hostB]: status(cardB, { provisioningContractVersion: 0 }),
+      [hostC]: status(cardC),
+      'lightweaver.local': status(cardA),
+    }, requests),
+  });
+  assert.deepEqual(result.cards.map(card => card.id).sort(), [cardA, cardB, cardC]);
+  assert.deepEqual(found.sort(), [cardA, cardB, cardC]);
+  assert.equal(result.cards.find(card => card.id === cardB).incompatible, true);
+  assert.equal(result.cards.find(card => card.id === cardA).projectId, 'evening-loop');
+  assert.equal(result.cards.find(card => card.id === cardA).projectTitle, '');
+  assert.ok(requests.every(({ url, init }) => (
+    new URL(url).pathname === '/api/status' && init.method === 'GET' &&
+    init.cache === 'no-store' && init.redirect === 'error'
+  )));
+  assert.equal(readPersistedCardIdentity(), null);
+});
+
+test('manual address verification sends only fresh reads and leaves the active card pairing intact', async t => {
+  storageFixture(t);
+  persistCardIdentity({ id: cardA, address: hostA });
+  const requests = [];
+  const fetchImpl = routeStatuses({ [hostB]: status(cardB), [hostC]: status(cardC) }, requests);
+  const card = { id: cardB, host: hostB };
+  const selected = await selectPickerCard(card, { fetchImpl });
+  assert.equal(selected.ok, true);
+  assert.equal(selected.card.id, cardB);
+  assert.equal(readPersistedCardIdentity().id, cardA);
+
+  const wrong = await selectPickerCard({ ...card, host: hostC }, { fetchImpl });
+  assert.equal(wrong.ok, false);
+  assert.equal(wrong.reason, 'wrong-card');
+  assert.equal(readPersistedCardIdentity().address, hostA);
+  assert.deepEqual(requests.map(({ init }) => init.method), ['GET', 'GET']);
+});
+
+test('failed, cancelled, or non-Lightweaver replies cannot create verified rows', async t => {
+  storageFixture(t);
+  const requests = [];
+  const fetchImpl = routeStatuses({
+    [hostA]: status(cardA, { app: 'Other' }),
+    [hostB]: status('not-a-hardware-id'),
+  }, requests);
+  const result = await searchPickerCards({ hosts: [hostA, hostB, 'example.com'], fetchImpl });
+  assert.deepEqual(result.cards, []);
+  assert.ok(requests.every(({ url }) => !url.includes('example.com')));
+  const controller = new AbortController();
+  controller.abort();
+  const selected = await selectPickerCard({ id: cardC, host: hostC }, { fetchImpl, signal: controller.signal });
+  assert.equal(selected.reason, 'cancelled');
+  assert.ok(!requests.some(({ url }) => url.includes(hostC)));
+});
+
+test('a fresh gallery can seed discovery from the station IP behind the shared hostname', async t => {
+  storageFixture(t);
+  const requests = [];
+  const station = { transport: 'station', transition: 'station', transitionPending: false, stationIp: hostA };
+  const result = await searchPickerCards({
+    sweep: true,
+    fetchImpl: routeStatuses({
+      'lightweaver.local': status(cardA, { wifi: station }),
+      [hostA]: status(cardA),
+      [hostB]: status(cardB),
+      [hostC]: status(cardC),
+    }, requests),
+  });
+  assert.deepEqual(result.cards.map(card => card.id).sort(), [cardA, cardB, cardC]);
+  assert.equal(result.cards.find(card => card.id === cardA).host, hostA);
+});
+
+test('checks the station address in a shared-name reply against that exact card before scanning', async t => {
+  storageFixture(t);
+  const requests = [];
+  const station = { transport: 'station', transition: 'station', transitionPending: false, stationIp: hostB };
+  const result = await searchPickerCards({
+    sweep: true,
+    fetchImpl: routeStatuses({
+      'lightweaver.local': status(cardA, { wifi: station }),
+      [hostB]: status(cardB),
+    }, requests),
+  });
+  assert.deepEqual(result.cards.map(card => card.id), [cardA]);
+  assert.deepEqual(requests.map(({ url }) => new URL(url).hostname), ['lightweaver.local', hostB]);
+});
+
+test('uses the installed project title only when the browser project matches card evidence', async t => {
+  const storage = storageFixture(t);
+  const project = { ...createDefaultProject(), id: 'evening-loop', name: 'Evening Loop' };
+  storage.setItem(PROJECT_LIBRARY_STORAGE_KEY, JSON.stringify({ records: [{ id: 'saved', project }] }));
+  const fingerprint = cardProjectFingerprint(project);
+  assert.ok(fingerprint);
+  const result = await searchPickerCards({
+    hosts: [hostA, hostB],
+    fetchImpl: routeStatuses({
+      [hostA]: status(cardA, { projectRevision: 3, projectFingerprint: fingerprint }),
+      [hostB]: status(cardB, { projectRevision: 4, projectFingerprint: 'f'.repeat(16) }),
+    }, []),
+  });
+  assert.equal(result.cards.find(card => card.id === cardA).projectTitle, 'Evening Loop');
+  assert.equal(result.cards.find(card => card.id === cardB).projectTitle, '');
+});
+
+test('an explicit exact-capable switch selects the fresh hardware and persists its write protection', async t => {
+  const storage = storageFixture(t);
+  const { getSharedCardLink } = await import('./cardLink.js');
+  const link = getSharedCardLink();
+  t.after(() => link.destroy());
+  persistCardIdentity({ id: cardA, address: hostA });
+  const result = await selectPickerCard({ id: cardB, host: hostB }, {
+    connect: true,
+    fetchImpl: routeStatuses({
+      [hostB]: status(cardB, { capabilities: { exactWrites: { version: 1 } } }),
+    }, []),
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.connected, true);
+  assert.equal(link.getState().card.id, cardB);
+  assert.equal(link.getState().validatedBootId, 'boot-1');
+  assert.equal(readPersistedCardIdentity().id, cardB);
+  assert.equal(readPersistedCardIdentity().exactWritesRequired, true);
+
+  persistCardIdentity({ id: cardB, address: hostC });
+  assert.equal(readPersistedCardIdentity().exactWritesRequired, true);
+  persistCardIdentity({ id: cardA, address: hostA });
+  assert.equal(readPersistedCardIdentity().exactWritesRequired, undefined);
+  persistCardIdentity({ id: cardB, address: hostB }, { storage });
+  assert.equal(readPersistedCardIdentity().exactWritesRequired, true);
+});
+
+test('a changed or unsupported route cannot switch the active card', async t => {
+  storageFixture(t);
+  persistCardIdentity({ id: cardA, address: hostA });
+  const selected = await selectPickerCard({ id: cardB, host: hostB }, {
+    connect: true,
+    fetchImpl: routeStatuses({ [hostB]: status(cardB) }, []),
+  });
+  assert.equal(selected.ok, false);
+  assert.equal(selected.reason, 'exact-writes-unavailable');
+  assert.equal(readPersistedCardIdentity().id, cardA);
+});
+
+test('an exact selection cannot replace a newer active pairing after a late response', async t => {
+  storageFixture(t);
+  persistCardIdentity({ id: cardA, address: hostA });
+  const compatible = status(cardB, { capabilities: { exactWrites: { version: 1 } } });
+  let releaseResponse;
+  const pending = new Promise(resolve => { releaseResponse = resolve; });
+  const selected = selectPickerCard({ id: cardB, host: hostB }, {
+    connect: true,
+    fetchImpl: async () => { await pending; return { ok: true, json: async () => compatible }; },
+  });
+  persistCardIdentity({ id: cardC, address: hostC });
+  releaseResponse();
+  assert.equal((await selected).reason, 'connection-superseded');
+  assert.equal(readPersistedCardIdentity().id, cardC);
+});
+
+test('an exact selection leaves the previous pairing intact when storage refuses the selected identity', async t => {
+  const storage = storageFixture(t);
+  persistCardIdentity({ id: cardA, address: hostA });
+  const setItem = storage.setItem;
+  storage.setItem = (key, value) => {
+    if (key === CARD_IDENTITY_STORAGE_KEY) throw new Error('storage full');
+    return setItem(key, value);
+  };
+  const selected = await selectPickerCard({ id: cardB, host: hostB }, {
+    connect: true,
+    fetchImpl: routeStatuses({
+      [hostB]: status(cardB, { capabilities: { exactWrites: { version: 1 } } }),
+    }, []),
+  });
+  assert.equal(selected.reason, 'storage-unavailable');
+  assert.equal(readPersistedCardIdentity().id, cardA);
+});

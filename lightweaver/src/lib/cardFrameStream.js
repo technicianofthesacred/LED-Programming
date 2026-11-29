@@ -34,14 +34,14 @@
 
 import { sendCardBridgeRequest, getCardBridgeVersion } from './cardBridge.js';
 import { FRAME_CHUNK_MAX_PIXELS, chunkFramePixels, frameChunkPayload } from './frameChunking.js';
-import { guardDirectCardMutation } from './cardIdentity.js';
+import { activeCardRequiresExactWrites, guardDirectCardMutation, readPersistedCardIdentity } from './cardIdentity.js';
 import {
   canPushDirectlyToCard,
   cardHostToUrl,
   normalizeCardHost,
   readStoredCardHost,
 } from './cardConnection.js';
-import { getActiveCardTransportAuthority } from './cardTransport.js';
+import { captureCardMutation, fetchCardMutation, getActiveCardTransportAuthority } from './cardTransport.js';
 import { applyPatternLabPreviewCalibrationToHex } from './patternLabPreviewCalibration.js';
 
 export const DEFAULT_FRAME_FPS = 18;
@@ -180,6 +180,14 @@ export function createDirectFrameTransport(host = '', { WebSocketImpl, fetchImpl
   const resolvedHost = normalizeCardHost(host || readStoredCardHost());
   const WS = WebSocketImpl || (typeof WebSocket !== 'undefined' ? WebSocket : null);
   const doFetch = fetchImpl || ((...args) => fetch(...args));
+  const binding = captureCardMutation(resolvedHost);
+  const requireLegacyFrameTarget = () => {
+    const paired = readPersistedCardIdentity();
+    if (binding.exactWritesRequired || activeCardRequiresExactWrites()
+      || (paired?.id || '') !== binding.pairedCardId) {
+      throw revokedStreamError('exact-http-frames-required');
+    }
+  };
   const nowFn = nowImpl || (() => Date.now());
   let ws = null;
   let opening = null;
@@ -287,7 +295,9 @@ export function createDirectFrameTransport(host = '', { WebSocketImpl, fetchImpl
   return {
     kind: 'direct',
     async sendFrame(pixels, seg, { isCurrent = () => true, physicalOrder = false } = {}) {
+      requireLegacyFrameTarget();
       const socket = await openSocket(physicalOrder);
+      requireLegacyFrameTarget();
       if (!isCurrent()) return { ok: true, fenced: true };
       // Congestion is judged ONCE per frame, before chunk 0 — never between
       // chunks. A frame that has begun must finish, or the card would render
@@ -307,11 +317,12 @@ export function createDirectFrameTransport(host = '', { WebSocketImpl, fetchImpl
     },
     async sendCancel() {
       await guardDirectCardMutation(resolvedHost, { fetchImpl: doFetch });
-      const response = await doFetch(`${cardHostToUrl(resolvedHost)}/api/control`, {
+      requireLegacyFrameTarget();
+      const response = await fetchCardMutation(`${cardHostToUrl(resolvedHost)}/api/control`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ cancelStream: true }),
-      });
+      }, doFetch, binding);
       return response?.json ? response.json().catch(() => ({ ok: true })) : { ok: true };
     },
     close() {
@@ -376,6 +387,12 @@ export function createHttpFrameTransport(host = '', {
   };
   const post = async (path, body) => {
     assertAuthority();
+    if (authority.exactWritesRequired || activeCardRequiresExactWrites()) {
+      if (!authority.exactWritesRequired || typeof authority.request !== 'function') throw revokedStreamError();
+      const result = await authority.request(path, { method: 'POST', body });
+      assertAuthority();
+      return result;
+    }
     const response = await fetchImpl(`${baseUrl}${path}`, {
       method: 'POST',
       cache: 'no-store',
@@ -654,7 +671,9 @@ export function createCardFrameStream({
   physicalOrder = true,
 } = {}) {
   const verifiedAuthority = authority || getActiveCardTransportAuthority(host);
-  const wire = transport === 'bridge' || transport === 'legacy-bridge'
+  const wire = activeCardRequiresExactWrites() && verifiedAuthority?.ownerCapability
+    ? createHttpFrameTransport(host, { authority: verifiedAuthority })
+    : transport === 'bridge' || transport === 'legacy-bridge'
     ? createBridgeFrameTransport(host)
     : transport === 'direct' && verifiedAuthority?.ownerCapability
       ? createHttpFrameTransport(host, { authority: verifiedAuthority })

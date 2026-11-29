@@ -14,6 +14,7 @@
 #include "LightweaverWifiChannelPolicy.h"
 #include "LightweaverUsbWifiPolicy.h"
 #include "LightweaverOwnerCapability.h"
+#include "LightweaverExactWritePolicy.h"
 #include "LightweaverHttpFrameStream.h"
 #include "LightweaverFirmwareUpdate.h"
 #include "LightweaverFirmwareBootHealth.h"
@@ -3942,6 +3943,51 @@ bool corsOriginAllowed(const String& origin) {
   if (origin == "http://localhost" || origin.startsWith("http://localhost:")) return true;
   if (origin == "https://localhost" || origin.startsWith("https://localhost:")) return true;
   if (origin == "http://127.0.0.1" || origin.startsWith("http://127.0.0.1:")) return true;
+  return false;
+}
+
+// Called by the pinned Arduino WebServer parser before raw or regular
+// handlers run. Returning false means the response was sent here.
+bool admitLightweaverExactHttpRequest(WebServer& web, bool routeRegistered) {
+  using lightweaver::ExactWriteResult;
+  const bool preflight = web.method() == HTTP_OPTIONS;
+  ExactWriteResult result = ExactWriteResult::identityRequired;
+  if (routeRegistered && !preflight) {
+    const String expectedCardId = web.header("X-Lightweaver-Card-Id");
+    const String expectedBootId = web.header("X-Lightweaver-Boot-Id");
+    const String cardId = runtimeCardId();
+    const String bootId = runtimeBootId();
+    result = lightweaver::exactWriteIdentity(
+        expectedCardId.c_str(), expectedBootId.c_str(), cardId.c_str(), bootId.c_str());
+    if (result == ExactWriteResult::accepted) return true;
+  }
+
+  const String origin = web.header("Origin");
+  if (corsOriginAllowed(origin)) {
+    web.sendHeader("Access-Control-Allow-Origin", origin);
+    web.sendHeader("Vary", "Origin");
+    web.sendHeader("Access-Control-Allow-Headers",
+        "Content-Type,X-Lightweaver-Card-Id,X-Lightweaver-Boot-Id,"
+        "X-Lightweaver-Owner-Session,X-Lightweaver-Operation-Generation,"
+        "X-Lightweaver-Expected-Head,X-Lightweaver-Capability,"
+        "X-Lightweaver-Release-Build,X-Lightweaver-Ticket-Sha256");
+    web.sendHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
+    web.sendHeader("Access-Control-Allow-Private-Network", "true");
+  }
+  // This is still the parser, before WebServer resets its response length.
+  web.setContentLength(CONTENT_LENGTH_NOT_SET);
+  web.sendHeader("Cache-Control", "no-store");
+  if (!routeRegistered) {
+    web.send(404, "application/json", "{\"ok\":false,\"reason\":\"exact-write-unsupported\"}");
+  } else if (preflight) {
+    web.send(204, "text/plain", "");
+  } else if (result == ExactWriteResult::wrongCard) {
+    web.send(409, "application/json", "{\"ok\":false,\"reason\":\"wrong-card\"}");
+  } else if (result == ExactWriteResult::wrongBoot) {
+    web.send(409, "application/json", "{\"ok\":false,\"reason\":\"card-restarted\"}");
+  } else {
+    web.send(400, "application/json", "{\"ok\":false,\"reason\":\"identity-required\"}");
+  }
   return false;
 }
 

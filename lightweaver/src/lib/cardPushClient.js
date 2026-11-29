@@ -1,3 +1,4 @@
+import { captureCardMutation, fetchCardMutation } from './cardTransport.js';
 // Client for pushing a runtime config from the designer to a live Lightweaver
 // card. Mirrors the firmware's /api/config POST endpoint.
 //
@@ -258,12 +259,12 @@ async function postConfigToHost(host, runtimePackage, options = {}) {
   const timer = setTimeout(() => ctrl.abort(), options.timeoutMs || 6000);
   try {
     const fetchImpl = options.fetchImpl || globalThis.fetch;
-    const r = await fetchImpl(url, {
+    const r = await fetchCardMutation(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body,
       signal: ctrl.signal,
-    });
+    }, fetchImpl, options.writeBinding);
     if (!r.ok) {
       const text = await r.text().catch(() => '');
       const refused = r.status >= 400 && r.status < 500 && r.status !== 423;
@@ -588,17 +589,18 @@ async function resolveConfigRebootForCard(host, runtimePackage, options = {}) {
 }
 
 export async function requestCardReboot(host, options = {}) {
+  const binding = options.writeBinding || captureCardMutation(host);
   await guardDirectCardMutation(host, { fetchImpl: options.fetchImpl, timeoutMs: Math.min(options.timeoutMs || 6000, 1200) });
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), Math.min(options.timeoutMs || 6000, 1200));
   try {
     const fetchImpl = options.fetchImpl || globalThis.fetch;
-    const response = await fetchImpl(`${cardHostToUrl(host)}/api/reboot`, {
+    const response = await fetchCardMutation(`${cardHostToUrl(host)}/api/reboot`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: '{}',
       signal: ctrl.signal,
-    });
+    }, fetchImpl, binding);
     if (!response.ok) {
       const text = await response.text().catch(() => '');
       throw new CardPushError('http', `card returned ${response.status}: ${text || 'reboot was rejected'}`, null, response.status);
@@ -668,6 +670,7 @@ export async function pushConfigToCard(runtimePackage, options = {}) {
   // over-capacity configuration never causes an external side effect.
   const preparedPayload = prepareCardStoragePayload(runtimePackage);
   const host = options.host || getCardHostname();
+  options = { ...options, writeBinding: captureCardMutation(host, options.expectedCardId) };
   const transport = selectedTransport(options);
   const useBridge = transport === 'bridge';
   const initialConfigAuthorityImpl = options.initialConfigAuthorityImpl || hasCardBridgeInitialConfigAuthority;

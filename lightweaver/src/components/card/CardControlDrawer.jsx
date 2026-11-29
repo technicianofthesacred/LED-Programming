@@ -17,7 +17,7 @@ function percent(value) {
   return Math.round(Number(value || 0) * 100);
 }
 
-export function CardControlDrawer({ open, link, lifecycle = null, host, onClose, onAdvanced, onReconnect }) {
+export function CardControlDrawer({ open, link, lifecycle = null, host, onClose, onAdvanced, onReconnect, onManageCards }) {
   const panelRef = useRef(null);
   const restoreFocusRef = useRef(null);
   const cardContextGeneration = useRef(0);
@@ -191,7 +191,10 @@ export function CardControlDrawer({ open, link, lifecycle = null, host, onClose,
             <h2>{link.card?.name || 'Lightweaver'}</h2>
             <span>{connected ? (link.state === 'connected-bridge' ? 'Connected through card page' : 'Connected on local network') : connectionStatus}</span>
           </div>
-          <button type="button" className="card-connection-close" onClick={onClose} aria-label="Close card controls">×</button>
+          <div className="card-control-head-actions">
+            <button type="button" className="card-connection-close" onClick={onClose} aria-label="Close card controls">×</button>
+            {onManageCards && <button className="btn" type="button" disabled={Boolean(controls?.pending)} onClick={onManageCards}>Manage cards</button>}
+          </div>
         </header>
 
         {!safeControlsReady ? <div className="card-control-error" role="status"><p>Card controls are paused until this exact card and installed project are verified.</p><button type="button" className="btn" onClick={onReconnect}>Reconnect</button></div> : null}

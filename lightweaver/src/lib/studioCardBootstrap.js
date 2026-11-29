@@ -5,24 +5,27 @@ import {
   CARD_SPECIFIC_DISCOVERY_HEAD_START_MS,
   readStoredCardHost,
 } from './cardConnection.js';
-import { normalizeCardIdentity, readPersistedCardIdentity, persistCardIdentity } from './cardIdentity.js';
+import { cardRequiresExactWrites, normalizeCardIdentity, readPersistedCardIdentity, persistCardIdentity } from './cardIdentity.js';
 import {
   bootstrapCardLink,
   getCardLinkState,
   isCardLinkConnected,
   reportDirectCardStatus,
 } from './cardLink.js';
+import { supportsExactCardWrites } from './cardExactWrites.js';
 import { readCardStatusEnvelope } from './cardPushClient.js';
 import { activateCardTransport, probeCardTransport } from './cardTransport.js';
 
-async function probeRememberedCard(hosts, { expectedCardId, probeTransport }) {
+async function probeRememberedCard(hosts, { expectedCardId, exactWritesRequired, probeTransport }) {
   const [preferred, ...fallbacks] = hosts;
   if (!preferred) return null;
 
   const controller = new AbortController();
   const probe = async host => {
     const result = await probeTransport({ host, expectedCardId, signal: controller.signal });
-    if (!result?.connected) throw new Error('Card route unavailable');
+    if (!result?.connected || (exactWritesRequired && !supportsExactCardWrites(result.readiness))) {
+      throw new Error('Card route unavailable');
+    }
     return result;
   };
   const preferredProbe = probe(preferred);
@@ -112,13 +115,20 @@ export async function bootstrapStudioCardConnection({
   }
 
   const hosts = candidateHosts(readHost(), expectedCard);
-  const probe = await probeRememberedCard(hosts, { expectedCardId: expectedCard.id, probeTransport });
+  const probe = await probeRememberedCard(hosts, {
+    expectedCardId: expectedCard.id,
+    exactWritesRequired: expectedCard.exactWritesRequired === true || cardRequiresExactWrites(expectedCard.id),
+    probeTransport,
+  });
   const current = getLinkState();
   if (isConnected(current) || current?.handoffCorrelation) return current;
-  if (!probe || readIdentity()?.id !== expectedCard.id) return bridgeState;
+  const liveIdentity = readIdentity();
+  if (!probe || liveIdentity?.id !== expectedCard.id
+    || liveIdentity?.pickerSelectionId !== expectedCard.pickerSelectionId) return bridgeState;
   const authority = activateTransport(probe, {
     expectedCardId: expectedCard.id,
     expectedPersistedCardId: expectedCard.id,
+    ...(expectedCard.pickerSelectionId ? { expectedPickerSelectionId: expectedCard.pickerSelectionId } : {}),
   });
   if (!authority?.connected) return bridgeState;
 

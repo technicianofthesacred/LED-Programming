@@ -27,6 +27,8 @@ import { reclaimCardFrameStreams } from './cardFrameStream.js';
 import {
   CARD_RESTARTED_REASON,
   connectCardTransport,
+  captureCardMutation,
+  fetchCardMutation,
   getActiveCardTransportAuthority,
   reacquireCardTransportAuthority,
 } from './cardTransport.js';
@@ -704,6 +706,7 @@ export function buildMirroredLedRepairPackage(runtimePackage = {}, options = {})
 async function postControlPayloadToHost(host, payload, options = {}) {
   const authority = options.authority || (!options.pinTransport && getActiveCardTransportAuthority(host));
   if (authority) return authority.request('/api/control', { method: 'POST', body: payload });
+  const binding = captureCardMutation(host, options.expectedCardId);
   await guardDirectCardMutation(host, {
     fetchImpl: options.fetchImpl, timeoutMs: options.timeoutMs || 2500,
     expected: options.expectedCardId ? { id: options.expectedCardId } : null,
@@ -714,12 +717,12 @@ async function postControlPayloadToHost(host, payload, options = {}) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), options.timeoutMs || 2500);
   try {
-    const response = await fetch(url, {
+    const response = await fetchCardMutation(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body,
       signal: ctrl.signal,
-    });
+    }, globalThis.fetch, binding);
     const text = await readBoundedControlResponseText(response);
     if (!response.ok) {
       throw new CardPushError('http', `card returned ${response.status}: ${text || 'no body'}`, null, response.status);
@@ -749,18 +752,19 @@ export async function postPreviewRestoreControl(payload, options) {
 async function postRecoverLightsToHost(host, payload, options = {}) {
   const authority = options.authority || getActiveCardTransportAuthority(host);
   if (authority) return authority.request('/api/recover-lights', { method: 'POST', body: payload });
+  const binding = captureCardMutation(host, options.expectedCardId);
   await guardDirectCardMutation(host, { fetchImpl: options.fetchImpl, timeoutMs: options.timeoutMs || 3000 });
   const url = `${cardHostToUrl(host)}/api/recover-lights`;
   const body = JSON.stringify(payload);
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), options.timeoutMs || 3000);
   try {
-    const response = await fetch(url, {
+    const response = await fetchCardMutation(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body,
       signal: ctrl.signal,
-    });
+    }, globalThis.fetch, binding);
     if (!response.ok) {
       const text = await response.text().catch(() => '');
       throw new CardPushError('http', `card returned ${response.status}: ${text || 'no body'}`, null, response.status);
@@ -774,17 +778,18 @@ async function postRecoverLightsToHost(host, payload, options = {}) {
 async function postIdentifyToHost(host, options = {}) {
   const authority = options.authority || getActiveCardTransportAuthority(host);
   if (authority) return authority.request('/api/identify', { method: 'POST', body: {} });
+  const binding = captureCardMutation(host, options.expectedCardId);
   await guardDirectCardMutation(host, { fetchImpl: options.fetchImpl, timeoutMs: options.timeoutMs || 1200 });
   const url = `${cardHostToUrl(host)}/api/identify`;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), options.timeoutMs || 1200);
   try {
-    const response = await fetch(url, {
+    const response = await fetchCardMutation(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: '{}',
       signal: ctrl.signal,
-    });
+    }, globalThis.fetch, binding);
     if (!response.ok) {
       const text = await response.text().catch(() => '');
       throw new CardPushError('http', `card returned ${response.status}: ${text || 'no body'}`, null, response.status);
@@ -1144,6 +1149,7 @@ async function pushLivePreviewToHost(host, look, options = {}) {
   if (options.transport === 'bridge' || options.preferBridge || (options.transport !== 'direct' && isMixedContentBlocked())) {
     return pushLivePreviewToBridge(host, look, options);
   }
+  const binding = captureCardMutation(host, options.expectedCardId);
   const verifiedCard = await guardDirectCardMutation(host, {
     fetchImpl: options.fetchImpl,
     timeoutMs: options.timeoutMs || 2500,
@@ -1162,12 +1168,12 @@ async function pushLivePreviewToHost(host, look, options = {}) {
   const timer = setTimeout(() => ctrl.abort(), options.timeoutMs || 2500);
   try {
     requireCurrentPreviewIntent(options);
-    const response = await fetch(url, {
+    const response = await fetchCardMutation(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body,
       signal: ctrl.signal,
-    });
+    }, globalThis.fetch, binding);
     const text = await readBoundedControlResponseText(response);
     if (!response.ok) {
       throw new CardPushError('http', `card returned ${response.status}: ${text || 'no body'}`, null, response.status);

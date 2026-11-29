@@ -6,6 +6,9 @@ import {
   CARD_RESTARTED_REASON,
   CARD_TRANSPORTS,
   cardLocalStudioUrl,
+  captureCardMutation,
+  createTransportAuthority,
+  fetchCardMutation,
   connectCardTransport,
   getActiveCardTransportAuthority,
   reacquireCardTransportAuthority,
@@ -495,4 +498,72 @@ test('a different card on a newer build is still refused, and the note is untouc
     assert.equal(result.reason, 'wrong-card');
     assert.deepEqual(readIdentity(), PAIRED_ON_OLD_BUILD);
   });
+});
+
+function pickerPairing(t, identity) {
+  const values = new Map();
+  const previous = globalThis.window;
+  globalThis.window = {
+    localStorage: {
+      getItem: key => values.get(key) ?? null,
+      setItem: (key, value) => values.set(key, value),
+    },
+  };
+  t.after(() => {
+    if (previous === undefined) delete globalThis.window;
+    else globalThis.window = previous;
+  });
+  const set = (value) => values.set('lw_card_identity_v1', JSON.stringify({ version: 1, ...value }));
+  set(identity);
+  return set;
+}
+
+test('picker authority pins each write to the active hardware, boot and selection, with no legacy retry', async t => {
+  const id = 'lw-123456789abc';
+  const host = '192.168.18.70';
+  const identity = { id, exactWritesRequired: true, pickerSelectionId: 'selection-1' };
+  const setPairing = pickerPairing(t, identity);
+  const status = readyStatus({ cardId: id, capabilities: { exactWrites: { version: 1 } } });
+  const calls = [];
+  const authority = createTransportAuthority({
+    transport: CARD_TRANSPORTS.DIRECT, host, status, link: linkFor(status),
+    fetchImpl: async (url, init) => {
+      calls.push({ url, init });
+      return { ok: false, status: 404, json: async () => ({}) };
+    },
+  });
+  await assert.rejects(authority.request('/api/control', { method: 'POST', body: { brightness: 0.1 } }),
+    { status: 404 });
+  assert.deepEqual(calls.map(call => new URL(call.url).pathname), ['/api/exact/v1/control']);
+  assert.equal(calls[0].init.headers.get('x-lightweaver-card-id'), id);
+  assert.equal(calls[0].init.headers.get('x-lightweaver-boot-id'), status.bootId);
+  assert.equal(calls[0].init.redirect, 'error');
+
+  setPairing({ ...identity, pickerSelectionId: 'selection-2' });
+  await assert.rejects(authority.request('/api/reboot', { method: 'POST' }), { reason: 'transport-revoked' });
+  assert.equal(calls.length, 1);
+});
+
+test('a late legacy operation does not borrow the identity of another selection at the same IP', t => {
+  const host = '192.168.18.70';
+  const setPairing = pickerPairing(t, { id: 'lw-123456789abc' });
+  const binding = captureCardMutation(host);
+  setPairing({ id: 'lw-abcdef012345', exactWritesRequired: true, pickerSelectionId: 'selection-2' });
+  let sent = false;
+  assert.throws(() => fetchCardMutation('http://' + host + '/api/config', { method: 'POST' }, () => {
+    sent = true;
+  }, binding), { reason: 'wrong-card' });
+  assert.equal(sent, false);
+});
+
+test('a picker pairing does not reconnect with write authority after a firmware downgrade', async t => {
+  const id = 'lw-123456789abc';
+  pickerPairing(t, { id, exactWritesRequired: true, pickerSelectionId: 'selection-1' });
+  const status = readyStatus({ cardId: id });
+  const result = await connectCardTransport({
+    host: '192.168.18.70', expectedCardId: id, link: linkFor(status),
+    fetchImpl: async () => response(status),
+  });
+  assert.equal(result.connected, false);
+  assert.equal(result.reason, 'firmware-incompatible');
 });

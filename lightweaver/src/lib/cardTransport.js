@@ -1,10 +1,12 @@
 import { cardHostToUrl, isLocalCardHost, normalizeCardHost, rememberCardHost, rememberVerifiedPairedCardHost, writeStoredCardHost } from './cardConnection.js';
 import {
+  cardRequiresExactWrites,
   normalizeCardIdentity,
   persistCardIdentity,
   readPersistedCardIdentity,
   refreshExpectedCardFirmware,
 } from './cardIdentity.js';
+import { cardWriteError, exactCardWriteRequest, isCardMutation, supportsExactCardWrites } from './cardExactWrites.js';
 import { classifyCardReadiness, isDifferentCardMismatch } from './cardReadiness.js';
 import { getSharedCardLink } from './cardLink.js';
 import { allowLanProbes } from './usbInspection.js';
@@ -15,7 +17,7 @@ import { allowLanProbes } from './usbInspection.js';
 // cardIdentity.js directly. lw-pattern.jsx's F20/F21 first-tap probe is the
 // first caller: it needs to tell "no identity to probe with" apart from
 // "haven't asked yet" before deciding whether to force the bridge.
-export { readPersistedCardIdentity };
+export { readPersistedCardIdentity, supportsExactCardWrites };
 
 export const CARD_TRANSPORTS = Object.freeze({
   DIRECT: 'direct-lna',
@@ -36,6 +38,46 @@ export function getActiveCardTransportAuthority(host = '') {
 export function revokeActiveCardTransportAuthority() {
   activeTransportAuthority?.revoke?.();
   activeTransportAuthority = null;
+}
+
+// Capture the target before any asynchronous verification or command preparation.
+export function captureCardMutation(host, expectedCardId = '') {
+  const paired = readPersistedCardIdentity();
+  const exactWritesRequired = paired?.exactWritesRequired === true || cardRequiresExactWrites(paired?.id);
+  const state = exactWritesRequired ? getSharedCardLink().getState() : {};
+  return {
+    host: normalizeCardHost(host),
+    cardId: expectedCardId || paired?.id || '',
+    pairedCardId: paired?.id || '',
+    pickerSelectionId: paired?.pickerSelectionId || '',
+    bootId: state.validatedBootId || '',
+    operationGeneration: state.operationGeneration,
+    exactWritesRequired,
+  };
+}
+
+// Raw HTTP clients still handle their own response and timeout semantics.
+export function fetchCardMutation(url, init, fetchImpl = globalThis.fetch, binding) {
+  const host = normalizeCardHost(new URL(url).host);
+  const captured = binding || captureCardMutation(host);
+  const paired = readPersistedCardIdentity();
+  const exactRequiredNow = paired?.exactWritesRequired === true || cardRequiresExactWrites(captured.cardId);
+  if ((paired?.id || '') !== captured.pairedCardId || (paired?.pickerSelectionId || '') !== captured.pickerSelectionId
+    || (exactRequiredNow && paired?.id !== captured.cardId)) {
+    throw cardWriteError('wrong-card', 'The selected Lightweaver card changed before this write.');
+  }
+  if (!captured.exactWritesRequired && !exactRequiredNow) {
+    return fetchImpl(url, init);
+  }
+  const state = getSharedCardLink().getState();
+  if (!captured.exactWritesRequired || !captured.bootId || state.state !== 'connected-direct'
+    || normalizeCardHost(state.host) !== host || captured.host !== host
+    || state.card?.id !== captured.cardId || state.validatedBootId !== captured.bootId
+    || state.operationGeneration !== captured.operationGeneration || !supportsExactCardWrites(state.readiness)) {
+    throw cardWriteError('transport-revoked', 'Reconnect the selected Lightweaver card before writing.');
+  }
+  const request = exactCardWriteRequest(url, init, captured);
+  return fetchImpl(request.url, { ...request.init, targetAddressSpace: 'local' });
 }
 
 function ownerSessionId() {
@@ -176,6 +218,8 @@ export function createTransportAuthority({
     operationGeneration: Number(initialState.operationGeneration || 0),
     projectHead: String(status?.projectHead || ''),
   });
+  const selectedAtCreation = readPersistedCardIdentity();
+  const exactWritesRequired = selectedAtCreation?.exactWritesRequired === true || cardRequiresExactWrites(immutableSnapshot.cardId);
   let revoked = false;
   let revocationReason = '';
   let capability = String(ownerCapability || '');
@@ -211,13 +255,33 @@ export function createTransportAuthority({
       headers['Content-Type'] ||= 'application/json';
       body = JSON.stringify(body);
     }
-    const response = await doFetch(`${baseUrl}${path}`, {
+    const url = `${baseUrl}${path}`;
+    const fetchInit = {
       cache: 'no-store', credentials: 'omit', targetAddressSpace: transport === CARD_TRANSPORTS.DIRECT ? 'local' : undefined,
       ...init, headers, body,
-    });
-    const result = await parseJsonResponse(response);
-    assertCurrent({ requestSent: true });
-    return result;
+    };
+    const paired = readPersistedCardIdentity();
+    const exactWrite = isCardMutation(path, init.method)
+      && (exactWritesRequired || paired?.exactWritesRequired === true || cardRequiresExactWrites(immutableSnapshot.cardId));
+    if (exactWrite && (!exactWritesRequired || !supportsExactCardWrites(status) || paired?.id !== immutableSnapshot.cardId
+      || (paired?.pickerSelectionId || '') !== (selectedAtCreation?.pickerSelectionId || ''))) {
+      throw authorityError('transport-revoked');
+    }
+    const request = exactWrite ? exactCardWriteRequest(url, fetchInit, immutableSnapshot) : { url, init: fetchInit };
+    const response = await doFetch(request.url, request.init);
+    try {
+      const result = await parseJsonResponse(response);
+      assertCurrent({ requestSent: true });
+      return result;
+    } catch (error) {
+      if (exactWrite && ['wrong-card', 'card-restarted'].includes(error.code)) {
+        revoked = true;
+        revocationReason = error.code;
+        error.reason = error.code;
+        error.requestSent = true;
+      }
+      throw error;
+    }
   };
   const authority = {
     connected: true,
@@ -225,6 +289,7 @@ export function createTransportAuthority({
     card,
     readiness: status,
     ...immutableSnapshot,
+    exactWritesRequired,
     get ownerCapability() { return capability && Date.now() < capabilityExpiresAt ? capability : ''; },
     get ownerCapabilityExpectedHead() { return capabilityExpectedHead; },
     get revoked() { return revoked; },
@@ -358,6 +423,7 @@ export async function probeCardTransport({
 export function activateCardTransport(probe, {
   expectedCardId = readPersistedCardIdentity()?.id || '',
   expectedPersistedCardId = readPersistedCardIdentity()?.id || '',
+  expectedPickerSelectionId = readPersistedCardIdentity()?.pickerSelectionId || '',
   fetchImpl = globalThis.fetch,
   link = getSharedCardLink(),
   transport = CARD_TRANSPORTS.DIRECT,
@@ -367,7 +433,9 @@ export function activateCardTransport(probe, {
 } = {}) {
   if (!probe.connected) return probe;
   const { host, card, readiness: status } = probe;
-  if (signal?.aborted || (readPersistedCardIdentity()?.id || '') !== expectedPersistedCardId) {
+  const selection = readPersistedCardIdentity();
+  if (signal?.aborted || (selection?.id || '') !== expectedPersistedCardId
+    || (selection?.pickerSelectionId || '') !== expectedPickerSelectionId) {
     return failure('connection-superseded', host);
   }
   if (!card?.id || (expectedCardId && card.id !== expectedCardId)
@@ -376,6 +444,9 @@ export function activateCardTransport(probe, {
   }
   const evidence = exactStatus(status, { host, expectedCardId: card.id });
   if (!evidence.ok) return failure(evidence.reason, host);
+  if (cardRequiresExactWrites(card.id) && !supportsExactCardWrites(status)) {
+    return failure('firmware-incompatible', host);
+  }
   if (!acknowledge) {
     const checked = link?.getState?.();
     if (checked?.state !== 'connected-direct' || checked.host !== host || checked.card?.id !== card.id
@@ -391,9 +462,10 @@ export function activateCardTransport(probe, {
       refreshExpectedCardFirmware(card, { acknowledgedAt });
       rememberVerifiedPairedCardHost(host, card.id);
     }
+    const paired = readPersistedCardIdentity();
     link?.dispatch?.({
       type: 'direct-status', connected: true, host, card,
-      expectedCard: expectedCardId ? { id: expectedCardId } : card,
+      expectedCard: paired?.id === card.id ? paired : expectedCardId ? { id: expectedCardId } : card,
       allowAdopt: !expectedCardId,
       readiness: status, acknowledgedAt,
     });
@@ -404,8 +476,12 @@ export function activateCardTransport(probe, {
 }
 
 async function connectCardTransportOnce(options) {
-  const expectedPersistedCardId = readPersistedCardIdentity()?.id || '';
-  return activateCardTransport(await probeCardTransport(options), { ...options, expectedPersistedCardId });
+  const paired = readPersistedCardIdentity();
+  return activateCardTransport(await probeCardTransport(options), {
+    ...options,
+    expectedPersistedCardId: paired?.id || '',
+    expectedPickerSelectionId: paired?.pickerSelectionId || '',
+  });
 }
 
 /**
