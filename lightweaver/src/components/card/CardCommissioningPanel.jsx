@@ -1761,7 +1761,7 @@ export function CardCommissioningPanel({
             <div className="card-commissioning-network">
               {lightCheckState === 'testing' ? (
                 <>
-                  <p>{lightTraceActive ? 'Follow the green light from the first LED to the last on each GPIO.' : <>Check every connected output. Do you see a <strong>blue first pixel and red final pixel</strong>, with green LEDs between them?</>}</p>
+                  <p>{lightTraceActive ? 'Follow the green light from the first LED to the last on each output.' : <>Check every connected output. Do you see a <strong>blue first pixel and red final pixel</strong>, with green LEDs between them?</>}</p>
                   <div className="card-connection-actions">
                     <button type="button" className="btn primary" disabled={!lightCheckPreflight.ok || lightTraceActive} onClick={() => finishLightCheck(true)}>Yes, every output is correct</button>
                     <button type="button" className="btn" disabled={!lightCheckPreflight.ok} onClick={() => finishLightCheck(false)}>No, restore working look</button>

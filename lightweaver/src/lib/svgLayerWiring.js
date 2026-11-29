@@ -1,4 +1,5 @@
 import { activeBoardGpios } from './gpioAssignments.js';
+import { formatGpio } from './cardPinout.js';
 import { CARD_CONNECTOR_PINS, makeDefaultWiring, normalizeWiring } from './wiringModel.js';
 
 function namedPin(layer) {
@@ -46,9 +47,9 @@ export function addSvgLayerWiring(wiring, groups, { availablePins, maxOutputs, c
           next.outputs.push(output);
         }
       }
-      if (!output) return { ok: false, error: `No separate GPIO output is available for ${label}.` };
+      if (!output) return { ok: false, error: `No separate output is available for ${label}.` };
     }
-    if (requestedPins.some(pin => pin !== output.pin)) warnings.push(`${label} uses GPIO ${output.pin}. Review the output assignment.`);
+    if (requestedPins.some(pin => pin !== output.pin)) warnings.push(`${label} uses ${output.name || 'an output'} · ${formatGpio(output.pin)}. Review the output assignment.`);
     const newRuns = makeDefaultWiring(strips).runs;
     next.runs.push(...newRuns);
     output.runIds.push(...newRuns.map(run => run.id));
