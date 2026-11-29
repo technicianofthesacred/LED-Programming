@@ -39,7 +39,9 @@ export default function ClientApp() {
   const sessionRef = useRef(null);
   const generation = useRef(0);
   const busyRef = useRef(false);
+  const controlRevision = useRef(0);
   const [busy, setBusy] = useState(false);
+  const [lookSelection, setLookSelection] = useState(null);
   const [connecting, setConnecting] = useState(false);
   const [data, setData] = useState(null);
   const [playlist, setPlaylist] = useState(null);
@@ -60,6 +62,7 @@ export default function ClientApp() {
     const cleanHost = target.host;
     const token = ++generation.current;
     sessionRef.current = null;
+    setLookSelection(null);
     setSession(null); setData(null); setPlaylist(null); setPatternEdits({}); editPatternId.current = null; setDirty(false); setError(''); setNotice(''); setPlaylistError(''); setConnecting(true);
     try {
       // Called directly in the button gesture so the card-page popup is allowed.
@@ -93,11 +96,15 @@ export default function ClientApp() {
     const timer = window.setInterval(async () => {
       if (cancelled || refreshing || busyRef.current || document.hidden) return;
       refreshing = true;
+      const revision = controlRevision.current;
       try {
         const next = await session.read();
-        if (!cancelled && sessionRef.current === session && !busyRef.current) setData(next);
+        if (!cancelled && sessionRef.current === session && revision === controlRevision.current) {
+          setData(next);
+          setLookSelection(selection => selection?.error && selection.id === next.controls.activePatternId ? null : selection);
+        }
       } catch (cause) {
-        if (!cancelled && sessionRef.current === session) {
+        if (!cancelled && sessionRef.current === session && revision === controlRevision.current) {
           sessionRef.current = null; setSession(null); setError(`${cause.message} Reconnect to continue.`);
         }
       } finally { refreshing = false; }
@@ -110,32 +117,48 @@ export default function ClientApp() {
     if (editPatternId.current !== patternId) { editPatternId.current = patternId; setPatternEdits({}); }
   }, [data?.controls.activePatternId]);
 
-  const mutate = async action => {
+  const mutate = async (action, requestedLookId = '') => {
     const current = sessionRef.current;
     if (!current || busyRef.current) return;
     const token = generation.current;
+    controlRevision.current += 1;
     busyRef.current = true; setBusy(true); setError(''); setNotice('');
+    if (requestedLookId) setLookSelection({ id: requestedLookId, error: null });
     try {
       await action(current, token);
       const next = await current.read();
-      if (token === generation.current && sessionRef.current === current) setData(next);
+      if (token === generation.current && sessionRef.current === current) {
+        if (requestedLookId && next.controls.activePatternId !== requestedLookId) {
+          throw new Error('The card reported a different look.');
+        }
+        setData(next);
+        if (requestedLookId) setLookSelection(null);
+      }
     } catch (cause) {
-      if (token === generation.current) setError(cause.message || 'The card did not confirm that change.');
+      if (token === generation.current) {
+        const message = cause.message || 'The card did not confirm that change.';
+        if (requestedLookId) setLookSelection({ id: requestedLookId, error: message });
+        else setError(message);
+      }
     } finally { if (token === generation.current) { busyRef.current = false; setBusy(false); } }
   };
+
+  const selectLook = patternId => mutate(async current => {
+    const response = await current.write('/api/control', controlPatch('patternId', patternId));
+    if (response.appliedPatternId !== patternId) throw new Error('The card reported a different look.');
+  }, patternId);
 
   const control = (key, value) => mutate(async (current, token) => {
     const editedId = data?.controls.activePatternId;
     const installed = data?.controls.patterns.find(pattern => pattern.id === editedId);
     const response = await current.write('/api/control', controlPatch(key, value));
-    const field = key === 'patternId' ? 'appliedPatternId' : key;
     if (['brightness', 'speed', 'hueShift'].includes(key) && !data?.status.playlist?.playing && response.appliedPatternId && response.appliedPatternId !== editedId) throw new Error('The playing look changed during the adjustment. Check the current look before adjusting it again.');
-    if (key !== 'playlist' && response[field] === undefined) throw new Error('The card did not confirm the changed control. Reconnect to check its state.');
+    if (key !== 'playlist' && response[key] === undefined) throw new Error('The card did not confirm the changed control. Reconnect to check its state.');
     if (token === generation.current && ['brightness', 'speed', 'hueShift'].includes(key) && !data?.status.playlist?.playing
       && data?.status.capabilities?.clientPattern?.version >= 1 && installed?.savedControlsRevision) {
       setPatternEdits(previous => {
         const held = previous[editedId];
-        return { ...previous, [editedId]: { patternId: editedId, cardId: current.identity.cardId, revision: held?.revision || installed.savedControlsRevision, changes: { ...held?.changes, [key]: response[field] } } };
+        return { ...previous, [editedId]: { patternId: editedId, cardId: current.identity.cardId, revision: held?.revision || installed.savedControlsRevision, changes: { ...held?.changes, [key]: response[key] } } };
       });
     }
   });
@@ -203,6 +226,7 @@ export default function ClientApp() {
   const patterns = data?.controls.patterns || [];
   const activeId = data?.controls.activePatternId;
   const active = patterns.find(pattern => pattern.id === activeId);
+  const switching = lookSelection && !lookSelection.error ? patterns.find(pattern => pattern.id === lookSelection.id) : null;
   const playing = data?.status.playlist?.playing === true;
   const connected = Boolean(session);
   const blackout = data?.controls.blackout === true;
@@ -250,15 +274,24 @@ export default function ClientApp() {
           <button aria-current={tab === 'tuning' ? 'page' : undefined} onClick={() => setTab('tuning')}>Tuning</button>
           <button aria-current={tab === 'playlist' ? 'page' : undefined} onClick={() => setTab('playlist')}>Playlist</button>
         </nav>
-        <div className="cl-sr-only" role="status">{active ? `${activeLabel}: ${active.label}` : ''}{blackout ? '. Lights off.' : ''}</div>
+        <div className="cl-sr-only" role="status">{switching ? `Switching to ${switching.label}…` : active ? `${activeLabel}: ${active.label}` : ''}{blackout ? '. Lights off.' : ''}</div>
         {tab === 'looks' && <section aria-label="Installed looks">
           <div className="cl-pattern-grid">
             {patterns.map(pattern => {
               const selected = pattern.id === activeId;
-              return <button key={pattern.id} className="cl-pattern" disabled={disabled} aria-pressed={selected} onClick={() => control('patternId', pattern.id)}>
-                <span>{pattern.label}</span>
-                {selected && <span className="cl-active-tag" aria-hidden="true">{activeLabel}</span>}
-              </button>;
+              const pending = switching?.id === pattern.id;
+              const failure = lookSelection?.id === pattern.id ? lookSelection.error : null;
+              return <div className="cl-pattern-item" key={pattern.id}>
+                <button className="cl-pattern" disabled={disabled} aria-pressed={selected} aria-busy={pending} onClick={() => selectLook(pattern.id)}>
+                  <span className="cl-pattern-name">{pattern.label}</span>
+                  {selected && <span className="cl-active-tag" aria-hidden="true">{activeLabel}</span>}
+                  {pending && <span className="cl-switching" aria-hidden="true"><span className="cl-switch-spinner" />Switching…</span>}
+                </button>
+                {failure && <div className="cl-look-error">
+                  <span role="alert">Couldn’t confirm. {failure}</span>
+                  <button className="cl-text-button" aria-label={`Retry ${pattern.label}`} disabled={disabled} onClick={() => selectLook(pattern.id)}>Retry</button>
+                </div>}
+              </div>;
             })}
           </div>
           <div className="cl-controls">

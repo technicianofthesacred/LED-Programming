@@ -158,8 +158,8 @@ assert.match(
 
 assert.match(
   webSource,
-  /sceneControl=makeConfirmedControl\(\{[^\n]*render:value=>\{currentId=value;renderPat\(\)/,
-  'confirmed and rolled-back scene values should redraw through the thumbnail-aware renderer',
+  /sceneControl=makeConfirmedControl\(\{[^\n]*render:value=>\{if\(!pendingSceneId\)currentId=value;renderPat\(\)/,
+  'the thumbnail-aware renderer should redraw pending, confirmed and rolled-back scenes while only updating the selection after the request settles',
 );
 
 // --- Advanced-page selection hardening (rollback + streaming lock).
