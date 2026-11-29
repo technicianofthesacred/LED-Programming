@@ -31,8 +31,12 @@ async function openPreservingFixture(page: any, mode: 'wifi' | 'usb', outcome = 
     await page.route('http://lightweaver.local/api/update/status', route => route.fulfill({ json: { phase: 'idle' } }));
   }
   await page.addInitScript(({ mode, outcome, capabilityShape, cardId, oldBuild, targetBuild, head, fingerprint, returnHash, grantProbe }) => {
-    localStorage.clear();
-    sessionStorage.clear();
+    const restoreInterruptedTransfer = outcome === 'silent-transfer'
+      && sessionStorage.getItem('lw_firmware_update_session_v1');
+    if (!restoreInterruptedTransfer) {
+      localStorage.clear();
+      sessionStorage.clear();
+    }
     (window as any).__LW_GRANT_PROBE_RESULT_FOR_TEST__ = grantProbe === 'blocked'
       ? { state: 'unavailable', reason: 'no-grant-service' }
       : grantProbe === 'service-unavailable'
@@ -1015,9 +1019,7 @@ test('preserving update: a silent card leaves a visible, durable transfer interr
   await expect(panel.getByRole('alert')).toContainText('stopped responding');
   expect(chunks).toBe(2);
   expect(commits).toBe(0);
-  await page.evaluate(() => { location.hash = '#screen=layout'; });
-  await expect(panel).toHaveCount(0);
-  await page.evaluate(() => { location.hash = '#screen=card&section=install'; });
+  await page.reload({ waitUntil: 'domcontentloaded' });
   await expect(panel.getByRole('alert')).toContainText('27%');
   await expect(panel.getByRole('alert')).toContainText('stopped responding');
   await expect.poll(() => timing.state().silent).toBe(false);
