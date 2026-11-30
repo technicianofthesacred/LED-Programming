@@ -168,6 +168,28 @@ test('reported rollback is terminal and preserves restored-build evidence', asyn
   });
 });
 
+test('managed USB acknowledgement reports a changed project on the same boot', async () => {
+  const managed = {
+    ...session, mode: 'usb', phase: 'verification-unknown',
+    usbRecoveryId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
+  };
+  const readiness = { ...idleKnownGood, bootId: OLD_BOOT, projectFingerprint: 'f'.repeat(64) };
+  const run = allowUsbAcknowledgement => recoverFirmwareUpdate({
+    session: managed,
+    hosts: ['lightweaver.local'],
+    connect: () => {},
+    readSnapshot: () => ({ readiness, updateStatus: { phase: 'idle' } }),
+    allowUsbAcknowledgement,
+    timeoutMs: 800,
+    ...clock(),
+  });
+  assert.deepEqual(await run(true), {
+    state: 'blocked', reason: 'project-changed',
+    correlation: { ok: false, terminal: false, phase: '', reason: 'project-changed' },
+  });
+  assert.deepEqual(await run(false), { state: 'timeout', reason: 'reconnect-timeout' });
+});
+
 test('timeout uses bounded exponential retries and does not mutate the session', async () => {
   const attempts = [];
   const time = clock();

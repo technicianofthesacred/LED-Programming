@@ -130,7 +130,17 @@ export async function recoverFirmwareUpdate({
         snapshot.readiness,
       );
       if (correlation.ok) return { state: 'reconnected', correlation, snapshot };
-      if (allowUsbAcknowledgement) {
+      if (allowUsbAcknowledgement && session.usbRecoveryId) {
+        if (correlation.reason === 'boot-unchanged') {
+          // The same boot cannot prove the transfer. Its fresh project
+          // evidence still tells the owner why it cannot be acknowledged.
+          const current = correlateFirmwareUpdateRecovery(
+            { ...session, previousBootId: '' }, snapshot.updateStatus || {}, snapshot.readiness,
+          );
+          if (current.reason === 'project-changed') {
+            return { state: 'blocked', reason: current.reason, correlation: current };
+          }
+        }
         const alternate = correlateKeptUsbFirmware(session, snapshot.updateStatus, snapshot.readiness);
         if (alternate) return { state: 'alternate', alternate, snapshot };
       }
