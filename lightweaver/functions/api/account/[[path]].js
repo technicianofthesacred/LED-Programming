@@ -152,7 +152,7 @@ async function handleAccountRequest(context, accountStore, options) {
   const segments = parsePath(request);
   if (!segments) return errorResponse(404, 'not_found', 'The requested account route was not found.');
   const passwordless = await handleStudioPasswordless({
-    context, options, segments, readJson, jsonResponse, errorResponse,
+    context, options, segments, readJson, jsonResponse, errorResponse, accountStore,
     async openSession(challenge, email) {
       const session = await accountStore.createSession(challenge.account_id, {
         expectedGeneration: challenge.account_generation,

@@ -215,7 +215,7 @@ export function createAccountStore(repository, options = {}) {
     return publicAccount(row);
   }
 
-  async function createPasswordlessAccount({ email: rawEmail, displayName, role }) {
+  async function createPasswordlessAccount({ email: rawEmail, displayName, role }, googleIdentity) {
     const email = normalizeSignInEmail(rawEmail);
     if (!email) fail('invalid_email', 'Enter a valid email address.', 400);
     const id = crypto.randomUUID();
@@ -227,18 +227,18 @@ export function createAccountStore(repository, options = {}) {
       username,
       normalized_username: username,
       display_name: cleanDisplayName(displayName),
-      role: cleanRole(role),
+      role: googleIdentity ? 'customer' : cleanRole(role),
       status: 'active',
-      // An invalid encoding deliberately has no usable password.
-      password_hash: 'passwordless',
+      // Neither encoding is a usable password. Google-only also disables email codes.
+      password_hash: googleIdentity ? 'google-only' : 'passwordless',
       must_change_password: 0,
       created_at: createdAt,
       updated_at: createdAt,
     };
     try {
-      await repository.insertPasswordlessAccount(row, email);
+      await repository.insertPasswordlessAccount(row, email, googleIdentity);
     } catch (error) {
-      if (/unique constraint failed:\s*account_sign_in_emails\.email/i.test(error?.message)) {
+      if (/unique constraint failed:\s*account_sign_in_emails\.(email|google_subject|mandala_subject)/i.test(error?.message)) {
         fail('email_taken', 'This email is already linked to an account.', 409);
       }
       throw error;
@@ -480,7 +480,7 @@ export function createD1AccountRepository(db, { passwordless = false } = {}) {
     AND EXISTS (SELECT 1 FROM account_sign_in_emails WHERE account_id = other.id)
   ` : '';
   return {
-    async insertPasswordlessAccount(row, email) {
+    async insertPasswordlessAccount(row, email, googleIdentity) {
       await db.batch([
         db.prepare(`
           INSERT INTO accounts (id, username, normalized_username, display_name, role, status,
@@ -488,7 +488,11 @@ export function createD1AccountRepository(db, { passwordless = false } = {}) {
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `).bind(row.id, row.username, row.normalized_username, row.display_name, row.role, row.status,
           row.password_hash, row.must_change_password, row.created_at, row.updated_at),
-        db.prepare('INSERT INTO account_sign_in_emails (email, account_id) VALUES (?, ?)').bind(email, row.id),
+        googleIdentity ? db.prepare(`
+          INSERT INTO account_sign_in_emails (email, account_id, mandala_subject, google_subject)
+          VALUES (?, ?, ?, ?)
+        `).bind(email, row.id, googleIdentity.subject, googleIdentity.googleSubject)
+          : db.prepare('INSERT INTO account_sign_in_emails (email, account_id) VALUES (?, ?)').bind(email, row.id),
       ]);
     },
     async insertAccount(row) {

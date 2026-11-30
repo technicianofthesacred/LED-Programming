@@ -3535,3 +3535,50 @@ test('a master restore supersedes a committed PUT whose success response arrives
   await expect.poll(() => fixture.assets.get('custom-patterns')?.value.customPatterns[0]?.name).toBe('Edit after restore');
   await expect(page.getByRole('alert').filter({ hasText: 'Workspace patterns changed on another device' })).toHaveCount(0);
 });
+
+test('Google visitor opens an active shared project as a private draft and restores it', async ({ page }) => {
+  const fixture = new LibraryFixture(null, 'visitor@gmail.com');
+  fixture.accounts.get('visitor')!.role = 'customer';
+  const original = fixture.seed('Shared Studio template');
+  fixture.seed('Archived Studio template', { archived: true });
+  await fixture.install(page);
+  await page.route('**/api/account/methods', route => json(route, { enabled: true, google: true, email: false }));
+  await page.route('**/api/account/google/start', route => {
+    fixture.username = 'visitor';
+    fixture.role = 'customer';
+    return route.fulfill({ status: 302, headers: { location: '/?lwSignIn=success' } });
+  });
+  let draft: StoredProject | undefined;
+  await page.route('**/api/library/projects?state=active', route => (
+    draft ? route.fallback() : json(route, { projects: [{ ...metadata(original), openAsDraft: true }] })
+  ));
+  await page.route(`**/api/library/projects/${original.id}/open-draft`, route => {
+    expect(route.request().method()).toBe('POST');
+    draft ||= fixture.assignCustomer('visitor', original);
+    return json(route, { project: metadata(draft) });
+  });
+
+  await openLibrary(page);
+  await page.getByRole('button', { name: 'Continue with Google' }).click();
+  const row = page.getByTestId('cloud-project-row');
+  await expect(row.getByText('Shared Studio template')).toBeVisible();
+  await expect(row.getByText('Opens as your draft')).toBeVisible();
+  await expect(page.getByText('Archived Studio template')).toHaveCount(0);
+  expect(draft).toBeUndefined();
+  await expect(row.getByRole('button', { name: 'History', exact: true })).toHaveCount(0);
+  await row.getByRole('button', { name: 'Open Shared Studio template' }).click();
+  await expect(page.getByTestId('cloud-sync-status')).toHaveText('Saved online');
+  await expect(row.getByText('Editing your draft')).toBeVisible();
+  await page.getByLabel('Project name').fill('Visitor draft edit');
+  await page.getByRole('button', { name: 'Save project', exact: true }).click();
+  await page.getByRole('button', { name: 'Save online', exact: true }).click();
+  await expect.poll(() => draft?.revision).toBe(2);
+
+  await row.getByRole('button', { name: 'History', exact: true }).click();
+  await page.getByTestId('history-revision-1').getByRole('button', { name: 'Restore' }).click();
+  await expect(page.getByLabel('Project name')).toHaveValue('Shared Studio template');
+  expect(draft!.revisions.map(revision => revision.document.name)).toEqual([
+    'Shared Studio template', 'Visitor draft edit', 'Shared Studio template',
+  ]);
+  expect(original.revision).toBe(1);
+});

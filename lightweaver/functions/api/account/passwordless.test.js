@@ -7,6 +7,7 @@ import { Miniflare } from 'miniflare';
 import { handleAccountPagesRequest } from './[[path]].js';
 import { handleLibraryPagesRequest } from '../library/[[path]].js';
 import { createD1AccountStore } from '../library/_shared/accountStore.js';
+import { createDefaultProject } from '../../../src/lib/projectModel.js';
 
 const ROOT = 'https://studio.example.test';
 const EMAIL = 'founder@example.test';
@@ -83,17 +84,17 @@ async function fixture(t) {
     await db.prepare('INSERT INTO account_sign_in_emails (email, account_id) VALUES (?, ?)')
       .bind(email, owner.id).run();
   }
-  function library(path, cookie, body) {
+  function library(path, cookie, body, method = body ? 'POST' : 'GET') {
     return handleLibraryPagesRequest({
       env,
       request: new Request(`${ROOT}/api/library/${path}`, {
-        method: body ? 'POST' : 'GET',
+        method,
         headers: { cookie, ...(body ? { 'content-type': 'application/json', origin: ROOT } : {}) },
         body: body ? JSON.stringify(body) : undefined,
       }),
     }, { accountStore });
   }
-  return { env, db, owner, mail, request, library, migrateAndLink, advance: ms => { time += ms; },
+  return { env, db, owner, accountStore, mail, request, library, migrateAndLink, advance: ms => { time += ms; },
     setExchange: handler => { exchange = handler; } };
 }
 
@@ -360,4 +361,113 @@ test('Mandala returns a Studio session for the same approved identity and role',
   const expired = await start();
   f.advance(10 * 60_000 + 1);
   assert.equal((await expired.callback()).headers.get('location'), '/?lwSignIn=error');
+});
+
+test('open library enrolls verified Google customers and keeps unassigned work in isolated drafts', async t => {
+  const f = await fixture(t);
+  await f.migrateAndLink();
+  const migration = await readFile(new URL('../../../migrations/0005_mandala_account_link.sql', import.meta.url), 'utf8');
+  for (const statement of migration.split(';').map(value => value.trim()).filter(Boolean)) {
+    await f.db.prepare(statement).run();
+  }
+  f.env.STUDIO_MANDALA_SIGN_IN_ENABLED = 'true';
+  f.env.STUDIO_OPEN_LIBRARY_ENABLED = 'true';
+  await f.request('email/start', { body: { email: EMAIL } });
+  const owner = cookieFrom(await f.request('email/verify', {
+    body: { email: EMAIL, code: codeFrom(f.mail.at(-1)) },
+  }));
+  const person = { email: 'visitor@gmail.com', email_verified: true, subject: 'mandala-visitor', google_subject: 'google-visitor', role: 'owner' };
+  async function google(identity) {
+    const started = await f.request('google/start');
+    const state = new URL(started.headers.get('location')).searchParams.get('state');
+    return f.request(`mandala/callback?code=test-grant&state=${state}`, {
+      headers: { cookie: started.headers.getSetCookie()[0].split(';')[0] },
+      options: { providerFetch: async () => Response.json(identity) },
+    });
+  }
+
+  for (const identity of [{ ...person, google_subject: null }, { ...person, email_verified: false }]) {
+    assert.equal((await google(identity)).headers.get('location'), '/?lwSignIn=error');
+  }
+  const [first, second] = await Promise.all([google(person), google(person)]);
+  const customer = cookieFrom(first);
+  const anotherComputer = cookieFrom(second);
+  const session = await (await f.request('session', { headers: { cookie: customer } })).json();
+  assert.equal(session.session.role, 'customer');
+  const visitors = await f.db.prepare('SELECT account_id FROM account_sign_in_emails WHERE email = ?').bind(person.email).all();
+  assert.equal(visitors.results.length, 1);
+  assert.equal(
+    (await google({ ...person, subject: 'changed-mandala-user' })).headers.get('location'), '/?lwSignIn=error',
+  );
+  assert.equal(
+    (await google({ ...person, email: 'another-visitor@gmail.com', subject: 'other-mandala-user' })).headers.get('location'),
+    '/?lwSignIn=error',
+  );
+  await f.request('email/start', { body: { email: person.email } });
+  assert.deepEqual(f.mail.map(mail => mail.to), [EMAIL]);
+
+  async function create(title) {
+    const document = { ...createDefaultProject(), name: title };
+    const response = await f.library('projects', owner, { title, project: document });
+    assert.equal(response.status, 201);
+    return (await response.json()).project;
+  }
+  const original = await create('Shared template');
+  const archived = await create('Archived template');
+  assert.equal((await f.library(`projects/${archived.id}/archive`, owner, { baseRevision: 1 })).status, 200);
+  const list = async cookie => (await (await f.library('projects', cookie)).json()).projects;
+  assert.deepEqual((await list(customer)).map(project => [project.id, project.openAsDraft]), [[original.id, true]]);
+  assert.equal(await f.db.prepare('SELECT count(*) AS count FROM projects').first('count'), 2);
+  assert.equal((await f.library(`projects/${original.id}`, customer)).status, 404);
+  assert.equal((await f.library(`projects/${archived.id}/open-draft`, customer, {})).status, 404);
+  assert.equal((await f.library('backup', customer)).status, 403);
+
+  const opened = await Promise.all([customer, anotherComputer].map(async cookie => {
+    const response = await f.library(`projects/${original.id}/open-draft`, cookie, {});
+    assert.equal(response.status, 200, await response.clone().text());
+    return (await response.json()).project;
+  }));
+  const id = opened[0].id;
+  assert.equal(opened[1].id, id);
+  assert.notEqual(id, original.id);
+  assert.equal(await f.db.prepare('SELECT count(*) AS count FROM project_assignments').first('count'), 0);
+  assert.deepEqual((await list(anotherComputer)).map(project => project.id), [id]);
+  const later = await create('New shared template');
+  assert.equal((await list(customer)).some(project => project.id === later.id && project.openAsDraft), true);
+
+  const draft = (await (await f.library(`projects/${id}`, anotherComputer)).json()).project;
+  const document = { ...draft.document, name: 'Private edit' };
+  assert.equal((await f.library(`projects/${original.id}`, customer, { baseRevision: 1, project: document }, 'PUT')).status, 404);
+  assert.equal((await f.library(`projects/${id}`, customer, { baseRevision: 1, project: document }, 'PUT')).status, 200);
+  assert.equal((await f.library(`projects/${id}/revisions/1/restore`, anotherComputer, { baseRevision: 2 })).status, 200);
+  const restored = (await (await f.library(`projects/${id}`, customer)).json()).project;
+  assert.equal(restored.revision, 3);
+  assert.equal(restored.document.name, 'Shared template');
+  assert.equal((await (await f.library(`projects/${original.id}`, owner)).json()).project.revision, 1);
+
+  const distinct = cookieFrom(await google({
+    ...person, email: 'different@gmail.com', subject: 'mandala-different', google_subject: 'google-different',
+  }));
+  assert.equal((await f.library(`projects/${id}`, distinct)).status, 404);
+  assert.equal((await f.library(`projects/${id}/open-draft`, distinct, {})).status, 404);
+  assert.deepEqual((await list(distinct)).map(project => project.id).sort(), [later.id, original.id].sort());
+
+  f.env.STUDIO_OPEN_LIBRARY_ENABLED = 'false';
+  assert.deepEqual(await list(customer), []);
+  assert.equal((await f.library(`projects/${id}`, customer)).status, 404);
+  assert.equal((await f.library(`projects/${original.id}/open-draft`, customer, {})).status, 404);
+  const assignment = await f.library(`accounts/${visitors.results[0].account_id}/assignments`, owner, { projectId: original.id });
+  assert.equal((await assignment.json()).assignment.draftProjectId, id);
+  assert.deepEqual((await list(customer)).map(project => project.id), [id]);
+  const rejected = await google({ ...person, email: 'yet-another@gmail.com', subject: 'new-mandala', google_subject: 'new-google' });
+  assert.equal(rejected.headers.get('location'), '/?lwSignIn=error');
+  f.env.STUDIO_OPEN_LIBRARY_ENABLED = 'true';
+  const laterDraft = (await (await f.library(`projects/${later.id}/open-draft`, customer, {})).json()).project;
+  assert.equal((await f.library(`projects/${later.id}/archive`, owner, { baseRevision: 1 })).status, 200);
+  assert.equal((await list(customer)).some(project => project.id === laterDraft.id), false);
+  assert.equal((await f.library(`projects/${laterDraft.id}`, customer)).status, 404);
+  assert.equal((await f.library(`projects/${laterDraft.id}/revisions/1/restore`, customer, { baseRevision: 1 })).status, 404);
+  await f.accountStore.setAccountStatus({ id: visitors.results[0].account_id, status: 'disabled' });
+  assert.equal((await google(person)).headers.get('location'), '/?lwSignIn=error');
+  assert.equal((await f.library('projects', customer)).status, 401);
 });

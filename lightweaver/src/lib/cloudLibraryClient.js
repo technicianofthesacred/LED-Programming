@@ -393,6 +393,11 @@ export function createCloudLibraryClient({
       return resultField(result.payload, 'project', isProjectMetadata, result.status);
     },
 
+    async openCustomerDraft(id) {
+      const result = await send(`projects/${encodeURIComponent(id)}/open-draft`, { method: 'POST', body: {} });
+      return resultField(result.payload, 'project', isDraftMetadata, result.status);
+    },
+
     async readProject(id) {
       const result = await send(`projects/${encodeURIComponent(id)}`);
       const project = resultField(result.payload, 'project', value => (

@@ -1,3 +1,4 @@
+import { studioOpenLibraryEnabled } from './openLibraryPolicy.js';
 import { createLibraryBackup } from './backup.js';
 import {
   DEFAULT_MAX_BACKUP_BYTES,
@@ -98,6 +99,7 @@ function mutationStatement(db, {
 export function createD1R2LibraryStore(env, options = {}) {
   if (!env?.PROJECTS_DB || !env?.PROJECT_BLOBS) return null;
   const db = env.PROJECTS_DB;
+  const openLibrary = studioOpenLibraryEnabled(env);
   const bucket = env.PROJECT_BLOBS;
   const maxBytes = Number.isFinite(options.maxBytes) && options.maxBytes > 0
     ? options.maxBytes
@@ -238,15 +240,36 @@ export function createD1R2LibraryStore(env, options = {}) {
     return row;
   }
 
-  async function customerHasAssignment(row, identity) {
+  function googleCustomerCondition(accountId) {
+    return `EXISTS (
+      SELECT 1 FROM accounts a JOIN account_sign_in_emails e ON e.account_id = a.id
+      WHERE a.id = ${accountId} AND a.role = 'customer' AND a.status = 'active'
+        AND e.google_subject IS NOT NULL AND e.mandala_subject IS NOT NULL
+    )`;
+  }
+
+  function customerDraftAccessCondition(draft) {
+    const assigned = `EXISTS (
+      SELECT 1 FROM project_assignments a
+      WHERE a.customer_account_id = ${draft}.draft_owner_account_id AND a.project_id = ${draft}.draft_of_project_id
+    )`;
+    if (!openLibrary) return assigned;
+    return `(${assigned} OR (${draft}.archived = 0 AND ${googleCustomerCondition(`${draft}.draft_owner_account_id`)}
+      AND EXISTS (
+        SELECT 1 FROM projects original
+        WHERE original.id = ${draft}.draft_of_project_id AND original.draft_of_project_id IS NULL
+          AND original.archived = 0 AND original.deleted_at IS NULL
+      )))`;
+  }
+
+  async function customerCanAccessDraft(row, identity) {
     if (identity?.role !== 'customer'
       || typeof identity.accountId !== 'string'
       || row.draft_owner_account_id !== identity.accountId
       || !row.draft_of_project_id) return false;
     return Boolean(await db.prepare(`
-      SELECT id FROM project_assignments
-      WHERE customer_account_id = ? AND project_id = ?
-    `).bind(identity.accountId, row.draft_of_project_id).first());
+      SELECT 1 FROM projects WHERE id = ? AND ${customerDraftAccessCondition('projects')}
+    `).bind(row.id).first());
   }
 
   async function projectRow(id, identity, capability = 'read') {
@@ -257,7 +280,7 @@ export function createD1R2LibraryStore(env, options = {}) {
     }
     if (identity?.role === 'owner'
       && (capability === 'read' || capability === 'history' || capability === 'delete')) return row;
-    const assigned = await customerHasAssignment(row, identity);
+    const assigned = await customerCanAccessDraft(row, identity);
     if (assigned && (capability === 'read' || capability === 'history' || capability === 'update')) {
       return row;
     }
@@ -285,23 +308,28 @@ export function createD1R2LibraryStore(env, options = {}) {
     if (identity?.role !== 'owner' && identity?.role !== 'worker' && identity?.role !== 'customer') {
       fail('forbidden', 'This library operation is not allowed.', 403);
     }
-    const visibility = identity.role === 'customer'
-      ? `p.draft_owner_account_id = ? AND p.draft_of_project_id IS NOT NULL
-          AND EXISTS (
-            SELECT 1 FROM project_assignments a
-            WHERE a.customer_account_id = ? AND a.project_id = p.draft_of_project_id
-          )`
+    const customer = identity.role === 'customer';
+    const open = customer && openLibrary && !archived;
+    const visibility = customer
+      ? `(p.draft_owner_account_id = ? AND p.draft_of_project_id IS NOT NULL AND ${customerDraftAccessCondition('p')})`
       : 'p.draft_of_project_id IS NULL';
-    const visibilityValues = identity.role === 'customer'
-      ? [identity.accountId, identity.accountId]
-      : [];
+    const originals = `p.draft_of_project_id IS NULL AND ${googleCustomerCondition('?')}
+      AND NOT EXISTS (
+        SELECT 1 FROM projects draft WHERE draft.draft_of_project_id = p.id
+          AND draft.draft_owner_account_id = ? AND draft.deleted_at IS NULL
+      )`;
+    const visibilityValues = open ? [identity.accountId, identity.accountId, identity.accountId]
+      : customer ? [identity.accountId] : [];
     const { results } = await db.prepare(`
       SELECT p.*, official.title AS official_title FROM projects p
       LEFT JOIN projects official ON official.id = p.draft_of_project_id
-      WHERE p.archived = ? AND p.deleted_at IS NULL AND ${visibility}
+      WHERE p.archived = ? AND p.deleted_at IS NULL AND (${visibility}${open ? ` OR (${originals})` : ''})
       ORDER BY p.updated_at DESC, p.id ASC
     `).bind(archived, ...visibilityValues).all();
-    return results.map(row => publicProject(row, { redactAudit: identity.role === 'customer' }));
+    return results.map(row => ({
+      ...publicProject(row, { redactAudit: customer }),
+      ...(open && !row.draft_of_project_id ? { openAsDraft: true } : {}),
+    }));
   }
 
   async function createProject({ title, project, actor, idempotencyKey }) {
@@ -392,6 +420,9 @@ export function createD1R2LibraryStore(env, options = {}) {
         )`
       : '';
     const reviewValues = reviewedDraft ? [reviewedDraft.id, reviewedDraft.revision] : [];
+    const customerDraftCondition = actor?.role === 'customer'
+      ? `AND draft_owner_account_id = ? AND ${customerDraftAccessCondition('projects')}` : '';
+    const customerDraftValues = actor?.role === 'customer' ? [actor.accountId] : [];
     await putBody(objectKey, details);
 
     const statements = [
@@ -401,19 +432,19 @@ export function createD1R2LibraryStore(env, options = {}) {
           project_version, created_at, editor
         )
         SELECT id, ?, archived, ?, ?, ?, ?, ?, ? FROM projects
-        WHERE id = ? AND current_revision = ? AND deleted_at IS NULL ${reviewCondition}
+        WHERE id = ? AND current_revision = ? AND deleted_at IS NULL ${reviewCondition} ${customerDraftCondition}
       `).bind(
         revision, objectKey, details.hash, details.bytes, document.version,
-        updatedAt, actorEmail(actor), id, baseRevision, ...reviewValues,
+        updatedAt, actorEmail(actor), id, baseRevision, ...reviewValues, ...customerDraftValues,
       ),
       db.prepare(`
         UPDATE projects SET
           title = ?, current_revision = ?, current_object_key = ?, current_hash = ?,
           current_bytes = ?, updated_at = ?, last_editor = ?
-        WHERE id = ? AND current_revision = ? AND deleted_at IS NULL ${reviewCondition}
+        WHERE id = ? AND current_revision = ? AND deleted_at IS NULL ${reviewCondition} ${customerDraftCondition}
       `).bind(
         cleanTitle, revision, objectKey, details.hash, details.bytes, updatedAt,
-        actorEmail(actor), id, baseRevision, ...reviewValues,
+        actorEmail(actor), id, baseRevision, ...reviewValues, ...customerDraftValues,
       ),
       mutationStatement(db, {
         actor,
@@ -435,7 +466,7 @@ export function createD1R2LibraryStore(env, options = {}) {
       cleanup: [objectKey],
       idempotencyKey,
       onConflict: async () => {
-        if ((await rawProjectRow(id)).current_revision !== baseRevision) return true;
+        if ((await projectRow(id, actor, 'update')).current_revision !== baseRevision) return true;
         if (!reviewedDraft) return false;
         const reviewed = await anyProjectRow(reviewedDraft.id);
         return !reviewed
@@ -650,11 +681,8 @@ export function createD1R2LibraryStore(env, options = {}) {
     const objectKey = `projects/${id}/revisions/${nextRevision}-${crypto.randomUUID()}.lw.json`;
     const isCustomer = actor?.role === 'customer';
     // Assignment can be removed while the revision body is read from R2.
-    const assignmentCondition = isCustomer ? `AND draft_owner_account_id = ? AND EXISTS (
-      SELECT 1 FROM project_assignments a
-      WHERE a.customer_account_id = projects.draft_owner_account_id
-        AND a.project_id = projects.draft_of_project_id
-    )` : '';
+    const assignmentCondition = isCustomer
+      ? `AND draft_owner_account_id = ? AND ${customerDraftAccessCondition('projects')}` : '';
     const assignmentValues = isCustomer ? [actor.accountId] : [];
     await putBody(objectKey, details);
     const statements = [
@@ -1120,15 +1148,7 @@ export function createD1R2LibraryStore(env, options = {}) {
     };
   }
 
-  async function assignCustomerProject({ targetAccount, projectId, actor, idempotencyKey }) {
-    requireOwner(actor, { native: true });
-    await unusedKey(idempotencyKey);
-    const customer = await activeCustomerAccount(targetAccount?.id);
-    const official = await rawProjectRow(projectId);
-    if (official.draft_of_project_id) fail('not_found', 'The requested project was not found.', 404);
-    const existing = await customerDraftRow(customer.id, official.id);
-    const assignedAt = timestamp();
-    const attemptId = crypto.randomUUID();
+  async function stageCustomerDraft({ official, customerId, actor, existing, assignedAt, automatic = false }) {
     let objectKey;
     let details;
     if (!existing) {
@@ -1152,6 +1172,7 @@ export function createD1R2LibraryStore(env, options = {}) {
         SELECT ?, embedded_project_id, title, 0, 1, ?, ?, ?, ?, ?, ?, ?, id, ?
         FROM projects
         WHERE id = ? AND deleted_at IS NULL AND draft_of_project_id IS NULL
+          ${automatic ? `AND archived = 0 AND current_revision = ? AND ${googleCustomerCondition('?')}` : ''}
           AND NOT EXISTS (
             SELECT 1 FROM projects draft
             WHERE draft.draft_of_project_id = ? AND draft.draft_owner_account_id = ?
@@ -1159,7 +1180,7 @@ export function createD1R2LibraryStore(env, options = {}) {
           )
       `).bind(
         draftId, objectKey, details.hash, details.bytes, assignedAt, assignedAt,
-        actorEmail(actor), actorEmail(actor), customer.id, official.id, official.id, customer.id,
+        actorEmail(actor), actorEmail(actor), customerId, official.id, ...(automatic ? [official.current_revision, customerId] : []), official.id, customerId,
       ));
       statements.push(db.prepare(`
         INSERT INTO project_revisions (
@@ -1172,9 +1193,78 @@ export function createD1R2LibraryStore(env, options = {}) {
       `).bind(
         objectKey, details.hash, details.bytes,
         JSON.parse(details.text).version, assignedAt, actorEmail(actor),
-        official.id, customer.id, objectKey,
+        official.id, customerId, objectKey,
       ));
     }
+    return { draftId, objectKey, statements };
+  }
+
+  async function requireOpenOriginal(projectId, actor) {
+    if (!openLibrary || actor?.role !== 'customer' || typeof actor.accountId !== 'string') {
+      fail('not_found', 'The requested project was not found.', 404);
+    }
+    const original = await db.prepare(`
+      SELECT * FROM projects WHERE id = ? AND draft_of_project_id IS NULL
+        AND archived = 0 AND deleted_at IS NULL AND ${googleCustomerCondition('?')}
+    `).bind(projectId, actor.accountId).first();
+    if (!original) fail('not_found', 'The requested project was not found.', 404);
+    return original;
+  }
+
+  async function openCustomerDraft({ projectId, actor, idempotencyKey }) {
+    const official = await requireOpenOriginal(projectId, actor);
+    const customerId = actor.accountId;
+    const existing = await customerDraftRow(customerId, official.id);
+    if (existing) {
+      await projectRow(existing.id, actor);
+      return publicProject(existing, { redactAudit: true });
+    }
+    await unusedKey(idempotencyKey);
+    const assignedAt = timestamp();
+    const attemptId = crypto.randomUUID();
+    const { objectKey, statements } = await stageCustomerDraft({
+      official, customerId, actor, existing, assignedAt, automatic: true,
+    });
+    statements.push(mutationStatement(db, {
+      actor, attemptId, idempotencyKey, timestamp: assignedAt, kind: 'open-customer-draft',
+      conditionSql: `EXISTS (
+        SELECT 1 FROM projects p JOIN projects draft ON draft.draft_of_project_id = p.id
+        WHERE p.id = ? AND p.archived = 0 AND p.deleted_at IS NULL
+          AND draft.draft_owner_account_id = ? AND draft.deleted_at IS NULL
+          AND ${googleCustomerCondition('draft.draft_owner_account_id')}
+      )`,
+      conditionValues: [official.id, customerId],
+    }));
+    try {
+      await guardedBatch(statements, {
+        attemptId,
+        cleanup: [objectKey],
+        idempotencyKey,
+        onConflict: async () => (await requireOpenOriginal(projectId, actor)).current_revision !== official.current_revision,
+      });
+    } catch (error) {
+      if (error?.code !== 'idempotency_conflict') throw error;
+    }
+    await cleanupUnreferencedObjects([objectKey]);
+    await requireOpenOriginal(projectId, actor);
+    const draft = await customerDraftRow(customerId, official.id);
+    if (!draft) fail('not_found', 'The requested project was not found.', 404);
+    await projectRow(draft.id, actor);
+    return publicProject(draft, { redactAudit: true });
+  }
+
+  async function assignCustomerProject({ targetAccount, projectId, actor, idempotencyKey }) {
+    requireOwner(actor, { native: true });
+    await unusedKey(idempotencyKey);
+    const customer = await activeCustomerAccount(targetAccount?.id);
+    const official = await rawProjectRow(projectId);
+    if (official.draft_of_project_id) fail('not_found', 'The requested project was not found.', 404);
+    const existing = await customerDraftRow(customer.id, official.id);
+    const assignedAt = timestamp();
+    const attemptId = crypto.randomUUID();
+    const { draftId, objectKey, statements } = await stageCustomerDraft({
+      official, customerId: customer.id, actor, existing, assignedAt,
+    });
     statements.push(db.prepare(`
       INSERT OR IGNORE INTO project_assignments (
         customer_account_id, project_id, assigned_by_account_id, created_at
@@ -1310,6 +1400,7 @@ export function createD1R2LibraryStore(env, options = {}) {
     exportBackup,
     importBackup,
     assignCustomerProject,
+    openCustomerDraft,
     unassignCustomerProject,
     listCustomerAssignments,
     listProjectDrafts,

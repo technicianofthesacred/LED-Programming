@@ -275,14 +275,16 @@ export function ProjectLibraryPanel({ googleOutcome, methods, methodsError, retr
                       <button type="button" className="btn ghost-sm" onClick={() => setRename(null)}>Cancel</button>
                     </div>
                   ) : <strong>{project.title}</strong>}
-                  {library.session.role === 'customer' && <em className="cloud-draft-label">Editing your draft</em>}
+                  {library.session.role === 'customer' && (
+                    <em className="cloud-draft-label">{project.openAsDraft ? 'Opens as your draft' : 'Editing your draft'}</em>
+                  )}
                   <span>{formatTime(project.updatedAt)}{library.session.role === 'customer' ? '' : ` · ${project.lastEditor || 'Unknown editor'}`} · revision {project.revision}</span>
                 </div>
                 <div className="cloud-project-actions">
                   <button type="button" className="btn ghost-sm" aria-label={`Open ${project.title}`} onClick={() => run(`open-${project.id}`, () => library.openProject(project))}>Open</button>
                   {library.session.role !== 'customer' && <button type="button" className="btn ghost-sm" onClick={() => setRename({ project, title: project.title })}>Rename</button>}
                   {library.session.role !== 'customer' && <button type="button" className="btn ghost-sm" onClick={() => run(`duplicate-${project.id}`, () => library.duplicateProject(project))}>Duplicate</button>}
-                  <button type="button" className="btn ghost-sm" onClick={() => beginHistory(project)}>History</button>
+                  {!project.openAsDraft && <button type="button" className="btn ghost-sm" onClick={() => beginHistory(project)}>History</button>}
                   {library.session.role !== 'customer' && <button type="button" className="btn ghost-sm" onClick={() => library.exportProject(project)}>Export</button>}
                   {library.session.role !== 'customer' && (project.archived ? (
                     <button type="button" className="btn ghost-sm" onClick={() => run(`unarchive-${project.id}`, () => library.unarchiveProject(project))}>Unarchive</button>

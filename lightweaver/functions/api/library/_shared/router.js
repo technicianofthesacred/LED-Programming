@@ -414,6 +414,15 @@ export async function handleLibraryRequest({
       return errorResponse(405, 'method_not_allowed', 'The method is not allowed for this route.', requestId);
     }
 
+    if (segments.length === 3 && segments[0] === 'projects' && segments[2] === 'open-draft') {
+      if (method !== 'POST') return errorResponse(405, 'method_not_allowed', 'The method is not allowed for this route.', requestId);
+      if (!store.openCustomerDraft) return errorResponse(404, 'not_found', 'The requested project was not found.', requestId);
+      const project = await store.openCustomerDraft({
+        projectId: segments[1], ...mutationContext(identity, requestId),
+      });
+      return jsonResponse({ project });
+    }
+
     if (segments.length === 3 && segments[0] === 'projects' && segments[2] === 'duplicate') {
       if (method !== 'POST') return errorResponse(405, 'method_not_allowed', 'The method is not allowed for this route.', requestId);
       if (identity.role === 'customer') {

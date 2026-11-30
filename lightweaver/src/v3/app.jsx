@@ -860,6 +860,10 @@ function Shell({ offlineUpdateController = null }) {
   const lastProjectSnapshotRef = useRef('');
   const lastProjectEditAtRef = useRef(0);
   const cloudLibrary = useCloudLibrary();
+  const activeSavedCloudProjects = useMemo(
+    () => cloudLibrary.activeProjects.filter(project => !project.openAsDraft),
+    [cloudLibrary.activeProjects],
+  );
   const browserAssociationRef = useRef(null);
   const latestProjectSaveStateRef = useRef(null);
   latestProjectSaveStateRef.current = {
@@ -2612,7 +2616,7 @@ function Shell({ offlineUpdateController = null }) {
         cardHost: cardLink.host || cardStatus.host,
         serializeProject,
         projectGeneration: projectLifecycle.generation,
-        activeCloudProjects: cloudLibrary.activeProjects,
+        activeCloudProjects: activeSavedCloudProjects,
         browserProjects: cloudLibrary.browserProjects,
         readBrowserProjects: listProjectLibraryRecords,
         readCloudProject: cloudLibrary.readCardProjectCandidate,
@@ -2669,7 +2673,7 @@ function Shell({ offlineUpdateController = null }) {
               replaceProject={replaceProject}
               currentProject={serializeProject()}
               projectGeneration={projectLifecycle.generation}
-              activeCloudProjects={cloudLibrary.activeProjects}
+              activeCloudProjects={activeSavedCloudProjects}
               browserProjects={cloudLibrary.browserProjects}
               readBrowserProjects={listProjectLibraryRecords}
               readCloudProject={cloudLibrary.readCardProjectCandidate}

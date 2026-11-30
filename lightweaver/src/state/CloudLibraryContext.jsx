@@ -1337,10 +1337,14 @@ export function CloudLibraryProvider({ children, client: suppliedClient }) {
     const authToken = captureAuthenticatedSession();
     if (!authToken) return { ok: false, reason: 'stale-session' };
     const id = typeof projectOrId === 'string' ? projectOrId : projectOrId.id;
+    const openAsDraft = projectOrId?.openAsDraft === true;
     const operation = ++openOperationRef.current;
     const capturedMarker = projectMarker(lifecycleRef.current);
     try {
-      const remote = await client.readProject(id);
+      const draft = openAsDraft ? await client.openCustomerDraft(id) : null;
+      if (!authenticatedSessionIsCurrent(authToken) || operation !== openOperationRef.current) return { ok: false, reason: 'superseded' };
+      const remote = await client.readProject(draft?.id || id);
+      if (draft) await refreshProjects();
       if (!authenticatedSessionIsCurrent(authToken) || operation !== openOperationRef.current) return { ok: false, reason: 'superseded' };
       const currentMarker = projectMarker(lifecycleRef.current);
       const changedDuringRead = markerKey(currentMarker) !== markerKey(capturedMarker);
@@ -1362,7 +1366,7 @@ export function CloudLibraryProvider({ children, client: suppliedClient }) {
       const normalized = operation === openOperationRef.current && authenticatedSessionIsCurrent(authToken) ? handleLibraryError(error) : normalizeError(error);
       return { ok: false, error: normalized };
     }
-  }, [associateOpenedProject, authenticatedSessionIsCurrent, captureAuthenticatedSession, client, handleLibraryError, requestReplacementConfirmation]);
+  }, [associateOpenedProject, authenticatedSessionIsCurrent, captureAuthenticatedSession, client, handleLibraryError, refreshProjects, requestReplacementConfirmation]);
 
   const openMatchingCardProject = useCallback(async (projectOrId, evidence, {
     expectedRevision,

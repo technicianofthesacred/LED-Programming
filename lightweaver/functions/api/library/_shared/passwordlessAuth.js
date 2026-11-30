@@ -1,5 +1,6 @@
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { normalizeSignInEmail } from './accountStore.js';
+import { studioOpenLibraryEnabled } from './openLibraryPolicy.js';
 
 const CODE_TTL_MS = 10 * 60_000;
 const RESEND_DELAY_MS = 60_000;
@@ -168,7 +169,7 @@ async function verifyGoogleIdentity({ requestUrl, env, flow, code, googleJwks, f
   return { email, subject: payload.sub };
 }
 
-function createPasswordlessAuth(env, options) {
+function createPasswordlessAuth(env, options, accountStore) {
   const db = env.PROJECTS_DB;
   const now = options.now || Date.now;
   const fetchImpl = options.providerFetch || globalThis.fetch;
@@ -218,7 +219,7 @@ function createPasswordlessAuth(env, options) {
       )
       SELECT ?, a.id, a.session_generation, ?, ?, ?, 0, 0
       FROM account_sign_in_emails AS e JOIN accounts AS a ON a.id = e.account_id
-      WHERE e.email = ? AND a.status = 'active'
+      WHERE e.email = ? AND a.status = 'active' AND a.password_hash <> 'google-only'
       ON CONFLICT(email_hash) DO UPDATE SET
         account_id = excluded.account_id, account_generation = excluded.account_generation,
         code_hash = excluded.code_hash, expires_at = excluded.expires_at,
@@ -248,6 +249,7 @@ function createPasswordlessAuth(env, options) {
           SELECT 1 FROM account_sign_in_emails AS e JOIN accounts AS a ON a.id = e.account_id
           WHERE e.email = ? AND a.id = account_email_challenges.account_id
             AND a.session_generation = account_email_challenges.account_generation AND a.status = 'active'
+            AND a.password_hash <> 'google-only'
         )
       RETURNING account_id, account_generation, consumed
     `).bind(codeHash, emailHash, now(), MAX_CODE_ATTEMPTS, email).first();
@@ -307,8 +309,17 @@ function createPasswordlessAuth(env, options) {
     const validSubject = value => typeof value === 'string' && value.trim().length > 0 && value.length <= 255;
     if (identity.email_verified !== true || !email || !validSubject(subject)
       || (googleSubject !== null && !validSubject(googleSubject))) return null;
-    // Reuse the approved Studio account and bind its stable identity on first
-    // sign-in. The provider cannot assign a role or create an account.
+    if (googleSubject && studioOpenLibraryEnabled(env)
+      && !await db.prepare('SELECT 1 FROM account_sign_in_emails WHERE email = ?').bind(email).first()) {
+      try {
+        await accountStore.createPasswordlessAccount({
+          email, displayName: email.split('@')[0].slice(0, 80),
+        }, { subject, googleSubject });
+      } catch (error) {
+        // A concurrent signup may have won. The binding below still must match.
+        if (error?.code !== 'email_taken') throw error;
+      }
+    }
     const [linked, login] = await db.batch([
       db.prepare(`
         UPDATE account_sign_in_emails SET mandala_subject = ?, google_subject = COALESCE(google_subject, ?)
@@ -364,7 +375,7 @@ function createPasswordlessAuth(env, options) {
 
 const PASSWORDLESS_PATHS = new Set(['methods', 'google/start', 'google/callback', 'mandala/callback', 'email/start', 'email/verify']);
 
-export async function handleStudioPasswordless({ context, options, segments, readJson, jsonResponse, errorResponse, openSession }) {
+export async function handleStudioPasswordless({ context, options, segments, readJson, jsonResponse, errorResponse, openSession, accountStore }) {
   const path = segments.join('/');
   if (!PASSWORDLESS_PATHS.has(path)) return null;
   const { request, env } = context;
@@ -379,7 +390,7 @@ export async function handleStudioPasswordless({ context, options, segments, rea
   if (viaMandala || path.startsWith('google/')) {
     if (!methods.google || (viaMandala && env.STUDIO_MANDALA_SIGN_IN_ENABLED !== 'true')) return studioReturn(false);
     try {
-      const auth = createPasswordlessAuth(env, options);
+      const auth = createPasswordlessAuth(env, options, accountStore);
       if (path === 'google/start') return await auth.startGoogle(request, requestUrl);
       const result = await auth.finishGoogle(request, requestUrl, viaMandala);
       if (!result) return studioReturn(false);
@@ -396,7 +407,7 @@ export async function handleStudioPasswordless({ context, options, segments, rea
   const body = await readJson(request);
   const email = normalizeSignInEmail(body.email);
   if (!email) return errorResponse(400, 'invalid_email', 'Enter a valid email address.');
-  const auth = createPasswordlessAuth(env, options);
+  const auth = createPasswordlessAuth(env, options, accountStore);
   if (path === 'email/start') {
     await auth.requestEmailCode(request, email, context.waitUntil?.bind(context));
     return jsonResponse({ accepted: true }, 202);
