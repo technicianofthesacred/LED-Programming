@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import {
   CARD_HOST_CHANGED_EVENT,
   CARD_CONNECTION_MISS_LIMIT,
+  connectCardStatus,
   discoverCardStatus,
   readStoredCardHost,
   reduceCardConnectionState,
@@ -59,15 +60,19 @@ export function useCardStatus({
     setState(prev => ({ ...prev, checking: true, reconnecting: true, error: null }));
     const generation = ++requestGeneration.current;
     const context = contextKey();
+    const disconnectGeneration = getCardLinkState().disconnectGeneration;
     connectFlight.current = generation;
     try {
-      const result = await discoverCardStatus({
+      const result = await connectCardStatus({
         preferredHost: preferredHost || readStoredCardHost(),
         expectedCard: readPersistedCardIdentity(),
         timeoutMs: Math.max(timeoutMs, 12000),
-        persist: false,
+        isCurrent: () => generation === requestGeneration.current && context === contextKey(),
       });
-      if (generation !== requestGeneration.current || context !== contextKey()) return { ...result, superseded: true };
+      if (result.superseded) return result;
+      if (connectFlight.current !== generation || getCardLinkState().disconnectGeneration !== disconnectGeneration) {
+        return { ...result, superseded: true };
+      }
       setState(prev => reduceCardConnectionState(prev, { ...result, allowAdopt: false }, { now: Date.now(), missLimit }));
       return result;
     } finally {

@@ -244,6 +244,39 @@ test('a paired station IP precedes its mDNS name on reconnect', () => {
   assert.ok(hosts.indexOf('192.168.18.50') < hosts.indexOf('lightweaver.local'));
 });
 
+test('explicit Connect remembers the exact preferred route only while its request is current', async () => {
+  const browser = fakeBrowser('', 'lightweaver.local');
+  await withFakeBrowser(browser, async () => {
+    cardConnection.bootstrapCardHostFromLocation();
+    const expectedCard = { version: 1, id: 'lw-gallery' };
+    browser.window.localStorage.setItem('lw_card_identity_v1', JSON.stringify(expectedCard));
+    const preferredHost = '192.168.18.71';
+    let current = true;
+    let requestStarted;
+    const request = new Promise(resolve => { requestStarted = resolve; });
+    const status = { cardId: expectedCard.id };
+    const options = { preferredHost, expectedCard, isCurrent: () => current };
+    const pending = cardConnection.connectCardStatus({ ...options, fetchImpl: url => {
+      if (new URL(url).hostname !== preferredHost) throw new Error('offline');
+      return new Promise(resolve => { requestStarted(resolve); });
+    } });
+    const reply = await request;
+    current = false;
+    reply({ ok: true, json: async () => status });
+    assert.equal((await pending).superseded, true);
+    assert.equal(cardConnection.readStoredCardHost(), 'lightweaver.local');
+
+    current = true;
+    const result = await cardConnection.connectCardStatus({ ...options, fetchImpl: async url => {
+      if (new URL(url).hostname !== preferredHost) throw new Error('offline');
+      return { ok: true, json: async () => status };
+    } });
+    assert.equal(result.host, preferredHost);
+    assert.equal(cardConnection.readStoredCardHost(), preferredHost);
+    assert.equal(JSON.parse(browser.window.localStorage.getItem('lw_card_identity_v1')).address, preferredHost);
+  });
+});
+
 test('verified host persistence refuses another card and setup AP address', async () => {
   const browser = fakeBrowser('', 'lightweaver.local');
   await withFakeBrowser(browser, () => {

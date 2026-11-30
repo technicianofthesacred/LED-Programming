@@ -217,6 +217,17 @@ test('reports an exact wrong-card result without silently adopting it', () => {
   });
 });
 
+test('offers deliberate reconnect separately from failed card checks', () => {
+  const input = { intent: 'working-card', rememberedCard: { id: 'lw-gallery' }, setupNetwork: true };
+  const disconnected = nextCardConnectionAction({ ...input, link: { state: 'disconnected', reason: 'disconnected-by-user' } });
+  assert.equal(disconnected.route, 'reconnect-disconnected-card');
+  assert.equal(disconnected.primaryLabel, 'Reconnect this card');
+  const failed = nextCardConnectionAction({ ...input, setupNetwork: false, link: { state: 'disconnected', reason: 'no-answer' } });
+  assert.equal(failed.title, 'Check the card and try again');
+  const setup = nextCardConnectionAction({ ...input, intent: 'factory-beacon', link: { state: 'disconnected', reason: 'disconnected-by-user' } });
+  assert.equal(setup.route, 'setup-network');
+});
+
 test('turns bounded transient link failures into a retryable state', () => {
   for (const reason of ['no-answer', 'card-page-closed']) {
     const result = nextCardConnectionAction({

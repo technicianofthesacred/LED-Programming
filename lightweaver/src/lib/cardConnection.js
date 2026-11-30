@@ -397,6 +397,14 @@ export async function discoverCardStatus({
   }
 }
 
+// Explicit Connect remembers its verified route before returning. Only the
+// caller can tell whether the request survived disconnect or replacement.
+export async function connectCardStatus({ isCurrent, expectedCard, ...options }) {
+  const found = await discoverCardStatus({ ...options, expectedCard, persist: false });
+  if (!isCurrent()) return { ...found, superseded: true };
+  return persistSelectedWinner(found, { persist: true, expectedCard });
+}
+
 export function reduceCardConnectionState(previous = {}, result = {}, {
   now = Date.now(),
   missLimit = CARD_CONNECTION_MISS_LIMIT,
