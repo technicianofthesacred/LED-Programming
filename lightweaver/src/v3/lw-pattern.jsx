@@ -4123,17 +4123,21 @@ function writeSectionDisplayOrder(projectId, ids) {
                       );
                     })}
                     {!filtered.length && <p style={{ color: "var(--text-faint)", fontSize: 13, gridColumn: "1 / -1", padding: 20 }}>No chip patterns match this search.</p>}
+                    {/* The sentinel lives inside the scrolling grid, so reaching
+                        the end of the patterns is what brings it into view. Left
+                        outside, it sat permanently on screen under the grid and
+                        scrolling never loaded more. */}
+                    {filtered.length > visibleCount &&
+                      <div className="pm-showmore" ref={patternSentinelRef} data-testid="patterns-sentinel">
+                        <button type="button" className="btn ghost-sm" data-testid="patterns-show-more" onClick={() => setVisibleCount((c) => c + PATTERN_PAGE)}>
+                          Show {Math.min(PATTERN_PAGE, filtered.length - visibleCount)} more
+                        </button>
+                        <button type="button" className="pm-showall" data-testid="patterns-show-all" onClick={() => setVisibleCount(filtered.length)}>
+                          Show all {filtered.length}
+                        </button>
+                      </div>
+                    }
                   </div>
-                  {filtered.length > visibleCount &&
-                    <div className="pm-showmore" ref={patternSentinelRef} data-testid="patterns-sentinel">
-                      <button type="button" className="btn ghost-sm" data-testid="patterns-show-more" onClick={() => setVisibleCount((c) => c + PATTERN_PAGE)}>
-                        Show {Math.min(PATTERN_PAGE, filtered.length - visibleCount)} more
-                      </button>
-                      <button type="button" className="pm-showall" data-testid="patterns-show-all" onClick={() => setVisibleCount(filtered.length)}>
-                        Show all {filtered.length}
-                      </button>
-                    </div>
-                  }
                   </div>}
                   <div role="tabpanel" id={stackLibraryPanelId('lighting-library', libraryTab === 'stacks' ? 'patterns' : 'stacks')} hidden />
                 </div>

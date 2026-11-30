@@ -467,3 +467,4 @@
   .pm.pm-workspace.pm-studio[data-section-scale="large"] .pm-section-group[data-group-kind="family"] .pm-section-entry.has-fill .pm-section-identity strong { padding-inline: 4px; }
   .pm.pm-workspace.pm-studio[data-section-scale="large"] .pm-section-group[data-group-kind="family"] .pm-section-entry.has-fill .pm-section-grip { flex-basis: 10px; }
 }
+.pm.pm-workspace.pm-studio .pm-cards > .pm-showmore { grid-column: 1 / -1; margin: 4px 0 2px; }
