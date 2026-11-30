@@ -20,9 +20,9 @@ concurrency:
 jobs:
   launch:
     runs-on: ubuntu-24.04
-    # Run 46478327162 reached 475 of 699 serial UI cases at the 75-minute limit.
-    # Allow time for the remaining UI cases, the 144-case matrix, and build checks.
-    timeout-minutes: 120
+    # Run 46501581763 reported 627 of 710 serial UI cases at the 120-minute limit.
+    # Allow time for the remaining UI cases, the serial 144-case matrix, and build checks.
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
