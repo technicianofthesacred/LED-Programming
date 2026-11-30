@@ -276,9 +276,10 @@ globalThis.window = {
   },
   opener: bridgeWindow,
   localStorage: {
-    getItem: key => key === 'lw_card_identity_v1'
-      ? JSON.stringify({ version: 1, id: 'lw-installer-test' })
-      : 'lightweaver.local',
+    getItem: key => ({
+      lw_card_identity_v1: JSON.stringify({ version: 1, id: 'lw-installer-test' }),
+      lw_chip_card_host: 'lightweaver.local',
+    })[key] ?? null,
     setItem: () => {},
   },
   addEventListener(type, listener) {
