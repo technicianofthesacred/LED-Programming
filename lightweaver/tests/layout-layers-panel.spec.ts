@@ -115,3 +115,129 @@ test('importing a four-layer SVG into an empty piece wires each layer to its own
   expect(new Set(ids).size).toBe(4);
   await expect(page.getByTestId('artwork-create-all-strips')).toBeHidden();
 });
+
+test('a playlist entry names its arrangement, and that arrangement tab counts it', async ({ page }) => {
+  await openArrange(page);
+  await addArrangement(page, 'Second');
+  const firstName = await page.getByTestId('arrangement-tabs').locator('[role="tab"] .arr-tab-name').first().innerText();
+
+  await page.evaluate(() => { window.location.hash = '#screen=playlist'; });
+  const tile = page.locator('.pl-pattern-tile:not(.is-added)').first();
+  await expect(tile).toBeVisible();
+  const label = await tile.locator('.pl-chip-nm').innerText();
+  await tile.click();
+
+  // The new entry remembers the arrangement that was open.
+  const row = page.locator('.pl-row').filter({ hasText: label });
+  const picker = row.locator('select[data-testid^="playlist-arrangement-"]');
+  await expect(picker).toBeVisible();
+  await expect(picker.locator('option:checked')).toHaveText('Second');
+
+  await picker.selectOption({ label: firstName });
+  await expect(picker.locator('option:checked')).toHaveText(firstName);
+
+  await page.evaluate(() => { window.location.hash = '#screen=layout'; });
+  await expect(page.getByTestId('layers-panel')).toBeVisible();
+  const counted = tab(page, firstName).locator('[data-testid^="grouping-uses-"]');
+  await expect(counted).toHaveText('▸1');
+  await expect(counted).toHaveAttribute('title', 'Used by 1 playlist entry');
+  await expect(tab(page, 'Second').locator('[data-testid^="grouping-uses-"]')).toHaveCount(0);
+});
+
+test('Mirror halves splits a layer into Left and Right, links Right with a reversed mark, and one Undo removes both', async ({ page }) => {
+  await page.goto('/#screen=layout', { waitUntil: 'domcontentloaded' });
+  await page.evaluate(() => localStorage.clear());
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.setInputFiles('input[accept=".svg"]', {
+    name: 'four-layers.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(FOUR_LAYER_ARTWORK),
+  });
+  await expect(page.getByTestId('mode-wiring')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByTestId('mode-arrange').click();
+  await expect(page.getByTestId('layers-panel')).toBeVisible();
+
+  // The first layer holds two strips, one left and one right of centre, both drawn left to right.
+  const layerRow = page.locator('.lyr-scroll [data-testid^="layer-row-"]').first();
+  await expect(layerRow).toBeVisible();
+  await layerRow.click({ button: 'right' });
+  await page.getByTestId('layer-menu-mirror-halves').click();
+
+  const left = page.locator('.lyr-scroll [data-testid^="layer-row-"]').filter({ has: page.locator('.lyr-layer-name', { hasText: /^Left$/ }) });
+  const right = page.locator('.lyr-scroll [data-testid^="layer-row-"]').filter({ has: page.locator('.lyr-layer-name', { hasText: /^Right$/ }) });
+  await expect(left).toHaveCount(1);
+  await expect(right).toHaveCount(1);
+  await expect(right.locator('[data-testid^="layer-mirror-mark-"]')).toHaveAttribute('data-flip', 'true');
+
+  await page.getByTitle(/Undo/).first().click();
+  await expect(left).toHaveCount(0);
+  await expect(right).toHaveCount(0);
+});
+
+// A finger cannot drag a row the way a mouse does: the browser would scroll. So it presses and
+// holds. These tests drive that with synthetic touch pointer events on the row, which holds the
+// pointer capture and so hears the moves and the release.
+async function touchEvent(page: any, testId: string, type: 'pointerdown' | 'pointermove' | 'pointerup', point: { dx?: number; y: number }) {
+  await page.evaluate(({ testId: id, type: kind, point: where }: any) => {
+    const target = document.querySelector(`[data-testid="${id}"]`) as HTMLElement;
+    const box = target.getBoundingClientRect();
+    const x = box.left + (where.dx ?? 40);
+    target.dispatchEvent(new PointerEvent(kind, {
+      pointerType: 'touch', isPrimary: true, bubbles: true, cancelable: true, pointerId: 41,
+      button: kind === 'pointermove' ? -1 : 0, buttons: kind === 'pointerup' ? 0 : 1, clientX: x, clientY: where.y,
+    }));
+  }, { testId, type, point });
+}
+async function arrangeFourLayers(page: any) {
+  await page.goto('/#screen=layout', { waitUntil: 'domcontentloaded' });
+  await page.evaluate(() => localStorage.clear());
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.setInputFiles('input[accept=".svg"]', {
+    name: 'four-layers.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(FOUR_LAYER_ARTWORK),
+  });
+  await expect(page.getByTestId('mode-wiring')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByTestId('mode-arrange').click();
+  await expect(page.getByTestId('layers-panel')).toBeVisible();
+  const rows = page.locator('.lyr-scroll [data-testid^="layer-row-"]');
+  await expect(rows).toHaveCount(4);
+  return rows;
+}
+
+test.describe('a finger picks rows up by holding', () => {
+  test.use({ hasTouch: true });
+
+  test('holding a layer row and dragging above the first reorders; a quick swipe does not', async ({ page }) => {
+    const rows = await arrangeFourLayers(page);
+    const names = () => page.locator('.lyr-scroll [data-testid^="layer-row-"] .lyr-layer-name').allInnerTexts();
+    const before = await names();
+    const second = await rows.nth(1).getAttribute('data-testid');
+    const boxes = await rows.evaluateAll((items: HTMLElement[]) => items.map(item => { const r = item.getBoundingClientRect(); return { top: r.top, height: r.height }; }));
+    const startY = boxes[1].top + boxes[1].height / 2;
+
+    // A quick move is a scroll: nothing is picked up and nothing moves.
+    await touchEvent(page, second!, 'pointerdown', { y: startY });
+    for (const step of [1, 2, 3]) await touchEvent(page, second!, 'pointermove', { y: startY - 30 * step });
+    await touchEvent(page, second!, 'pointerup', { y: startY - 90 });
+    expect(await names()).toEqual(before);
+
+    // Held for longer than 350ms, then moved to the top edge of the first row.
+    await touchEvent(page, second!, 'pointerdown', { y: startY });
+    await page.waitForTimeout(450);
+    await expect(rows.nth(1)).toHaveAttribute('data-held', 'true');
+    const targetY = boxes[0].top + 3;
+    for (let step = 1; step <= 6; step += 1) {
+      await touchEvent(page, second!, 'pointermove', { y: startY + ((targetY - startY) * step) / 6 });
+    }
+    await touchEvent(page, second!, 'pointerup', { y: targetY });
+    await expect.poll(async () => (await names())[0]).toBe(before[1]);
+  });
+
+  test('holding a layer row and lifting without moving opens its menu', async ({ page }) => {
+    const rows = await arrangeFourLayers(page);
+    const first = await rows.nth(0).getAttribute('data-testid');
+    const box = await rows.nth(0).boundingBox();
+    const y = box!.y + box!.height / 2;
+    await touchEvent(page, first!, 'pointerdown', { y });
+    await page.waitForTimeout(450);
+    await touchEvent(page, first!, 'pointerup', { y });
+    await expect(page.getByTestId('layer-menu')).toBeVisible();
+  });
+});

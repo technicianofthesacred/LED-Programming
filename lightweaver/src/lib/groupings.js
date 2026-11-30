@@ -588,6 +588,54 @@ export function setLayerMirrorFlip(state, groupingId, layerId, flip) {
   });
 }
 
+// Splits one layer's strips into two new sublayers and links the second to
+// mirror the first, as one state change. `first` and `second` are strip ids in
+// the order they should play; strips not listed stay where they are. The two
+// layers take the place of the first strip moved. Same state back (null ids)
+// when the layer is missing, is a mirror or sits inside one, or a side has no
+// strip in the layer.
+export function mirrorLayerHalves(state, groupingId, layerId, { first = [], second = [], names = [], flip = false } = {}) {
+  const none = { state, firstId: null, secondId: null };
+  const grouping = state.groupings.find(item => item.id === groupingId);
+  const layer = grouping && findLayer(grouping, layerId);
+  if (!layer) return none;
+  if ((pathTo(grouping.layers, layerId) || []).some(item => item.mirrorOf)) return none;
+  const inside = new Set(stripIdsIn(layer));
+  const seen = new Set();
+  const take = ids => (Array.isArray(ids) ? ids : []).filter(id => {
+    if (typeof id !== 'string' || !inside.has(id) || seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
+  const firstIds = take(first);
+  const secondIds = take(second);
+  if (!firstIds.length || !secondIds.length) return none;
+  const taken = recordLayerIds(state);
+  const firstId = uniqueId('l', taken);
+  const secondId = uniqueId('l', new Set([...taken, firstId]));
+  const label = (index, fallback) => text(names?.[index]) || fallback;
+  const half = (id, name, ids, extra) => ({ id, name, mirrorOf: null, look: null, ...extra, children: ids.map(stripId => ({ stripId })) });
+  const pair = [
+    half(firstId, label(0, 'Left'), firstIds, {}),
+    half(secondId, label(1, 'Right'), secondIds, { mirrorOf: firstId, ...(flip === true ? { mirrorFlip: true } : {}) }),
+  ];
+  let placed = false;
+  const walk = list => {
+    const out = [];
+    for (const node of list) {
+      if (isStrip(node)) {
+        if (!seen.has(node.stripId)) { out.push(node); continue; }
+        if (!placed) { placed = true; out.push(...pair); }
+        continue;
+      }
+      out.push({ ...node, children: walk(node.children) });
+    }
+    return out;
+  };
+  const layers = updateLayer(grouping.layers, layerId, item => ({ ...item, children: walk(item.children) }));
+  return { state: withGrouping(state, groupingId, item => ({ ...item, layers: cleanMirrors(layers) })), firstId, secondId };
+}
+
 // ---- swatches: a pattern's settings live here, once, for everyone who uses it
 
 // One swatch as the UI reads it, or null for a custom id that does not exist.

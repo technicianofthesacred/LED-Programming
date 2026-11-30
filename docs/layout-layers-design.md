@@ -144,3 +144,12 @@ the whole lookup table: position k is found by walking the runs.
 - Automatic rule (`lib/mirrorDirection.js`): take the axis halfway between the two lines' centres, reflect the source's first-to-last direction across it, and flip the mirror when its own first-to-last direction runs against that reflection. Anything that cannot be judged (a line under 2 pixels, equal centres, perpendicular lines) is not flipped.
 - Studio applies the rule when the owner links two layers in the panel (the Mirror button, or Layer Options), in the same undo step as the link. Layer Options also has a Reverse checkbox to change it by hand.
 - A strip's own Reverse (its flip) stays a wiring fact about the strip. The mirror flag only changes how the mirror layer reads its source line.
+
+## Added: mirror halves
+
+- Right-click a layer, or select one layer and press the footer button (it then reads Mirror halves). One press, one undo step.
+- The layer's strips are split by the middle of their bounding box: left and right of a vertical line, else top and bottom of a horizontal one. A strip on the line stays where it is.
+- Two new sublayers (Left and Right, or Top and Bottom) take the place of the first strip moved. The second mirrors the first.
+- The direction is set by the same rule as the Mirror button (`lib/mirrorDirection.js`), so a reflection runs outward or inward on both sides.
+- Not offered for a layer that is a mirror, sits inside one, is locked, or whose strips do not fall into two sides.
+- Code: `lib/mirrorHalves.js` (`splitHalves`) and `mirrorLayerHalves` in `lib/groupings.js`.

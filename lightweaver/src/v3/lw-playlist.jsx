@@ -13,6 +13,8 @@ import { deriveCardAccess } from '../lib/cardAccess.js';
 import { openCardFlow } from '../lib/cardFlowEntry.js';
 import { useProject } from '../state/ProjectContext.jsx';
 import { REAL_PATTERN_BY_ID, adaptPattern, adaptSavedLook } from './v3-data.js';
+import { normalizeGroupings, selectGrouping } from '../lib/groupings.js';
+import { entryArrangementId, stampArrangement } from '../lib/playlistArrangements.js';
 import { CARD_PATTERN_BANK, getCardPatternById } from '../lib/cardPatternBank.js';
 import { CardPushError, cardStorageJson, readCardProjectEvidence, withCardReadRetry, CARD_READ_RETRY } from '../lib/cardPushClient.js';
 import { noteCardRestartPlanned, noteCardRestartSettled } from '../lib/cardLink.js';
@@ -204,11 +206,24 @@ function realPatternShape(patternId) {
       sectionTargets,
       standaloneController,
       setStandaloneController,
+      layoutGroupings,
+      updateLayoutGroupings,
       flushProjectAutosave,
       markCardLookConfirmed,
       markProjectInstalled,
       projectLifecycle,
     } = useProject();
+
+    // Arrangements: read on every render, but only offered when there are two or more.
+    const stripIdKey = (strips || []).map(strip => strip.id).join('|');
+    const arrangements = useMemo(() => normalizeGroupings(layoutGroupings, strips), [layoutGroupings, stripIdKey]); // eslint-disable-line react-hooks/exhaustive-deps
+    const hasArrangements = arrangements.groupings.length >= 2;
+    const stampNew = (entry) => stampArrangement(entry, arrangements, layoutGroupings);
+    // Entries a bulk add created, as opposed to the ones already in the playlist.
+    const stampAdded = (list) => {
+      const known = new Set(playlist.map(entry => entry.id));
+      return list.map(entry => (known.has(entry.id) ? entry : stampNew(entry)));
+    };
 
     const [host, setHost] = useState(readStoredCardHost);
     // Tracks the row last pushed live so the mockup's .is-live highlight stays
@@ -423,6 +438,13 @@ function realPatternShape(patternId) {
       writePlaylist(next);
     };
 
+    const setItemArrangement = (itemId, groupingId) => {
+      const next = playlist.map((item) => (
+        item.id === itemId ? { ...item, groupingId } : item
+      ));
+      writePlaylist(next);
+    };
+
     const setItemLengthDraft = (itemId, value) => {
       setLengthDrafts((current) => ({ ...current, [itemId]: value }));
     };
@@ -623,7 +645,15 @@ function realPatternShape(patternId) {
       const confirmed = item.type === 'combo'
         ? await previewSavedLookOnCard(savedLookById.get(item.lookId))
         : await previewPatternOnCard(item.patternId);
-      if (confirmed) setLive(item.id);
+      if (confirmed) {
+        setLive(item.id);
+        if (hasArrangements) {
+          const arrangementId = entryArrangementId(item, arrangements);
+          if (arrangementId && arrangementId !== arrangements.activeId) {
+            updateLayoutGroupings(selectGrouping(arrangements, arrangementId), { history: false });
+          }
+        }
+      }
     };
 
     const retryLatestPreview = () => {
@@ -915,7 +945,7 @@ function realPatternShape(patternId) {
     const addPattern = (patternId) => {
       if (recoveryPendingRef.current) return;
       if (playlistContainsPattern(playlist, patternId)) { void previewPatternOnCard(patternId); return; }
-      const item = makePatternPlaylistItem(patternId);
+      const item = stampNew(makePatternPlaylistItem(patternId));
       if (!item) return;
       if (writePlaylist([...playlist, item]) && canAuditionOnAdd(patternId)) {
         void previewPatternOnCard(patternId);
@@ -945,7 +975,7 @@ function realPatternShape(patternId) {
           targets: sectionCueTargets.map(target => ({ ...target, look: target.id === sectionCueId ? lit : dark })),
           sidesMirrored: false,
         });
-        const item = makeComboPlaylistItem(next.looks.at(-1));
+        const item = stampNew(makeComboPlaylistItem(next.looks.at(-1)));
         if (!writePlaylist([...playlist, item], next.looks)) {
           throw new Error('Check this project’s wiring before adding the cue.');
         }
@@ -963,7 +993,7 @@ function realPatternShape(patternId) {
           throw new Error('Update this look’s sections before adding it.');
         }
         const next = addProjectStacksToPlaylist(standaloneController, [savedLook.id]);
-        if (!writePlaylist(next.playlist)) throw new Error('Playlist change was refused. Check this project’s wiring before trying again.');
+        if (!writePlaylist(stampAdded(next.playlist))) throw new Error('Playlist change was refused. Check this project’s wiring before trying again.');
         setSelectedStackIds(current => current.filter(id => id !== savedLook.id));
         setStackFeedback(`${savedLook.label} added to playlist.`);
         if (connected) void previewSavedLookOnCard(savedLook, { onAdd: true });
@@ -982,7 +1012,7 @@ function realPatternShape(patternId) {
         }
         const next = addProjectStacksToPlaylist(standaloneController, orderedIds);
         const added = next.playlist.length - (standaloneController?.playlist?.length || 0);
-        if (!writePlaylist(next.playlist)) throw new Error('Playlist change was refused. Check this project’s wiring before trying again.');
+        if (!writePlaylist(stampAdded(next.playlist))) throw new Error('Playlist change was refused. Check this project’s wiring before trying again.');
         setSelectedStackIds([]);
         setStackFeedback(added ? `${added} ${added === 1 ? 'look' : 'looks'} added to playlist.` : 'Selected looks are already in the playlist.');
       } catch (error) {
@@ -992,7 +1022,7 @@ function realPatternShape(patternId) {
 
     const addSequence = (asset) => {
       if (recoveryPendingRef.current || !asset || playlistContainsSequence(playlist, asset.id)) return;
-      const item = makeSequencePlaylistItem(asset);
+      const item = stampNew(makeSequencePlaylistItem(asset));
       if (item) writePlaylist([...playlist, item]);
     };
 
@@ -1368,7 +1398,17 @@ function realPatternShape(patternId) {
                           {item.type !== 'pattern' && <span className="pl-row-summary">{item.type === 'sequence' ? `${recorded?.manifest?.fps || 24} fps recorded playback${recordingStore ? ` · ${recordingStore}` : ''}` : `${stackSummary?.sectionCount || 0} ${stackSummary?.sectionCount === 1 ? 'section' : 'sections'}`}</span>}
                           {recorded && <RecordedSequenceChoice asset={recorded} />}
                         </div>
-                        <div className="pl-actions">
+                        <div className={"pl-actions" + (hasArrangements ? " pl-actions--arr" : "")}>
+                          {hasArrangements && <select
+                            className="pl-arrangement"
+                            value={entryArrangementId(item, arrangements)}
+                            onChange={(e) => setItemArrangement(item.id, e.target.value)}
+                            disabled={recoveryPending}
+                            aria-label={`Arrangement for ${displayLabel}`}
+                            data-testid={`playlist-arrangement-${id}`}
+                          >
+                            {arrangements.groupings.map(arrangement => <option key={arrangement.id} value={arrangement.id}>{arrangement.name}</option>)}
+                          </select>}
                           <label className="pl-dwell">
                             <span className="sf-l">Length</span>
                             <input
