@@ -39,6 +39,13 @@ export function readProductionLibraryConfiguration(env = process.env) {
   if (mandala === 'true' && passwordless === 'true') values.STUDIO_MANDALA_SIGN_IN_ENABLED = mandala;
   else if (mandala && mandala !== 'false') invalid.push('STUDIO_MANDALA_SIGN_IN_ENABLED');
 
+  const openLibrary = env.STUDIO_OPEN_LIBRARY_ENABLED?.trim() || '';
+  if (openLibrary === 'true' && values.STUDIO_MANDALA_SIGN_IN_ENABLED === 'true') {
+    values.STUDIO_OPEN_LIBRARY_ENABLED = openLibrary;
+  } else if (openLibrary && openLibrary !== 'false') {
+    invalid.push('STUDIO_OPEN_LIBRARY_ENABLED');
+  }
+
   if (!nativeAuthReady) {
     invalid.push(...ACCESS_REQUIRED.filter(name => !values[name]));
   }

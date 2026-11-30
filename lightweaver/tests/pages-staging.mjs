@@ -253,6 +253,33 @@ const mandalaConfiguration = readProductionLibraryConfiguration({
 assert.match(productionWranglerToml(mandalaConfiguration), /^STUDIO_MANDALA_SIGN_IN_ENABLED = "true"$/m);
 assert.doesNotMatch(productionWranglerToml(passwordlessConfiguration), /^STUDIO_MANDALA_SIGN_IN_ENABLED/m);
 
+const openLibraryEnv = { ...productionConfiguration, ...accessConfiguration, STUDIO_OPEN_LIBRARY_ENABLED: 'true' };
+const openLibraryConfiguration = readProductionLibraryConfiguration({
+  ...openLibraryEnv,
+  STUDIO_PASSWORDLESS_AUTH_ENABLED: 'true',
+  STUDIO_MANDALA_SIGN_IN_ENABLED: 'true',
+});
+assert.match(productionWranglerToml(openLibraryConfiguration), /^STUDIO_OPEN_LIBRARY_ENABLED = "true"$/m);
+assert.doesNotMatch(productionWranglerToml(mandalaConfiguration), /^STUDIO_OPEN_LIBRARY_ENABLED/m);
+assert.doesNotMatch(productionWranglerToml(readProductionLibraryConfiguration({
+  ...openLibraryEnv,
+  STUDIO_OPEN_LIBRARY_ENABLED: 'false',
+})), /^STUDIO_OPEN_LIBRARY_ENABLED/m);
+assert.match(workflow, /STUDIO_OPEN_LIBRARY_ENABLED:\s*\$\{\{ vars\.STUDIO_OPEN_LIBRARY_ENABLED \}\}/);
+for (const signIn of [
+  { STUDIO_PASSWORDLESS_AUTH_ENABLED: 'true' },
+  { STUDIO_MANDALA_SIGN_IN_ENABLED: 'true' },
+]) {
+  assert.throws(
+    () => readProductionLibraryConfiguration({ ...openLibraryEnv, ...signIn }),
+    error => error instanceof ProductionLibraryConfigurationError && error.names.includes('STUDIO_OPEN_LIBRARY_ENABLED'),
+  );
+}
+assert.throws(
+  () => readProductionLibraryConfiguration({ ...openLibraryConfiguration, STUDIO_OPEN_LIBRARY_ENABLED: 'enabled' }),
+  error => error instanceof ProductionLibraryConfigurationError && error.names.includes('STUDIO_OPEN_LIBRARY_ENABLED'),
+);
+
 const injectionRoot = mkdtempSync(join(tmpdir(), 'lightweaver-workflow-injection-'));
 try {
   const githubOutput = join(injectionRoot, 'github-output');
