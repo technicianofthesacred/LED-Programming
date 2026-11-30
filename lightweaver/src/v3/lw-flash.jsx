@@ -80,7 +80,7 @@ import {
   subscribeToUsbFirmwareRecovery,
   withUsbFirmwareRecoveryLock,
 } from '../lib/cardFirmwareUpdater.js';
-import { recoverFirmwareUpdate } from '../lib/firmwareUpdateRecovery.js';
+import { pairedUsbRecoveryBridgeLifecycle, recoverFirmwareUpdate } from '../lib/firmwareUpdateRecovery.js';
 import { cardReturnDestination, clearCardReturnIntent } from '../lib/cardReturnIntent.js';
 import { runPreservingUsbBootstrap } from '../lib/preservingUsbBootstrap.js';
 import { connectCardTransport, getActiveCardTransportAuthority } from '../lib/cardTransport.js';
@@ -523,13 +523,9 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
     'project-changed': 'The card reported a different saved project than the USB transfer expected.',
     'boot-unchanged': 'The card still reports its pre-transfer boot. Use Find connected card to inspect and release this exact card over USB, then check the network again.',
   });
-  const finishVerifiedFirmwareUpdate = async session => {
-    if (!session.usbRecoveryId) {
-      clearFirmwareUpdateSessionIfMatches(session);
-      return true;
-    }
-    return withUsbFirmwareRecoveryLock(session.cardId, lock => clearFirmwareUpdateSessionIfMatches(session, { lock }));
-  };
+  const currentUsbRecoveryBridgeLifecycle = (host, cardId) => pairedUsbRecoveryBridgeLifecycle(
+    getCardBridgeState(), { host, cardId, pairedCardId: readPersistedCardIdentity()?.id },
+  );
 
   function PreservingUpdatePanel({
     mode,
@@ -587,6 +583,8 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
     const [keptFirmware, setKeptFirmware] = useState(null);
     const rolledBackRef = useRef(false);
     const target = recoveryOnly ? card : release?.manifest;
+    const pairedBridgeRecoveryHost = mode === 'usb' && cardLink?.transport === 'bridge'
+      && cardLink.card?.id === card.id ? cardLink.host : '';
     const discoveredUsbCard = mode === 'usb' && usbJoinedHost && cardLink?.host === usbJoinedHost
       ? cardLink.discoveredCard : null;
     const discoveredUsbCardMatches = discoveredUsbCard?.id === card.id
@@ -752,6 +750,8 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
       const authorities = new Map();
       const recoveryAttempt = recoveryAttemptRef.current;
       const hosts = [
+        pairedBridgeRecoveryHost,
+        usbJoinedHost,
         reconnectHost,
         readiness?.host,
         readStoredCardHost(),
@@ -764,6 +764,7 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
         hosts,
         timeoutMs,
         connect: async (host, { expectedCardId }) => {
+          if (session.usbRecoveryId && currentUsbRecoveryBridgeLifecycle(host, expectedCardId) !== null) return;
           await onReconnectCard?.(host, { background: true });
           const authority = await connectCardTransport({ host, expectedCardId });
           if (!authority?.connected) throw new Error(authority?.reason || 'card-unreachable');
@@ -771,9 +772,15 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
           return authority;
         },
         readSnapshot: async host => {
-          const authority = authorities.get(host) || getActiveCardTransportAuthority(host);
-          if (!authority) throw new Error('card-unreachable');
           const read = async () => {
+            const bridgeLifecycle = session.usbRecoveryId ? currentUsbRecoveryBridgeLifecycle(host, session.cardId) : null;
+            if (bridgeLifecycle !== null) {
+              const status = await readCardStatusEnvelope({ host, transport: 'bridge' });
+              if (currentUsbRecoveryBridgeLifecycle(host, session.cardId) !== bridgeLifecycle) return null;
+              return { readiness: status, updateStatus: status.firmwareUpdate, host, bridgeLifecycle };
+            }
+            const authority = authorities.get(host) || getActiveCardTransportAuthority(host);
+            if (!authority) throw new Error('card-unreachable');
             const freshReadiness = await authority.revalidate();
             let updateStatus = {};
             try { updateStatus = await readFirmwareUpdateStatus(authority); } catch { /* runtime-known-good fallback remains valid */ }
@@ -788,7 +795,18 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
       }).then(async result => {
         if (!active || recoveryAttempt !== recoveryAttemptRef.current || usbCheckBusyRef.current) return;
         if (result.state === 'reconnected') {
-          if (!await finishVerifiedFirmwareUpdate(session) || !active) return;
+          if (session.usbRecoveryId) {
+            const { host, bridgeLifecycle } = result.snapshot;
+            const cleared = await withUsbFirmwareRecoveryLock(session.cardId, lock => (
+              active && recoveryAttempt === recoveryAttemptRef.current && !usbCheckBusyRef.current
+              && readFirmwareUpdateSession()?.usbRecoveryId === session.usbRecoveryId
+              && (bridgeLifecycle === undefined || currentUsbRecoveryBridgeLifecycle(host, session.cardId) === bridgeLifecycle)
+              && clearFirmwareUpdateSessionIfMatches(session, { lock })
+            ));
+            if (!cleared || !active) return;
+          } else {
+            clearFirmwareUpdateSessionIfMatches(session);
+          }
           onFirmwareRecoveryState?.({ phase: 'reconnected', session, ...result.snapshot });
           setObservedUpdateStatus(result.snapshot?.updateStatus || null);
           setPhase('reconnected');
@@ -820,7 +838,7 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
         setPhase('idle');
       });
       return () => { active = false; };
-    }, [card.id, onFirmwareRecoveryState, phase, readiness?.host, reconnectHost, target, recoveryAttemptVersion]);
+    }, [card.id, onFirmwareRecoveryState, pairedBridgeRecoveryHost, phase, readiness?.host, reconnectHost, target, recoveryAttemptVersion, usbJoinedHost]);
 
     const checkRunningFirmwareOnNetwork = async (keepRunning = false) => {
       if (!usbResultUnknown || networkCheckRef.current || usbCheckBusyRef.current) return;

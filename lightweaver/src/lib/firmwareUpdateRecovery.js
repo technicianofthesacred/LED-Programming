@@ -4,6 +4,17 @@ import { isLocalCardHost, normalizeCardHost } from './cardConnection.js';
 const TERMINAL_BLOCKERS = new Set(['wrong-card', 'target-mismatch', 'project-changed']);
 const DEADLINE_REACHED = Symbol('deadline-reached');
 
+// Pairing is necessary before automatic bridge readback. The same lifecycle
+// must still hold after the fresh status request and when its result is used.
+export function pairedUsbRecoveryBridgeLifecycle(bridge, { host, cardId, pairedCardId } = {}) {
+  return cardId && pairedCardId === cardId && bridge?.card?.id === cardId
+    && bridge.open && bridge.connected && bridge.verified && isLocalCardHost(host)
+    && isLocalCardHost(bridge.host)
+    && normalizeCardHost(bridge.host) === normalizeCardHost(host)
+    && Number.isSafeInteger(bridge.lifecycle) && bridge.lifecycle >= 0
+    ? bridge.lifecycle : null;
+}
+
 function validRecoveryEnvelope(session) {
   const rawTargetFirmwareVersion = typeof session?.targetFirmwareVersion === 'string'
     ? session.targetFirmwareVersion

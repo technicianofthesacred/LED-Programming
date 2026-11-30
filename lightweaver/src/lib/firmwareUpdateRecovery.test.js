@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { recoverFirmwareUpdate } from './firmwareUpdateRecovery.js';
+import { pairedUsbRecoveryBridgeLifecycle, recoverFirmwareUpdate } from './firmwareUpdateRecovery.js';
 
 const CARD_ID = 'lw-b0fe81f61b44';
 const OLD_BOOT = 'boot-old';
@@ -37,6 +37,19 @@ const idleKnownGood = Object.freeze({
   outputReady: true,
   playbackReady: true,
   capabilities: { firmwareUpdate: { version: 1, network: true } },
+});
+
+test('automatic USB readback pins the live paired bridge, including its lifecycle', () => {
+  const host = '192.168.18.70';
+  const recovery = { host, cardId: CARD_ID, pairedCardId: CARD_ID };
+  const bridge = { host, card: { id: CARD_ID }, open: true, connected: true, verified: true, lifecycle: 6 };
+  assert.equal(pairedUsbRecoveryBridgeLifecycle(bridge, recovery), 6);
+  for (const changed of [
+    { host: '192.168.18.71' }, { host: '' }, { card: { id: 'lw-different' } }, { open: false },
+    { connected: false }, { verified: false }, { lifecycle: undefined },
+  ]) assert.equal(pairedUsbRecoveryBridgeLifecycle({ ...bridge, ...changed }, recovery), null);
+  assert.equal(pairedUsbRecoveryBridgeLifecycle(bridge, { ...recovery, pairedCardId: '' }), null);
+  assert.equal(pairedUsbRecoveryBridgeLifecycle({ ...bridge, lifecycle: 7 }, recovery), 7);
 });
 
 function clock(start = 0) {
