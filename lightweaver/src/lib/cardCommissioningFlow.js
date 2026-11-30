@@ -713,8 +713,23 @@ export function commissioningShouldSuppressConnectOverlay(flow) {
 // Finding the card again once it rejoins home Wi-Fi stays automatic — see
 // commissioningAutoReconnectHost above, which is the friction that mattered.
 
+export function interruptedInstallMissingCardId(flow) {
+  return flow?.source === 'web-serial' && flow.stage === 'install-safely' && !flow.installTarget?.id;
+}
+
+// Leave only this tab's incomplete install. Its project and the shared registry
+// remain available to other tabs; returning to connection grants no card access.
+export function leaveIncompleteCardInstall(flowId, { sessionStorage = defaultSessionStorage(), storage = defaultStorage() } = {}) {
+  const active = readCardCommissioning({ sessionStorage, storage });
+  if (!flowId || active?.flowId !== flowId || !interruptedInstallMissingCardId(active)) return false;
+  sessionStorage.removeItem(CARD_COMMISSIONING_ACTIVE_KEY);
+  notify(null);
+  return true;
+}
+
 export function resumeInstalledCardAfterInterruption(flow, card = {}, { now = Date.now(), stationIp = '' } = {}) {
   requireFlow(flow);
+  if (interruptedInstallMissingCardId(flow)) return { ok: false, reason: 'missing-install-card-id' };
   if (flow.source !== 'web-serial' || flow.stage !== 'install-safely' || !flow.installTarget) {
     return { ok: false, reason: 'not-resumable' };
   }

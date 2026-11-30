@@ -111,6 +111,7 @@ export function cardRouteFromHash(hash = '') {
   }
   if (safeSection === 'setup') {
     const task = String(params.get('task') || '');
+    if (task === 'update-firmware') return { section: 'install', supportTool: '' };
     return { section: safeSection, supportTool: '', task: SETUP_TASK_KEYS.has(task) ? task : '' };
   }
   return { section: safeSection, supportTool: '' };
@@ -150,6 +151,9 @@ export function canonicalStudioHash(hash, view) {
     if (incomingWireInstall) {
       params.set('section', 'setup');
       params.set('task', 'install-project');
+    } else if (params.get('section') === 'setup' && params.get('task') === 'update-firmware') {
+      params.set('section', 'install');
+      params.set('intent', 'update-card');
     } else if (!isCardSection(params.get('section'))) {
       params.set('section', DEFAULT_CARD_SECTION);
     }

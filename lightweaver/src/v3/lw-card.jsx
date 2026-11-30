@@ -872,7 +872,14 @@ function ConnectionLogPanel() {
   );
 }
 
-function RecoverySupport({ onConnectCard, onOpenConnectionCenter }) {
+function RecoverySupport({ cardLifecycle, onConnectCard, onOpenConnectionCenter }) {
+  if (cardLifecycle?.exactCard && cardLifecycle.installedControlsReady) {
+    return (
+      <section className="card-support-panel" aria-label="Reconnect and inspect">
+        <p role="status">Card connected. Installed project controls are available on Card.</p>
+      </section>
+    );
+  }
   return (
     <section className="card-support-panel" aria-label="Reconnect and inspect">
       <p>Reconnect to verify the card’s identity and inspect its current status.</p>
@@ -903,7 +910,7 @@ function CardSupport({ tool, cardProps, onOpenConnectionCenter, onOpenSection })
     case 'json':
       return <SettingsScreen embedded mode="advanced" {...cardProps} />;
     case 'recovery':
-      return <RecoverySupport onConnectCard={cardProps.onConnectCard} onOpenConnectionCenter={onOpenConnectionCenter} />;
+      return <RecoverySupport cardLifecycle={cardProps.cardLifecycle} onConnectCard={cardProps.onConnectCard} onOpenConnectionCenter={onOpenConnectionCenter} />;
     case 'deployment':
       return <DeploymentCheckPanel />;
     case 'connection-log':
@@ -929,7 +936,7 @@ function CardSupport({ tool, cardProps, onOpenConnectionCenter, onOpenSection })
   }
 }
 
-export function CardScreen({ connected, cardHost, cardLink, cardLifecycle, onConnectCard, onOpenConnectionCenter, onOpenInstallerConnection = onOpenConnectionCenter, boardSetupEntry, onReturnToBoardSetup, onOpenProjects, onOpenSection, onReturnFromTool, onOpenSetupTask, onFirmwareRecoveryState, pendingInstallationVerification, firmwareStatus = null, firmwareReleaseManifest = null, onRenameProject = null, go, replaceProject, currentProject, projectGeneration, activeCloudProjects, browserProjects, readBrowserProjects, readCloudProject, openMatchingCardProject, confirmProjectReplacement, saveBeforeCardProjectSwitch, saveProjectToBrowserGuarded, isProjectSwitchSnapshotCurrent, onMatchedProjectLoaded, onMatchedProjectVerified, onStartNewProject, onSaveProject, route = { section: DEFAULT_CARD_SECTION, supportTool: '' } }) {
+export function CardScreen({ connected, cardHost, cardLink, cardLifecycle, onConnectCard, onOpenConnectionCenter, onOpenInstallerConnection = onOpenConnectionCenter, boardSetupEntry, onReturnToBoardSetup, onOpenProjects, onOpenSection, onReturnFromTool, onOpenSetupTask, onFirmwareRecoveryState, pairingInDialog, onVerifyFirmware, onVerificationRegion, verificationEntry, pendingInstallationVerification, firmwareStatus = null, firmwareReleaseManifest = null, onRenameProject = null, go, replaceProject, currentProject, projectGeneration, activeCloudProjects, browserProjects, readBrowserProjects, readCloudProject, openMatchingCardProject, confirmProjectReplacement, saveBeforeCardProjectSwitch, saveProjectToBrowserGuarded, isProjectSwitchSnapshotCurrent, onMatchedProjectLoaded, onMatchedProjectVerified, onStartNewProject, onSaveProject, route = { section: DEFAULT_CARD_SECTION, supportTool: '' } }) {
   const headingRef = useRef(null);
   const bodyRef = useRef(null);
   const mountedRef = useRef(false);
@@ -1090,6 +1097,8 @@ export function CardScreen({ connected, cardHost, cardLink, cardLifecycle, onCon
       )}
       <SetupScreen
         {...cardProps}
+        pairingInDialog={pairingInDialog}
+        onVerifyFirmware={onVerifyFirmware}
         startOwnsPrimary={showPublicWorkerStart}
         startActions={showPublicWorkerStart ? (
           <PublicWorkerStart
@@ -1176,6 +1185,8 @@ export function CardScreen({ connected, cardHost, cardLink, cardLifecycle, onCon
   );
   else if (route.section === 'install') content = (
     <AutomaticInstallScreen
+      key={verificationEntry}
+      onVerificationRegion={onVerificationRegion}
       embedded
       updateIntent={cardRoute.get('intent') === 'update-card'}
       cardLink={cardLink}
@@ -1184,6 +1195,10 @@ export function CardScreen({ connected, cardHost, cardLink, cardLifecycle, onCon
       onConnectCard={onConnectCard}
       persistCurrentProjectToBrowser={saveProjectToBrowserGuarded}
       onCommissioningComplete={() => onOpenSection('overview')}
+      onReturnToConnection={() => {
+        onOpenSection('overview');
+        onOpenConnectionCenter();
+      }}
     />
   );
   else if (route.section === 'boards') content = (

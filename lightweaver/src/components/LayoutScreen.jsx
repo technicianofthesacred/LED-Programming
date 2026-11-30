@@ -137,6 +137,7 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
   const phone = usePhoneWidth();
   const setupRoute = new URLSearchParams(window.location.hash.slice(1));
   const installerSetup = setupRoute.get('installer') === '1';
+  const saveInToolbar = !phone && !installerSetup;
   const showInstallerSheet = installerSetup && setupRoute.get('sheet') === '1';
   // Card Home's Lights row hands a new total here (lib/ledCountHandoff.js):
   // apply it with Layout's own setter, then, once the counted strips have
@@ -217,6 +218,14 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
   const { wiring, compiledWiring, updateWiring, standaloneController, projectId, projectLifecycle } = useProject();
   const { maximumFps, longestOutputSetsLimit } = estimateWiringFrameTiming(compiledWiring);
   const showRefreshWarning = !inspectorCollapsed && maximumFps !== null && maximumFps < 30;
+  const refreshWarning = showRefreshWarning && (
+    <p className="la-refresh-warning" id="layout-refresh-warning" data-testid="layout-refresh-warning" role="status">
+      <strong>Estimated maximum of {maximumFps.toFixed(1)} fps.</strong>{' '}
+      {longestOutputSetsLimit
+        ? 'Split the longest run across outputs for smoother motion.'
+        : 'Use fewer LEDs per card for smoother motion.'}
+    </p>
+  );
   useEffect(() => {
     const params = new URLSearchParams(window.location.hash.replace(/^#/, ''));
     const targetId = params.get('focusTarget');
@@ -551,7 +560,6 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
     state.addAllStrips({ history: false });
     chooseLayersMode('wiring');
   }); // eslint-disable-line react-hooks/exhaustive-deps
-  const navEmpty = !phone && !installerSetup && !showRefreshWarning;
   // Colour on the artwork follows the panel that is showing: layer colours in
   // Arrange, alternating GPIO tones in Wiring. Nothing else shows tints.
   const tintsActive = showLayers && !specsOpen;
@@ -832,12 +840,13 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
               {TbIcon.grid}LEDs
             </button>
           </div>
-          {!phone && !installerSetup && <WireHoverDescription className="la-toolbar-end la-install-actions">
+          {saveInToolbar && <WireHoverDescription className="la-toolbar-end la-install-actions">
             <button type="button" className="btn la-icon-btn" data-testid="layout-tab-details" aria-pressed={detailsPressed}
                     aria-label="Advanced" title="Advanced: drawing settings, artwork layers, divide, first light, reflection points, symmetry and placed looks"
                     onClick={openDetails}>{Icon.details}</button>
             {renderSideActions(true)}
           </WireHoverDescription>}
+          {saveInToolbar && refreshWarning}
         </div>
 
         {/* ── Canvas (SVG stage + overlays) ─────────────────────────── */}
@@ -857,7 +866,7 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
                     onClick={() => chooseLayersMode(layersMode)}>Back to layers</button>
           </div>
         )}
-        <WireHoverDescription className={`la-mode-nav${installerSetup ? ' la-installer-nav' : ''}${navEmpty ? ' la-nav-empty' : ''}`}>
+        <WireHoverDescription className={`la-mode-nav${installerSetup ? ' la-installer-nav' : ''}${saveInToolbar ? ' la-nav-empty' : ''}`}>
           {installerSetup && <div className="la-installer-title">
             <InstallerSetupProgress step={showInstallerSheet ? 'done' : 'strips'} compact />
           </div>}
@@ -875,21 +884,14 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
               ? <InstallerSetupProgress step={showInstallerSheet ? 'done' : 'strips'} compact />
               : <><span aria-hidden="true"/><strong>Inspector</strong></>}
           </button>
-          {(phone || installerSetup) && <div className="la-install-actions">
+          {!saveInToolbar && <div className="la-install-actions">
             {renderSideActions(false)}
           </div>}
           {showInstallerSheet && <div className="la-installer-complete">
             <InstallerWiringSheetButton openOnMount />
             <a className="btn" href="#screen=pattern">Open patterns</a>
           </div>}
-          {showRefreshWarning && (
-            <p className="la-refresh-warning" id="layout-refresh-warning" data-testid="layout-refresh-warning" role="status">
-              <strong>Estimated maximum of {maximumFps.toFixed(1)} fps.</strong>{' '}
-              {longestOutputSetsLimit
-                ? 'Split the longest run across outputs for smoother motion.'
-                : 'Use fewer LEDs per card for smoother motion.'}
-            </p>
-          )}
+          {!saveInToolbar && refreshWarning}
         </WireHoverDescription>
         {phone && sideSwitch}
         <div className="la-mode-content is-draw" id="layout-inspector-content">

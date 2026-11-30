@@ -119,7 +119,9 @@ test.describe('phone sidebar after a card edit handoff', () => {
       await expect(page.locator('.pm')).toBeVisible();
       await expect(railItem(page, 'Patterns')).toHaveAttribute('aria-current', 'page');
       await expect.poll(() => routeHash(page)).toBe('#screen=pattern');
-      await expect(page.getByTestId('pattern-gate-notice')).toContainText('That tap was not sent to the card.');
+      await expect(page.getByTestId('pattern-preview-meta')).toContainText('Studio preview');
+      await expect(page.getByTestId('card-link-status')).toHaveAccessibleName('Connect Lightweaver · Not connected');
+      await expect(page.getByTestId('pattern-gate-notice')).toHaveCount(0);
       expect(new URL(page.url()).search).toBe(`?${intent}`);
       expect(cardWrites).toEqual([]);
 

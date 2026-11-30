@@ -138,16 +138,17 @@ const RESUMABLE_USB_UPDATE_PHASES = new Set([
   'sending', 'verification-unknown', 'restarting', 'pending-reboot', 'probation', 'valid',
 ]);
 
-// Navigation eligibility only. Install rechecks the signed release, exact USB
-// card, running firmware and boot before it resumes any setup operation.
+// Navigation eligibility only. A managed USB attempt can still reach LAN
+// verification after the public release has moved on. USB setup and a new
+// update still require the verified release and exact card evidence.
 export function hasResumablePreservingUsbUpdate({ session, cardId, releaseManifest } = {}) {
   return Boolean(session?.mode === 'usb'
     && RESUMABLE_USB_UPDATE_PHASES.has(session.phase)
     && cardId && session.cardId === cardId
-    && releaseManifest
-    && session.targetBuildId === releaseManifest.buildId
-    && session.targetFirmwareVersion === releaseManifest.firmwareVersion
-    && session.targetBuildNumber === releaseManifest.buildNumber);
+    && (session.usbRecoveryId || (releaseManifest
+      && session.targetBuildId === releaseManifest.buildId
+      && session.targetFirmwareVersion === releaseManifest.firmwareVersion
+      && session.targetBuildNumber === releaseManifest.buildNumber)));
 }
 
 // Intents that TAKE the owner away from what they were doing to deal with the

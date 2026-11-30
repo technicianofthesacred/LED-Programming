@@ -279,7 +279,9 @@ test('a connected footer opens customer card controls without a popup', async ({
     const { getSharedCardLink } = await import('/src/lib/cardLink.js');
     getSharedCardLink().dispatch({ type: 'operation-failed' });
   });
-  await expect(footer).toHaveAccessibleName(/Needs attention/);
+  await expect(footer).toContainText('Review card recovery');
+  await expect(footer).toHaveAccessibleName(/Review card recovery/);
+  await expect(footer).not.toHaveAttribute('aria-haspopup', 'dialog');
   await expect(drawer.getByRole('slider', { name: 'Brightness' })).toBeDisabled();
   await drawer.getByRole('button', { name: 'Reconnect' }).click();
   await expect(page.getByRole('dialog', { name: 'Connect Lightweaver' })).toBeVisible();

@@ -22,7 +22,8 @@ export function CardStatusControl({
   lifecycle,
   onOpen,
   open = false,
-  dialogId = 'card-connection-center',
+  surface,
+  atFirmwareVerification,
   savePending = false,
   restoringConnection = false,
   blackout = false,
@@ -40,19 +41,32 @@ export function CardStatusControl({
   // to card, Needs attention, Connecting…) already says something more
   // pressing than the lights — the chip keeps its one status, never two.
   const lightsOff = connected && blackout === true && typeof onRecoverLights === 'function';
-  const displayStatus = lightsOff
+  const verifyFirmware = surface === 'verify-firmware';
+  const verificationHere = verifyFirmware && atFirmwareVerification;
+  const dialogId = surface === 'card-control' ? 'card-control-drawer'
+    : surface === 'connection-center' ? 'card-connection-center' : undefined;
+  const opensDialog = Boolean(dialogId) && !lightsOff;
+  const displayStatus = verifyFirmware ? 'Verify firmware' : surface === 'review-recovery' ? 'Review card recovery' : lightsOff
     ? (recoveryPending ? 'Sending…' : 'Connected · Lights off')
     : status;
-  const accessibleName = lightsOff
+  const accessibleName = verifyFirmware ? displayStatus : lightsOff
     ? 'Lights are off on the card. Recover lights'
     : connected
       ? `${link.card?.name || 'Lightweaver'} · Connected`
       : saveToCard
         ? (savePending ? 'Saving to card' : 'Save to card')
-        : `Connect Lightweaver · ${status}`;
+        : surface === 'review-recovery' ? `Review card recovery · ${status}`
+          : surface === 'setup' ? `Open card setup · ${status}`
+            : surface === 'pair' ? status : `Connect Lightweaver · ${status}`;
   const statusClass = displayStatus.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-  const handleClick = lightsOff ? onRecoverLights : onOpen;
+  const handleClick = !verifyFirmware && lightsOff ? onRecoverLights : onOpen;
 
+  if (surface === 'pair' && open) {
+    return <span className="sb-firmware" role="status" data-testid="card-link-status">Card found</span>;
+  }
+  if (verificationHere) {
+    return <span className="sb-firmware" data-testid="card-link-status" role="status">Firmware verification pending</span>;
+  }
   return (
     <>
       <button
@@ -61,16 +75,16 @@ export function CardStatusControl({
         onClick={handleClick}
         disabled={savePending || (lightsOff && recoveryPending)}
         aria-label={accessibleName}
-        aria-haspopup={(writesNow || lightsOff) ? undefined : 'dialog'}
-        aria-expanded={(writesNow || lightsOff) ? undefined : open}
-        aria-controls={(writesNow || lightsOff) ? undefined : dialogId}
+        aria-haspopup={opensDialog ? 'dialog' : undefined}
+        aria-expanded={opensDialog ? open : undefined}
+        aria-controls={opensDialog ? dialogId : undefined}
         data-testid="card-link-status"
         data-lifecycle-state={lifecycle?.state || ''}
         data-needs-save={saveToCard ? 'true' : 'false'}
       >
         <span className={checkingCard ? 'lw-notice-spinner' : 'card-status-dot'} aria-hidden="true" />
         <span className="card-status-copy">
-          {!connected && !saveToCard ? (
+          {!verifyFirmware && !connected && !saveToCard ? (
             <span className="card-status-name">Lightweaver</span>
           ) : null}
           <span className="card-status-state">{displayStatus}</span>

@@ -89,6 +89,11 @@
   font: 12px/1.35 var(--font-ui);
 }
 .la .la-refresh-warning strong { font-weight: 600; color: var(--warn); }
+.la .la-workspace-toolbar > .la-refresh-warning {
+  margin: 0;
+  padding-block: 2px;
+  text-align: end;
+}
 .la .la-strip-pin-button {
   display: inline-flex;
   align-items: center;

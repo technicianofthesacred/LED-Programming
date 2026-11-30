@@ -197,7 +197,16 @@ test('Layout pattern gallery previews and applies successive choices until the s
   await expect(trigger).toBeFocused();
   await trigger.click();
   await expect(gallery).toBeVisible();
-  await page.getByTestId(`strip-callout-${stripId}`).click();
+  const strip = page.locator(`[data-strip-path="${stripId}"]`);
+  const hit = await strip.evaluate((element: SVGPathElement) => {
+    const transform = element.getScreenCTM()!;
+    for (const fraction of [0.75, 0.25, 0.9, 0.1]) {
+      const point = element.getPointAtLength(element.getTotalLength() * fraction).matrixTransform(transform);
+      if (document.elementFromPoint(point.x, point.y) === element) return { x: point.x, y: point.y };
+    }
+    throw new Error('The strip has no exposed click target.');
+  });
+  await page.mouse.click(hit.x, hit.y);
   await expect(gallery).toBeHidden();
   await page.getByTitle(/^Undo \(/).first().click();
   await expect(page.locator('.la-strip-row').nth(1)).toContainText('Fire');

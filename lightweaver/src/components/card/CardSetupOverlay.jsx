@@ -54,12 +54,15 @@ export function CardSetupOverlay({
   const [releaseState, setReleaseState] = useState('idle');
   const [releaseFailure, setReleaseFailure] = useState('');
   const [lightAction, setLightAction] = useState({ status: 'idle', message: '' });
+  const lightActionBusy = lightAction.status === 'stopping' || lightAction.status === 'recovering';
+  const lightActionDisabled = !cardHost || lightActionBusy || releaseState === 'releasing';
   const protectedWork = lifecycle.busy
     || lifecycle.phase === 'bench-install'
     || lifecycle.phase === 'record'
     || lifecycle.lighting
     || lifecycle.probeActive
-    || lifecycle.auditionActive;
+    || lifecycle.auditionActive
+    || lightActionBusy;
   const protectedWorkRef = useRef(protectedWork);
   protectedWorkRef.current = protectedWork;
 
@@ -149,7 +152,7 @@ export function CardSetupOverlay({
   }, [dismiss, minimized, protectedWork, restore]);
 
   const stopLights = async () => {
-    if (lightAction.status === 'stopping' || !cardHost) return;
+    if (lightActionDisabled) return;
     setLightAction({ status: 'stopping', message: 'Stopping the lights…' });
     try {
       await stopCardLights({ ...cardConnectionOptionsFor(cardLink, cardHost), timeoutMs: 3200 });
@@ -163,7 +166,7 @@ export function CardSetupOverlay({
   };
 
   const recoverLights = async () => {
-    if (lightAction.status === 'recovering' || !cardHost) return;
+    if (lightActionDisabled) return;
     setLightAction({ status: 'recovering', message: 'Recovering the last working setup…' });
     try {
       await recoverCardLightsVerified({}, { ...cardConnectionOptionsFor(cardLink, cardHost), timeoutMs: 3200 });
@@ -174,7 +177,7 @@ export function CardSetupOverlay({
   };
 
   const disconnect = async () => {
-    if (protectedWork || releaseState === 'releasing') return;
+    if (protectedWorkRef.current || releaseState === 'releasing') return;
     setReleaseState('releasing');
     setReleaseFailure('');
     try {
@@ -216,7 +219,7 @@ export function CardSetupOverlay({
                 type="button"
                 className="btn"
                 data-testid="card-setup-stop-lights"
-                disabled={!cardHost || lightAction.status === 'stopping' || lightAction.status === 'recovering'}
+                disabled={lightActionDisabled}
                 onClick={() => void stopLights()}
               >
                 {lightAction.status === 'stopping' ? 'Stopping…' : 'Stop lights'}
@@ -277,7 +280,7 @@ export function CardSetupOverlay({
               type="button"
               className="btn"
               data-testid={minimized ? undefined : 'card-setup-stop-lights'}
-              disabled={!cardHost || lightAction.status === 'stopping' || lightAction.status === 'recovering'}
+              disabled={lightActionDisabled}
               onClick={() => void stopLights()}
             >
               {lightAction.status === 'stopping' ? 'Stopping…' : 'Stop lights'}

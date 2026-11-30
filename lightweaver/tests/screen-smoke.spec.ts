@@ -334,8 +334,7 @@ test('opening after a blocked popup renders the retry action directly', async ({
     const { getSharedCardLink } = await import('/src/lib/cardLink.js');
     getSharedCardLink().dispatch({ type: 'operation-failed' });
   });
-  await expect(page.getByTestId('card-link-status')).toHaveAccessibleName(/Needs attention|Save to card/);
-  await page.getByRole('button', { name: 'Connect Lightweaver' }).click();
+  await page.getByRole('button', { name: 'Review card recovery · Needs attention', exact: true }).click();
   await expect(page).toHaveURL(/#screen=card&section=setup/);
   await expect(page.getByTestId('card-workspace-heading')).toBeVisible();
   await expect(page.getByRole('dialog', { name: 'Connect Lightweaver' })).toHaveCount(0);
@@ -377,11 +376,10 @@ test('opening with old firmware renders the card update directly', async ({ page
   await page.reload({ waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('button', { name: 'Connect Lightweaver' })).toBeVisible();
   await dispatchCardLinkEvents(page, [{ type: 'bridge-lost', reason: 'firmware-too-old', host: 'lightweaver.local' }]);
-  await expect(page.getByTestId('card-link-status')).toHaveAccessibleName(/Needs attention/);
-  await page.getByRole('button', { name: 'Connect Lightweaver' }).click();
-  await expect(page).toHaveURL(/#screen=card&section=setup/);
-  await expect(page.getByTestId('card-workspace-heading')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Install or update firmware' })).toBeVisible();
+  await page.getByRole('button', { name: 'Open card setup · Needs attention', exact: true }).click();
+  await expect(page).toHaveURL(/#screen=card&section=install&intent=update-card$/);
+  await expect(page.getByRole('heading', { name: 'Install or update', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Find connected card', exact: true })).toBeVisible();
   await expect(page.getByRole('dialog', { name: 'Connect Lightweaver' })).toHaveCount(0);
 });
 
@@ -517,7 +515,7 @@ test('background direct discovery stays unpaired until an explicit one-tap pair'
 
   // The owner's one tap on "Found — pair" is the explicit pair
   // (simpler-journeys C5): no dialog, no "Use this card instead".
-  await page.getByRole('button', { name: 'Connect Lightweaver' }).click();
+  await page.getByRole('button', { name: 'Found — pair', exact: true }).click();
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('lw_card_identity_v1') || 'null')?.id)).toBe('lw-passive-card');
   await expect(page.getByRole('dialog', { name: 'Connect Lightweaver' })).toHaveCount(0);
   await expect(page.getByTestId('card-link-status')).toHaveAccessibleName(/Connected/);

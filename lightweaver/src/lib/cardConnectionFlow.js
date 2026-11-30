@@ -391,6 +391,15 @@ export function nextCardConnectionAction(input = {}) {
     });
   }
 
+  if (reason === 'disconnected-by-user' && hasCardIdentity(input.rememberedCard || link.expectedCard)) {
+    return action('recoverable-failure', {
+      route: 'reconnect-disconnected-card',
+      title: 'Card disconnected',
+      explanation: 'Studio released the connection. Reconnect to use this card again.',
+      primaryLabel: 'Reconnect this card',
+    });
+  }
+
   if (input.intent === 'working-card' && hasSetupEvidence(input, link)) {
     return action('recoverable-failure', {
       route: 'setup-network',

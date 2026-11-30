@@ -128,6 +128,8 @@ export function SetupScreen({
   connected,
   cardHost,
   onOpenConnectionCenter,
+  onVerifyFirmware,
+  pairingInDialog = false,
   onOpenInstallerConnection = onOpenConnectionCenter,
   cardLink,
   cardLifecycle,
@@ -988,8 +990,19 @@ export function SetupScreen({
           </div>
         );
       }
+      if (onVerifyFirmware) {
+        return (
+          <div className="lw-setup-task" data-testid="setup-active-task">
+            <p>Studio has not confirmed which firmware is running on this card after the USB transfer.</p>
+            <button type="button" className="btn primary" onClick={onVerifyFirmware}>Verify firmware</button>
+          </div>
+        );
+      }
       const blocker = journey.blockers[0]?.id;
       const taskId = journey.taskId;
+      if (pairingInDialog && taskId === 'pair-card') {
+        return <p className="lw-setup-task" role="status">Confirm this card in the open connection panel.</p>;
+      }
       const connectionLabel = taskId === 'pair-card' ? 'Connect this card'
         : taskId === 'reconnect-card' ? 'Reconnect this card'
           : 'Find my card';
@@ -1338,9 +1351,10 @@ export function SetupScreen({
             <div className="lw-status-grid">
               <section className="lw-setup-identity" data-testid="setup-identity-row" aria-label="Current card and project" aria-live="polite">
                 <div><span>Card</span><strong>{exactCardName(cardLink, cardHost)}</strong></div>
+                {pairingInDialog ? <div><span>Connection</span><strong>Card found</strong></div> :
                 <button type="button" className="lw-setup-identity-door" data-testid="setup-identity-connection" onClick={() => onOpenConnectionCenter?.()}>
                   <span>Connection</span><strong>{identityStatus}</strong>
-                </button>
+                </button>}
                 <div className="lw-identity-project">
                   <span>{installedHome ? 'On the card' : 'Your draft'}</span>
                   {/* An installed card whose project is the one open here renames in
@@ -1521,7 +1535,7 @@ export function SetupScreen({
                   >
                     <span className="lw-setup-phase-marker" aria-hidden="true">{SETUP_CHAIN_IDS.indexOf(phase.id) + 1}</span>
                     <div className="lw-setup-phase-body">
-                      <h2>{phase.title}</h2>
+                      <h2>{current && phase.id === 'connect' && onVerifyFirmware ? 'Check running firmware' : phase.title}</h2>
                       {!current && <p>{phase.detail}</p>}
                       {current && renderActiveTask(phase)}
                       {phase.id === 'verify' && (

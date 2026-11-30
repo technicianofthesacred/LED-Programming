@@ -11,7 +11,7 @@ import {
 import { cardIdentityForgotAfter, normalizeCardIdentity, readPersistedCardIdentity } from './cardIdentity.js';
 import { getCardBridgeState, sendCardBridgeRequest, startCardBridgeSearch } from './cardBridge.js';
 import { classifyCardReadiness } from './cardReadiness.js';
-import { getCardLinkState, getSharedCardLink, isCardLinkConnected, reportCardStatusEnvelope, reportDirectCardStatus } from './cardLink.js';
+import { getCardLinkState, getSharedCardLink, isCardLinkConnected, reportCardStatusEnvelope, reportDirectCardStatus, resumeCardLink } from './cardLink.js';
 import { activateCardTransport, probeCardTransport } from './cardTransport.js';
 import { pairDiscoveredCard } from './cardPairing.js';
 import { allowLanProbes, getActiveUsbInspection } from './usbInspection.js';
@@ -105,7 +105,7 @@ export async function findAndConnectCard({
   const expectedCardId = expectedCard?.id || '';
   const host = preferredHost ? normalizeCardHost(preferredHost) : bestKnownHost(link);
   if (!isLocalCardHost(host)) return { ok: false, reason: 'invalid-host', message: 'Enter a valid local Lightweaver hostname.' };
-  const live = getCardLinkState();
+  const live = resumeCardLink();
   if (!bridgeFirst && expectedCardId && isCardLinkConnected(live) && live.card?.id === expectedCardId
     && (!exactHost || normalizeCardHost(live.host) === host)) {
     return { ok: true, connected: true, how: live.transport, card: live.card, host: live.host };
@@ -118,6 +118,7 @@ export async function findAndConnectCard({
   const stopped = search.signal;
   const start = Date.now();
   const selectionStillCurrent = () => !getActiveUsbInspection()
+    && getCardLinkState().disconnectGeneration === live.disconnectGeneration
     && !cardIdentityForgotAfter(start)
     && (readPersistedCardIdentity()?.id || '') === (persistedCard?.id || '')
     && (!expectedCardId || !getCardLinkState().expectedCard?.id

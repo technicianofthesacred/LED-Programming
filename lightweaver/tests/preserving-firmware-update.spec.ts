@@ -1,7 +1,9 @@
 import { test, expect } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 import { createCardSimulator } from './harness/cardSimulator';
 import { cardState, type CardStateSpec } from './harness/cardStates';
-import { installFakeCardBridge, installHttpsStudio, STUDIO_ORIGIN } from './harness/bridgeTransport';
+import { createPracticeCard } from './harness/practiceTiming';
+import { installFakeCardBridge, installHttpsStudio, installPracticeCardPopup, STUDIO_ORIGIN } from './harness/bridgeTransport';
 import { testBaseURL } from './testPort.mjs';
 import { findStrip, settleEndCheck, stopRunAt } from './ux/drivers';
 
@@ -147,12 +149,12 @@ async function openPreservingFixture(page: any, mode: 'wifi' | 'usb', outcome = 
 async function openPreservingUsbWifiFixture(page: any, { eligible = true, wrongCard = false, wrongBuild = false,
   staleBoot = false, noHello = false, wrongRomCard = false, savedAttempt = false, savedUpdate = true,
   savedPhase = 'restarting', bootstrapFailure = false, emptyPriorBoot = false, missedHelloReplies = 0, failedJoinStage = '', rebootOnReopen = false,
-  scanBusyReplies = 0, scanAlwaysBusy = false, scanDeadlineMs = 0, httpsStudio = false, reconnectTimeoutMs = 75, romReleaseFails = false, authorizedPort = false }: { eligible?: boolean, wrongCard?: boolean, wrongBuild?: boolean,
+  scanBusyReplies = 0, scanAlwaysBusy = false, scanDeadlineMs = 0, httpsStudio = false, reconnectTimeoutMs = 75, romReleaseFails = false, authorizedPort = false, ch340 = false }: { eligible?: boolean, wrongCard?: boolean, wrongBuild?: boolean,
   staleBoot?: boolean, noHello?: boolean, wrongRomCard?: boolean, savedAttempt?: boolean,
   savedUpdate?: boolean, savedPhase?: string, bootstrapFailure?: boolean, emptyPriorBoot?: boolean, missedHelloReplies?: number, failedJoinStage?: string, rebootOnReopen?: boolean,
-  scanBusyReplies?: number, scanAlwaysBusy?: boolean, scanDeadlineMs?: number, httpsStudio?: boolean, reconnectTimeoutMs?: number, romReleaseFails?: boolean, authorizedPort?: boolean } = {}) {
+  scanBusyReplies?: number, scanAlwaysBusy?: boolean, scanDeadlineMs?: number, httpsStudio?: boolean, reconnectTimeoutMs?: number, romReleaseFails?: boolean, authorizedPort?: boolean, ch340?: boolean } = {}) {
   if (httpsStudio) await installHttpsStudio(page, testBaseURL);
-  await page.addInitScript(({ cardId, oldBuild, targetBuild, eligible, wrongCard, wrongBuild, staleBoot, noHello, wrongRomCard, savedAttempt, savedUpdate, savedPhase, bootstrapFailure, emptyPriorBoot, missedHelloReplies, failedJoinStage, rebootOnReopen, scanBusyReplies, scanAlwaysBusy, scanDeadlineMs, reconnectTimeoutMs, romReleaseFails, authorizedPort }) => {
+  await page.addInitScript(({ cardId, oldBuild, targetBuild, eligible, wrongCard, wrongBuild, staleBoot, noHello, wrongRomCard, savedAttempt, savedUpdate, savedPhase, bootstrapFailure, emptyPriorBoot, missedHelloReplies, failedJoinStage, rebootOnReopen, scanBusyReplies, scanAlwaysBusy, scanDeadlineMs, reconnectTimeoutMs, romReleaseFails, authorizedPort, ch340 }) => {
     (window as any).__LW_PRESERVING_RECONNECT_TIMEOUT_MS__ = reconnectTimeoutMs;
     if (scanDeadlineMs) (window as any).__LW_USB_WIFI_SCAN_DEADLINE_MS_FOR_TEST__ = scanDeadlineMs;
     if (!sessionStorage.getItem('__LW_PRESERVING_USB_WIFI_FIXTURE__')) {
@@ -238,7 +240,8 @@ async function openPreservingUsbWifiFixture(page: any, { eligible = true, wrongC
         } });
       },
       close: async () => { state.closes += 1; },
-      getInfo: () => ({ usbVendorId: 0x303a, usbProductId: 0x1001 }),
+      getInfo: () => ch340 ? { usbVendorId: 0x1a86, usbProductId: 0x7523 }
+        : { usbVendorId: 0x303a, usbProductId: 0x1001 },
       connected: true,
     };
     (window as any).__preservingUsbPort = port;
@@ -269,7 +272,7 @@ async function openPreservingUsbWifiFixture(page: any, { eligible = true, wrongC
     });
   }, { cardId: CARD_ID, oldBuild: OLD_BUILD, targetBuild: TARGET_BUILD, eligible, wrongCard, wrongBuild,
     staleBoot, noHello, wrongRomCard, savedAttempt, savedUpdate, savedPhase, bootstrapFailure, emptyPriorBoot, missedHelloReplies, failedJoinStage, rebootOnReopen,
-    scanBusyReplies, scanAlwaysBusy, scanDeadlineMs, reconnectTimeoutMs, romReleaseFails, authorizedPort });
+    scanBusyReplies, scanAlwaysBusy, scanDeadlineMs, reconnectTimeoutMs, romReleaseFails, authorizedPort, ch340 });
   await page.goto(`${httpsStudio ? STUDIO_ORIGIN : ''}/#screen=card&section=install`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('preserving-update-panel')).toBeVisible({ timeout: 15_000 });
 }
@@ -516,7 +519,7 @@ test('[usb-unknown-recovery] failed ROM release blocks Wi-Fi open and preserves 
   const state = await page.evaluate(() => (window as any).__preservingUsbWifi);
   expect(state.requests).toEqual([]);
   expect(state.provisions).toBe(0);
-  expect(state.portRequests).toBe(0);
+  expect(state.portRequests).toBe(1);
   expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('lw_firmware_update_session_v1') || 'null')?.phase)).toBe('sending');
 });
 
@@ -611,6 +614,185 @@ for (const scenario of ['wrong-rom-card', 'old-build', 'stale-boot', 'no-hello']
     expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('lw_firmware_update_session_v1') || 'null')?.phase)).toBe('sending');
   });
 }
+
+test('[usb-unknown-recovery] canceling the USB chooser preserves the LAN fallback and allows a fresh USB check', async ({ page }) => {
+  await openPreservingUsbWifiFixture(page, { savedPhase: 'verification-unknown' });
+  await page.evaluate(() => {
+    const serial = (navigator as any).serial;
+    const requestPort = serial.requestPort.bind(serial);
+    serial.requestPort = () => {
+      serial.requestPort = requestPort;
+      return Promise.reject(new DOMException('No port selected', 'NotFoundError'));
+    };
+  });
+  const panel = page.getByTestId('preserving-update-panel');
+  const usb = panel.getByRole('button', { name: 'Check running firmware over USB' });
+  await usb.click();
+  await expect(usb).toBeEnabled();
+  await expect(panel.getByRole('button', { name: 'Check running firmware over local network' })).toBeEnabled();
+  await expect(panel).toContainText('Not verified after USB transfer');
+  expect(await page.evaluate(() => (window as any).__preservingUsbWifi)).toMatchObject({
+    romConnects: 0, resets: 0, bootstrapRuns: 0, provisions: 0,
+  });
+
+  await usb.click();
+  await expect(page.getByTestId('usb-wifi-status')).toContainText('Exact card and firmware verified');
+  expect(await page.evaluate(() => (window as any).__preservingUsbWifi)).toMatchObject({
+    romConnects: 1, portRequests: 1, bootstrapRuns: 0, provisions: 0,
+  });
+});
+
+test('[usb-ch340-recovery] a UART adapter explains the LAN option without resetting or rewriting the card', async ({ page }) => {
+  await openPreservingUsbWifiFixture(page, { ch340: true, savedPhase: 'verification-unknown' });
+  const panel = page.getByTestId('preserving-update-panel');
+  await panel.getByRole('button', { name: 'Check running firmware over USB' }).click();
+  await expect(panel.getByRole('alert')).toContainText(/CH340/);
+  await expect(panel.getByRole('button', { name: 'Check running firmware over local network' })).toBeEnabled();
+  await expect(panel).toContainText('Not verified after USB transfer');
+  expect(await page.evaluate(() => (window as any).__preservingUsbWifi)).toMatchObject({
+    romConnects: 0, resets: 0, bootstrapRuns: 0, provisions: 0,
+  });
+});
+
+test('[factory-exact-card] factory recovery only offers erase after selecting the intended card', async ({ page }) => {
+  await openPreservingUsbWifiFixture(page, { savedUpdate: false });
+  await page.evaluate(() => {
+    const fixture = window as any;
+    const findCard = fixture.__LW_FIND_INSTALL_CARD_FOR_TEST__;
+    fixture.__factorySelections = 0;
+    fixture.__LW_FIND_INSTALL_CARD_FOR_TEST__ = async () => {
+      const result = await findCard();
+      if (++fixture.__factorySelections === 1) result.hardware.cardId = 'lw-112233445566';
+      return result;
+    };
+  });
+  await page.getByRole('button', { name: 'Factory reset and reinstall', exact: true }).click();
+  const find = page.getByRole('button', { name: 'Find connected card', exact: true });
+  const erase = page.getByRole('button', { name: 'Erase card and install Lightweaver', exact: true });
+  await expect(erase).toHaveCount(0);
+  await find.click();
+  await expect(page.getByRole('alert')).toContainText(/different card|expected.*lw-b0fe81f61b44/i);
+  await expect(erase).toHaveCount(0);
+  await find.click();
+  await expect(page.getByTestId('install-card-identity')).toContainText(CARD_ID);
+  await expect(erase).toBeDisabled();
+  await page.getByRole('checkbox', { name: 'I understand this will erase everything currently stored on this card.' }).check();
+  await expect(erase).toBeEnabled();
+});
+
+test('[usb-lan-recovery] Setup verifies an interrupted USB transfer over the card bridge without touching Tree', async ({ page }, testInfo) => {
+  const release = JSON.parse(await readFile(new URL('../public/firmware/release-manifest.json', import.meta.url), 'utf8'));
+  const host = '192.168.18.70';
+  const { card } = createPracticeCard({
+    ...cardState('installed-match'), projectName: 'Tree', projectRevision: 65,
+    projectFingerprint: FINGERPRINT, firmwareVersion: release.firmwareVersion,
+    buildId: release.buildId, buildNumber: release.buildNumber,
+  }, { cardId: CARD_ID, timing: 'real', seed: 65, overrides: { spontaneousSilence: null } });
+  card.goOffline();
+  let popupCanLoad = false;
+  await installHttpsStudio(page, testBaseURL);
+  await card.install(page);
+  const popup = await installPracticeCardPopup(page, card, { hosts: [host], shouldServe: () => popupCanLoad });
+  await page.addInitScript(({ cardId, host, release, fingerprint }) => {
+    const { firmwareVersion, buildId, buildNumber } = release;
+    localStorage.setItem('lw_autosave_v3', JSON.stringify({
+      id: 'tree-draft', version: 3, name: 'Tree draft with unsaved edits',
+      layout: { starterPending: false, strips: [] },
+      portRoles: [{ pin: 18, role: 'strip', pixelCount: 31 }],
+    }));
+    localStorage.setItem('lw_card_identity_v1', JSON.stringify({
+      version: 1, id: cardId, firmwareVersion: '1.0.0', buildId: '1'.repeat(40),
+    }));
+    localStorage.setItem('lw_chip_card_host', host);
+    sessionStorage.setItem('lw_firmware_update_session_v1', JSON.stringify({
+      version: 1, mode: 'usb', cardId, previousBootId: 'boot-before-usb',
+      expectedProjectHead: '', expectedProjectFingerprint: fingerprint,
+      targetFirmwareVersion: firmwareVersion, targetBuildId: buildId, targetBuildNumber: buildNumber,
+      ticketSha256: release.update.ticket.sha256, phase: 'verification-unknown', acknowledgedBytes: 0,
+    }));
+    let serialOpens = 0;
+    Object.defineProperty(window, '__usbRecoverySerialOpens', { get: () => serialOpens });
+    Object.defineProperty(navigator, 'serial', { configurable: true, value: {
+      requestPort: async () => { serialOpens += 1; throw new Error('Recovery must not open USB'); },
+    } });
+  }, { cardId: CARD_ID, host, release, fingerprint: FINGERPRINT });
+
+  await page.goto(`${STUDIO_ORIGIN}/#screen=card&section=overview`, { waitUntil: 'domcontentloaded' });
+  const footer = page.getByTestId('card-link-status');
+  const task = page.getByTestId('setup-active-task');
+  await expect(task.getByRole('button', { name: 'Verify firmware' })).toBeVisible();
+  await expect(task.getByRole('button', { name: 'Read this card again' })).toHaveCount(0);
+  await expect(footer).toHaveAccessibleName('Verify firmware');
+  await expect(footer).toContainText('Verify firmware');
+  await expect(footer).not.toHaveAttribute('aria-haspopup', 'dialog');
+  await page.screenshot({ path: testInfo.outputPath('verify-firmware-footer.png') });
+  await footer.click();
+  await expect(page.getByRole('dialog', { name: 'Connect Lightweaver' })).toHaveCount(0);
+  await expect(page).toHaveURL(/section=install/);
+  await expect(footer).toHaveRole('status');
+  await expect(footer).toContainText('Firmware verification pending');
+  await expect(page.getByRole('group', { name: 'Verify running firmware' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Check running firmware over local network' })).toBeFocused();
+  const panel = page.getByTestId('preserving-update-panel');
+  await expect(panel).toContainText('Not verified after USB transfer', { timeout: 10_000 });
+  await page.screenshot({ path: testInfo.outputPath('usb-lan-recovery-before.png') });
+  // Looking at the explicit factory alternative must leave a safe route back.
+  await panel.getByRole('button', { name: 'Factory reset and reinstall' }).click();
+  await expect(panel).toHaveCount(0);
+  await expect(footer).toHaveAccessibleName('Verify firmware');
+  await footer.click();
+  await expect(footer).toHaveRole('status');
+  const networkCheck = panel.getByRole('button', { name: 'Check running firmware over local network' });
+  await networkCheck.click();
+  await expect.poll(() => popup.navigations.some(navigation => !navigation.served), { timeout: 5000 }).toBe(true);
+  await expect(panel.getByRole('alert')).toContainText(/could not verify.*local network/i);
+  popupCanLoad = true;
+  card.state.buildNumber = release.buildNumber + 1;
+  card.goOnline();
+  await networkCheck.click();
+  await expect.poll(() => popup.navigations.some(navigation => navigation.served), { timeout: 5000 }).toBe(true);
+  await expect.poll(() => popup.relays.some(relay => relay.type === 'status'), { timeout: 5500 }).toBe(true);
+  await expect(panel.getByRole('alert')).toContainText('different firmware build');
+  await expect(panel).toContainText('Not verified after USB transfer');
+  expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('lw_firmware_update_session_v1') || 'null')?.phase))
+    .toBe('verification-unknown');
+  card.state.buildNumber = release.buildNumber;
+
+  // Finding a USB card temporarily puts it into ROM, where LAN is silent.
+  // Verification must release that inspection so the running app can answer.
+  card.goOffline();
+  let releases = 0;
+  await page.exposeFunction('__releaseTreeUsbInspection', () => { releases += 1; card.goOnline(); });
+  await page.evaluate(cardId => {
+    const fixture = window as any;
+    fixture.__LW_FIND_INSTALL_CARD_FOR_TEST__ = async () => ({
+      connection: { loader: {}, transport: { disconnect: fixture.__releaseTreeUsbInspection } },
+      hardware: { cardId, chipName: 'ESP32-S3', flashBytes: 16 * 1024 * 1024 },
+    });
+  }, CARD_ID);
+  await page.getByRole('button', { name: 'Find connected card', exact: true }).click();
+  await expect.poll(() => releases, { timeout: 5000 }).toBe(1);
+  await expect(panel).toContainText('Not verified after USB transfer');
+  const openCardPage = page.context().pages().find(tab => tab.url().startsWith(`http://${host}/`));
+  expect(openCardPage).toBeDefined();
+  await openCardPage!.close();
+  const [reopenedCardPage] = await Promise.all([page.waitForEvent('popup'), networkCheck.click()]);
+  await expect(reopenedCardPage).toHaveURL(url => url.protocol === 'http:' && url.hostname === host);
+  await expect(panel).toContainText(`Reconnected to Card ${CARD_ID} on firmware ${release.firmwareVersion} · Build ${release.buildNumber}`);
+  expect(await page.evaluate(() => sessionStorage.getItem('lw_firmware_update_session_v1'))).toBeNull();
+  expect(await page.evaluate(() => (window as any).__usbRecoverySerialOpens)).toBe(0);
+  expect(card.requests.some(request => request.path === '/api/status')).toBe(true);
+  expect(card.requests.filter(request => request.method !== 'GET')).toEqual([]);
+  expect(card.state.projectRevision).toBe(65);
+  expect(card.state.projectFingerprint).toBe(FINGERPRINT);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('lw_autosave_v3') || '{}')))
+    .toMatchObject({ id: 'tree-draft', name: 'Tree draft with unsaved edits',
+      portRoles: expect.arrayContaining([expect.objectContaining({ pin: 18, role: 'strip', pixelCount: 31 })]) });
+  await page.screenshot({ path: testInfo.outputPath('usb-lan-recovery-verified.png') });
+  // Finish the Studio proxy's last poll before Playwright disposes its request context.
+  await page.unrouteAll({ behavior: 'wait' });
+});
 
 test('preserving update: capable card uses Wi-Fi with exact preservation facts and acknowledged phases', async ({ page }, testInfo) => {
   await openPreservingFixture(page, 'wifi');
@@ -723,9 +905,13 @@ test('preserving update: unavailable public signer offers retry and USB without 
 test('preserving update: Wi-Fi panel surfaces the card response detail for a rejected request', async ({ page }) => {
   await openPreservingFixture(page, 'wifi', 'http-400');
   const panel = page.getByTestId('preserving-update-panel');
-  await panel.getByRole('button', { name: 'Start secure Wi-Fi update' }).click();
+  const start = panel.getByRole('button', { name: 'Start secure Wi-Fi update' });
+  await start.click();
   await expect(panel.getByRole('alert')).toHaveText('owner binding is incomplete');
   await expect(panel.getByRole('alert')).not.toContainText('Card returned HTTP 400');
+  await start.click();
+  await expect.poll(() => page.evaluate(() => (window as any).__LW_UPDATER_ARGUMENTS__.length)).toBe(2);
+  await expect(panel.getByRole('alert')).toHaveText('owner binding is incomplete');
 });
 
 test('preserving update: rollback names the restored build and a redacted reason', async ({ page }) => {
@@ -922,6 +1108,19 @@ test('preserving update: a Wi-Fi reboot self-heals from exact runtime-known-good
     firmwareVersion: '1.2.0',
     buildId: TARGET_BUILD,
   });
+});
+
+test('preserving update: two queued Wi-Fi activations start one writer', async ({ page }) => {
+  await openPreservingFixture(page, 'wifi', 'pause-sending');
+  const panel = page.getByTestId('preserving-update-panel');
+  const start = panel.getByRole('button', { name: 'Start secure Wi-Fi update' });
+  await expect(start).toBeEnabled();
+  await start.evaluate((button: HTMLButtonElement) => {
+    button.click();
+    button.click();
+  });
+  await expect(panel).toContainText('Sending signed update');
+  expect(await page.evaluate(() => (window as any).__LW_UPDATER_ARGUMENTS__.length)).toBe(1);
 });
 
 test('preserving update: navigation cannot discard an active update lifecycle or reopen controls', async ({ page }) => {
@@ -1240,28 +1439,39 @@ test('[F34-one-door] a connected, capable card opens straight on the preserving 
   expect(crashes, 'the screen crashed').toEqual([]);
 });
 
-test('[same-build-door] a connected configured card stays safe when the signed release resolves to its installed build', async ({ page }) => {
-  const spec = { ...realCardOlderBuildSpec(), buildId: TARGET_BUILD, buildNumber: 2160, firmwareVersion: '1.2.0' };
+test('[same-build-door] a connected configured card stays safe when the signed release resolves to its installed build', async ({ page }, info) => {
+  const manifest = JSON.parse(await readFile(new URL('../public/firmware/release-manifest.json', import.meta.url), 'utf8'));
+  const { buildId, buildNumber, firmwareVersion } = manifest;
+  const spec = { ...realCardOlderBuildSpec(), buildId, buildNumber, firmwareVersion };
   const card = createCardSimulator(spec, { cardId: CARD_ID });
   await card.install(page);
   await installHttpsStudio(page, testBaseURL);
   await seedKnownRealCard(page);
-  await page.addInitScript(({ targetBuild }) => {
+  await page.addInitScript(releaseManifest => {
     (window as any).__LW_LOAD_UPDATE_RELEASE_FOR_TEST__ = async () => {
       await new Promise(resolve => setTimeout(resolve, 250));
-      return { manifest: { target: 'esp32-s3-n16r8', firmwareVersion: '1.2.0', buildId: targetBuild, buildNumber: 2160 } };
+      return { manifest: releaseManifest };
     };
-  }, { targetBuild: TARGET_BUILD });
+  }, manifest);
 
   await page.goto(`${STUDIO_ORIGIN}/#screen=card&section=install`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('preserving-update-panel')).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByTestId('preserving-release-status')).toContainText('Verified official update');
-  await expect(page.getByText('This card is up to date')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Firmware is up to date' })).toBeVisible();
+  const panel = page.getByTestId('preserving-update-panel');
+  await expect(panel.getByText(`${firmwareVersion} · Build ${buildNumber}`, { exact: true })).toHaveCount(1);
+  await expect(panel.getByRole('button', { name: 'Factory reset and reinstall' })).toHaveCount(0);
+  await expect(page.getByTestId('footer-firmware-status')).toHaveAttribute('data-state', 'current');
+  await page.screenshot({ path: info.outputPath('firmware-current.png') });
+  await panel.getByRole('link', { name: 'Back to Card' }).click();
+  await expect(page).toHaveURL(/section=overview/);
+  await page.goto(`${STUDIO_ORIGIN}/#screen=card&section=install`);
+  await expect(page.getByRole('heading', { name: 'Firmware is up to date' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Update over Wi-Fi' })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Install Lightweaver' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Find connected card' })).toHaveCount(0);
   await expect(page.getByText('Erase card and install Lightweaver')).toHaveCount(0);
   await page.getByText('Need another way?').click();
+  await expect(panel.getByRole('button', { name: 'Factory reset and reinstall' })).toBeVisible();
   await page.getByRole('button', { name: 'Reinstall this build over USB while keeping card data' }).click();
   await expect(page.getByTestId('preserving-update-panel')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Update Lightweaver' })).toBeVisible();
@@ -1456,4 +1666,127 @@ test('Card Home retains an unchecked saved-look notice after shell-only recovery
   await expect(page.getByRole('dialog', { name: /controls/i })).toBeVisible();
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('lw_autosave_v3') || '{}').id)).toBe('draft-piece');
   expect(writes).toBe(0);
+});
+
+test('a new Studio tab retains the exact interrupted USB verification warning', async ({ context, page }) => {
+  const release = JSON.parse(await readFile(new URL('../public/firmware/release-manifest.json', import.meta.url), 'utf8'));
+  const cardId = 'lw-usb-reopen-test';
+  const overview = '/#screen=card&section=overview';
+  await page.goto(overview, { waitUntil: 'domcontentloaded' });
+  await page.evaluate(async ({ release, cardId }) => {
+    const { persistCardIdentity } = await import('/src/lib/cardIdentity.js');
+    const { beginUsbFirmwareUpdateSession, saveFirmwareUpdateSession, withUsbFirmwareRecoveryLock } = await import('/src/lib/cardFirmwareUpdater.js');
+    persistCardIdentity({ id: cardId, firmwareVersion: '1.0.0', buildId: '1'.repeat(40) });
+    await withUsbFirmwareRecoveryLock(cardId, lock => {
+      const started = beginUsbFirmwareUpdateSession({
+        cardId, previousBootId: 'boot-before-usb', expectedProjectHead: '',
+        targetFirmwareVersion: release.firmwareVersion, targetBuildId: release.buildId,
+        targetBuildNumber: release.buildNumber, ticketSha256: release.update.ticket.sha256,
+      }, { lock });
+      saveFirmwareUpdateSession({ ...started, phase: 'verification-unknown' });
+    });
+  }, { release, cardId });
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect(page.getByTestId('card-link-status')).toHaveAccessibleName('Verify firmware');
+  await page.close();
+
+  const reopened = await context.newPage();
+  await reopened.goto(overview, { waitUntil: 'domcontentloaded' });
+  await expect(reopened.getByTestId('card-link-status')).toHaveAccessibleName('Verify firmware');
+  const recovery = await reopened.evaluate(async () => {
+    const { FIRMWARE_UPDATE_SESSION_KEY, readFirmwareUpdateSession } = await import('/src/lib/cardFirmwareUpdater.js');
+    const session = readFirmwareUpdateSession();
+    return {
+      cardId: session?.cardId, buildId: session?.targetBuildId, phase: session?.phase,
+      hasWifiAttempt: Boolean(session?.usbWifiAttempt), hasTabSession: Boolean(sessionStorage.getItem(FIRMWARE_UPDATE_SESSION_KEY)),
+    };
+  });
+  expect(recovery).toEqual({
+    cardId, buildId: release.buildId, phase: 'verification-unknown', hasWifiAttempt: false, hasTabSession: false,
+  });
+  await reopened.getByTestId('card-link-status').click();
+  await expect(reopened.getByTestId('preserving-usb-recovery')).toContainText('Not verified after USB transfer');
+  await expect(reopened.getByRole('button', { name: 'Check running firmware over local network' })).toBeVisible();
+  await expect(reopened.getByRole('button', { name: 'Start preserving update' })).toHaveCount(0);
+});
+
+test('a retired USB target needs exclusive, fresh evidence before keeping different running firmware', async ({ context, page }) => {
+  test.setTimeout(60_000);
+  const cardId = 'lw-usb-reopen-test';
+  const host = '192.168.18.70';
+  const fingerprint = 'a'.repeat(64);
+  const overview = '/#screen=card&section=overview';
+  const card = createCardSimulator({
+    ...cardState('installed-match'), projectFingerprint: fingerprint, firmwareVersion: '1.1.8',
+    buildId: '8'.repeat(40), buildNumber: 1286,
+  }, { cardId });
+  const originalBootId = card.state.bootId;
+  await card.install(page);
+  await page.goto(overview, { waitUntil: 'domcontentloaded' });
+  await page.evaluate(async ({ cardId, host, fingerprint, oldBoot }) => {
+    const { persistCardIdentity } = await import('/src/lib/cardIdentity.js');
+    const { beginUsbFirmwareUpdateSession, withUsbFirmwareRecoveryLock } = await import('/src/lib/cardFirmwareUpdater.js');
+    persistCardIdentity({ id: cardId, address: host, firmwareVersion: '1.1.8', buildId: '8'.repeat(40) });
+    await new Promise<void>((resolve, reject) => {
+      void withUsbFirmwareRecoveryLock(cardId, async lock => {
+        beginUsbFirmwareUpdateSession({
+          cardId, previousBootId: oldBoot, expectedProjectHead: '', expectedProjectFingerprint: fingerprint,
+          targetFirmwareVersion: '1.1.9', targetBuildId: '9'.repeat(40), targetBuildNumber: 1287,
+          ticketSha256: 'd'.repeat(64),
+        }, { lock });
+        await new Promise<void>(release => {
+          (window as any).__endSimulatedUsbWrite = release;
+          resolve();
+        });
+      }).catch(reject);
+    });
+  }, { cardId, host, fingerprint, oldBoot: originalBootId });
+
+  const reopened = await context.newPage();
+  await card.install(reopened);
+  await reopened.goto(overview, { waitUntil: 'domcontentloaded' });
+  const footer = reopened.getByTestId('card-link-status');
+  await expect(footer).toHaveAccessibleName('Verify firmware');
+  await footer.click();
+  const panel = reopened.getByTestId('preserving-update-panel');
+  const check = panel.getByRole('button', { name: 'Check running firmware over local network' });
+  const keep = panel.getByRole('button', { name: 'Keep running firmware' });
+  await expect(panel).toContainText('USB transfer target');
+  await expect(panel).toContainText('Build 1287');
+  await expect(panel.getByRole('button', { name: 'Start preserving update' })).toHaveCount(0);
+
+  await check.click();
+  await expect(panel.getByRole('alert')).toContainText('Another Studio tab');
+  await expect(keep).toHaveCount(0);
+  await page.evaluate(() => (window as any).__endSimulatedUsbWrite());
+  await expect.poll(() => page.evaluate(async cardId => {
+    const { held } = await navigator.locks.query();
+    return held.some(lock => lock.name === `lightweaver-usb-firmware:${cardId}`);
+  }, cardId)).toBe(false);
+  card.state.projectFingerprint = 'b'.repeat(64);
+  await check.click();
+  await expect(panel.getByRole('alert')).toContainText('different saved project');
+  await expect(keep).toHaveCount(0);
+  card.state.projectFingerprint = fingerprint;
+  await check.click();
+  await expect(panel).toContainText('The card is running 1.1.8 · Build 1286');
+  await expect(keep).toBeVisible();
+  expect(await reopened.evaluate(async () => (await import('/src/lib/cardFirmwareUpdater.js')).readFirmwareUpdateSession()?.phase))
+    .toBe('verification-unknown');
+
+  card.state.projectFingerprint = 'b'.repeat(64);
+  await keep.click();
+  await expect(panel.getByRole('alert')).toContainText('running firmware or project readback changed');
+  await expect(panel).toContainText('Not verified after USB transfer');
+  card.state.projectFingerprint = fingerprint;
+  await check.click();
+  await expect(keep).toBeVisible();
+  const readsBeforeConfirm = card.requests.filter(request => request.path === '/api/status').length;
+  await keep.click();
+  await expect(panel).toContainText('Kept running firmware. The original USB transfer remains unverified.');
+  expect(await reopened.evaluate(async () => (await import('/src/lib/cardFirmwareUpdater.js')).readFirmwareUpdateSession())).toBeNull();
+  await expect.poll(() => page.evaluate(async () => (await import('/src/lib/cardFirmwareUpdater.js')).readFirmwareUpdateSession())).toBeNull();
+  expect(card.requests.filter(request => request.path === '/api/status').length).toBeGreaterThan(readsBeforeConfirm);
+  expect(card.state.bootId).toBe(originalBootId);
+  expect(card.requests.filter(request => !['GET', 'OPTIONS'].includes(request.method))).toEqual([]);
 });

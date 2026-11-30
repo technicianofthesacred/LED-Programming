@@ -554,6 +554,7 @@ export function CardConnectionCenter({
   const conciseWorkingCardSetup = setupSteps && intent === 'working-card';
   const stableRecoveryHost = ordinaryCardRecoveryHost(link.host || host, rememberedCard);
   const ordinaryRetry = action.id === 'recoverable-failure' && action.route === 'local-card-recovery';
+  const explicitReconnect = action.route === 'reconnect-disconnected-card';
   const hasRememberedAddress = Boolean(
     rememberedCard?.hostname
     || rememberedCard?.address
@@ -596,6 +597,7 @@ export function CardConnectionCenter({
   const isConnected = link.state === 'connected-direct' || link.state === 'connected-bridge';
   const boardCardId = link.card?.id;
   const showBoardSetup = onOpenBoardManager && onSetUpLights && isConnected
+    && (installerSetup || link.cardBlank || !(link.readiness?.playbackReady && link.readiness?.knownGoodProject))
     && exactCardId.test(boardCardId || '')
     && (!link.expectedCard?.id || link.expectedCard.id === boardCardId)
     && (!link.readiness?.cardId || link.readiness.cardId === boardCardId)
@@ -668,7 +670,7 @@ export function CardConnectionCenter({
               type="button"
               className="btn primary"
               onClick={() => connect(
-                showSetupSteps ? SETUP_HOST : (ordinaryRetry ? stableRecoveryHost : ''),
+                showSetupSteps ? SETUP_HOST : (ordinaryRetry || explicitReconnect ? stableRecoveryHost : ''),
                 { bridge: showSetupSteps, exactHost: showSetupSteps },
               )}
               disabled={action.primaryDisabled || directBusy}
@@ -693,7 +695,7 @@ export function CardConnectionCenter({
                 The card is already on my Wi-Fi
               </button>
             )}
-            {ordinaryRetry && !setupRecovery && (
+            {(ordinaryRetry || explicitReconnect) && !setupRecovery && (
               <>
                 <button type="button" className="btn" onClick={chooseFactoryBeacon}>
                   Use Lightweaver setup Wi-Fi
