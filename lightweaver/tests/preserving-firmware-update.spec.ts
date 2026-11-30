@@ -790,6 +790,8 @@ test('[usb-lan-recovery] Setup verifies an interrupted USB transfer over the car
     .toMatchObject({ id: 'tree-draft', name: 'Tree draft with unsaved edits',
       portRoles: expect.arrayContaining([expect.objectContaining({ pin: 18, role: 'strip', pixelCount: 31 })]) });
   await page.screenshot({ path: testInfo.outputPath('usb-lan-recovery-verified.png') });
+  // Finish the Studio proxy's last poll before Playwright disposes its request context.
+  await page.unrouteAll({ behavior: 'wait' });
 });
 
 test('preserving update: capable card uses Wi-Fi with exact preservation facts and acknowledged phases', async ({ page }, testInfo) => {
