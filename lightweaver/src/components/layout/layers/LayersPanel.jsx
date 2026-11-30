@@ -28,6 +28,7 @@ const Icon = {
   mirror: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v12M5.500 5 2.500 8l3 3zM10.500 5l3 3-3 3z"/></svg>,
   close: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8m0-8-8 8"/></svg>,
   plus: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>,
+  pencil: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m10 3.500 2.500 2.500L6 12.500l-3 .500.500-3zM9 4.500 11.500 7"/></svg>,
 };
 
 function NameField({ value, label, onCommit, onDone }) {
@@ -289,7 +290,15 @@ export function LayersPanel({ state, actionsRef }) {
                     onDoubleClick={() => setRenaming({ kind: 'grouping', id: item.id })}>{item.name}</button>))}
         <button type="button" className="lyr-grouping lyr-grouping-add" data-testid="grouping-add"
                 aria-label="New grouping" title="New grouping, starting as a copy of this one"
-                onClick={() => update(current => addGrouping(current))}>{Icon.plus}</button>
+                onClick={() => update(current => {
+                  // A new grouping asks for its name straight away.
+                  const next = addGrouping(current);
+                  setRenaming({ kind: 'grouping', id: next.activeId });
+                  return next;
+                })}>{Icon.plus}</button>
+        <button type="button" className="lyr-icon" data-testid="grouping-rename" aria-label={`Rename the grouping ${grouping.name}`}
+                title={`Rename "${grouping.name}"`}
+                onClick={() => setRenaming({ kind: 'grouping', id: grouping.id })}>{Icon.pencil}</button>
         {groupings.groupings.length > 1 && <button type="button" className="lyr-grouping-remove" data-testid="grouping-remove"
                 title={`Delete the grouping ${grouping.name}. The strips are not touched.`}
                 onClick={() => { if (window.confirm(`Delete the grouping "${grouping.name}"? The strips themselves stay.`)) update(current => removeGrouping(current, grouping.id)); }}>
