@@ -76,8 +76,8 @@ test.describe('phone layout', () => {
     await preview.click();
     const tools = toolbar.getByRole('group', { name: 'Preview controls' });
     await expect(tools.getByRole('button', { name: 'Play' })).toBeVisible();
-    await tools.getByTitle('Light glow options').click();
-    await expect(tools.getByRole('button', { name: /Directed glow/ })).toBeVisible();
+    // The glow options were removed (30 Nov 2026): Light is a plain toggle now.
+    await expect(tools.getByTitle('Turn the light preview on or off')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(preview).toBeFocused();
     await expect(tools).toBeHidden();

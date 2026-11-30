@@ -10,6 +10,7 @@ import { REAL_PATTERN_BY_ID } from '../../../v3/v3-data.js';
 import { svgLayerStripId } from '../../../lib/svgLayerWiring.js';
 import { schematicStripColor } from '../shared/gpioColors.js';
 import { useGroupings } from '../hooks/useGroupings.js';
+import { arrangeTints } from './layerTints.js';
 import { usePointerDrag } from './usePointerDrag.js';
 import { DEFAULT_LOOK, PatternPanel, patternGradient, useRecentPatterns } from './PatternPanel.jsx';
 import { LayerOptions } from './LayerOptions.jsx';
@@ -157,6 +158,7 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
 
   // The tree, flattened once: where each node sits, and which rows show.
   const rows = useMemo(() => flattenGrouping(grouping), [grouping]);
+  const tints = useMemo(() => arrangeTints(grouping, strips), [grouping, strips]);
   const info = useMemo(() => {
     const map = new Map();
     for (const row of rows) map.set(row.type === 'layer' ? layerRef(row.layer.id) : stripRef(row.stripId), { parentId: row.parentId ?? null, depth: row.depth, row });
@@ -673,6 +675,7 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
              else if (event.key === ' ') { event.preventDefault(); pick(event); }
              else if (event.key === 'Enter') { event.preventDefault(); setOptionsTarget({ kind: 'strip', id: strip.id }); }
            }}>
+        <span className="lyr-colorbar" style={{ background: tints.stripTints.get(strip.id) }} aria-hidden="true"/>
         <button type="button" className="lyr-eye" data-no-drag data-testid={`layer-eye-${strip.id}`}
                 aria-label={`${isHidden ? 'Show' : 'Hide'} ${strip.name}`} title={isHidden ? 'Show this strip' : 'Hide this strip'}
                 onClick={event => { event.stopPropagation(); setHidden(current => ({ ...current, [strip.id]: !current[strip.id] })); }}>
@@ -735,6 +738,7 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
                else if (event.key === ' ') { event.preventDefault(); pick(event); }
                else if (event.key === 'Enter') { event.preventDefault(); setOptionsTarget({ kind: 'layer', id: layer.id }); }
              }}>
+          <span className="lyr-colorbar" style={{ background: tints.layerTints.get(layer.id) }} aria-hidden="true"/>
           <button type="button" className="lyr-eye" data-no-drag data-testid={`layer-eye-${layer.id}`}
                   aria-label={`${allHidden ? 'Show' : 'Hide'} ${layer.name}`} title={allHidden ? 'Show everything in this layer' : 'Hide everything in this layer'}
                   onClick={event => {

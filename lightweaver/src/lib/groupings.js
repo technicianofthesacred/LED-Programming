@@ -640,3 +640,53 @@ export function compileGroupingMap(grouping, strips) {
     .filter(entry => entry.count > 0);
   return { groupingId: grouping.id, players, mirrors, stripPlayers, unsorted: unsortedStripIds(grouping, strips) };
 }
+
+// ---- saving in the project
+
+// A record that carries no choice: one grouping, no layers, no strip looks. Its
+// name and `seeded` flag do not count. Such a record is never stored in the
+// project, so a project that never used layers saves exactly as it did before.
+export function groupingsAreEmpty(state) {
+  const list = state?.groupings;
+  if (!Array.isArray(list) || list.length !== 1) return !Array.isArray(list) || list.length === 0;
+  const [only] = list;
+  return !(only?.layers?.length) && !Object.keys(only?.stripLooks || {}).length;
+}
+
+// What the project stores for a record: the normalised record, or undefined
+// when it is empty (the caller then leaves the key out).
+export function groupingsForProject(value, strips = null) {
+  if (value == null) return undefined;
+  const state = normalizeGroupings(value, strips);
+  return groupingsAreEmpty(state) ? undefined : state;
+}
+
+// Rewrites strip ids when strips are renumbered on load. An id that maps to
+// nothing is left as it is here and falls out when the record is normalised
+// against the live strips. Works on the raw saved shape (layers, or the old
+// v1 folders) so it can run before normalising.
+export function remapGroupingsStripIds(value, oldToNew) {
+  if (!value || typeof value !== 'object' || !Array.isArray(value.groupings)) return value;
+  const lookup = id => (oldToNew.has(id) ? oldToNew.get(id) : id);
+  const remapNode = node => {
+    if (!node || typeof node !== 'object') return node;
+    if (typeof node.stripId === 'string') return { ...node, stripId: lookup(node.stripId) };
+    return Array.isArray(node.children) ? { ...node, children: node.children.map(remapNode) } : node;
+  };
+  return {
+    ...value,
+    groupings: value.groupings.map(grouping => {
+      if (!grouping || typeof grouping !== 'object') return grouping;
+      const next = { ...grouping };
+      if (Array.isArray(grouping.layers)) next.layers = grouping.layers.map(remapNode);
+      if (Array.isArray(grouping.folders)) {
+        next.folders = grouping.folders.map(folder => (Array.isArray(folder?.stripIds)
+          ? { ...folder, stripIds: folder.stripIds.map(lookup) } : folder));
+      }
+      if (grouping.stripLooks && typeof grouping.stripLooks === 'object') {
+        next.stripLooks = Object.fromEntries(Object.entries(grouping.stripLooks).map(([id, look]) => [lookup(id), look]));
+      }
+      return next;
+    }),
+  };
+}

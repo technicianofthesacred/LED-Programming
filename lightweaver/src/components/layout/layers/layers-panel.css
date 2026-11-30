@@ -103,6 +103,9 @@
 .lyr-row.is-lifted { opacity: 0.35; }
 .lyr-row.is-hidden .lyr-name { color: var(--text-lo); }
 
+/* Illustrator's layer colour bar: the colour its strips wear on the artwork. */
+.lyr-colorbar { flex: none; align-self: stretch; width: 3px; margin-right: 2px; }
+
 .lyr-eye { display: inline-grid; place-items: center; flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 3px; background: transparent; color: var(--text-mid); }
 .lyr-eye:hover { background: var(--bg-elev-2); color: var(--text-hi); }
 .lyr-row.is-hidden .lyr-eye { color: var(--text-lo); }
@@ -259,7 +262,7 @@
 .ptn-swatches::-webkit-scrollbar { width: 8px; }
 .ptn-swatches::-webkit-scrollbar-track { background: transparent; }
 .ptn-swatches::-webkit-scrollbar-thumb { border-radius: 4px; background: var(--border); }
-.ptn-swatch { position: relative; box-sizing: border-box; width: 100%; aspect-ratio: 1; min-width: 0; padding: 0; border: 1px solid var(--border-soft); border-radius: 2px; }
+.ptn-swatch { position: relative; box-sizing: border-box; width: 100%; aspect-ratio: 2 / 1; min-width: 0; padding: 0; border: 1px solid var(--border-soft); border-radius: 2px; }
 .ptn-swatch-none { display: inline-grid; place-items: center; border: 1px dashed var(--border); background: transparent; }
 .ptn-swatch-none svg { width: 100%; height: 100%; fill: none; stroke: var(--text-lo); stroke-width: 1; }
 .ptn-swatch:hover:not(:disabled) { border-color: var(--text-hi); }

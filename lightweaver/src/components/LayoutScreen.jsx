@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import './layout/layout-workspace.css';
 import { TbIcon } from './layout/shared/InspectorPrimitives.jsx';
-import { GLOW_MODES, svgPt, sampleStripPixels } from '../lib/layoutGeometry.js';
+import { svgPt, sampleStripPixels } from '../lib/layoutGeometry.js';
 import { createPrimitiveStripDefinition } from '../lib/layoutPrimitives.js';
 import { scaleStripGeometry } from '../lib/stripScale.js';
 import { LayoutCanvas } from './layout/canvas/LayoutCanvas.jsx';
 import { LayersPanel, LayersLockIcon } from './layout/layers/LayersPanel.jsx';
 import { useGroupings } from './layout/hooks/useGroupings.js';
 import { activeGrouping } from '../lib/groupings.js';
+import { arrangeTints, wiringTints } from './layout/layers/layerTints.js';
 import { WireHoverDescription } from './layout/shared/WireHoverDescription.jsx';
 import { DrawModePanel } from './layout/modes/DrawModePanel.jsx';
 import { WirePlanTools } from './layout/modes/WirePlanTools.jsx';
@@ -293,9 +294,7 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
     chopStripAtEvent,
     // canvas + preview
     showLight, toggleShowLight, previewPlaying, togglePreviewPlaying, showLeds, setShowLeds,
-    glowMode, setGlowMode, directedGlow, setDirectedGlow,
-    showHeat, setShowHeat, lightMenuOpen, setLightMenuOpen,
-    enableLightPreview, effectiveGlowMode, effectiveShowLight, glowStdDev,
+    effectiveShowLight, glowStdDev,
     drawMode, setDrawMode, waypoints, ghostPt, setGhostPt,
     ghostD,
     zoom, zoomByFactor, isPanning, spaceRef, resetView,
@@ -518,17 +517,25 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
     changeLayersMode(nextMode);
   };
   const navEmpty = !phone && !installerSetup && !showRefreshWarning;
+  // Colour on the artwork follows the panel that is showing: layer colours in
+  // Arrange, alternating GPIO tones in Wiring. Nothing else shows tints.
+  const tintsActive = showLayers && !specsOpen;
+  const stripTints = useMemo(() => {
+    if (!tintsActive) return null;
+    if (layersMode === 'wiring') return wiringTints(state.gpioColors);
+    return arrangeTints(activeGrouping(groupings), strips).stripTints;
+  }, [tintsActive, layersMode, state.gpioColors, groupings, strips]);
   const canvasStrips = starterStripsSuppressed ? [] : strips;
   const canvasProps = {
     refs: { svgRef, artworkRef, vpRef, spaceRef, stripDragSuppressClickRef },
-    strips: canvasStrips, layers, hidden, gpioColors: state.gpioColors,
+    strips: canvasStrips, layers, hidden, gpioColors: state.gpioColors, stripTints,
     sectionFamilies: state.sectionFamilies,
     starterGhost,
     viewBox, computedViewBox, vbScale, svgText, artworkHTML, totalLeds: starterStripsSuppressed ? 0 : totalLeds,
     selection: { selStripId, selectedStripIds, selLayer, pathSel, selectedPathDecorations, existingStrip },
     lightPreview: {
-      effectiveShowLight, effectiveGlowMode, glowStdDev, directedGlow,
-      showHeat, showLeds, layoutPatternFrame, layoutPreviewError, retryLayoutPreview, stripSamples, stripArrows,
+      effectiveShowLight, effectiveGlowMode: state.effectiveGlowMode === 'dots' ? 'dots' : 'center', glowStdDev: 1.6, directedGlow: false,
+      showHeat: false, showLeds, layoutPatternFrame, layoutPreviewError, retryLayoutPreview, stripSamples, stripArrows,
       patternDrop, patternLanded,
     },
     wire: {
@@ -648,7 +655,7 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
       <button type="button" data-testid="mode-arrange" data-testid-alt="layout-tab-layers" aria-pressed={showLayers && !specsOpen && layersMode === 'arrange'}
               title="Layers, arrangements and patterns" onClick={() => chooseLayersMode('arrange')}>Arrange</button>
       {phone && <button type="button" data-testid="layout-tab-details" aria-pressed={detailsPressed}
-              title="The full inspector" onClick={openDetails}>Details</button>}
+              title="The full inspector" onClick={openDetails}>Advanced</button>}
       <button type="button" className="la-side-switch-hidden" data-testid="layout-tab-layers" tabIndex={-1} aria-hidden="true"
               onClick={() => chooseLayersMode(layersMode)}>Layers</button>
     </div>
@@ -664,7 +671,6 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
           if (event.key !== 'Escape' || !previewToolsOpen) return;
           event.stopPropagation();
           setPreviewToolsOpen(false);
-          setLightMenuOpen(false);
           previewTrigger.current?.focus();
         }}>
           <div className="tb-group la-create-tools" role="group" aria-label="Create layout">
@@ -702,7 +708,6 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
                     }}>
               Shapes
             </button>
-            {__LIGHTWEAVER_BUILD_TARGET__ !== 'card-local' && <a className="tb-btn" href="#screen=mapper" title="Open the standalone path Mapper">Mapper</a>}
           </div>
           <div className="la-view-tools">
             <div className="tb-group" role="group" aria-label="Edit history">
@@ -730,12 +735,11 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
                   aria-expanded={previewToolsOpen} aria-controls="layout-preview-tools"
                   onClick={() => {
                     setPreviewToolsOpen(v => !v);
-                    setLightMenuOpen(false);
                   }}>
             Preview
           </button>
           {previewToolsOpen && <div className="la-preview-backdrop" aria-hidden="true"
-            onClick={() => { setPreviewToolsOpen(false); setLightMenuOpen(false); }}/>}
+            onClick={() => setPreviewToolsOpen(false)}/>}
           <div className={`la-preview-tools${previewToolsOpen ? ' is-open' : ''}`} id="layout-preview-tools"
                role="group" aria-label="Preview controls">
             <button type="button"
@@ -746,49 +750,20 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
                     title={previewPlaying ? 'Hold the pattern on this frame' : 'Play the pattern on the artwork'}>
               {previewPlaying ? 'Pause' : 'Play'}
             </button>
-            <div className="la-light-wrap">
-              <button className={`tb-btn${showLight ? ' active' : ''}`}
-                      aria-pressed={showLight}
-                      onClick={toggleShowLight}
-                      onContextMenu={e => { e.preventDefault(); setLightMenuOpen(o => !o); }}
-                      title="Toggle ambient light preview (click). Right-click or use ▾ for glow options.">
-                {TbIcon.bulb}Light
-              </button>
-              <button className="tb-btn icon" title="Light glow options"
-                      aria-expanded={lightMenuOpen} onClick={() => setLightMenuOpen(o => !o)}>▾</button>
-              {lightMenuOpen && (
-                <>
-                  <div className="la-light-pop-backdrop" onClick={() => setLightMenuOpen(false)}/>
-                  <div className="la-light-pop" role="menu">
-                    <button className={`la-light-item${directedGlow ? ' on' : ''}`}
-                            onClick={() => { setDirectedGlow(v => !v); enableLightPreview(); }}
-                            title="Directed glow — elongate bloom along strip direction">
-                      <span>Directed glow</span>
-                      <span className="st">{directedGlow ? 'on' : 'off'}</span>
-                    </button>
-                    <div className="la-light-sep"/>
-                    <button className="la-light-item"
-                            onClick={() => setGlowMode(m => GLOW_MODES[(GLOW_MODES.indexOf(m) + 1) % GLOW_MODES.length])}
-                            title="Cycle glow mode (dots is fastest for editing)">
-                      <span>Glow mode</span>
-                      <span className="st">{glowMode}</span>
-                    </button>
-                  </div>
-                </>
-              )}
-            </div>
+            <button className={`tb-btn${showLight ? ' active' : ''}`}
+                    aria-pressed={showLight}
+                    onClick={toggleShowLight}
+                    title="Turn the light preview on or off">
+              {TbIcon.bulb}Light
+            </button>
             <button className={`tb-btn${showLeds ? ' active' : ''}`} onClick={() => setShowLeds(v => !v)}
                     aria-pressed={showLeds} title="Toggle LED dots">
               {TbIcon.grid}LEDs
             </button>
-            <button className={`tb-btn${showHeat ? ' active' : ''}`} onClick={() => setShowHeat(v => !v)}
-                    aria-pressed={showHeat} title="Coverage heatmap">
-              {TbIcon.heat}Heat
-            </button>
           </div>
           {!phone && <div className="la-toolbar-end la-install-actions">
             <button type="button" className="btn la-icon-btn" data-testid="layout-tab-details" aria-pressed={detailsPressed}
-                    aria-label="Details" title="Details: drawing, shapes, artwork layers and the full strip settings"
+                    aria-label="Advanced" title="Advanced: drawing settings, artwork layers, divide, first light, reflection points, symmetry and placed looks"
                     onClick={openDetails}>{Icon.details}</button>
             {renderSideActions(true)}
           </div>}
@@ -802,7 +777,7 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
         {!phone && sideSwitch}
         {!phone && layersAvailable && detailsPressed && (
           <div className="pnl-bar la-details-bar" data-testid="layout-details-bar">
-            <span className="pnl-title">Details</span>
+            <span className="pnl-title">Advanced</span>
             <button type="button" className="la-details-back" data-testid="layout-details-back"
                     title="Go back to the layers and wiring panel"
                     onClick={() => chooseLayersMode(layersMode)}>Back to layers</button>

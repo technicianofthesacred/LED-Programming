@@ -109,7 +109,7 @@ function SymmetryFocusCard({ fold, fits, dealt = false, moved, onDone, onPulse, 
 
 export function LayoutCanvas({
   refs,
-  strips, layers, hidden, gpioColors, sectionFamilies = [],
+  strips, layers, hidden, gpioColors, sectionFamilies = [], stripTints = null,
   starterGhost = null,
   viewBox, computedViewBox, vbScale, svgText, artworkHTML, totalLeds,
   selection,
@@ -131,9 +131,15 @@ export function LayoutCanvas({
   const symmetry = layoutSymmetry || null;
   const mirrorFocusId = useMirrorEchoFocus();
   const sidePlaces = useMemo(() => symmetryStripPlaces(symmetry), [symmetry]);
-  const schematicColors = useMemo(() => new Map(
+  // Wire arrows keep the plain GPIO colour; everything else at rest takes the
+  // panel's tint (layer colour in Arrange, alternating GPIO tone in Wiring).
+  const gpioStripColors = useMemo(() => new Map(
     strips.map(strip => [strip.id, schematicStripColor(strip, gpioColors)]),
   ), [strips, gpioColors]);
+  const schematicColors = useMemo(() => {
+    if (!(stripTints instanceof Map)) return gpioStripColors;
+    return new Map(strips.map(strip => [strip.id, stripTints.get(strip.id) || gpioStripColors.get(strip.id)]));
+  }, [strips, gpioStripColors, stripTints]);
   const axisLine = useMemo(() => symmetryAxisLine(symmetry, strips.filter(strip => !hidden[strip.id])), [symmetry, strips, hidden]);
   const {
     effectiveShowLight: lightShown, effectiveGlowMode, glowStdDev, directedGlow,
@@ -179,6 +185,7 @@ export function LayoutCanvas({
     kaleidoscopeEditor, onKaleidoscopeLedPick, onKaleidoscopeSelectPoint,
   } = wire;
   function restingColor(stripId, ledIndex) {
+    if (stripTints instanceof Map && stripTints.has(stripId)) return stripTints.get(stripId);
     const routes = gpioColors.stripColors.get(stripId);
     if (routes?.length > 1) {
       const route = routes.find(({ runs }) => runs.some(({ source }) =>
@@ -1250,7 +1257,7 @@ export function LayoutCanvas({
                 <g key={s.id + '-arrow'} style={{ pointerEvents: 'none' }} opacity={isSel ? 1 : 0.55}>
                   <polygon
                     points={`${arrow.tip.x},${arrow.tip.y} ${arrow.left.x},${arrow.left.y} ${arrow.right.x},${arrow.right.y}`}
-                    fill={schematicColors.get(s.id)} opacity={0.9}/>
+                    fill={gpioStripColors.get(s.id)} opacity={0.9}/>
                   <circle cx={arrow.start.x} cy={arrow.start.y} r={vbScale * 4} fill="oklch(0.745 0.095 150)" opacity={0.9}/>
                 </g>
               );

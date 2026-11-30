@@ -4,7 +4,8 @@ test('Mapper opens from Layout, preserves a saved project and adds reviewed path
   const writes:string[]=[];
   await page.route('http://lightweaver.local/**',async route=>{if(route.request().method()!=='GET')writes.push(route.request().url());await route.abort();});
   await page.goto('/#screen=layout');
-  await page.getByRole('link',{name:'Mapper',exact:true}).click();
+  // The Mapper link left the Layout toolbar on 30 Nov 2026; the tool is still at its own address.
+  await page.evaluate(()=>{window.location.hash='#screen=mapper';});
   const frame=page.frameLocator('iframe[title="LED Mapper"]');
   await expect(frame.getByRole('button',{name:'Add paths to Studio'})).toBeVisible();
   await expect(frame.locator('#btn-load')).toBeVisible();

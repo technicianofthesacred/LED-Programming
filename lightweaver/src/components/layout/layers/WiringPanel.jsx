@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { schematicStripColor } from '../shared/gpioColors.js';
 import { usePointerDrag } from './usePointerDrag.js';
+import { wiringTints } from './layerTints.js';
 
 // The Wiring mode of the Layers panel: the physical truth, one group per GPIO
 // pin, strips in the order they are wired. Everything here is a fact about the
@@ -129,6 +130,8 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
   };
   const actions = actionsRef?.current || {};
 
+  // The artwork wears the same alternating tones, so the list and the strips agree.
+  const tints = wiringTints(gpioColors);
   const groups = (gpioColors?.groups || [])
     .map(group => ({ ...group, strips: (group.strips || []).filter(Boolean) }))
     .filter(group => group.strips.length);
@@ -229,7 +232,7 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
         </button>
         {pin == null
           ? <span className="lyr-tab is-mix" title="Not on an output yet" aria-hidden="true">-</span>
-          : <span className="lyr-tab" style={{ background: schematicStripColor(strip, gpioColors) }} title={`GPIO ${pin}`} aria-hidden="true">{pin}</span>}
+          : <span className="lyr-tab" style={{ background: tints.get(strip.id) || schematicStripColor(strip, gpioColors) }} title={`GPIO ${pin}`} aria-hidden="true">{pin}</span>}
         <span className="lyr-indent" aria-hidden="true"/>
         <span className="lyr-wire-n" title="Place along the wire" aria-hidden="true">{order}</span>
         {isRenaming

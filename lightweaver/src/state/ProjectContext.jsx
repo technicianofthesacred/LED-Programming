@@ -13,6 +13,7 @@ import {
   resolveStartupProject,
   sidesMirroredPatternFields,
   symmetryLayoutFields,
+  groupingsLayoutFields,
 } from '../lib/projectModel.js';
 import { defaultPortRoles, normalizePortRoles } from '../lib/portRoles.js';
 import { easeCrossfade } from '../lib/motionSmoothing.js';
@@ -31,6 +32,7 @@ import {
   LAYOUT_HISTORY_LIMIT,
 } from './layoutReducer.js';
 import { normalizeSymmetry, removeStripsFromSymmetry } from '../lib/pieceSymmetry.js';
+import { groupingsForProject } from '../lib/groupings.js';
 import { resolveRotaryInputAction, selectFreshUsbRotaryEvents } from '../lib/usbRotaryInput.js';
 import {
   clearAutosaveQuarantine,
@@ -112,6 +114,7 @@ function makeInitialLayoutState(layout) {
       starterPending: layout.starterPending,
       layers: layout.layers,
       layerGroups: layout.layerGroups,
+      groupings: layout.groupings,
       symmetry: layout.symmetry,
       symmetryOfferDismissed: layout.symmetryOfferDismissed,
       sectionFamilies: layout.sectionFamilies,
@@ -188,6 +191,24 @@ function layoutRootReducer(state, action) {
         ...state,
         _history: { past: pushSnapshotStack(state._history.past, { ...makeLayoutSnapshot(state), wiring: state.wiring }), future: [] },
       };
+    // Layer groupings edit with an explicit value (the useGroupings hook works
+    // the new record out itself, because the panel's change callbacks have side
+    // effects and must not run inside a reducer). One action is one undo step:
+    // the snapshot is taken here, before the change, so Undo steps through
+    // layers with every other layout edit. A value that saves the same as what
+    // the project already holds does nothing and records nothing.
+    case 'layout/updateGroupings': {
+      const stored = groupingsForProject(action.value, state.strips) || null;
+      const before = groupingsForProject(state.groupings, state.strips) || null;
+      if (JSON.stringify(stored) === JSON.stringify(before)) return state;
+      const next = { ...state, groupings: stored };
+      return action.history === false
+        ? next
+        : {
+          ...next,
+          _history: { past: pushSnapshotStack(state._history.past, { ...makeLayoutSnapshot(state), wiring: state.wiring }), future: [] },
+        };
+    }
     // Patch-board edit (mutating callback over a normalized board copy).
     case 'layout/updatePatchBoard': {
       const board = normalizePatchBoard(state.patchBoard, state.strips);
@@ -206,7 +227,7 @@ function layoutRootReducer(state, action) {
           return match ? Math.max(sequence, Number(match[1]) + 1) : sequence;
         }, state.nextStripSeq),
         patchBoard: action.replace ? createDefaultPatchBoard(action.strips) : state.patchBoard,
-        ...(action.replace ? { layerGroups: state.layerGroups.filter(group => group.type !== 'strip'), sectionFamilies: [], symmetry: null } : {}),
+        ...(action.replace ? { layerGroups: state.layerGroups.filter(group => group.type !== 'strip'), sectionFamilies: [], symmetry: null, groupings: null } : {}),
         starterPending: false,
       };
       return {
@@ -242,6 +263,7 @@ function layoutRootReducer(state, action) {
         stripCountOverrides: {},
         stripDensities: {},
         layerGroups: [],
+        groupings: null,
         symmetry: null,
         sectionFamilies: [],
         layerOrder: [],
@@ -470,6 +492,7 @@ export function ProjectProvider({ children, repository = null, initialProjectEnv
     stripCountOverrides: layoutStripCountOverrides,
     stripDensities: layoutStripDensities,
     layerGroups: layoutLayerGroups,
+    groupings: layoutGroupings,
     symmetry: layoutSymmetry,
     symmetryOfferDismissed: layoutSymmetryOfferDismissed,
     sectionFamilies,
@@ -494,6 +517,14 @@ export function ProjectProvider({ children, repository = null, initialProjectEnv
   const setLayoutStripCountOverrides = useCallback(value => setLayoutField('stripCountOverrides', value), [setLayoutField]);
   const setLayoutStripDensities = useCallback(value => setLayoutField('stripDensities', value), [setLayoutField]);
   const setLayoutLayerGroups = useCallback(value => setLayoutField('layerGroups', value), [setLayoutField]);
+  // Layer groupings: the raw record, or null when it carries no choice
+  // (lib/groupings.js). Like the others this does NOT record history; the
+  // useGroupings hook pushes history first, one step per change.
+  const setLayoutGroupings = useCallback(value => setLayoutField('groupings', value), [setLayoutField]);
+  // One call is one Undo step; `history: false` is for adopting an old value.
+  const updateLayoutGroupings = useCallback((value, { history = true } = {}) => (
+    dispatchLayout({ type: 'layout/updateGroupings', value, history })
+  ), []);
   // Symmetry: pass the whole value, null (None), or an updater. Normalized
   // here. Like the other compat setters this does NOT record history; call
   // pushLayoutHistory() first when the edit should be undoable.
@@ -866,6 +897,7 @@ export function ProjectProvider({ children, repository = null, initialProjectEnv
         stripCountOverrides: layout.stripCountOverrides || {},
         stripDensities: layout.stripDensities || {},
         layerGroups: layout.layerGroups || [],
+        groupings: layout.groupings || null,
         symmetry: layout.symmetry || null,
         symmetryOfferDismissed: layout.symmetryOfferDismissed === true,
         sectionFamilies: layout.sectionFamilies || [],
@@ -1019,6 +1051,9 @@ export function ProjectProvider({ children, repository = null, initialProjectEnv
         layerOrder: layoutLayerOrder,
         patchBoard: savedPatchBoard,
         wiring,
+        // Layers: only written when they carry a choice (groupingsLayoutFields),
+        // so a project without layers saves exactly as it did before.
+        ...groupingsLayoutFields(groupingsForProject(layoutGroupings, strips) || null),
       },
       pattern: {
         activePatternId, palette, masterSpeed, masterBrightness, masterSaturation,
@@ -1054,7 +1089,7 @@ export function ProjectProvider({ children, repository = null, initialProjectEnv
     return project;
   }, [
     projectId, projectName, origin, expressionScenes, designedLooks, strips, starterPending, viewBox, svgText, hidden, projectWarnings, patchBoard, wiring,
-    layoutLayers, layoutDensity, layoutPxPerMm, layoutEditCounts, layoutStripCountOverrides, layoutStripDensities, layoutLayerGroups, layoutSymmetry, layoutSymmetryOfferDismissed, sectionFamilies, layoutLayerOrder,
+    layoutLayers, layoutDensity, layoutPxPerMm, layoutEditCounts, layoutStripCountOverrides, layoutStripDensities, layoutLayerGroups, layoutGroupings, layoutSymmetry, layoutSymmetryOfferDismissed, sectionFamilies, layoutLayerOrder,
     activePatternId, palette, masterSpeed, masterBrightness, masterSaturation,
     masterHueShift, gammaEnabled, gammaValue, patternParams, bpm, symSettings,
     motionSmoothing, sidesMirrored,
@@ -1264,6 +1299,7 @@ export function ProjectProvider({ children, repository = null, initialProjectEnv
       layoutStripCountOverrides, setLayoutStripCountOverrides,
       layoutStripDensities, setLayoutStripDensities,
       layoutLayerGroups, setLayoutLayerGroups,
+      layoutGroupings, setLayoutGroupings, updateLayoutGroupings,
       layoutSymmetry, setLayoutSymmetry, layoutSymmetryOfferDismissed, setLayoutSymmetryOfferDismissed,
       sidesMirrored, setSidesMirrored,
       sectionFamilies, setSectionFamilies,

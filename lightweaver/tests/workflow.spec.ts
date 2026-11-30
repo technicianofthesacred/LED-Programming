@@ -310,12 +310,9 @@ test('groups selected strips and merges them into one composite strip', async ({
     return Math.round((moved?.x || 0) - start!.x);
   }).not.toBe(0);
 
-  // Directed glow now lives behind the Light toolbar button's options
-  // popover (right-click, or the "▾" affordance) instead of being directly
-  // clickable — open it first.
-  await page.getByTitle('Light glow options').click();
-  await page.getByTitle('Directed glow — elongate bloom along strip direction').click();
-  await expect.poll(() => page.locator('[data-light-cone]').count()).toBeGreaterThan(0);
+  // Directed glow was removed from Layout on 30 Nov 2026 (owner's call after a
+  // stress test), so there are no light cones to look for any more.
+  await expect(page.locator('[data-light-cone]')).toHaveCount(0);
 });
 
 test('clicked vector path can be deleted from the canvas with the keyboard', async ({ page }) => {

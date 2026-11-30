@@ -20,7 +20,8 @@ const COLLAPSED_KEY = 'lw_layout_pattern_panel_collapsed';
 const RECENT_KEY = 'lw_layout_recent_patterns';
 const RECENT_MAX = 12;
 // The swatch box is resizable, in rows of swatches. The stored size counts a row as 33px
-// (30px and a 3px gap); the real row height is measured, because the swatches stretch.
+// (a 30px square and a 3px gap), though the swatches are now 2:1 and about half that tall;
+// the real row height is measured, because the swatches stretch.
 const SWATCH_H_KEY = 'lw_layout_pattern_swatch_h';
 const SWATCH_ROW = 33;
 const SWATCH_H_MIN = SWATCH_ROW;
