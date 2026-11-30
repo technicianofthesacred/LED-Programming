@@ -596,6 +596,7 @@ export function CardConnectionCenter({
   const isConnected = link.state === 'connected-direct' || link.state === 'connected-bridge';
   const boardCardId = link.card?.id;
   const showBoardSetup = onOpenBoardManager && onSetUpLights && isConnected
+    && (installerSetup || link.cardBlank || !(link.readiness?.playbackReady && link.readiness?.knownGoodProject))
     && exactCardId.test(boardCardId || '')
     && (!link.expectedCard?.id || link.expectedCard.id === boardCardId)
     && (!link.readiness?.cardId || link.readiness.cardId === boardCardId)

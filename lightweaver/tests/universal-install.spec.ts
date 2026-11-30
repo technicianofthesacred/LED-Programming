@@ -238,6 +238,52 @@ test('Studio navigation is held on the installer while an install is active', as
   await expect(page).toHaveURL(/#screen=layout$/);
 });
 
+test('an interrupted install missing its target ID can return to ordinary card connection', async ({ page }, info) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'serial', { configurable: true, value: { requestPort: async () => ({}) } });
+  });
+  await page.goto('/#screen=flash&mode=install');
+  await page.evaluate(async () => {
+    const { beginCardCommissioning, writeCardCommissioning } = await import('/src/lib/cardCommissioningFlow.js');
+    const { saveCurrentProjectToLibrary } = await import('/src/lib/projectStorage.js');
+    const { createDefaultProject } = await import('/src/lib/projectModel.js');
+    const project = createDefaultProject();
+    const record = saveCurrentProjectToLibrary(project);
+    await writeCardCommissioning(beginCardCommissioning({
+      source: 'web-serial', operation: 'install-current-release', strategy: 'clean-recovery',
+      projectRecord: record, projectRevision: 3,
+      installTarget: { id: '', firmwareVersion: '1.2.3', buildId: 'a'.repeat(40) },
+    }));
+  });
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.evaluate(async () => {
+    const { getSharedCardLink } = await import('/src/lib/cardLink.js');
+    const event = {
+      type: 'card-verified', via: 'bridge', host: 'lightweaver.local',
+      card: { id: 'lw-aabbccddeeff', firmwareVersion: '1.2.3', buildId: 'a'.repeat(40) },
+      readiness: {
+        app: 'Lightweaver', provisioningContractVersion: 1,
+        cardId: 'lw-aabbccddeeff', firmwareVersion: '1.2.3', buildId: 'a'.repeat(40),
+        bootId: 'boot-install-recovery', runtimePhase: 'ready', knownGoodProject: true,
+        commandReady: true, outputReady: true,
+      },
+    };
+    getSharedCardLink().dispatch(event);
+    getSharedCardLink().dispatch(event);
+  });
+  const recovery = page.locator('.card-commissioning');
+  await expect(recovery).toContainText('This saved install has no card ID');
+  await expect(recovery.getByText(/Studio expected ,/)).toHaveCount(0);
+  await expect(recovery.getByRole('button', { name: /Resume with USB|Factory reset|Restore project/ })).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath('incomplete-install.png') });
+  await recovery.getByRole('button', { name: 'Return to card connection' }).click();
+  await expect(page.getByRole('dialog', { name: 'Connect Lightweaver' })).toBeVisible();
+  await expect(page).toHaveURL(/section=overview/);
+  await expect.poll(() => page.evaluate(async () => (await import('/src/lib/cardCommissioningFlow.js')).readCardCommissioning())).toBeNull();
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect(recovery).toHaveCount(0);
+});
+
 test('an interrupted browser install inspects the exact result and never flashes again automatically', async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'serial', { configurable: true, value: { requestPort: async () => ({}) } });

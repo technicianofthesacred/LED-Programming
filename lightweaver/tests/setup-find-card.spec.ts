@@ -25,7 +25,7 @@ function realCard(state: 'playing' | 'factory-blank', cardId = MATRIX_CARD_ID) {
   });
 }
 
-async function startStudio(page: Page, baseURL: string, paired: boolean, address = '') {
+async function startStudio(page: Page, baseURL: string, paired: boolean, address = '', beforeNavigate?: () => Promise<void>) {
   await installHttpsStudio(page, baseURL);
   await page.addInitScript(({ paired, id, firmwareVersion, buildId, host, address }) => {
     if (paired) {
@@ -41,6 +41,7 @@ async function startStudio(page: Page, baseURL: string, paired: boolean, address
       }
     }, true);
   }, { paired, id: MATRIX_CARD_ID, firmwareVersion: MATRIX_FIRMWARE_VERSION, buildId: MATRIX_BUILD_ID, host: MATRIX_HOST, address });
+  await beforeNavigate?.();
   await page.goto(setup, { waitUntil: 'domcontentloaded' });
 }
 
@@ -55,6 +56,49 @@ function evidence(page: Page) {
 function connectionEvidence(snapshot: Awaited<ReturnType<typeof evidence>>, action = 0) {
   return snapshot.journal.find(entry => connected.test(entry.state || '') && Date.parse(entry.at) >= (snapshot.clicks[action]?.at || Infinity));
 }
+
+test('ordinary pairing of a configured playing card leads with connection and has one pairing action', async ({ page, baseURL }, info) => {
+  await blockUnmodelledLan(page);
+  const { card } = realCard('playing');
+  await card.install(page);
+  let available = false;
+  for (const host of CARD_HOSTS) {
+    await page.route(`http://${host}/api/status`, route => available ? route.fallback() : route.abort('connectionrefused'));
+  }
+  await startStudio(page, baseURL!, false);
+  await page.getByTestId('card-link-status').click();
+  const dialog = connectPanel(page);
+  available = true;
+  await dialog.getByRole('button', { name: 'Find card already on Wi-Fi' }).click();
+  const pair = dialog.getByRole('button', { name: 'Connect this card', exact: true });
+  await expect(pair).toBeVisible();
+  await expect(page.getByTestId('card-link-status')).toHaveRole('status');
+  await expect(page.getByRole('button', { name: 'Connect this card', exact: true })).toHaveCount(1);
+  await pair.click();
+  await expect(page.getByTestId('installed-control-open')).toBeEnabled();
+  await expect(page.getByTestId('card-link-status')).toHaveAccessibleName(/Connected/);
+  await expect(dialog).toContainText(/Card connected|Card verified/);
+  await expect(dialog.getByTestId('connect-board-setup')).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath('ordinary-card-connected.png') });
+  expect(card.requests.filter(request => !['GET', 'OPTIONS'].includes(request.method))).toEqual([]);
+});
+
+test('Recovery for an exact connected card returns to its controls without reconnecting', async ({ page, baseURL }, info) => {
+  await blockUnmodelledLan(page);
+  const { card } = realCard('playing');
+  await card.install(page);
+  await startStudio(page, baseURL!, true);
+  await expect(page.getByTestId('installed-control-open')).toBeEnabled();
+  await page.getByRole('button', { name: 'Recovery', exact: true }).click();
+  const recovery = page.getByRole('region', { name: 'Reconnect and inspect' });
+  await expect(recovery.getByRole('status')).toContainText('Card connected');
+  await expect(recovery.getByRole('button', { name: 'Reconnect card' })).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath('connected-recovery.png') });
+  await page.getByRole('button', { name: 'Back to Card' }).click();
+  await expect(page.getByTestId('installed-control-open')).toBeEnabled();
+  await expect(connectPanel(page)).toHaveCount(0);
+  expect(card.requests.filter(request => !['GET', 'OPTIONS'].includes(request.method))).toEqual([]);
+});
 
 test('keyboard focus follows Find and Pair and Escape returns to the current setup action', async ({ page, baseURL }) => {
   await blockUnmodelledLan(page);
@@ -128,19 +172,48 @@ async function saveEvidence(page: Page, info: TestInfo, observed: object, search
   await info.attach(`connection-${label}-screen`, { path, contentType: 'image/png' });
 }
 
+test('a failed Studio runtime load offers a working reload', async ({ page, baseURL }) => {
+  let failLoad = true;
+  await blockUnmodelledLan(page);
+  await startStudio(page, baseURL!, false, '', async () => {
+    await page.route('**/src/main.jsx*', route => failLoad ? route.abort('failed') : route.fallback());
+  });
+  await expect(page.getByRole('alert')).toHaveText(/Studio could not open/);
+  failLoad = false;
+  await page.getByRole('button', { name: 'Reload Studio' }).click();
+  await expect(page.getByTestId('card-link-status')).toBeVisible();
+});
+
 test('a remembered card with a slow initial reply shows connection progress before controls are ready', async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await blockUnmodelledLan(page);
   const { card } = realCard('playing');
-  card.setReplyDelay(1_500);
   await card.install(page);
-  await startStudio(page, baseURL!, true);
+  let releaseRuntime!: () => void;
+  const runtime = new Promise<void>(resolve => { releaseRuntime = resolve; });
+  let releaseCard!: () => void;
+  const response = new Promise<void>(resolve => { releaseCard = resolve; });
+  for (const host of CARD_HOSTS) {
+    await page.route(`http://${host}/api/status`, async route => { await response; await route.fallback(); });
+  }
+  await startStudio(page, baseURL!, true, '', async () => {
+    await page.route('**/src/main.jsx*', async route => { await runtime; await route.fallback(); });
+  });
+  try {
+    await expect(page.getByRole('status').filter({ hasText: 'Opening Lightweaver Studio' })).toBeVisible();
+  } finally {
+    releaseRuntime();
+  }
 
   const footer = page.getByTestId('card-link-status');
   const spinner = footer.locator('.lw-notice-spinner');
-  await expect(footer).toHaveAccessibleName(/Connecting|Checking card/i, { timeout: 1_000 });
-  await expect(spinner).toBeVisible();
-  await expect(page.getByTestId('installed-control-open')).toHaveCount(0);
+  try {
+    await expect(footer).toHaveAccessibleName(/Connecting|Checking card/i);
+    await expect(spinner).toBeVisible();
+    await expect(page.getByTestId('installed-control-open')).toHaveCount(0);
+  } finally {
+    releaseCard();
+  }
   await expect(page.getByTestId('installed-control-open')).toBeEnabled();
   await expect(footer).toHaveAccessibleName(/Connected/);
   await expect(spinner).toHaveCount(0);

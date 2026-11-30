@@ -609,7 +609,7 @@ function OfflineStatusControl({ state, onActivate }) {
   return <span className={`sb-firmware sb-offline is-${state.status}`} data-testid="offline-update-status" role="status">{label}</span>;
 }
 
-function StatusBar({ link, lifecycle, connectionCenterOpen, cardControlOpen, onOpenCardControl, firmwareStatus, firmwareRelease, firmwareReleaseError, onOpenFirmwareUpdate, offlineUpdateState, onActivateOfflineUpdate, testStrip, onToggleTestStrip, onTestStripLengthChange, showTestStrip = true, runningStudioRelease, freshness, cardSavePending = false, cardBlackedOut = false, cardHost = '', ownEditPending = false, restoringCardConnection = false }) {
+function StatusBar({ link, lifecycle, footerSurface, atFirmwareVerification, connectionCenterOpen, cardControlOpen, onOpenCardControl, firmwareStatus, firmwareRelease, firmwareReleaseError, onOpenFirmwareUpdate, offlineUpdateState, onActivateOfflineUpdate, testStrip, onToggleTestStrip, onTestStripLengthChange, showTestStrip = true, runningStudioRelease, freshness, cardSavePending = false, cardBlackedOut = false, cardHost = '', ownEditPending = false, restoringCardConnection = false }) {
   // F32: the chip's own recovery — the same request Card Home's banner and
   // the Patterns toolbar button already send, reused through the shell's
   // CardActionsProvider (`recoverLights` wraps
@@ -651,7 +651,8 @@ function StatusBar({ link, lifecycle, connectionCenterOpen, cardControlOpen, onO
           lifecycle={displayLifecycle}
           onOpen={onOpenCardControl}
           open={connectionCenterOpen || cardControlOpen}
-          dialogId={cardSurfaceForLifecycle(lifecycle) === 'card-control' ? 'card-control-drawer' : 'card-connection-center'}
+          surface={footerSurface}
+          atFirmwareVerification={atFirmwareVerification}
           savePending={cardSavePending}
           restoringConnection={restoringCardConnection}
           blackout={cardBlackedOut}
@@ -665,7 +666,7 @@ function StatusBar({ link, lifecycle, connectionCenterOpen, cardControlOpen, onO
       <OfflineStatusControl state={offlineUpdateState} onActivate={onActivateOfflineUpdate} />
 
       <FirmwareStatusControl
-        status={firmwareStatus}
+        status={footerSurface === 'verify-firmware' ? { ...firmwareStatus, actionable: false } : firmwareStatus}
         installedBuildId={(isCardTransportConnected(link) ? link.card?.buildId : '') || getInstallFirmwareEvidence()?.buildId || ''}
         releaseBuildId={firmwareRelease?.buildId}
         releaseError={firmwareReleaseError}
@@ -1773,13 +1774,37 @@ function Shell({ offlineUpdateController = null }) {
     setConnectionCenterOpen(false);
     setCardControlOpen(true);
   }, []);
+  const [verificationRegion, setVerificationRegion] = useState(null);
+  const [verificationEntry, setVerificationEntry] = useState(0);
+  const focusVerification = useRef(false);
+  useEffect(() => {
+    if (verificationRegion && focusVerification.current) {
+      verificationRegion.focus();
+      focusVerification.current = false;
+    }
+    if (view !== 'card' || cardRoute.section !== 'install') focusVerification.current = false;
+  }, [cardRoute.section, verificationRegion, view]);
+  const savedUpdate = readFirmwareUpdateSession();
+  const rememberedCardId = cardLink.expectedCard?.id || readPersistedCardIdentity()?.id;
+  const observedCardId = cardLink.readiness?.cardId || cardLink.card?.id;
+  const verifyFirmware = !installActive && !['wrong-card', 'target-mismatch', 'update-rolled-back'].includes(cardLifecycle.state)
+    && cardLink.reason !== 'wrong-card' && ['sending', 'verification-unknown'].includes(savedUpdate?.phase)
+    && (!observedCardId || observedCardId === savedUpdate.cardId)
+    && hasResumablePreservingUsbUpdate({
+      session: savedUpdate,
+      cardId: rememberedCardId || observedCardId,
+      releaseManifest: firmwareReleaseIdentity.state === 'verified' ? firmwareReleaseIdentity.manifest : null,
+    });
+  let footerSurface = cardSurfaceForLifecycle(cardLifecycle);
+  if (verifyFirmware) footerSurface = 'verify-firmware';
+  else if (ownEditPending) footerSurface = cardLifecycle.state === 'length-mismatch' ? 'length-save' : 'content-save';
+  else if (cardLifecycle.state === 'found-unpaired' && cardLink.discoveredCard?.id) footerSurface = 'pair';
+  else if (footerSurface === 'connection-center' && commissioningShouldSuppressConnectOverlay(inspectCardCommissioning().flow)) footerSurface = 'setup';
+
+  if (footerSurface === 'setup' && footerJourney.taskId === 'recover-operation' && cardLifecycle.state === 'attention-required') footerSurface = 'review-recovery';
+
   const openCardControl = useCallback(() => {
-    // Ready → direct card controls. Length drift → length-only write.
-    // Needs attention / Needs project → guided Setup. Everything else
-    // (including a confirming card still being checked) → Connection Center.
-    const surface = ownEditPending
-      ? (cardLifecycle.state === 'length-mismatch' ? 'length-save' : 'content-save')
-      : cardSurfaceForLifecycle(cardLifecycle);
+    const surface = footerSurface;
     const route = new URLSearchParams(window.location.hash.slice(1));
     if ((surface === 'length-save' || surface === 'content-save')
         && route.get('screen') === 'layout' && route.get('installer') === '1') {
@@ -1799,7 +1824,7 @@ function Shell({ offlineUpdateController = null }) {
     // "Found — pair" does what it says (simpler-journeys C5): pairing a card
     // already found is the whole job, the same pairDiscoveredCard the dialog's
     // Connect calls. Only a failure opens the dialog, which then explains it.
-    if (cardLifecycle.state === 'found-unpaired' && cardLink.discoveredCard?.id) {
+    if (surface === 'pair') {
       setCardControlOpen(false);
       void pairDiscoveredCard(cardLink).then(
         result => { if (!result?.ok) setConnectionCenterOpen(true); },
@@ -1808,15 +1833,19 @@ function Shell({ offlineUpdateController = null }) {
       return;
     }
     if (surface === 'card-control') openInstalledCardControl();
-    else if (surface === 'setup' || commissioningShouldSuppressConnectOverlay(inspectCardCommissioning().flow)) {
+    else if (['setup', 'review-recovery', 'verify-firmware'].includes(surface)) {
+      if (surface === 'verify-firmware') {
+        focusVerification.current = true;
+        setVerificationEntry(entry => entry + 1);
+      }
       setCardControlOpen(false);
       setConnectionCenterOpen(false);
-      openSetupTask();
+      openSetupTask(surface === 'verify-firmware' ? 'update-firmware' : undefined);
     } else {
       setCardControlOpen(false);
       setConnectionCenterOpen(true);
     }
-  }, [cardLifecycle, cardLink, flushProjectAutosave, openInstalledCardControl, openSetupTask, ownEditPending, saveLedCountToCard, saveProjectToCard, serializeProject]);
+  }, [footerSurface, cardLink, flushProjectAutosave, openInstalledCardControl, openSetupTask, saveLedCountToCard, saveProjectToCard, serializeProject]);
   const closeCardControl = useCallback(() => setCardControlOpen(false), []);
   const reconnectFromCardControl = useCallback(() => {
     setCardControlOpen(false);
@@ -2673,6 +2702,10 @@ function Shell({ offlineUpdateController = null }) {
               onReturnFromTool={returnFromCardTool}
               onOpenSetupTask={openSetupTask}
               onFirmwareRecoveryState={retainFirmwareRecoveryState}
+              pairingInDialog={connectionCenterOpen && footerSurface === 'pair'}
+              onVerifyFirmware={verifyFirmware ? openCardControl : undefined}
+              onVerificationRegion={setVerificationRegion}
+              verificationEntry={verificationEntry}
               pendingInstallationVerification={pendingInstallationVerification}
               firmwareStatus={firmwareStatus}
               firmwareReleaseManifest={firmwareReleaseIdentity.state === 'verified' ? firmwareReleaseIdentity.manifest : null}
@@ -2742,6 +2775,8 @@ function Shell({ offlineUpdateController = null }) {
       <NoticeLayer />
 
       <StatusBar
+        footerSurface={footerSurface}
+        atFirmwareVerification={Boolean(verificationRegion) && view === 'card' && cardRoute.section === 'install'}
         restoringCardConnection={restoringCardConnection}
         ownEditPending={ownEditPending}
         link={cardLink}

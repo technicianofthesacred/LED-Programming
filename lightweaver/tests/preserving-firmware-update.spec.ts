@@ -692,14 +692,30 @@ test('[usb-lan-recovery] Setup verifies an interrupted USB transfer over the car
 
   await page.goto(`${STUDIO_ORIGIN}/#screen=card&section=overview`, { waitUntil: 'domcontentloaded' });
   const footer = page.getByTestId('card-link-status');
-  await expect(footer).toHaveAccessibleName(/(?:Updating|Restarting) card/);
+  const task = page.getByTestId('setup-active-task');
+  await expect(task.getByRole('button', { name: 'Verify firmware' })).toBeVisible();
+  await expect(task.getByRole('button', { name: 'Read this card again' })).toHaveCount(0);
+  await expect(footer).toHaveAccessibleName('Verify firmware');
+  await expect(footer).toContainText('Verify firmware');
+  await expect(footer).not.toHaveAttribute('aria-haspopup', 'dialog');
+  await page.screenshot({ path: testInfo.outputPath('verify-firmware-footer.png') });
   await footer.click();
-  const recovery = page.getByRole('dialog', { name: 'Connect Lightweaver' }).getByRole('button', { name: 'Continue in Setup' });
-  await expect(recovery).toBeVisible();
-  await recovery.click();
+  await expect(page.getByRole('dialog', { name: 'Connect Lightweaver' })).toHaveCount(0);
+  await expect(page).toHaveURL(/section=install/);
+  await expect(footer).toHaveRole('status');
+  await expect(footer).toContainText('Firmware verification pending');
+  await expect(page.getByRole('group', { name: 'Verify running firmware' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Check running firmware over local network' })).toBeFocused();
   const panel = page.getByTestId('preserving-update-panel');
   await expect(panel).toContainText('Not verified after USB transfer', { timeout: 10_000 });
   await page.screenshot({ path: testInfo.outputPath('usb-lan-recovery-before.png') });
+  // Looking at the explicit factory alternative must leave a safe route back.
+  await panel.getByRole('button', { name: 'Factory reset and reinstall' }).click();
+  await expect(panel).toHaveCount(0);
+  await expect(footer).toHaveAccessibleName('Verify firmware');
+  await footer.click();
+  await expect(footer).toHaveRole('status');
   const networkCheck = panel.getByRole('button', { name: 'Check running firmware over local network' });
   await networkCheck.click();
   await expect.poll(() => popup.navigations.some(navigation => !navigation.served), { timeout: 5000 }).toBe(true);
@@ -1373,28 +1389,39 @@ test('[F34-one-door] a connected, capable card opens straight on the preserving 
   expect(crashes, 'the screen crashed').toEqual([]);
 });
 
-test('[same-build-door] a connected configured card stays safe when the signed release resolves to its installed build', async ({ page }) => {
-  const spec = { ...realCardOlderBuildSpec(), buildId: TARGET_BUILD, buildNumber: 2160, firmwareVersion: '1.2.0' };
+test('[same-build-door] a connected configured card stays safe when the signed release resolves to its installed build', async ({ page }, info) => {
+  const manifest = JSON.parse(await readFile(new URL('../public/firmware/release-manifest.json', import.meta.url), 'utf8'));
+  const { buildId, buildNumber, firmwareVersion } = manifest;
+  const spec = { ...realCardOlderBuildSpec(), buildId, buildNumber, firmwareVersion };
   const card = createCardSimulator(spec, { cardId: CARD_ID });
   await card.install(page);
   await installHttpsStudio(page, testBaseURL);
   await seedKnownRealCard(page);
-  await page.addInitScript(({ targetBuild }) => {
+  await page.addInitScript(releaseManifest => {
     (window as any).__LW_LOAD_UPDATE_RELEASE_FOR_TEST__ = async () => {
       await new Promise(resolve => setTimeout(resolve, 250));
-      return { manifest: { target: 'esp32-s3-n16r8', firmwareVersion: '1.2.0', buildId: targetBuild, buildNumber: 2160 } };
+      return { manifest: releaseManifest };
     };
-  }, { targetBuild: TARGET_BUILD });
+  }, manifest);
 
   await page.goto(`${STUDIO_ORIGIN}/#screen=card&section=install`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('preserving-update-panel')).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByTestId('preserving-release-status')).toContainText('Verified official update');
-  await expect(page.getByText('This card is up to date')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Firmware is up to date' })).toBeVisible();
+  const panel = page.getByTestId('preserving-update-panel');
+  await expect(panel.getByText(`${firmwareVersion} · Build ${buildNumber}`, { exact: true })).toHaveCount(1);
+  await expect(panel.getByRole('button', { name: 'Factory reset and reinstall' })).toHaveCount(0);
+  await expect(page.getByTestId('footer-firmware-status')).toHaveAttribute('data-state', 'current');
+  await page.screenshot({ path: info.outputPath('firmware-current.png') });
+  await panel.getByRole('link', { name: 'Back to Card' }).click();
+  await expect(page).toHaveURL(/section=overview/);
+  await page.goto(`${STUDIO_ORIGIN}/#screen=card&section=install`);
+  await expect(page.getByRole('heading', { name: 'Firmware is up to date' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Update over Wi-Fi' })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Install Lightweaver' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Find connected card' })).toHaveCount(0);
   await expect(page.getByText('Erase card and install Lightweaver')).toHaveCount(0);
   await page.getByText('Need another way?').click();
+  await expect(panel.getByRole('button', { name: 'Factory reset and reinstall' })).toBeVisible();
   await page.getByRole('button', { name: 'Reinstall this build over USB while keeping card data' }).click();
   await expect(page.getByTestId('preserving-update-panel')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Update Lightweaver' })).toBeVisible();

@@ -38,6 +38,8 @@
     .lw-file-fallback a {
       color: #f0b35a;
     }
+    #studio-startup { align-content: center; }
+    #studio-startup button { justify-self: center; padding: 10px 18px; background: #a2602b; border: 0; border-radius: 6px; color: white; font: inherit; cursor: pointer; }
     .lw-file-fallback code {
       display: block;
       overflow-x: auto;
@@ -53,8 +55,24 @@
   </style>
 </head>
 <body>
-  <div id="root"></div>
+  <div id="root"><main class="lw-file-fallback" id="studio-startup"><div>
+    <p role="status">Opening Lightweaver Studio…</p>
+    <button type="button" hidden>Reload Studio</button>
+  </div></main></div>
   <script>
+    function showStudioStartupFailure() {
+      var startup = document.getElementById('studio-startup');
+      if (!startup) return;
+      var message = startup.querySelector('p');
+      message.setAttribute('role', 'alert');
+      message.textContent = 'Studio could not open. Reload to try again.';
+      var retry = startup.querySelector('button');
+      retry.hidden = false;
+      retry.onclick = function () { window.location.reload(); };
+    }
+    window.addEventListener('error', function (event) {
+      if (event.target instanceof HTMLScriptElement && event.target.type === 'module') showStudioStartupFailure();
+    }, true);
     if (window.location.protocol === 'file:') {
       window.addEventListener('DOMContentLoaded', function () {
         var root = document.getElementById('root');
@@ -64,7 +82,7 @@
   </script>
   <script type="module">
     if (window.location.protocol !== 'file:') {
-      import('/src/main.jsx');
+      import('/src/main.jsx').catch(() => window.showStudioStartupFailure());
     }
   </script>
 </body>

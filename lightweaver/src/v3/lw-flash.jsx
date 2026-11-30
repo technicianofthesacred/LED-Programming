@@ -540,6 +540,7 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
     reconnectHost = '',
     onFirmwareRecoveryState,
     onFirmwareSession,
+    onVerificationRegion,
     canWebSerialInstall = false,
     onSwitchToUsb,
     onFactoryReset,
@@ -1068,7 +1069,7 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
             <dt>Card</dt><dd>{card.id}</dd>
             <dt>Installed</dt>
             <dd className={usbResultUnknown ? 'preserving-installed-recovery' : ''}>
-              {usbResultUnknown ? <div className="preserving-usb-recovery" data-testid="preserving-usb-recovery">
+              {usbResultUnknown ? <div className="preserving-usb-recovery" data-testid="preserving-usb-recovery" ref={onVerificationRegion} role="group" aria-label="Verify running firmware" tabIndex={-1}>
                 <strong>{installedLabel}</strong>
                 <p role={error ? 'alert' : 'status'}>{error && error !== USB_RESULT_UNKNOWN_MESSAGE
                   ? error
@@ -1104,7 +1105,7 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
               </p>
             ) : mode === 'wifi' && alreadyOnPublishedFirmware ? (
               <p className="preserving-update-notice" role="status" data-testid="preserving-update-current-build">
-                This card is up to date. Its Wi-Fi, project, patterns, wiring, and settings are safe.
+                The reported firmware revision matches the signed release.
               </p>
             ) : cardCannotTakeWifiUpdate ? (
               <p className="preserving-update-notice" role="status" data-testid="preserving-update-usb-required-notice">
@@ -1252,7 +1253,7 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
     );
   }
 
-  function AutomaticInstallScreen({ cardLink = {}, cardLifecycle = null, onFirmwareRecoveryState, onConnectCard, onCommissioningComplete, persistCurrentProjectToBrowser, embedded = false, updateIntent = false }) {
+  function AutomaticInstallScreen({ cardLink = {}, cardLifecycle = null, onFirmwareRecoveryState, onVerificationRegion, onConnectCard, onCommissioningComplete, onReturnToConnection, persistCurrentProjectToBrowser, embedded = false, updateIntent = false }) {
     const { serializeProject, flushProjectAutosave, markProjectPersisted, projectLifecycle } = useProject();
     const capabilities = detectInstallerCapabilities();
     const preservingFixture = import.meta.env.DEV ? window.__LW_PRESERVING_UPDATE_FIXTURE__ || null : null;
@@ -2552,6 +2553,7 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
             link={cardLink}
             onReconnect={(host) => onConnectCard?.(host)}
             onComplete={onCommissioningComplete}
+            onReturnToConnection={onReturnToConnection}
             onSelectStage={stage => { void openStage(stage); }}
             viewStage={selectedStage}
             interruptedUsbRecovery={interruptedUsbFlow ? {
@@ -2597,6 +2599,43 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
         {checkingWifiUsb ? <p role="status" data-testid="usb-wifi-status">{wifiStatus.message}</p> : usbSetupBlocked ? usbSetupRecovery : wifiForm}
       </div></div>
     );
+    const switchToPreservingUsb = () => {
+      setSelectedUsbUpdateCard(connectedUpdateCard || usbUpdateCard || preservingCard);
+      setPreferUsbUpdate(true);
+    };
+    // A matching revision alone blocks a redundant firmware write. A current
+    // result also needs this running card's signed version and build number.
+    const verifiedCurrent = alreadyOnPublishedFirmware && preservingMode === 'wifi'
+      && !recoverySession && cardLifecycle?.exactCard && cardLifecycle.installedControlsReady
+      && updateReadiness.cardId === preservingCard?.id && updateReadiness.bootId
+      && updateReadiness.firmwareVersion === publishedManifest.firmwareVersion
+      && Number.isSafeInteger(publishedManifest.buildNumber) && publishedManifest.buildNumber > 0
+      && updateReadiness.buildNumber === publishedManifest.buildNumber;
+    if (verifiedCurrent) {
+      return (
+        <div className={`install-flow${embedded ? ' embedded' : ''}`}>
+          <div className="install-task">
+            <section className="card install-action-card preserving-update-panel" data-testid="preserving-update-panel">
+              <div className="install-action-copy">
+                <InstallHeading>Firmware is up to date</InstallHeading>
+                <p data-testid="preserving-release-status">Card {preservingCard.id} is running the verified release.</p>
+                <strong>{publishedManifest.firmwareVersion} · {formatFirmwareBuildLabel(publishedManifest)}</strong>
+              </div>
+              <div className="preserving-update-choice">
+                <a className="btn primary" href="#screen=card&section=overview">Back to Card</a>
+                {capabilities.canWebSerialInstall && (
+                  <details className="preserving-update-details preserving-update-alternative">
+                    <summary>Need another way?</summary>
+                    <button className="btn" type="button" onClick={switchToPreservingUsb}>Reinstall this build over USB while keeping card data</button>
+                    <button className="btn" type="button" onClick={() => startFactoryReset(preservingCard.id)}>Factory reset and reinstall</button>
+                  </details>
+                )}
+              </div>
+            </section>
+          </div>
+        </div>
+      );
+    }
     const releaseReady = releaseState.state === 'ready';
     return (
       <div className={`install-flow${embedded ? ' embedded' : ''}`} aria-live="polite">
@@ -2649,10 +2688,7 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
               transportRef={transportRef}
               usbInspectionInvalidRef={inspectionInvalidRef}
               canWebSerialInstall={capabilities.canWebSerialInstall}
-              onSwitchToUsb={() => {
-                setSelectedUsbUpdateCard(connectedUpdateCard || usbUpdateCard || preservingCard);
-                setPreferUsbUpdate(true);
-              }}
+              onSwitchToUsb={switchToPreservingUsb}
               onFactoryReset={capabilities.canWebSerialInstall && cardState.state !== 'finding' ? () => startFactoryReset(preservingCard.id) : undefined}
               alreadyOnPublishedFirmware={alreadyOnPublishedFirmware}
               usbInspectionReady={usbInspectionReady}
@@ -2670,6 +2706,7 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
               onReconnectCard={onConnectCard}
               reconnectHost={cardLink?.host || updateReadiness?.host || ''}
               onFirmwareRecoveryState={onFirmwareRecoveryState}
+              onVerificationRegion={onVerificationRegion}
               onFirmwareSession={session => { if (session) setRecoverySession(session); }}
             />
           )}

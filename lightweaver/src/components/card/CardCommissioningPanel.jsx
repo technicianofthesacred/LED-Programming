@@ -65,6 +65,8 @@ import {
   readCardRestorationLease,
   recordCardRestorationResponse,
   inspectCardCommissioning,
+  interruptedInstallMissingCardId,
+  leaveIncompleteCardInstall,
   releaseCardRestoration,
   returnCardProjectToSetupAfterLightCheck,
   verifyCardRestorationMutation,
@@ -237,6 +239,7 @@ function useSecondTick(active, until = Infinity) {
 }
 
 function identityMessage(reason, expected = {}, actual = {}) {
+  if (reason === 'missing-install-card-id' || (reason === 'wrong-card' && !expected?.id)) return 'This saved install has no card ID. Studio cannot verify which card received the transfer.';
   if (reason === 'wrong-card') return `Studio expected ${expected.id}, but ${actual.id || 'another card'} answered. Reconnect the installed card.`;
   if (reason === 'wrong-firmware-version') return `Studio expected firmware ${expected.firmwareVersion}, but the card reports ${actual.firmwareVersion || 'no version'}.`;
   if (reason === 'wrong-firmware-build') return 'The card firmware build does not match the build verified during installation.';
@@ -257,6 +260,7 @@ export function CardCommissioningPanel({
   onReconnect,
   onComplete,
   onSelectStage,
+  onReturnToConnection,
   viewStage = '',
   interruptedUsbRecovery = null,
   usbInspectionReleasedForSetup = false,
@@ -660,7 +664,7 @@ export function CardCommissioningPanel({
   const discoveredInstallId = Boolean(interruptedUsbRecovery) && flow?.stage === 'install-safely'
     && link?.reason === 'found-unpaired' ? link.discoveredCard?.id : '';
   useEffect(() => {
-    if (!discoveredInstallId || !flow?.installTarget || !link.host) return undefined;
+    if (!discoveredInstallId || !flow?.installTarget?.id || !link.host) return undefined;
     const { host, transport, bridgeLifecycle } = link;
     let active = true;
     void (async () => {
@@ -1501,6 +1505,26 @@ export function CardCommissioningPanel({
 
   restoreFnRef.current = restore;
 
+  if (interruptedInstallMissingCardId(flow)) {
+    const returnToConnection = () => {
+      try {
+        if (!leaveIncompleteCardInstall(flow.flowId)) throw new Error();
+        if (onReturnToConnection) onReturnToConnection();
+        else onComplete?.();
+      } catch {
+        setFailure('Studio could not leave this install in this tab. Reload to check its current state.');
+      }
+    };
+    return (
+      <section className="card-commissioning card install-action-card" data-stage="install-safely" aria-live="polite">
+        <h3>Interrupted install</h3>
+        <p>This saved install has no card ID. Studio cannot verify which card received the transfer.</p>
+        <p>Your saved project stays in Studio. Return to connection to find or pair a card.</p>
+        <button type="button" className="btn primary" onClick={returnToConnection}>Return to card connection</button>
+        {failure && <p role="alert">{failure}</p>}
+      </section>
+    );
+  }
   const displayStage = CARD_COMMISSIONING_STAGES.includes(viewStage) ? viewStage : flow.stage;
 
   return (
