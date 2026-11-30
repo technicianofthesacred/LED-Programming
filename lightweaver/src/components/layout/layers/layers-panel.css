@@ -41,6 +41,12 @@
 .la .la-icon-btn:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
 @media (pointer: coarse) {
   .la .la-workspace-toolbar .la-toolbar-end > .btn.la-icon-btn { width: 40px; min-width: 40px; height: 40px; min-height: 40px; }
+  .la .la-workspace-toolbar .la-toolbar-end > .btn.la-icon-btn.primary {
+    width: var(--lw-tap, 44px);
+    min-width: var(--lw-tap, 44px);
+    height: var(--lw-tap, 44px);
+    min-height: var(--lw-tap, 44px);
+  }
 }
 
 /* The bar over the inspector on desktop: a way back to Wiring or Arrange. */
