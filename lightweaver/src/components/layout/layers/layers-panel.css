@@ -1,10 +1,7 @@
 /* Layout · Layers panel (see below) and the Layout side tabs. */
 
-.la-side-tabs { display: inline-flex; flex: none; margin-right: auto; padding: 2px; border: 1px solid var(--border-soft); border-radius: var(--r-sm); background: var(--bg-canvas); }
-.la-side-tabs button { min-height: 24px; padding: 2px 6px; border: 0; border-radius: 3px; background: transparent; color: var(--text-mid); font-size: 12px; font-weight: 500; }
-.la-side-tabs button:hover { color: var(--text-hi); }
-.la-side-tabs button[aria-selected="true"] { background: var(--bg-elev-2); color: var(--text-hi); }
-.la-side-tabs button:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
+/* Layout side column: one three-way switch (Wiring | Arrange | Details) at the
+   top, and the Specs and Save to card actions at the right end of the toolbar. */
 
 /* Layout · Layers panel, laid out like Illustrator's. Flat full-width rows,
    one line each. The only colour is the pin's own schematic colour, carried by
@@ -15,19 +12,30 @@
 .lyr.is-dragging, .lyr.is-dragging * { cursor: grabbing; }
 .lyr svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 
-/* Grouping switch: one grouping is shown and played at a time. */
-.lyr { --lyr-mode-h: 27px; }
+/* The mode switch lives outside the panel now, so the arrangements bar sticks to the top. */
+.lyr { --lyr-mode-h: 0px; }
 
-/* Wiring or Arrange: a full-width two-button switch above everything. The bar is
-   the button height plus its hairline, so the bars below can stick under it. */
-.lyr-mode { position: sticky; top: 0; z-index: 4; display: flex; flex: none; box-sizing: border-box; height: var(--lyr-mode-h); border-bottom: 1px solid var(--border-hair); background: var(--bg-canvas); }
-.lyr-mode button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; flex: 1 1 50%; min-width: 0; height: 100%; padding: 0 6px; border: 0; border-radius: 0; background: transparent; color: var(--text-mid); font-size: 12px; font-weight: 500; }
-.lyr-mode button + button { border-left: 1px solid var(--border-soft); }
-.lyr-mode button:hover { color: var(--text-hi); }
-.lyr-mode button[aria-pressed="true"] { background: var(--bg-elev-2); color: var(--text-hi); }
-.lyr-mode button:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: -2px; }
+/* Wiring | Arrange | Details: a full-width three-button switch above everything. */
+.la-side-switch { position: sticky; top: 0; z-index: 4; display: flex; flex: none; box-sizing: border-box; height: 26px; border-bottom: 1px solid var(--border-hair); background: var(--bg-canvas); }
+.la-side-switch button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; flex: 1 1 33.333%; min-width: 0; height: 100%; padding: 0 6px; border: 0; border-radius: 0; background: transparent; color: var(--text-mid); font-size: 12px; font-weight: 500; }
+.la-side-switch button + button { border-left: 1px solid var(--border-soft); }
+.la-side-switch button:hover { color: var(--text-hi); }
+.la-side-switch button[aria-pressed="true"] { background: var(--bg-elev-2); color: var(--text-hi); }
+.la-side-switch button:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: -2px; }
+.la-side-switch button.la-side-switch-hidden { position: absolute; flex: none; width: 1px; height: 1px; min-width: 0; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; pointer-events: none; }
 .lyr-mode-lock { display: inline-grid; place-items: center; flex: none; color: var(--text-lo); }
 .lyr-mode-lock svg { width: 12px; height: 12px; }
+
+/* The nav row has nothing left to show on desktop once Specs and Save to card
+   have moved to the toolbar. */
+.la .la-mode-nav.la-nav-empty { display: none; }
+
+/* Specs, Save to card and the info button, at the right end of the toolbar. */
+.la .la-workspace-toolbar .la-toolbar-end { flex: none; margin-inline-start: 8px; padding-inline-start: 8px; border-left: 1px solid var(--border-soft); }
+.la .la-workspace-toolbar .la-toolbar-end > .btn { height: 30px; min-height: 30px; padding-block: 0; font-family: var(--font-ui); white-space: nowrap; }
+.la .la-workspace-toolbar .la-toolbar-end > .btn.primary { border-radius: 3px; color: var(--accent-hi); background: transparent; border-color: var(--accent-line); box-shadow: none; }
+.la .la-workspace-toolbar .la-toolbar-end > .btn.primary:hover { background: var(--bg-sel); }
+.la .la-workspace-toolbar .la-toolbar-end .la-change-help > summary { min-height: 30px; height: 30px; }
 
 /* Arrangements: a title bar, then the chips. */
 .lyr-arr { position: sticky; top: var(--lyr-mode-h); z-index: 3; flex: none; background: var(--bg-panel); }
@@ -201,7 +209,12 @@
   .lyr-arrow { width: 28px; height: 28px; }
   .lyr-arrow-gap { width: 28px; }
   .lyr-grouping { min-height: 36px; }
-  .lyr { --lyr-mode-h: 37px; }
+  .la-side-switch { height: 36px; }
+}
+
+/* On a phone the sheet handle row stays above the switch. */
+@media (max-width: 600px) {
+  .la-side-switch { top: 37px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

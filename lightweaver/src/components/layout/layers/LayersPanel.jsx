@@ -38,7 +38,6 @@ const Icon = {
   eyeOff: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.500 8S4 3.500 8 3.500c.9 0 1.700.2 2.400.5M14.500 8s-2.500 4.500-6.500 4.500c-.9 0-1.700-.2-2.400-.5M2.500 2.500l11 11"/></svg>,
   trash: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.500 4.500h11M6 4.500V3h4v1.500M4 4.500l.6 8.500h6.800l.6-8.500M6.500 7v4M9.500 7v4"/></svg>,
   duplicate: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.500 5.500h7v8h-7zM3.500 10.500v-8h7"/></svg>,
-  lock: <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.500" y="7" width="9" height="6.500" rx="1"/><path d="M5.500 7V5a2.500 2.500 0 0 1 5 0v2"/></svg>,
   sublayer: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2.500v7h3.500M6.500 9.500 5 8m1.500 1.500L5 11M9 7.500h4.500v5H9z"/></svg>,
 };
 
@@ -69,26 +68,10 @@ function writeGroupingsCollapsed(value) {
   try { window.localStorage.setItem(GROUPINGS_COLLAPSED_KEY, value ? '1' : '0'); } catch { /* Kept in memory for this visit. */ }
 }
 
-// Wiring and Arrange are two modes of the same panel. The mode and the lock are
-// remembered per project.
-const projectKey = projectId => String(projectId || 'default');
-const modeKey = projectId => `lw_layout_mode:${projectKey(projectId)}`;
-const lockKey = projectId => `lw_layout_wiring_locked:${projectKey(projectId)}`;
-function readMode(projectId) {
-  try {
-    const value = window.localStorage.getItem(modeKey(projectId));
-    return value === 'wiring' || value === 'arrange' ? value : null;
-  } catch { return null; }
-}
-function readLocked(projectId) {
-  try { return window.localStorage.getItem(lockKey(projectId)) === '1'; } catch { return false; }
-}
-function writeMode(projectId, mode) {
-  try { window.localStorage.setItem(modeKey(projectId), mode); } catch { /* Kept in memory for this visit. */ }
-}
-function writeLocked(projectId, locked) {
-  try { if (locked) window.localStorage.setItem(lockKey(projectId), '1'); else window.localStorage.removeItem(lockKey(projectId)); } catch { /* Kept in memory for this visit. */ }
-}
+// Wiring and Arrange are two modes of the same panel. LayoutScreen owns the
+// switch, the mode and the lock (it lives in the side column's top row) and
+// hands them down.
+export const LayersLockIcon = <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.500" y="7" width="9" height="6.500" rx="1"/><path d="M5.500 7V5a2.500 2.500 0 0 1 5 0v2"/></svg>;
 
 const SWATCH_DRAG_PX = 6;
 const LANDED_MS = 520;
@@ -97,7 +80,7 @@ const isLayerRef = ref => ref.startsWith('layer:');
 const idOfRef = ref => ref.slice(ref.indexOf(':') + 1);
 const nodeRef = node => (node.stripId ? stripRef(node.stripId) : layerRef(node.id));
 
-export function LayersPanel({ state, actionsRef }) {
+export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWiring, onUnlockWiring }) {
   const { projectId, selectStrips, sectionTargets } = useProject();
   const {
     strips, gpioColors, hidden, setHidden, layers: vectorLayers, selStripId, selectedStripIds, selectStrip, toggleStripSel, renameStrip,
@@ -135,19 +118,6 @@ export function LayersPanel({ state, actionsRef }) {
   const [ledError, showLedError] = useTimedMessage();
   const [groupingsFolded, setGroupingsFoldedState] = useState(readGroupingsCollapsed);
   const setGroupingsFolded = value => { setGroupingsFoldedState(value); writeGroupingsCollapsed(value); };
-  // Mode and lock, per project. Until a mode is chosen: Wiring for a project with
-  // nothing arranged yet and wiring still open, Arrange otherwise.
-  const [modeStore, setModeStore] = useState(() => ({ key: projectKey(projectId), mode: readMode(projectId), locked: readLocked(projectId) }));
-  const modeNow = modeStore.key === projectKey(projectId)
-    ? modeStore
-    : { key: projectKey(projectId), mode: readMode(projectId), locked: readLocked(projectId) };
-  const wiringLocked = modeNow.locked;
-  const mode = modeNow.mode ?? (!grouping.layers.length && !wiringLocked ? 'wiring' : 'arrange');
-  const changeMode = (nextMode, nextLocked = wiringLocked) => {
-    writeMode(projectId, nextMode);
-    writeLocked(projectId, nextLocked);
-    setModeStore({ key: projectKey(projectId), mode: nextMode, locked: nextLocked });
-  };
   const panelRef = useRef(null);
   const focusAfterRef = useRef(null);
   // A pattern swatch dragged from the Pattern panel onto a row, and the rows whose pattern just landed.
@@ -793,32 +763,17 @@ export function LayersPanel({ state, actionsRef }) {
     });
   };
 
-  const modeBar = (
-    <div className="lyr-mode" role="group" aria-label="Mode">
-      <button type="button" data-testid="mode-wiring" aria-pressed={mode === 'wiring'}
-              title="Pins, wire order, direction and pixel counts" onClick={() => changeMode('wiring')}>
-        Wiring
-        {wiringLocked && <span className="lyr-mode-lock" role="img" aria-label="Locked" title="Wiring is locked">{Icon.lock}</span>}
-      </button>
-      <button type="button" data-testid="mode-arrange" aria-pressed={mode === 'arrange'}
-              title="Layers, arrangements and patterns" onClick={() => changeMode('arrange')}>Arrange</button>
-    </div>
-  );
-
   if (mode === 'wiring') {
     return (
       <section className="lyr lyr-shell" data-testid="layers-panel" aria-label="Layers">
-        {modeBar}
         <WiringPanel state={state} actionsRef={actionsRef} locked={wiringLocked}
-                     onLock={() => changeMode('arrange', true)} onUnlock={() => changeMode('wiring', false)}/>
+                     onLock={onLockWiring} onUnlock={onUnlockWiring}/>
       </section>
     );
   }
 
   return (
     <section ref={panelRef} className={`lyr${drag || swatchDrag ? ' is-dragging' : ''}`} data-testid="layers-panel" aria-label="Layers">
-      {modeBar}
-
       <div className="lyr-arr" data-testid="arrangements">
         <div className="pnl-bar" data-testid="arrangements-titlebar"
              title="Whole arrangements of the same strips. Only the selected one plays. Double-click to fold."
