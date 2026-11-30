@@ -31,6 +31,7 @@ class String {
 #include <cassert>
 #include <cstring>
 #include "LightweaverFirmwareUpdateGrant.h"
+#include "LightweaverFirmwareUpdate.h"
 
 static FirmwareUpdateGrantBinding binding() {
   FirmwareUpdateGrantBinding value;
@@ -126,6 +127,73 @@ int main() {
   assert(grant.consumeSignedGrant(payload, payloadLength, signature,
       sizeof(signature), verifier, expected, "wrap-token", 0x20U) ==
       FirmwareUpdateGrantResult::Accepted);
+
+  LightweaverFirmwareUpdateGrant uploadGrant;
+  LightweaverFirmwareTransferState transfer;
+  FirmwareUpdateBinding transferBinding;
+  transferBinding.cardId = expected.cardId;
+  transferBinding.bootId = expected.bootId;
+  transferBinding.expectedProjectHead = expected.expectedProjectHead;
+  transferBinding.ownerSessionId = expected.ownerSessionId;
+  transferBinding.operationGeneration = expected.operationGeneration;
+  transferBinding.releaseBuildId = expected.releaseBuildId;
+  transferBinding.ticketSha256 = expected.ticketSha256;
+  const uint32_t issuedAt = 1000;
+  const uint32_t beganAt = issuedAt + 100;
+  const size_t imageSize = 2573648;  // 1.2.13 signed application image.
+  assert(uploadGrant.issueChallenge(expected, nonce, issuedAt - 100, payload,
+      sizeof(payload), payloadLength));
+  assert(uploadGrant.consumeSignedGrant(payload, payloadLength, signature,
+      sizeof(signature), verifier, expected, "upload-token", issuedAt) ==
+      FirmwareUpdateGrantResult::Accepted);
+  assert(transfer.preflight(transferBinding, imageSize, issuedAt) ==
+      FirmwareUpdateResult::Accepted);
+  assert(uploadGrant.validateCapability("upload-token", expected, beganAt) ==
+      FirmwareUpdateGrantResult::Accepted);
+  assert(transfer.begin(transferBinding, "lease", beganAt) ==
+      FirmwareUpdateResult::Accepted);
+  uploadGrant.noteTransferProgress(beganAt);
+  const size_t chunkSize = LW_FIRMWARE_UPDATE_MAX_CHUNK_BYTES;
+  uint32_t now = beganAt;
+  for (uint32_t sequence = 1; transfer.receivedBytes() < imageSize; ++sequence) {
+    now += 2800;
+    const size_t offset = transfer.receivedBytes();
+    const size_t remaining = imageSize - offset;
+    uploadGrant.expire(now);
+    assert(!transfer.expire(now));
+    assert(uploadGrant.validateCapability("upload-token", expected, now) ==
+        FirmwareUpdateGrantResult::Accepted);
+    assert(transfer.acceptChunk(transferBinding, "lease", sequence, offset,
+        remaining < chunkSize ? remaining : chunkSize, now) == FirmwareUpdateResult::Accepted);
+    uploadGrant.noteTransferProgress(now);
+  }
+  assert(now - issuedAt > LW_UPDATE_GRANT_TTL_MS);
+  assert(uploadGrant.validateCapability("upload-token", expected, now + 100) ==
+      FirmwareUpdateGrantResult::Accepted);
+  assert(transfer.readyToCommit(transferBinding, "lease", now + 100) ==
+      FirmwareUpdateResult::Accepted);
+  const uint32_t inactiveAt = now + LW_FIRMWARE_UPDATE_LEASE_TTL_MS + 1;
+  uploadGrant.noteTransferProgress(inactiveAt);
+  assert(uploadGrant.validateCapability("upload-token", expected, inactiveAt) ==
+      FirmwareUpdateGrantResult::Expired);
+
+  LightweaverFirmwareUpdateGrant cappedGrant;
+  const uint32_t wrapIssuedAt = 0xffffff00U;
+  assert(cappedGrant.issueChallenge(expected, nonce, wrapIssuedAt, payload,
+      sizeof(payload), payloadLength));
+  assert(cappedGrant.consumeSignedGrant(payload, payloadLength, signature,
+      sizeof(signature), verifier, expected, "capped-token", wrapIssuedAt) ==
+      FirmwareUpdateGrantResult::Accepted);
+  // Regular progress reaches the ten-minute ceiling across millis() rollover.
+  for (uint32_t elapsed = 0; elapsed <= 600000; elapsed += 10000) {
+    const uint32_t progressAt = wrapIssuedAt + elapsed;
+    assert(cappedGrant.validateCapability("capped-token", expected, progressAt) ==
+        FirmwareUpdateGrantResult::Accepted);
+    cappedGrant.noteTransferProgress(progressAt);
+  }
+  assert(cappedGrant.expire(wrapIssuedAt + 600001));
+  assert(cappedGrant.validateCapability("capped-token", expected, wrapIssuedAt + 600001) ==
+      FirmwareUpdateGrantResult::Missing);
   return 0;
 }
 `);
