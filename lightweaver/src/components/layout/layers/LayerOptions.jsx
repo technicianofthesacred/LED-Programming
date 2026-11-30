@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  customSwatches, duplicateLayer, findLayer, flattenGrouping, insertStripAfter, mirrorChoices, parentOf, renameLayer, setLayerLook, setLayerLookOn,
+  customSwatches, duplicateLayer, duplicateSwatch, swatchOf, swatchUsage, updateSwatch, findLayer, flattenGrouping, insertStripAfter, mirrorChoices, parentOf, renameLayer, setLayerLook, setLayerLookOn,
   setLayerMirror, setStripLook, stripIdsIn, stripLookOf,
 } from '../../../lib/groupings.js';
-import { REAL_PATTERNS } from '../../../v3/v3-data.js';
+import { REAL_PATTERNS, REAL_PATTERN_BY_ID } from '../../../v3/v3-data.js';
+import { LookSliders } from './PatternPanel.jsx';
 import { schematicStripColor } from '../shared/gpioColors.js';
 
 // Layer Options, laid out like Illustrator's dialog: a small modal, labels on
@@ -123,13 +124,46 @@ function PatternOptions({ groupings }) {
   );
 }
 
-// The settings line and the way into Swatch options, shared by layers and strips.
-function SwatchLine({ look, disabled, onEditSwatch }) {
+// The gradient and its adjustments, right in this box. A swatch is global: a
+// change here changes every layer and strip that uses it. "Make it its own"
+// gives this one a copy first, so only it changes.
+function SwatchEditor({ look, groupings, update, disabled, onOwn }) {
+  if (!look) return <span className="lopt-swatch-settings" data-testid="lopt-swatch-settings">Choose a pattern to adjust it.</span>;
+  const swatch = swatchOf(groupings, look.swatchId);
+  const pattern = swatch ? REAL_PATTERN_BY_ID.get(swatch.patternId) : null;
+  if (!swatch || !pattern) return null;
+  const usage = swatchUsage(groupings, swatch.id);
+  const others = usage.layers + usage.strips - 1;
+  const duration = Math.min(40, Math.max(0.6, 8 / Math.max(0.05, swatch.speed)));
+  const own = () => update(current => {
+    const taken = new Set(Object.values(current.swatches || {}).map(entry => entry.name).filter(Boolean));
+    const base = swatch.custom ? swatch.name : pattern.label;
+    let name = `${base} copy`;
+    for (let n = 2; taken.has(name); n += 1) name = `${base} copy ${n}`;
+    const made = duplicateSwatch(current, swatch.id, name);
+    return made.swatchId ? onOwn(made.state, made.swatchId) : current;
+  });
   return (
-    <span className="lopt-swatch-line">
-      <span className="lopt-swatch-settings" data-testid="lopt-swatch-settings">{settingsLine(look)}</span>
-      <button type="button" className="btn" data-testid="lopt-edit-swatch" disabled={disabled || !look} onClick={() => onEditSwatch?.(look.swatchId)}>Edit swatch...</button>
-    </span>
+    <div className="lopt-swatch-editor" data-testid="lopt-swatch-editor">
+      <div className="ptn-preview lopt-preview" data-testid="lopt-swatch-preview">
+        <div className="ptn-preview-fill" aria-hidden="true" style={{
+          background: `linear-gradient(90deg, ${[...pattern.pal, ...pattern.pal].join(', ')})`,
+          animationDuration: `${duration}s`,
+          filter: `hue-rotate(${Math.round(swatch.hueShift * 360 / 256)}deg) brightness(${swatch.brightness})`,
+        }}/>
+        <span className="ptn-preview-name">{swatch.custom ? swatch.name : pattern.label}</span>
+      </div>
+      <div className="lopt-sliders">
+        <LookSliders prefix="lopt" look={swatch} testIds={false} disabled={disabled}
+                     onChange={change => update(current => updateSwatch(current, swatch.id, change))}/>
+      </div>
+      {others > 0 && (
+        <p className="lopt-help" data-testid="lopt-swatch-shared">
+          Also changes {others === 1 ? '1 other' : `${others} others`} using this swatch.{' '}
+          <button type="button" className="lopt-link" data-testid="lopt-swatch-own" disabled={disabled} onClick={own}>Make it its own</button>
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -230,13 +264,6 @@ export function LayerOptions({
 
           {isLayer && (
             <>
-              <label className="lopt-label" htmlFor="lopt-mirror">Mirrors</label>
-              <select id="lopt-mirror" className="lopt-input" data-testid="lopt-mirror" value={layer.mirrorOf || ''}
-                      onChange={event => update(current => setLayerMirror(current, groupingId, layer.id, event.target.value || null))}>
-                <option value="">None</option>
-                {mirrorChoices(grouping, layer.id).map(choice => <option key={choice.id} value={choice.id}>{layerPath(choice.id)}</option>)}
-              </select>
-
               <label className="lopt-label" htmlFor="lopt-pattern">Pattern</label>
               <select id="lopt-pattern" className="lopt-input" data-testid="lopt-pattern" value={look?.swatchId || ''} disabled={mirrors}
                       onChange={event => setPattern(event.target.value)}>
@@ -245,7 +272,15 @@ export function LayerOptions({
               </select>
 
               <span className="lopt-label">Look</span>
-              <SwatchLine look={look} disabled={mirrors} onEditSwatch={onEditSwatch}/>
+              <SwatchEditor look={look} groupings={groupings} update={update} disabled={mirrors}
+                            onOwn={(state, id) => setLayerLook(state, groupingId, layer.id, id)}/>
+
+              <label className="lopt-label" htmlFor="lopt-mirror">Mirrors</label>
+              <select id="lopt-mirror" className="lopt-input" data-testid="lopt-mirror" value={layer.mirrorOf || ''}
+                      onChange={event => update(current => setLayerMirror(current, groupingId, layer.id, event.target.value || null))}>
+                <option value="">None</option>
+                {mirrorChoices(grouping, layer.id).map(choice => <option key={choice.id} value={choice.id}>{layerPath(choice.id)}</option>)}
+              </select>
 
               <label className="lopt-label" htmlFor="lopt-effect">Effect on</label>
               <span className="lopt-check"><input id="lopt-effect" type="checkbox" data-testid="lopt-effect" checked={Boolean(look) && layer.lookOn !== false}
@@ -285,7 +320,8 @@ export function LayerOptions({
                   </select>
 
                   <span className="lopt-label">Look</span>
-                  <SwatchLine look={stripLook} onEditSwatch={onEditSwatch}/>
+                  <SwatchEditor look={stripLook} groupings={groupings} update={update}
+                                onOwn={(state, id) => setStripLook(state, groupingId, strip.id, id)}/>
                 </>
               )}
             </>
