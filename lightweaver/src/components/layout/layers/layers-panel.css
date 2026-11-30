@@ -16,7 +16,23 @@
 .lyr svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 
 /* Grouping switch: one grouping is shown and played at a time. */
-.lyr-groupings { position: sticky; top: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 9px 10px; border-bottom: 1px solid var(--border-hair); background: var(--bg-panel); }
+.lyr { --lyr-mode-h: 27px; }
+
+/* Wiring or Arrange: a full-width two-button switch above everything. The bar is
+   the button height plus its hairline, so the bars below can stick under it. */
+.lyr-mode { position: sticky; top: 0; z-index: 4; display: flex; flex: none; box-sizing: border-box; height: var(--lyr-mode-h); border-bottom: 1px solid var(--border-hair); background: var(--bg-canvas); }
+.lyr-mode button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; flex: 1 1 50%; min-width: 0; height: 100%; padding: 0 6px; border: 0; border-radius: 0; background: transparent; color: var(--text-mid); font-size: 12px; font-weight: 500; }
+.lyr-mode button + button { border-left: 1px solid var(--border-soft); }
+.lyr-mode button:hover { color: var(--text-hi); }
+.lyr-mode button[aria-pressed="true"] { background: var(--bg-elev-2); color: var(--text-hi); }
+.lyr-mode button:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: -2px; }
+.lyr-mode-lock { display: inline-grid; place-items: center; flex: none; color: var(--text-lo); }
+.lyr-mode-lock svg { width: 12px; height: 12px; }
+
+/* Arrangements: a title bar, then the chips. */
+.lyr-arr { position: sticky; top: var(--lyr-mode-h); z-index: 3; flex: none; background: var(--bg-panel); }
+.lyr-arr .pnl-bar { border-top: 0; }
+.lyr-groupings { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 5px 8px; border-bottom: 1px solid var(--border-hair); background: var(--bg-panel); }
 .lyr-grouping {
   min-height: 26px;
   max-width: 100%;
@@ -185,6 +201,7 @@
   .lyr-arrow { width: 28px; height: 28px; }
   .lyr-arrow-gap { width: 28px; }
   .lyr-grouping { min-height: 36px; }
+  .lyr { --lyr-mode-h: 37px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -205,11 +222,11 @@
 .pnl-title { flex: none; color: var(--text-hi); font-size: 12px; font-weight: 600; }
 .pnl-sub { flex: 1; min-width: 0; overflow: hidden; color: var(--text-mid); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 
-.ptn-recent { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-bottom: 1px solid var(--border-hair); }
-.ptn-recent-label { flex: none; color: var(--text-lo); font-size: 11px; }
-.ptn-recent-row { display: flex; flex-wrap: wrap; gap: 3px; min-width: 0; }
+/* The recent swatches sit first in the swatch box, a hairline after them. */
+.ptn-recent { display: contents; }
+.ptn-divider { flex: none; align-self: stretch; width: 1px; margin: 0 2px; background: var(--border-hair); }
 
-.ptn-swatches { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 3px; max-height: calc(2 * 30px + 3px + 12px); padding: 6px 8px; overflow-y: auto; border-bottom: 1px solid var(--border-hair); scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+.ptn-swatches { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 3px; max-height: calc(var(--ptn-swatch-h, 66px) + 12px); padding: 6px 8px; overflow-y: auto; border-bottom: 1px solid var(--border-hair); scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
 .ptn-swatches::-webkit-scrollbar { width: 8px; }
 .ptn-swatches::-webkit-scrollbar-track { background: transparent; }
 .ptn-swatches::-webkit-scrollbar-thumb { border-radius: 4px; background: var(--border); }
@@ -222,13 +239,21 @@
 .ptn-swatch:disabled { opacity: 0.4; }
 .ptn-swatch:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
 
-.ptn-name { min-height: 28px; margin: 0; padding: 5px 8px; border-bottom: 1px solid var(--border-hair); color: var(--text-mid); font-size: 12px; overflow-wrap: anywhere; }
-.ptn-preview { height: 26px; margin: 6px 8px; overflow: hidden; border: 1px solid var(--border-soft); border-radius: 3px; background: var(--bg-canvas); }
+.ptn-preview { position: relative; height: 26px; margin: 6px 8px; overflow: hidden; border: 1px solid var(--border-soft); border-radius: 3px; background: var(--bg-canvas); }
+/* The pattern's name sits on the bar itself, on a small plate so it reads over any gradient. */
+.ptn-name { position: absolute; left: 4px; top: 50%; z-index: 1; max-width: calc(100% - 8px); padding: 1px 6px; overflow: hidden; transform: translateY(-50%); border-radius: 3px; background: color-mix(in oklch, var(--bg-canvas) 78%, transparent); color: var(--text-hi); font-size: 11.5px; font-weight: 600; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
+.ptn-name:empty { display: none; }
+
+/* The drag handle between the Pattern panel and the Layers title bar. */
+.ptn-resize { position: relative; flex: none; height: 6px; cursor: row-resize; touch-action: none; }
+.ptn-resize::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 1px; transform: translateY(-50%); background: var(--border); }
+.ptn-resize:hover::after, .ptn-resize[data-active]::after { height: 2px; background: var(--accent-hi); }
+.ptn-resize:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: -2px; }
 .ptn-preview-fill { width: 100%; height: 100%; background-size: 200% 100%; animation: ptn-scroll linear infinite; }
 @keyframes ptn-scroll { from { background-position: 0 0; } to { background-position: 100% 0; } }
 
-.ptn-sliders { display: grid; gap: 2px; padding: 2px 8px 6px; border-bottom: 1px solid var(--border-hair); }
-.ptn-slider, .lopt-slider { display: grid; grid-template-columns: 68px 1fr 48px; align-items: center; gap: 8px; min-height: 22px; }
+.ptn-sliders { display: grid; gap: 0; padding: 2px 8px 4px; border-bottom: 1px solid var(--border-hair); }
+.ptn-slider, .lopt-slider { display: grid; grid-template-columns: 68px 1fr 48px; align-items: center; gap: 8px; height: 22px; min-height: 22px; }
 .ptn-slider-label, .lopt-slider-label { color: var(--text-mid); }
 .ptn-slider input[type="range"], .lopt-slider input[type="range"] { width: 100%; min-width: 0; margin: 0; accent-color: var(--accent-hi); }
 .ptn-slider input[type="range"]:focus-visible, .lopt-slider input[type="range"]:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
@@ -246,6 +271,8 @@
 
 @media (pointer: coarse), (max-width: 600px) {
   .pnl-bar { height: 36px; }
+  .ptn-resize { height: 14px; }
+  .ptn-slider, .lopt-slider { height: auto; }
   .pnl-fold { width: 36px; height: 36px; }
   .ptn-slider, .lopt-slider { min-height: 36px; }
   .ptn-seg button { min-height: 36px; }
@@ -276,6 +303,7 @@
 .lopt-check { display: flex; align-items: center; gap: 8px; min-height: 24px; }
 .lopt-check input { margin: 0; accent-color: var(--accent-hi); }
 .lopt-check input:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
+.lopt-locked { margin: 0; padding: 0 12px 8px; color: var(--text-lo); font-size: 11.5px; }
 .lopt-hint { color: var(--text-lo); font-size: 11.5px; }
 .lopt-sliders { display: grid; gap: 2px; min-width: 0; }
 .lopt-sliders .lopt-slider { grid-template-columns: 62px 1fr 40px; }
@@ -312,3 +340,44 @@
 .lyr-mark-mirror { padding: 1px 4px; border-radius: 3px; background: var(--accent-soft); color: var(--text-hi); }
 .lyr-mark-mirror svg { stroke: var(--accent-hi); }
 .lyr-row[data-mirror-partner]:not(.is-selected) { box-shadow: inset 0 0 0 1px var(--accent-line); background: color-mix(in oklch, var(--accent) 8%, transparent); }
+
+/* Wiring mode: one group per GPIO pin, strips in wire order. Rows reuse the
+   Layers row look; the pixel count is a field that reads as text until pointed at. */
+.lyr-wiring { min-height: 0; }
+.pnl-bar-plain { padding-left: 10px; border-top: 0; }
+.lyr-wire-group { display: block; }
+.lyr-wire-head { cursor: default; }
+.lyr-wire-row.is-locked { cursor: default; }
+.lyr-wire-n { flex: none; min-width: 12px; color: var(--text-lo); font: 11px var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; }
+.lyr-wire-n + .lyr-name, .lyr-wire-n + .lyr-name-field { margin-left: 3px; }
+.lyr-wire-rev { margin-left: auto; width: 22px; height: 22px; }
+.lyr-wire-px, .lyr-wire-total {
+  flex: none;
+  box-sizing: border-box;
+  width: 44px;
+  height: 22px;
+  color: var(--text-mid);
+  font: 12px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.lyr-wire-px { padding: 0 4px; border: 1px solid transparent; border-radius: 3px; background: transparent; appearance: textfield; -moz-appearance: textfield; user-select: text; -webkit-user-select: text; cursor: text; }
+.lyr-wire-px::-webkit-outer-spin-button, .lyr-wire-px::-webkit-inner-spin-button { appearance: none; margin: 0; }
+.lyr-wire-px:hover:not(:read-only) { border-color: var(--border); }
+.lyr-wire-px:focus { border-color: var(--accent-hi); background: var(--bg-canvas); color: var(--text-hi); outline: none; }
+.lyr-wire-px:read-only { cursor: default; }
+.lyr-row.is-selected .lyr-wire-px { color: var(--text-hi); }
+.lyr-wire-total { display: inline-flex; align-items: center; justify-content: flex-end; padding: 0 5px; margin-left: auto; line-height: 22px; }
+.lyr-wire-head .lyr-wire-total { color: var(--text-hi); }
+.lyr-wire-free { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 6px 10px; border-bottom: 1px solid var(--border-hair); }
+.lyr-wire-free-label { flex: none; margin-right: 2px; color: var(--text-lo); font-size: 11px; }
+.lyr-wire-chip { display: inline-grid; place-items: center; box-sizing: border-box; height: 24px; min-width: 28px; padding: 0 6px; border: 1px dashed var(--border); border-radius: 3px; color: var(--text-mid); font: 11px var(--font-mono); font-variant-numeric: tabular-nums; user-select: none; -webkit-user-select: none; }
+.lyr-wire-chip[data-drop] { border-style: solid; border-color: var(--accent-hi); background: var(--bg-sel); color: var(--text-hi); }
+.lyr-lock-btn { margin-left: auto; }
+.lyr-wire-px:focus-visible { outline: none; }
+
+@media (pointer: coarse), (max-width: 600px) {
+  .lyr-wire-px { height: 32px; }
+  .lyr-wire-chip { height: 36px; min-width: 36px; }
+  .lyr-lock-btn { height: 36px; }
+}

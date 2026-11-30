@@ -111,3 +111,15 @@ the whole lookup table: position k is found by walking the runs.
   show, mirrors, pattern with speed, brightness and hue; for a strip also
   pixels, flip and split. A pattern change applies to this layer only unless
   the owner picks "All N" layers using that pattern.
+
+## Added: a strip can take its own pattern
+
+- A grouping also holds `stripLooks: { [stripId]: look }`, always present (empty when none). It works for a strip in a layer and for one in no layer.
+- `setStripLook(state, gid, stripId, look | null)` sets or clears; an invalid look returns the same state. `stripLookOf(grouping, stripId)` reads it.
+- A strip inside a layer with its own look is its own player. It is left out of every enclosing player's line, like a nested layer with its own look.
+- Inside a mirror layer (directly or deeper) a strip's own look is ignored: the mirror shows its source.
+- A mirror's source line is unchanged: every strip inside the source, so the mirror copies whatever those pixels show, including a strip playing its own look.
+- `groupingLines` gains `strips: [{ stripId, look, placed }]`; `placed` is false for a strip in `stripLooks` that sits in no layer.
+- `compileGroupingMap` gains `stripPlayers: [{ stripId, look, count }]`. A strip with a look and no layer is in both `unsorted` and `stripPlayers`.
+- The preview draws each such strip as its own `strip:<id>` segment with the look applied like a layer's, and mirror echoes can point into it.
+- Splitting a strip gives the new half the same look. A new grouping copies `stripLooks`.

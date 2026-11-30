@@ -9,7 +9,8 @@
 //   { version: 2, activeId: 'g1',
 //     groupings: [{ id: 'g1', name: 'Whole tree', seeded: true,
 //       layers: [{ id: 'l1', name: 'Canopy', mirrorOf: null, look: null,
-//                  children: [{ stripId: 'strip-3' }, { id: 'l2', ... }] }] }] }
+//                  children: [{ stripId: 'strip-3' }, { id: 'l2', ... }] }],
+//       stripLooks: { 'strip-3': { patternId, speed, brightness, hueShift } } }] }
 //
 // Rules:
 // - A layer holds strips and other layers, to any depth. The order listed is
@@ -20,6 +21,8 @@
 //   whole record, so a ref like 'layer:l3' is never ambiguous.
 // - `mirrorOf` makes a layer show what another layer shows. `look` gives a
 //   layer its own pattern. A layer has one or the other, never both.
+// - `stripLooks` gives a single strip its own pattern, whether or not it sits
+//   in a layer. Inside a mirror layer a strip's own look is ignored.
 //
 // Every function is pure and returns new objects.
 
@@ -221,6 +224,19 @@ function layersFromGrouping(grouping, ctx) {
   }, { ...ctx, generateIds: true })).filter(Boolean);
 }
 
+// A strip's own look: kept only when it is a valid look and the strip still
+// exists (when the live strips are known). Always an object, empty when none.
+function normalizeStripLooks(raw, live) {
+  const out = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const [stripId, value] of Object.entries(raw)) {
+    if (!stripId || (live && !live.has(stripId))) continue;
+    const look = normalizeLook(value);
+    if (look) out[stripId] = look;
+  }
+  return out;
+}
+
 // `strips`, when given, drops ids of strips that no longer exist. Layers are
 // kept even when empty: an empty layer is something the owner is still filling.
 export function normalizeGroupings(value, strips = null) {
@@ -238,9 +254,10 @@ export function normalizeGroupings(value, strips = null) {
       name: text(grouping.name) || `Grouping ${groupings.length + 1}`,
       seeded: grouping.seeded === true,
       layers: cleanMirrors(layersFromGrouping(grouping, ctx)),
+      stripLooks: normalizeStripLooks(grouping.stripLooks, live),
     });
   }
-  if (!groupings.length) groupings.push({ id: 'g1', name: 'Grouping 1', seeded: false, layers: [] });
+  if (!groupings.length) groupings.push({ id: 'g1', name: 'Grouping 1', seeded: false, layers: [], stripLooks: {} });
   const activeId = groupings.some(grouping => grouping.id === value?.activeId) ? value.activeId : groupings[0].id;
   return { version: GROUPINGS_VERSION, activeId, groupings };
 }
@@ -281,7 +298,13 @@ export function addGrouping(state, name = '') {
   return {
     ...state,
     activeId: id,
-    groupings: [...state.groupings, { id, name: text(name) || `Grouping ${state.groupings.length + 1}`, seeded: source.seeded, layers: copied }],
+    groupings: [...state.groupings, {
+      id,
+      name: text(name) || `Grouping ${state.groupings.length + 1}`,
+      seeded: source.seeded,
+      layers: copied,
+      stripLooks: Object.fromEntries(Object.entries(source.stripLooks || {}).map(([stripId, own]) => [stripId, { ...own }])),
+    }],
   };
 }
 
@@ -411,6 +434,25 @@ export function setLayerLook(state, groupingId, layerId, look) {
   }));
 }
 
+// A strip's own pattern, set or cleared (look null). It works for a strip in a
+// layer and for one in no layer. An invalid look hands back the same state.
+export function setStripLook(state, groupingId, stripId, look) {
+  if (typeof stripId !== 'string' || !stripId) return state;
+  const clean = look == null ? null : normalizeLook(look);
+  if (look != null && !clean) return state;
+  return withGrouping(state, groupingId, grouping => {
+    const current = grouping.stripLooks || {};
+    if (!clean) {
+      if (!current[stripId]) return grouping.stripLooks ? grouping : { ...grouping, stripLooks: {} };
+      const { [stripId]: _gone, ...rest } = current;
+      return { ...grouping, stripLooks: rest };
+    }
+    return { ...grouping, stripLooks: { ...current, [stripId]: clean } };
+  });
+}
+
+export const stripLookOf = (grouping, stripId) => grouping?.stripLooks?.[stripId] || null;
+
 // The layer's own pattern is in charge: it has one, and it is switched on.
 export const playsOwnLook = layer => Boolean(layer?.look) && layer.lookOn !== false;
 
@@ -494,8 +536,12 @@ export function insertStripAfter(state, stripId, newStripId) {
     ...state,
     groupings: state.groupings.map(grouping => {
       const placed = placedStripIds(grouping.layers);
-      if (!placed.has(stripId) || placed.has(newStripId)) return grouping;
-      return { ...grouping, layers: insert(grouping.layers) };
+      let next = grouping;
+      if (placed.has(stripId) && !placed.has(newStripId)) next = { ...next, layers: insert(grouping.layers) };
+      // The new half keeps the pattern its original strip had.
+      const own = grouping.stripLooks?.[stripId];
+      if (own && !grouping.stripLooks[newStripId]) next = { ...next, stripLooks: { ...grouping.stripLooks, [newStripId]: { ...own } } };
+      return next;
     }),
   };
 }
@@ -534,11 +580,20 @@ export function mirrorSource(position, length, sourceLength) {
 // the compiled map and the preview cannot disagree about the order.
 // A root layer is a player; so is a nested layer with its own look. A layer
 // that mirrors is never a player and its strips play nowhere on their own.
+// A strip with its own look is its own player too: it is left out of every
+// line around it, except inside a mirror layer where its look is ignored.
+// `strips` lists them: placed ones (inside a layer) and unplaced ones (in
+// `stripLooks` but in no layer). A mirror's SOURCE line is untouched by this:
+// it is still every strip inside the source, so the mirror copies whatever
+// those pixels show.
 export function groupingLines(grouping) {
   const players = [];
   const mirrors = [];
+  const strips = [];
+  const stripLooks = grouping?.stripLooks || {};
+  const ownLook = stripId => stripLooks[stripId] || null;
   const playerLine = layer => layer.children.flatMap(node => {
-    if (isStrip(node)) return [node.stripId];
+    if (isStrip(node)) return ownLook(node.stripId) ? [] : [node.stripId];
     if (node.mirrorOf || playsOwnLook(node)) return [];
     return playerLine(node);
   });
@@ -546,12 +601,20 @@ export function groupingLines(grouping) {
     if (layer.mirrorOf) {
       const source = findLayer(grouping, layer.mirrorOf);
       if (source) { mirrors.push({ layer, stripIds: stripIdsIn(layer), source, sourceStripIds: stripIdsIn(source) }); return; }
+    } else {
+      for (const node of layer.children) {
+        if (isStrip(node) && ownLook(node.stripId)) strips.push({ stripId: node.stripId, look: { ...ownLook(node.stripId) }, placed: true });
+      }
     }
     if (isRoot || playsOwnLook(layer)) players.push({ layer, stripIds: playerLine(layer) });
     for (const node of layer.children) if (!isStrip(node)) walk(node, false);
   };
   for (const layer of grouping?.layers || []) walk(layer, true);
-  return { players, mirrors };
+  const inLayers = placedStripIds(grouping?.layers || []);
+  for (const stripId of Object.keys(stripLooks)) {
+    if (!inLayers.has(stripId)) strips.push({ stripId, look: { ...stripLooks[stripId] }, placed: false });
+  }
+  return { players, mirrors, strips };
 }
 
 // The lookup tables. A line is runs of { stripId, count } in play order; that
@@ -572,5 +635,8 @@ export function compileGroupingMap(grouping, strips) {
     const sourceRuns = runsOf(sourceStripIds);
     return { layerId: layer.id, name: layer.name, ofLayerId: source.id, runs, length: total(runs), sourceRuns, sourceLength: total(sourceRuns) };
   }).filter(mirror => mirror.length > 0 && mirror.sourceLength > 0);
-  return { groupingId: grouping.id, players, mirrors, unsorted: unsortedStripIds(grouping, strips) };
+  const stripPlayers = lines.strips.filter(entry => byId.has(entry.stripId))
+    .map(({ stripId, look }) => ({ stripId, look: { ...look }, count: Math.max(0, Number(byId.get(stripId).pixelCount) || 0) }))
+    .filter(entry => entry.count > 0);
+  return { groupingId: grouping.id, players, mirrors, stripPlayers, unsorted: unsortedStripIds(grouping, strips) };
 }

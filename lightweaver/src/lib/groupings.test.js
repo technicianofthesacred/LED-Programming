@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  activeGrouping, addGrouping, addLayer, canMirror, canMoveNodes, compileGroupingMap, findLayer, flattenGrouping,
+  activeGrouping, addGrouping, addLayer, canMirror, canMoveNodes, compileGroupingMap, findLayer, flattenGrouping, groupingLines,
   insertStripAfter, layerRef, mirrorChoices, mirrorSource, moveNodes, normalizeGroupings, parentOf, parseRef, removeGrouping,
-  removeLayer, renameLayer, seedGrouping, selectGrouping, setLayerLook, setLayerMirror, stripIdsIn, stripRef, unsortedStripIds,
+  removeLayer, renameLayer, seedGrouping, selectGrouping, setLayerLook, setLayerMirror, setStripLook, stripIdsIn, stripLookOf, stripRef, unsortedStripIds,
 } from './groupings.js';
 import { applyGroupingToPreviewSegments } from './groupingPreview.js';
 
@@ -34,7 +34,7 @@ test('refs round trip', () => {
 });
 
 test('normalize: always one grouping, no duplicate strips, no dead strips, empty layers kept', () => {
-  assert.deepEqual(fresh(), { version: 2, activeId: 'g1', groupings: [{ id: 'g1', name: 'Grouping 1', seeded: false, layers: [] }] });
+  assert.deepEqual(fresh(), { version: 2, activeId: 'g1', groupings: [{ id: 'g1', name: 'Grouping 1', seeded: false, layers: [], stripLooks: {} }] });
   const messy = normalizeGroupings({ activeId: 'nope', groupings: [{ id: 'g1', seeded: true, layers: [
     { id: 'l1', name: 'One', children: [{ stripId: 'a' }, { stripId: 'gone' }, { id: 'l2', name: 'Inner', children: [{ stripId: 'a' }, { stripId: 'b' }] }] },
     { id: 'l3', children: [{ stripId: 'b' }] },
@@ -476,4 +476,157 @@ test('a layer effect can be switched off and on without losing it, and a layer d
   assert.deepEqual(roots[1].children.map(node => [node.name, node.look?.patternId, node.children.length]), [['Core', 'fire', 0]]);
   assert.notEqual(roots[1].children[0].id, inner.layerId);
   assert.deepEqual(normalizeGroupings(copy.state, strips), copy.state);
+});
+
+// ---- a single strip can take its own pattern
+
+test('normalize: stripLooks keeps valid looks, drops invalid and dead-strip entries, is always an object', () => {
+  const state = normalizeGroupings({ groupings: [{ id: 'g1', layers: [], stripLooks: {
+    a: { patternId: 'fire' }, b: { patternId: '  ' }, gone: look('ocean'), c: 'nope',
+  } }] }, strips);
+  assert.deepEqual(grouping(state).stripLooks, { a: { patternId: 'fire', speed: 1, brightness: 1, hueShift: 0 } });
+  // Without a strip list nothing can be called dead.
+  assert.deepEqual(Object.keys(grouping(normalizeGroupings({ groupings: [{ id: 'g1', stripLooks: { gone: look('x') } }] })).stripLooks), ['gone']);
+  assert.deepEqual(grouping(normalizeGroupings({ groupings: [{ id: 'g1', stripLooks: [1, 2] }] }, strips)).stripLooks, {});
+  assert.deepEqual(grouping(normalizeGroupings({ groupings: [{ id: 'g1' }] }, strips)).stripLooks, {});
+});
+
+test('setStripLook sets, clears, refuses an invalid look; stripLookOf reads it', () => {
+  const placed = addLayer(fresh(), 'g1', { refs: [stripRef('a')] });
+  // Works for a strip in a layer and for one in no layer.
+  let state = setStripLook(placed.state, 'g1', 'a', look('fire'));
+  state = setStripLook(state, 'g1', 'd', look('ocean'));
+  assert.deepEqual(stripLookOf(grouping(state), 'a'), look('fire'));
+  assert.deepEqual(stripLookOf(grouping(state), 'd'), look('ocean'));
+  assert.equal(stripLookOf(grouping(state), 'b'), null);
+  assert.equal(stripLookOf(null, 'a'), null);
+  // The original state was not touched.
+  assert.equal(stripLookOf(grouping(placed.state), 'a'), null);
+  // Invalid look: the very same state object comes back.
+  assert.equal(setStripLook(state, 'g1', 'a', { patternId: '' }), state);
+  assert.equal(setStripLook(state, 'g1', 'a', 5), state);
+  // Clearing.
+  const cleared = setStripLook(state, 'g1', 'a', null);
+  assert.equal(stripLookOf(grouping(cleared), 'a'), null);
+  assert.deepEqual(Object.keys(grouping(cleared).stripLooks), ['d']);
+  // Unknown grouping changes nothing.
+  assert.equal(setStripLook(state, 'nope', 'a', look('x')), state);
+});
+
+test('addGrouping copies stripLooks independently; insertStripAfter gives the new half the same look', () => {
+  const { state } = nested();
+  const looked = setStripLook(setStripLook(state, 'g1', 'b', look('fire')), 'g1', 'd', look('ocean'));
+  const copy = addGrouping(looked, 'Two');
+  assert.deepEqual(copy.groupings[1].stripLooks, copy.groupings[0].stripLooks);
+  assert.notEqual(copy.groupings[1].stripLooks.b, copy.groupings[0].stripLooks.b);
+  const edited = setStripLook(copy, 'g2', 'b', look('plasma'));
+  assert.equal(stripLookOf(edited.groupings[0], 'b').patternId, 'fire');
+  assert.equal(stripLookOf(edited.groupings[1], 'b').patternId, 'plasma');
+  // Split b: the new half beside it plays the same pattern, in every grouping that had one.
+  const split = insertStripAfter(copy, 'b', 'b2');
+  assert.deepEqual(stripLookOf(split.groupings[0], 'b2'), look('fire'));
+  assert.deepEqual(stripLookOf(split.groupings[1], 'b2'), look('fire'));
+  assert.notEqual(split.groupings[0].stripLooks.b2, split.groupings[0].stripLooks.b);
+  // An unplaced strip with a look passes it on too, without joining a layer.
+  const unplaced = insertStripAfter(copy, 'd', 'd2');
+  assert.deepEqual(stripLookOf(unplaced.groupings[0], 'd2'), look('ocean'));
+  assert.deepEqual(pick(unplaced.groupings[0].layers), pick(copy.groupings[0].layers));
+  // A strip with no look passes nothing.
+  assert.equal(stripLookOf(insertStripAfter(copy, 'a', 'a2').groupings[0], 'a2'), null);
+});
+
+test('compile: a strip with its own look leaves the layer line and becomes a strip player', () => {
+  const layer = addLayer(fresh(), 'g1', { name: 'Row', refs: [stripRef('a'), stripRef('b'), stripRef('c')] });
+  const state = setStripLook(layer.state, 'g1', 'b', look('fire'));
+  const map = compileGroupingMap(grouping(state), strips);
+  assert.deepEqual(map.players.map(player => [player.layerId, player.runs.map(run => run.stripId), player.length]), [[layer.layerId, ['a', 'c'], 7]]);
+  assert.deepEqual(map.stripPlayers, [{ stripId: 'b', look: look('fire'), count: 2 }]);
+  assert.deepEqual(map.unsorted, ['d']);
+  // The lines API says where it plays.
+  assert.deepEqual(groupingLines(grouping(state)).strips, [{ stripId: 'b', look: look('fire'), placed: true }]);
+  // No own looks: nothing changes.
+  assert.deepEqual(compileGroupingMap(grouping(layer.state), strips).stripPlayers, []);
+  // Zero pixels and unknown strips are skipped.
+  assert.deepEqual(compileGroupingMap(grouping(state), [{ id: 'a', pixelCount: 3 }, { id: 'b', pixelCount: 0 }]).stripPlayers, []);
+});
+
+test('compile: inside a mirror layer a strip look is ignored, and the source line still has every strip', () => {
+  const core = addLayer(fresh(), 'g1', { name: 'Core', refs: [stripRef('a'), stripRef('b')] });
+  const wing = addLayer(core.state, 'g1', { name: 'Wing', refs: [stripRef('c'), stripRef('d')] });
+  const linked = setLayerMirror(wing.state, 'g1', wing.layerId, core.layerId);
+  const state = setStripLook(setStripLook(linked, 'g1', 'c', look('fire')), 'g1', 'b', look('ocean'));
+  const map = compileGroupingMap(grouping(state), strips);
+  // c is inside the mirror: not a strip player. b is inside the source: it plays its own look.
+  assert.deepEqual(map.stripPlayers.map(entry => entry.stripId), ['b']);
+  assert.deepEqual(map.mirrors[0].runs.map(run => run.stripId), ['c', 'd']);
+  // The mirror copies whatever the source's pixels show, so b is still in the source line.
+  assert.deepEqual(map.mirrors[0].sourceRuns.map(run => run.stripId), ['a', 'b']);
+  assert.deepEqual(map.players[0].runs.map(run => run.stripId), ['a']);
+});
+
+test('compile: a strip with a look and no layer is a strip player and still unsorted', () => {
+  const state = setStripLook(fresh(), 'g1', 'd', look('ocean'));
+  const map = compileGroupingMap(grouping(state), strips);
+  assert.deepEqual(map.stripPlayers, [{ stripId: 'd', look: look('ocean'), count: 1 }]);
+  assert.deepEqual(map.unsorted, ['a', 'b', 'c', 'd']);
+  assert.deepEqual(map.players, []);
+  assert.deepEqual(groupingLines(grouping(state)).strips, [{ stripId: 'd', look: look('ocean'), placed: false }]);
+});
+
+test('preview: a placed strip with its own look gets its own segment and the layer skips it', () => {
+  const layer = addLayer(fresh(), 'g1', { name: 'Row', refs: [stripRef('a'), stripRef('b'), stripRef('c')] });
+  const state = setStripLook(layer.state, 'g1', 'b', look('ocean'));
+  const palettes = [];
+  const out = applyGroupingToPreviewSegments(makeSegments(), grouping(state), { paletteForPattern: patternId => { palettes.push(patternId); return ['teal']; } });
+  assert.deepEqual(out.map(segment => segment.id), ['sd', `layer:${layer.layerId}`, 'strip:b']);
+  assert.deepEqual(ids(out[1]), ['a2', 'a1', 'a0', 'c0', 'c1', 'c2', 'c3']);
+  const own = out[2];
+  assert.deepEqual(ids(own), ['b0', 'b1']);
+  assert.deepEqual(own.pixels.map(item => item.index), [0, 1]);
+  assert.deepEqual([own.patternId, own.sourcePatternId, own.speed, own.brightness], ['ocean', 'ocean', 2, 0.5]);
+  assert.deepEqual(own.palette, ['teal']);
+  assert.deepEqual(own.visualLook, { patternId: 'ocean', speed: 2, brightness: 0.5, hueShift: 10 });
+  assert.deepEqual([own.run, own.playbackOrder, own.echo, own.label], [{ before: 0, length: 2 }, undefined, undefined, undefined]);
+  assert.deepEqual(palettes, ['ocean']);
+});
+
+test('preview: an unplaced strip look overrides just that strip, even inside a shared segment', () => {
+  const segments = [{ id: 'both', label: 'Both', patternId: 'fire', palette: ['red'], pixels: [pixel('a', 0), pixel('b', 0), pixel('b', 1)] }];
+  const state = setStripLook(fresh(), 'g1', 'b', look('ocean'));
+  const out = applyGroupingToPreviewSegments(segments, grouping(state), { resolvePatternId: id => `engine-${id}` });
+  assert.deepEqual(out.map(segment => segment.id), ['both', 'strip:b']);
+  assert.deepEqual(ids(out[0]), ['a0']);
+  assert.deepEqual(out[0].pixels.map(item => item.index), [0]);
+  assert.deepEqual(ids(out[1]), ['b0', 'b1']);
+  assert.deepEqual([out[1].patternId, out[1].sourcePatternId, out[1].label], ['engine-ocean', 'ocean', 'Both']);
+  // A segment holding only that strip is replaced outright.
+  const whole = applyGroupingToPreviewSegments(makeSegments(), grouping(setStripLook(fresh(), 'g1', 'd', look('plasma'))));
+  assert.deepEqual(whole.map(segment => segment.id), ['sa', 'sb', 'sc', 'strip:d']);
+  assert.deepEqual(whole[0].pixels.map(item => item.stripId), ['a', 'a', 'a']);
+  assert.equal(whole[3].patternId, 'plasma');
+});
+
+test('preview: nothing placed and no usable strip look returns the same array', () => {
+  const segments = makeSegments();
+  assert.equal(applyGroupingToPreviewSegments(segments, { layers: [], stripLooks: {} }), segments);
+  assert.equal(applyGroupingToPreviewSegments(segments, { layers: [] }), segments);
+  assert.equal(applyGroupingToPreviewSegments(segments, grouping(setStripLook(fresh(), 'g1', 'd', null))), segments);
+  assert.notEqual(applyGroupingToPreviewSegments(segments, grouping(setStripLook(fresh(), 'g1', 'd', look('fire')))), segments);
+});
+
+test('preview: a mirror of a layer holding a strip with its own look echoes into the strip segment', () => {
+  // Core plays c and, as its own player, b. Wing (a reversed by play order, then d) mirrors Core's whole line: c0 c1 c2 c3 b0 b1.
+  let { state, layerId: core } = addLayer(fresh(), 'g1', { name: 'Core', refs: [stripRef('c'), stripRef('b')] });
+  const wing = addLayer(state, 'g1', { name: 'Wing', refs: [stripRef('a'), stripRef('d')] });
+  state = setStripLook(setLayerMirror(wing.state, 'g1', wing.layerId, core), 'g1', 'b', look('ocean'));
+  const out = applyGroupingToPreviewSegments(makeSegments(), grouping(state));
+  assert.deepEqual(out.map(segment => segment.id), [`layer:${core}`, 'strip:b']);
+  assert.deepEqual(ids(out[0]), ['c0', 'c1', 'c2', 'c3']);
+  // Wing line a2 a1 a0 d0 (4 positions) over 6 source positions: 0, 2, 3, 5 = c0, c2, c3, b1.
+  assert.deepEqual(out[0].echo, [
+    { stripId: 'a', sourceLed: 2, ledIndex: 0 },
+    { stripId: 'a', sourceLed: 1, ledIndex: 2 },
+    { stripId: 'a', sourceLed: 0, ledIndex: 3 },
+  ]);
+  assert.deepEqual(out[1].echo, [{ stripId: 'd', sourceLed: 0, ledIndex: 1 }]);
 });

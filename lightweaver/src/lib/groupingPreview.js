@@ -3,8 +3,9 @@
 // becomes one segment whose line runs through its strips in listed order, so
 // the pattern flows from one strip into the next. A MIRROR layer renders no
 // segment of its own: its pixels are "echoes" that borrow the colour of the
-// pixel they mirror, in whichever segment draws that pixel. Strips in no layer
-// keep the segment they had.
+// pixel they mirror, in whichever segment draws that pixel. A strip with its
+// own look gets its own `strip:<id>` segment, in a layer or not. Other strips
+// in no layer keep the segment they had.
 import { groupingLines, mirrorSource, playsOwnLook } from './groupings.js';
 
 // A segment's pixels in the order the pattern reaches them. `playbackOrder`
@@ -20,11 +21,25 @@ function playLine(segment) {
 
 const pixelKey = pixel => `${pixel.stripId}:${pixel.sourceLed}`;
 
+// A look laid over a segment: the same way for a layer and for a single strip.
+function giveLook(segment, template, look, { paletteForPattern, resolvePatternId }) {
+  // The card's pattern ids are not always the preview engine's; ask which to draw.
+  segment.patternId = (typeof resolvePatternId === 'function' && resolvePatternId(look.patternId)) || look.patternId;
+  segment.sourcePatternId = look.patternId;
+  segment.speed = look.speed;
+  segment.brightness = look.brightness;
+  segment.visualLook = { ...template.visualLook, ...look };
+  const palette = typeof paletteForPattern === 'function' ? paletteForPattern(look.patternId) : null;
+  if (palette) segment.palette = palette;
+}
+
 export function applyGroupingToPreviewSegments(segments, grouping, { paletteForPattern = null, resolvePatternId = null } = {}) {
-  const { players, mirrors } = groupingLines(grouping || { layers: [] });
+  const { players, mirrors, strips: ownStrips } = groupingLines(grouping || { layers: [] });
   const placed = new Set();
   for (const layer of grouping?.layers || []) collectStrips(layer, placed);
-  if (!placed.size) return segments;
+  if (!placed.size && !ownStrips.length) return segments;
+  // Strips with their own look leave their segment even when they sit in no layer.
+  for (const { stripId } of ownStrips) placed.add(stripId);
 
   const lineByStrip = new Map();
   const segmentByStrip = new Map();
@@ -59,16 +74,24 @@ export function applyGroupingToPreviewSegments(segments, grouping, { paletteForP
       playbackOrder: undefined,
       echo: undefined,
     };
-    if (look) {
-      // The card's pattern ids are not always the preview engine's; ask which to draw.
-      segment.patternId = (typeof resolvePatternId === 'function' && resolvePatternId(look.patternId)) || look.patternId;
-      segment.sourcePatternId = look.patternId;
-      segment.speed = look.speed;
-      segment.brightness = look.brightness;
-      segment.visualLook = { ...template.visualLook, ...look };
-      const palette = typeof paletteForPattern === 'function' ? paletteForPattern(look.patternId) : null;
-      if (palette) segment.palette = palette;
-    }
+    if (look) giveLook(segment, template, look, { paletteForPattern, resolvePatternId });
+    line.forEach((pixel, ledIndex) => rendered.set(pixelKey(pixel), { segment, ledIndex }));
+    return [segment];
+  });
+  const stripSegments = ownStrips.flatMap(({ stripId, look }) => {
+    const line = lineByStrip.get(stripId) || [];
+    const template = segmentByStrip.get(stripId);
+    if (!line.length || !template) return [];
+    const segment = {
+      ...template,
+      id: `strip:${stripId}`,
+      label: template.label,
+      run: { before: 0, length: line.length },
+      pixels: line.map((pixel, index) => ({ ...pixel, index })),
+      playbackOrder: undefined,
+      echo: undefined,
+    };
+    giveLook(segment, template, look, { paletteForPattern, resolvePatternId });
     line.forEach((pixel, ledIndex) => rendered.set(pixelKey(pixel), { segment, ledIndex }));
     return [segment];
   });
@@ -85,7 +108,7 @@ export function applyGroupingToPreviewSegments(segments, grouping, { paletteForP
     });
   }
   for (const [segment, echo] of echoes) segment.echo = echo;
-  return [...kept, ...playerSegments];
+  return [...kept, ...playerSegments, ...stripSegments];
 }
 
 function collectStrips(layer, into) {

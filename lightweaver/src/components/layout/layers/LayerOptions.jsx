@@ -27,7 +27,7 @@ function TextField({ id, value, label, onCommit }) {
     onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); } }}/>;
 }
 
-function PixelsField({ strip, onCommit }) {
+function PixelsField({ strip, disabled, onCommit }) {
   const [draft, setDraft] = useState(null);
   useEffect(() => setDraft(null), [strip.id, strip.pixelCount]);
   const commit = () => {
@@ -37,14 +37,14 @@ function PixelsField({ strip, onCommit }) {
     if (had !== null && Number.isSafeInteger(count) && count >= 1 && count !== strip.pixelCount) onCommit(count);
   };
   return <input id="lopt-pixels" className="lopt-input lopt-number" type="number" min="1" inputMode="numeric" value={draft ?? strip.pixelCount}
-    aria-label={`${strip.name} pixels`} data-testid="lopt-pixels"
+    aria-label={`${strip.name} pixels`} data-testid="lopt-pixels" disabled={disabled}
     onFocus={event => event.target.select()} onChange={event => setDraft(event.target.value)} onBlur={commit}
     onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur(); }}/>;
 }
 
 // The pin choices, the chip beside them, and the one select that sets the pin
 // for every strip it is given.
-function ColorField({ stripIds, stripById, pinOf, gpioColors, actions, onError, onApplied }) {
+function ColorField({ stripIds, stripById, pinOf, gpioColors, actions, disabled, onError, onApplied }) {
   const first = stripIds[0];
   const choices = first == null ? [] : actions.gpioChoicesForStrip?.(first) || [];
   const pins = new Set(stripIds.map(id => pinOf.get(id)));
@@ -68,7 +68,7 @@ function ColorField({ stripIds, stripById, pinOf, gpioColors, actions, onError, 
   return (
     <span className="lopt-color">
       <span className="lopt-chip" style={{ background: chip }} aria-hidden="true"/>
-      <select id="lopt-gpio" className="lopt-input" data-testid="lopt-gpio" aria-label="Color (GPIO)" value={value} onChange={apply}>
+      <select id="lopt-gpio" className="lopt-input" data-testid="lopt-gpio" aria-label="Color (GPIO)" value={value} disabled={disabled} onChange={apply}>
         {!stripIds.length && <option value="none" disabled>No strips</option>}
         {mixed && <option value="mixed" disabled>Mixed</option>}
         {stripIds.length > 0 && !mixed && shared == null && <option value="" disabled>No output yet</option>}
@@ -85,7 +85,7 @@ function ColorField({ stripIds, stripById, pinOf, gpioColors, actions, onError, 
 
 export function LayerOptions({
   target, onClose, grouping, groupingId, update, stripById, pinOf, gpioColors, hidden, setHidden, actionsRef, renameStrip,
-  layerPath, onDuplicated,
+  layerPath, onDuplicated, wiringLocked = false,
 }) {
   const dialogRef = useRef(null);
   const [error, setError] = useState('');
@@ -156,7 +156,7 @@ export function LayerOptions({
             : <TextField id="lopt-name" value={strip.name} label="Name" onCommit={name => renameStrip(strip.id, name)}/>}
 
           <label className="lopt-label" htmlFor="lopt-gpio">Color (GPIO)</label>
-          <ColorField stripIds={ids} stripById={stripById} pinOf={pinOf} gpioColors={gpioColors} actions={actions} onError={setError} onApplied={refresh}/>
+          <ColorField stripIds={ids} stripById={stripById} pinOf={pinOf} gpioColors={gpioColors} actions={actions} disabled={wiringLocked} onError={setError} onApplied={refresh}/>
 
           <label className="lopt-label" htmlFor="lopt-show">Show</label>
           <span className="lopt-check"><input id="lopt-show" type="checkbox" data-testid="lopt-show" checked={ids.length > 0 && !allHidden} disabled={!ids.length}
@@ -192,17 +192,19 @@ export function LayerOptions({
           {!isLayer && (
             <>
               <label className="lopt-label" htmlFor="lopt-pixels">Pixels</label>
-              <PixelsField strip={strip} onCommit={count => { setError(actions.setCount?.(strip.id, count) || ''); refresh(); }}/>
+              <PixelsField strip={strip} disabled={wiringLocked} onCommit={count => { setError(actions.setCount?.(strip.id, count) || ''); refresh(); }}/>
 
               <label className="lopt-label" htmlFor="lopt-flip">Reverse direction</label>
               <span className="lopt-check">
-                <input id="lopt-flip" type="checkbox" data-testid="lopt-flip" checked={flip.flipped} disabled={Boolean(flip.reason)}
+                <input id="lopt-flip" type="checkbox" data-testid="lopt-flip" checked={flip.flipped} disabled={wiringLocked || Boolean(flip.reason)}
                        onChange={() => { actions.flip?.(strip.id); refresh(); }}/>
                 {flip.reason && <span className="lopt-hint">{flip.reason}</span>}
               </span>
             </>
           )}
         </div>
+
+        {wiringLocked && <p className="lopt-locked" data-testid="lopt-locked">Wiring is locked. Unlock it in Wiring to change this.</p>}
 
         {isLayer && (
           <div className="lopt-section">
@@ -216,7 +218,7 @@ export function LayerOptions({
         {!isLayer && (
           <div className="lopt-section">
             <div className="lopt-buttons">
-              <button type="button" className="btn" data-testid="lopt-split" disabled={Boolean(splitReason)} title={splitReason || 'Makes a second strip from the far half'} onClick={split}>Split in two</button>
+              <button type="button" className="btn" data-testid="lopt-split" disabled={wiringLocked || Boolean(splitReason)} title={splitReason || 'Makes a second strip from the far half'} onClick={split}>Split in two</button>
             </div>
             {splitReason && <p className="lopt-help">{splitReason}</p>}
           </div>

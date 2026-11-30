@@ -13,6 +13,7 @@ import { useGroupings } from '../hooks/useGroupings.js';
 import { usePointerDrag } from './usePointerDrag.js';
 import { PatternPanel, patternGradient } from './PatternPanel.jsx';
 import { LayerOptions } from './LayerOptions.jsx';
+import { LedTotal, NameField, WiringPanel, useTimedMessage } from './WiringPanel.jsx';
 
 // The Layers panel, laid out like Illustrator's.
 //
@@ -37,29 +38,9 @@ const Icon = {
   eyeOff: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.500 8S4 3.500 8 3.500c.9 0 1.700.2 2.400.5M14.500 8s-2.500 4.500-6.500 4.500c-.9 0-1.700-.2-2.400-.5M2.500 2.500l11 11"/></svg>,
   trash: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.500 4.500h11M6 4.500V3h4v1.500M4 4.500l.6 8.500h6.800l.6-8.500M6.500 7v4M9.500 7v4"/></svg>,
   duplicate: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.500 5.500h7v8h-7zM3.500 10.500v-8h7"/></svg>,
+  lock: <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.500" y="7" width="9" height="6.500" rx="1"/><path d="M5.500 7V5a2.500 2.500 0 0 1 5 0v2"/></svg>,
   sublayer: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2.500v7h3.500M6.500 9.500 5 8m1.500 1.500L5 11M9 7.500h4.500v5H9z"/></svg>,
 };
-
-function NameField({ value, label, onCommit, onDone }) {
-  const [draft, setDraft] = useState(value);
-  const ref = useRef(null);
-  useEffect(() => { ref.current?.select(); }, []);
-  const finish = save => {
-    const clean = draft.trim();
-    if (save && clean && clean !== value) onCommit(clean);
-    onDone();
-  };
-  return <input ref={ref} className="lyr-name-field" value={draft} aria-label={label}
-    onChange={event => setDraft(event.target.value)}
-    onBlur={() => finish(true)}
-    onClick={event => event.stopPropagation()}
-    onDoubleClick={event => event.stopPropagation()}
-    onKeyDown={event => {
-      event.stopPropagation();
-      if (event.key === 'Enter') { event.preventDefault(); finish(true); }
-      if (event.key === 'Escape') { event.preventDefault(); finish(false); }
-    }}/>;
-}
 
 const closedKey = (projectId, groupingId) => `lw_layout_layers_closed:${String(projectId || 'default')}:${groupingId}`;
 function readClosed(key) {
@@ -80,6 +61,35 @@ function writeLayersCollapsed(value) {
   try { window.localStorage.setItem(LAYERS_COLLAPSED_KEY, value ? '1' : '0'); } catch { /* Kept in memory for this visit. */ }
 }
 
+const GROUPINGS_COLLAPSED_KEY = 'lw_layout_groupings_collapsed';
+function readGroupingsCollapsed() {
+  try { return window.localStorage.getItem(GROUPINGS_COLLAPSED_KEY) === '1'; } catch { return false; }
+}
+function writeGroupingsCollapsed(value) {
+  try { window.localStorage.setItem(GROUPINGS_COLLAPSED_KEY, value ? '1' : '0'); } catch { /* Kept in memory for this visit. */ }
+}
+
+// Wiring and Arrange are two modes of the same panel. The mode and the lock are
+// remembered per project.
+const projectKey = projectId => String(projectId || 'default');
+const modeKey = projectId => `lw_layout_mode:${projectKey(projectId)}`;
+const lockKey = projectId => `lw_layout_wiring_locked:${projectKey(projectId)}`;
+function readMode(projectId) {
+  try {
+    const value = window.localStorage.getItem(modeKey(projectId));
+    return value === 'wiring' || value === 'arrange' ? value : null;
+  } catch { return null; }
+}
+function readLocked(projectId) {
+  try { return window.localStorage.getItem(lockKey(projectId)) === '1'; } catch { return false; }
+}
+function writeMode(projectId, mode) {
+  try { window.localStorage.setItem(modeKey(projectId), mode); } catch { /* Kept in memory for this visit. */ }
+}
+function writeLocked(projectId, locked) {
+  try { if (locked) window.localStorage.setItem(lockKey(projectId), '1'); else window.localStorage.removeItem(lockKey(projectId)); } catch { /* Kept in memory for this visit. */ }
+}
+
 const isLayerRef = ref => ref.startsWith('layer:');
 const idOfRef = ref => ref.slice(ref.indexOf(':') + 1);
 const nodeRef = node => (node.stripId ? stripRef(node.stripId) : layerRef(node.id));
@@ -92,7 +102,7 @@ export function LayersPanel({ state, actionsRef }) {
   const [groupings, update] = useGroupings(projectId, strips);
   const grouping = activeGrouping(groupings);
   const stripById = useMemo(() => new Map(strips.map(strip => [strip.id, strip])), [strips]);
-  // Strips not in a layer are listed in wire order, pin by pin.
+  // Loose strips (in no layer) are listed in wire order, pin by pin.
   const wireOrder = useMemo(() => {
     const ordered = (gpioColors?.groups || []).flatMap(group => group.strips).filter(Boolean);
     const seen = new Set(ordered.map(strip => strip.id));
@@ -119,12 +129,22 @@ export function LayersPanel({ state, actionsRef }) {
   };
   const [treeCollapsed, setTreeCollapsedState] = useState(readLayersCollapsed);
   const setTreeCollapsed = value => { setTreeCollapsedState(value); writeLayersCollapsed(value); };
-  // The total LEDs field: null while not being edited, so it shows the live total.
-  const [ledDraft, setLedDraft] = useState(null);
-  const [ledError, setLedError] = useState('');
-  const ledErrorTimer = useRef(null);
-  const ledEscaped = useRef(false);
-  useEffect(() => () => { clearTimeout(ledErrorTimer.current); }, []);
+  const [ledError, showLedError] = useTimedMessage();
+  const [groupingsFolded, setGroupingsFoldedState] = useState(readGroupingsCollapsed);
+  const setGroupingsFolded = value => { setGroupingsFoldedState(value); writeGroupingsCollapsed(value); };
+  // Mode and lock, per project. Until a mode is chosen: Wiring for a project with
+  // nothing arranged yet and wiring still open, Arrange otherwise.
+  const [modeStore, setModeStore] = useState(() => ({ key: projectKey(projectId), mode: readMode(projectId), locked: readLocked(projectId) }));
+  const modeNow = modeStore.key === projectKey(projectId)
+    ? modeStore
+    : { key: projectKey(projectId), mode: readMode(projectId), locked: readLocked(projectId) };
+  const wiringLocked = modeNow.locked;
+  const mode = modeNow.mode ?? (!grouping.layers.length && !wiringLocked ? 'wiring' : 'arrange');
+  const changeMode = (nextMode, nextLocked = wiringLocked) => {
+    writeMode(projectId, nextMode);
+    writeLocked(projectId, nextLocked);
+    setModeStore({ key: projectKey(projectId), mode: nextMode, locked: nextLocked });
+  };
   const panelRef = useRef(null);
   const focusAfterRef = useRef(null);
   const seededFor = useRef(new Set());
@@ -589,17 +609,6 @@ export function LayersPanel({ state, actionsRef }) {
       : { kind: 'loose-strip', stripId: strip.id, stripName: strip.name };
   }
   const selectNewLayer = layerId => { setLayerSel(new Set([layerId])); selectStrips?.([]); };
-  const totalLeds = strips.reduce((sum, strip) => sum + (Number(strip.pixelCount) || 0), 0);
-  const commitLeds = raw => {
-    setLedDraft(null);
-    if (String(raw).trim() === String(totalLeds)) return;
-    const result = state.setTotalLedCount?.(Number(raw));
-    if (result && result.ok === false) {
-      setLedError(result.error || 'That total could not be set.');
-      clearTimeout(ledErrorTimer.current);
-      ledErrorTimer.current = setTimeout(() => setLedError(''), 4000);
-    }
-  };
   const duplicateSelected = () => {
     if (liveLayerSel.length !== 1) return;
     update(current => {
@@ -609,33 +618,70 @@ export function LayersPanel({ state, actionsRef }) {
     });
   };
 
+  const modeBar = (
+    <div className="lyr-mode" role="group" aria-label="Mode">
+      <button type="button" data-testid="mode-wiring" aria-pressed={mode === 'wiring'}
+              title="Pins, wire order, direction and pixel counts" onClick={() => changeMode('wiring')}>
+        Wiring
+        {wiringLocked && <span className="lyr-mode-lock" role="img" aria-label="Locked" title="Wiring is locked">{Icon.lock}</span>}
+      </button>
+      <button type="button" data-testid="mode-arrange" aria-pressed={mode === 'arrange'}
+              title="Layers, arrangements and patterns" onClick={() => changeMode('arrange')}>Arrange</button>
+    </div>
+  );
+
+  if (mode === 'wiring') {
+    return (
+      <section className="lyr lyr-shell" data-testid="layers-panel" aria-label="Layers">
+        {modeBar}
+        <WiringPanel state={state} actionsRef={actionsRef} locked={wiringLocked}
+                     onLock={() => changeMode('arrange', true)} onUnlock={() => changeMode('wiring', false)}/>
+      </section>
+    );
+  }
+
   return (
     <section ref={panelRef} className={`lyr${drag ? ' is-dragging' : ''}`} data-testid="layers-panel" aria-label="Layers">
-      <div className="lyr-groupings" role="group" aria-label="Grouping">
-        {groupings.groupings.map(item => (renaming?.kind === 'grouping' && renaming.id === item.id
-          ? <NameField key={item.id} value={item.name} label={`New name for ${item.name}`}
-                       onCommit={name => update(current => renameGrouping(current, item.id, name))} onDone={() => setRenaming(null)}/>
-          : <button key={item.id} type="button" className="lyr-grouping" aria-pressed={item.id === grouping.id}
-                    data-testid={`grouping-${item.id}`}
-                    title={item.id === grouping.id ? `${item.name}. Double-click to rename.` : `Show and play ${item.name}`}
-                    onClick={() => update(current => selectGrouping(current, item.id))}
-                    onDoubleClick={() => setRenaming({ kind: 'grouping', id: item.id })}>{item.name}</button>))}
-        <button type="button" className="lyr-grouping lyr-grouping-add" data-testid="grouping-add"
-                aria-label="New grouping" title="New grouping, starting as a copy of this one"
-                onClick={() => update(current => {
-                  // A new grouping asks for its name straight away.
-                  const next = addGrouping(current);
-                  setRenaming({ kind: 'grouping', id: next.activeId });
-                  return next;
-                })}>{Icon.plus}</button>
-        <button type="button" className="lyr-icon" data-testid="grouping-rename" aria-label={`Rename the grouping ${grouping.name}`}
-                title={`Rename "${grouping.name}"`}
-                onClick={() => setRenaming({ kind: 'grouping', id: grouping.id })}>{Icon.pencil}</button>
-        {groupings.groupings.length > 1 && <button type="button" className="lyr-grouping-remove" data-testid="grouping-remove"
-                title={`Delete the grouping ${grouping.name}. The strips are not touched.`}
-                onClick={() => { if (window.confirm(`Delete the grouping "${grouping.name}"? The strips themselves stay.`)) update(current => removeGrouping(current, grouping.id)); }}>
-          Delete
-        </button>}
+      {modeBar}
+
+      <div className="lyr-arr" data-testid="arrangements">
+        <div className="pnl-bar" data-testid="arrangements-titlebar"
+             title="Whole arrangements of the same strips. Only the selected one plays. Double-click to fold."
+             onDoubleClick={() => setGroupingsFolded(!groupingsFolded)}>
+          <button type="button" className="pnl-fold" data-testid="arrangements-fold" aria-expanded={!groupingsFolded} aria-controls="lyr-groupings"
+                  aria-label={groupingsFolded ? 'Open the arrangements' : 'Fold the arrangements away'} title={groupingsFolded ? 'Open the arrangements' : 'Fold the arrangements away'}
+                  onClick={() => setGroupingsFolded(!groupingsFolded)} onDoubleClick={event => event.stopPropagation()}>{Icon.chevron}</button>
+          <span className="pnl-title">Arrangements</span>
+          <span className="pnl-sub" title={grouping.name}>{grouping.name}</span>
+        </div>
+        {!groupingsFolded && (
+          <div className="lyr-groupings" id="lyr-groupings" role="group" aria-label="Grouping">
+            {groupings.groupings.map(item => (renaming?.kind === 'grouping' && renaming.id === item.id
+              ? <NameField key={item.id} value={item.name} label={`New name for ${item.name}`}
+                           onCommit={name => update(current => renameGrouping(current, item.id, name))} onDone={() => setRenaming(null)}/>
+              : <button key={item.id} type="button" className="lyr-grouping" aria-pressed={item.id === grouping.id}
+                        data-testid={`grouping-${item.id}`}
+                        title={item.id === grouping.id ? `${item.name}. Double-click to rename.` : `Show and play ${item.name}`}
+                        onClick={() => update(current => selectGrouping(current, item.id))}
+                        onDoubleClick={() => setRenaming({ kind: 'grouping', id: item.id })}>{item.name}</button>))}
+            <button type="button" className="lyr-grouping lyr-grouping-add" data-testid="grouping-add"
+                    aria-label="New grouping" title="New grouping, starting as a copy of this one"
+                    onClick={() => update(current => {
+                      // A new grouping asks for its name straight away.
+                      const next = addGrouping(current);
+                      setRenaming({ kind: 'grouping', id: next.activeId });
+                      return next;
+                    })}>{Icon.plus}</button>
+            <button type="button" className="lyr-icon" data-testid="grouping-rename" aria-label={`Rename the grouping ${grouping.name}`}
+                    title={`Rename "${grouping.name}"`}
+                    onClick={() => setRenaming({ kind: 'grouping', id: grouping.id })}>{Icon.pencil}</button>
+            {groupings.groupings.length > 1 && <button type="button" className="lyr-grouping-remove" data-testid="grouping-remove"
+                    title={`Delete the grouping ${grouping.name}. The strips are not touched.`}
+                    onClick={() => { if (window.confirm(`Delete the grouping "${grouping.name}"? The strips themselves stay.`)) update(current => removeGrouping(current, grouping.id)); }}>
+              Delete
+            </button>}
+          </div>
+        )}
       </div>
 
       <PatternPanel grouping={grouping} groupingId={grouping.id} target={patternTarget} update={update}/>
@@ -668,15 +714,15 @@ export function LayersPanel({ state, actionsRef }) {
                 </div>
               </div>
             )}
-            <div className="lyr-section-head">
-              <span>{hasLayers ? 'Not in a layer' : 'Strips'} · {unsorted.length}</span>
+            <div className="lyr-section-head" title="Strips in no layer. Each plays on its own. Drag them into a layer to join it.">
+              <span>{hasLayers ? 'Loose strips' : 'Strips'} · {unsorted.length}</span>
             </div>
-            <div role="tree" aria-label="Strips not in a layer" aria-multiselectable="true">{unsorted.map(strip => stripRow(strip, 0))}</div>
+            <div role="tree" aria-label="Loose strips" aria-multiselectable="true">{unsorted.map(strip => stripRow(strip, 0))}</div>
           </div>
         )}
         {unsorted.length === 0 && hasLayers && (
           <div className="lyr-unsorted lyr-unsorted-empty" data-layer-unsorted data-drop={drag?.allowed && drag.drop?.kind === 'unsorted' ? 'into' : undefined}>
-            <span>Not in a layer</span>
+            <span>Loose strips</span>
           </div>
         )}
         <div className="lyr-tail" data-layer-tail data-drop={drag?.allowed && drag.drop?.kind === 'tail' ? 'tail' : undefined}/>
@@ -685,20 +731,7 @@ export function LayersPanel({ state, actionsRef }) {
       {ledError && <p className="lyr-foot-error" role="alert">{ledError}</p>}
 
       <div className="lyr-foot">
-        <span className="lyr-foot-count" data-testid="layer-totals" title="Every LED in the project">
-          <input type="number" className="lyr-foot-leds" data-testid="layer-total-leds" aria-label="Total LEDs in the project"
-                 title="Type the total LEDs in the project. They are shared out by strip length."
-                 min={1} step={1} inputMode="numeric" value={ledDraft ?? String(totalLeds)}
-                 onFocus={event => event.target.select()}
-                 onChange={event => setLedDraft(event.target.value)}
-                 onBlur={event => { if (ledEscaped.current) { ledEscaped.current = false; return; } if (ledDraft !== null) commitLeds(event.target.value); }}
-                 onKeyDown={event => {
-                   event.stopPropagation();
-                   if (event.key === 'Enter') { event.preventDefault(); if (ledDraft !== null) commitLeds(event.currentTarget.value); }
-                   if (event.key === 'Escape') { event.preventDefault(); ledEscaped.current = true; setLedDraft(null); event.currentTarget.blur(); }
-                 }}/>
-          LEDs
-        </span>
+        <LedTotal state={state} testId="layer-total-leds" wrapTestId="layer-totals" onError={showLedError}/>
         <button type="button" className="lyr-icon" data-layer-new data-testid="layer-new" aria-label="New layer" title="New layer"
                 data-drop={drag?.allowed && drag.drop?.kind === 'new' || undefined} onClick={newLayer}>{Icon.plus}</button>
         <button type="button" className="lyr-icon" data-testid="layer-new-sublayer" disabled={!onlyOneLayer}
@@ -716,13 +749,13 @@ export function LayersPanel({ state, actionsRef }) {
                 aria-label="Duplicate selected layer" title="Duplicate the selected layer (structure and patterns, not strips)"
                 onClick={duplicateSelected}>{Icon.duplicate}</button>
         <button type="button" className="lyr-icon lyr-trash" data-testid="layer-delete" disabled={!liveLayerSel.length}
-                aria-label="Delete selected layers" title="Delete the selected layers. Their strips go back to Not in a layer."
+                aria-label="Delete selected layers" title="Delete the selected layers. Their strips go back to Loose strips."
                 onClick={() => deleteLayers(liveLayerSel)}>{Icon.trash}</button>
       </div>
 
       {optionsTarget && (
         <LayerOptions target={optionsTarget} onClose={closeOptions} grouping={grouping} groupingId={grouping.id} update={update}
-                      stripById={stripById} pinOf={pinOf} gpioColors={gpioColors} hidden={hidden} setHidden={setHidden}
+                      stripById={stripById} pinOf={pinOf} gpioColors={gpioColors} hidden={hidden} setHidden={setHidden} wiringLocked={wiringLocked}
                       actionsRef={actionsRef} renameStrip={renameStrip} layerPath={layerPath} onDuplicated={selectNewLayer}/>
       )}
 

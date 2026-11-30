@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { findLayer, flattenGrouping, setLayerLook } from '../../../lib/groupings.js';
 import { REAL_PATTERNS, REAL_PATTERN_BY_ID } from '../../../v3/v3-data.js';
 import {
@@ -19,6 +19,13 @@ import {
 const COLLAPSED_KEY = 'lw_layout_pattern_panel_collapsed';
 const RECENT_KEY = 'lw_layout_recent_patterns';
 const RECENT_MAX = 12;
+// The swatch box is resizable, in whole rows of swatches (30px and a 3px gap).
+const SWATCH_H_KEY = 'lw_layout_pattern_swatch_h';
+const SWATCH_ROW = 33;
+const SWATCH_H_MIN = SWATCH_ROW;
+const SWATCH_H_MAX = 8 * SWATCH_ROW;
+const SWATCH_H_DEFAULT = 2 * SWATCH_ROW;
+const clampSwatchH = value => Math.min(SWATCH_H_MAX, Math.max(SWATCH_H_MIN, Math.round(value)));
 
 export const DEFAULT_LOOK = { speed: 1, brightness: 1, hueShift: 0 };
 
@@ -35,6 +42,16 @@ function readRecent() {
     const parsed = JSON.parse(window.localStorage.getItem(RECENT_KEY) || '[]');
     return Array.isArray(parsed) ? parsed.filter(id => REAL_PATTERN_BY_ID.has(id)).slice(0, RECENT_MAX) : [];
   } catch { return []; }
+}
+function readSwatchH() {
+  try {
+    const raw = window.localStorage.getItem(SWATCH_H_KEY);
+    const value = raw == null ? NaN : Number(raw);
+    return Number.isFinite(value) ? clampSwatchH(value) : SWATCH_H_DEFAULT;
+  } catch { return SWATCH_H_DEFAULT; }
+}
+function writeSwatchH(value) {
+  try { window.localStorage.setItem(SWATCH_H_KEY, String(value)); } catch { /* Kept in memory for this visit. */ }
 }
 function writeRecent(list) {
   try { window.localStorage.setItem(RECENT_KEY, JSON.stringify(list)); } catch { /* Kept in memory for this visit. */ }
@@ -108,6 +125,13 @@ export function PatternPanel({ grouping, groupingId, target, update }) {
   const [recent, setRecent] = useState(readRecent);
   const [hoverId, setHoverId] = useState(null);
   const [applyState, setApplyState] = useState({ layerId: null, all: false });
+  const [swatchH, setSwatchHState] = useState(readSwatchH);
+  const resizing = useRef(null); // { startY, startH, pointerId } while the handle is held
+  const setSwatchH = (value, save = true) => {
+    const next = clampSwatchH(value);
+    setSwatchHState(next);
+    if (save) writeSwatchH(next);
+  };
 
   const layer = target.kind === 'layer' ? target.layer : null;
   const look = layer?.look || null;
@@ -188,10 +212,10 @@ export function PatternPanel({ grouping, groupingId, target, update }) {
 
       {!collapsed && (
         <div className="ptn-body" id="ptn-body">
-          {recent.length > 0 && (
-            <div className="ptn-recent" data-testid="pattern-recent">
-              <span className="ptn-recent-label">Recent</span>
-              <div className="ptn-recent-row">
+          <div className="ptn-swatches" data-testid="pattern-swatches" role="group" aria-label="Patterns"
+               style={{ '--ptn-swatch-h': `${swatchH}px` }}>
+            {recent.length > 0 && (
+              <span className="ptn-recent" data-testid="pattern-recent" role="group" aria-label="Recent patterns">
                 {recent.map(id => REAL_PATTERN_BY_ID.get(id)).filter(Boolean).map(pattern => (
                   <button key={pattern.id} type="button" className="ptn-swatch" disabled={!canPick}
                           aria-label={`Recent: ${pattern.label}`} title={pattern.label} aria-pressed={look?.patternId === pattern.id}
@@ -200,27 +224,24 @@ export function PatternPanel({ grouping, groupingId, target, update }) {
                           onFocus={() => setHoverId(pattern.id)} onBlur={() => setHoverId(null)}
                           onClick={() => choose(pattern.id)}/>
                 ))}
-              </div>
-            </div>
-          )}
-
-          <div className="ptn-swatches" data-testid="pattern-swatches" role="group" aria-label="Patterns">
+                <span className="ptn-divider" aria-hidden="true"/>
+              </span>
+            )}
             {noneSwatch}
             {REAL_PATTERNS.map(swatch)}
           </div>
 
-          <p className="ptn-name" data-testid="pattern-name" aria-live="polite">{nameLine}</p>
-
           {layer && !mirrors && (
             <>
-              <div className="ptn-preview" data-testid="pattern-preview-strip" aria-hidden="true">
+              <div className="ptn-preview" data-testid="pattern-preview-strip">
                 {shown && (
-                  <div className="ptn-preview-fill" style={{
+                  <div className="ptn-preview-fill" aria-hidden="true" style={{
                     background: `linear-gradient(90deg, ${[...shown.pal, ...shown.pal].join(', ')})`,
                     animationDuration: `${duration}s`,
                     filter: `brightness(${look?.brightness ?? 1}) hue-rotate(${degrees}deg)`,
                   }}/>
                 )}
+                <span className="ptn-name" data-testid="pattern-name" aria-live="polite">{nameLine}</span>
               </div>
 
               <div className="ptn-sliders">
@@ -240,6 +261,35 @@ export function PatternPanel({ grouping, groupingId, target, update }) {
               )}
             </>
           )}
+          <div className="ptn-resize" data-testid="panel-resize" role="separator" aria-orientation="horizontal" tabIndex={0}
+               aria-label="Resize the pattern swatches" aria-valuemin={SWATCH_H_MIN} aria-valuemax={SWATCH_H_MAX} aria-valuenow={swatchH}
+               title="Drag to make the swatches taller or shorter"
+               onPointerDown={event => {
+                 if (event.button !== 0) return;
+                 resizing.current = { startY: event.clientY, startH: swatchH, pointerId: event.pointerId };
+                 try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* Pointer already gone. */ }
+                 event.currentTarget.dataset.active = 'true';
+               }}
+               onPointerMove={event => {
+                 const held = resizing.current;
+                 if (held && held.pointerId === event.pointerId) setSwatchH(held.startH + event.clientY - held.startY, false);
+               }}
+               onPointerUp={event => {
+                 const held = resizing.current;
+                 if (!held || held.pointerId !== event.pointerId) return;
+                 resizing.current = null;
+                 delete event.currentTarget.dataset.active;
+                 setSwatchH(held.startH + event.clientY - held.startY);
+               }}
+               onPointerCancel={event => {
+                 resizing.current = null;
+                 delete event.currentTarget.dataset.active;
+                 setSwatchH(swatchH);
+               }}
+               onKeyDown={event => {
+                 if (event.key === 'ArrowUp') { event.preventDefault(); setSwatchH(swatchH - SWATCH_ROW); }
+                 else if (event.key === 'ArrowDown') { event.preventDefault(); setSwatchH(swatchH + SWATCH_ROW); }
+               }}/>
         </div>
       )}
     </section>
