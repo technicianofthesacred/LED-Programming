@@ -74,7 +74,7 @@ assert.deepEqual(
   // `mirrorSets` slot, so a project without symmetry keeps its content hash.
   assert.match(context, /layerGroups: layoutLayerGroups,(\s*\/\/[^\n]*)*\s+\.\.\.symmetryLayoutFields\(layoutSymmetry, layoutSymmetryOfferDismissed\),\s+sectionFamilies,\s+layerOrder: layoutLayerOrder,\s+patchBoard:/, 'serializeProject writes layout.symmetry');
   assert.match(context, /motionSmoothing, \.\.\.sidesMirroredPatternFields\(sidesMirrored\),\s+\},/, 'serializeProject writes pattern.sidesMirrored');
-  assert.match(context, /compileWiring\(\{ wiring, strips, groups: layoutLayerGroups, symmetry: layoutSymmetry \}\)/, 'compiled wiring folds the symmetry in');
+  assert.match(context, /compileWiring\(\{ wiring, strips, groups: layoutLayerGroups, symmetry: layoutSymmetry(?:, groupings: layoutGroupings \|\| null)? \}\)/, 'compiled wiring folds the symmetry in');
   assert.equal(context.includes('mirrorSets'), false, 'ProjectContext no longer reads or writes mirrorSets');
 }
 
