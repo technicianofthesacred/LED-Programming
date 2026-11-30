@@ -81,7 +81,7 @@ esp_ota_handle_t g_otaHandle = 0;
 const esp_partition_t* g_updatePartition = nullptr;
 mbedtls_sha256_context g_imageSha;
 bool g_imageShaActive = false;
-bool g_restoreBlackout = false;
+bool g_updateChangedBlackout = false;
 bool g_bootHandoffArmed = false;
 uint32_t g_rebootAtMs = 0;
 
@@ -588,8 +588,8 @@ void abortInactiveWrite(const String& reason, bool failed) {
   g_transfer.reset();
   g_leaseId = String();
   lightweaverFirmwareUpdateGrant().revokeCapability();
-  if (!g_restoreBlackout) runtimeSetBlackout(false);
-  g_restoreBlackout = false;
+  if (g_updateChangedBlackout) runtimeSetBlackout(false);
+  g_updateChangedBlackout = false;
   g_status.phase = failed ? FirmwareUpdatePhase::Failed : FirmwareUpdatePhase::Idle;
   g_status.lastError = reason;
   g_status.receivedBytes = 0;
@@ -792,9 +792,13 @@ void handleBegin() {
   if (g_transfer.phase() != FirmwareUpdatePhase::Preflighted) {
     sendUpdateError(409, FirmwareUpdateResult::InvalidState); return;
   }
+  if (g_transfer.expire(millis())) {
+    abortInactiveWrite("update lease expired", true);
+    sendUpdateError(409, FirmwareUpdateResult::LeaseExpired); return;
+  }
   stopLightweaverHttpFrameStream();
   runtimeCancelStream();
-  g_restoreBlackout = runtimeIsBlackedOut();
+  g_updateChangedBlackout = !runtimeIsBlackedOut();
   runtimeSetBlackout(true);
   g_updatePartition = esp_ota_get_next_update_partition(nullptr);
   if (!g_updatePartition || g_updatePartition == esp_ota_get_running_partition() ||
@@ -809,10 +813,13 @@ void handleBegin() {
   }
   g_imageShaActive = true;
   g_leaseId = makeRandomId("update");
-  FirmwareUpdateResult result = g_transfer.begin(binding, g_leaseId, millis());
+  const uint32_t nowMs = millis();
+  FirmwareUpdateResult result = g_transfer.begin(binding, g_leaseId, nowMs);
   if (result != FirmwareUpdateResult::Accepted) {
     abortInactiveWrite(resultLabel(result), true); sendUpdateError(409, result); return;
   }
+  if (String(doc["updateCapability"] | "").length())
+    lightweaverFirmwareUpdateGrant().noteTransferProgress(nowMs);
   syncTransferStatus();
   JsonDocument response;
   response["ok"] = true;
@@ -847,8 +854,9 @@ void handleChunk() {
     sendUpdateError(400, FirmwareUpdateResult::InvalidTicket); return;
   }
   const String leaseId = doc["leaseId"] | "";
+  const uint32_t nowMs = millis();
   FirmwareUpdateResult result = g_transfer.acceptChunk(binding, leaseId,
-      doc["sequence"] | 0U, doc["offset"] | 0U, decoded, millis());
+      doc["sequence"] | 0U, doc["offset"] | 0U, decoded, nowMs);
   if (result == FirmwareUpdateResult::Accepted) {
     if (esp_ota_write(g_otaHandle, bytes, decoded) != ESP_OK ||
         mbedtls_sha256_update_ret(&g_imageSha, bytes, decoded) != 0) {
@@ -859,6 +867,8 @@ void handleChunk() {
   if (result != FirmwareUpdateResult::Accepted) {
     abortInactiveWrite(resultLabel(result), true); sendUpdateError(409, result); return;
   }
+  if (String(doc["updateCapability"] | "").length())
+    lightweaverFirmwareUpdateGrant().noteTransferProgress(nowMs);
   syncTransferStatus();
   JsonDocument response;
   response["ok"] = true; response["phase"] = phaseLabel(g_status.phase);
