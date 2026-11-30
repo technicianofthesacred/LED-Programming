@@ -1789,7 +1789,11 @@ test('checking evidence keeps a pattern tap local with no late card-page acquisi
   await page.waitForTimeout(250);
   expect(await page.evaluate(() => (window as any).__checkingOpenCalls)).toHaveLength(0);
   await expect(page.getByTestId('pattern-preview-meta')).toContainText('Ocean');
-  await expect(page.getByRole('button', { name: 'Recover and verify card' })).toBeVisible();
+  // With no card known to Studio there is nothing to recover: the tap stays a
+  // Studio preview and raises no refusal (Adrian, 2026-11-30). A known card
+  // that is not ready still gets the refusal and its recovery action.
+  await expect(page.getByTestId('pattern-gate-notice')).toHaveCount(0);
+  await expect(page.getByTestId('physical-preview-status')).toContainText('Previewing in Studio');
 });
 
 test('Studio preview changes immediately while runtime application waits for the paired-card acknowledgement', async ({ page }) => {
