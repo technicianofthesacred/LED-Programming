@@ -1069,6 +1069,63 @@ export function DrawModePanel({
       stripIds.filter(id => !connectedFamilyForStrip(sectionFamilies, id)).forEach(id => setStripPhysical(id, { ledsPerM: Number(value) }));
       return message;
     },
+    // The most-used per-strip actions of the strip's own settings, for the Strip
+    // options box. Each calls the same handler the matching control calls.
+    divideInfo: stripId => {
+      const strip = stripById.get(stripId);
+      if (!strip) return { can: false, reason: 'This strip is not in the project', max: 2 };
+      const reason = divideBlockedReason(strip, splitStripIds.has(stripId));
+      return { can: !reason, reason, max: divideSectionsCap(strip) };
+    },
+    // An equal split. Returns { error, ids }: the new strips' ids, in order, so the caller can place them.
+    divide: (stripId, sections) => {
+      const strip = stripById.get(stripId);
+      const count = Number(sections);
+      if (!strip) return { error: 'This strip is not in the project', ids: [] };
+      const blocked = divideBlockedReason(strip, splitStripIds.has(stripId));
+      if (blocked) return { error: blocked, ids: [] };
+      if (!Number.isSafeInteger(count) || count < 2 || count > divideSectionsCap(strip)) {
+        return { error: `Enter a whole number from 2 to ${divideSectionsCap(strip)}.`, ids: [] };
+      }
+      const divided = divideStripIntoSections(stripId, planStripSplitCounts(strip.pixelCount, count)?.counts || count);
+      if (!divided) return { error: 'This strip could not be divided. Check its path and runs in Advanced wiring, then try again.', ids: [] };
+      return { error: '', ids: divided };
+    },
+    startFirstLightPick: stripId => {
+      if (!stripRuns.get(stripId)) return 'This strip is not on an output yet.';
+      onBeginFirstLedPicker(stripId);
+      return '';
+    },
+    // The next free strip id, worked out the way the duplicate handler does, so the caller knows the copy's id.
+    duplicate: stripId => {
+      if (!stripById.get(stripId)) return '';
+      let max = 0;
+      for (const item of strips) { const match = /^strip-(\d+)$/.exec(item?.id || ''); if (match) max = Math.max(max, Number(match[1])); }
+      duplicateStrip(stripId);
+      return `strip-${max + 1}`;
+    },
+    removeInfo: stripId => (connectedFamilyForStrip(sectionFamilies, stripId) ? 'Merge this connected section first' : ''),
+    remove: stripId => {
+      if (!stripById.get(stripId) || connectedFamilyForStrip(sectionFamilies, stripId)) return false;
+      removeStrip(stripId);
+      return true;
+    },
+    // Combine works on the layout's own selection, as the Combine button does.
+    combineInfo: stripIds => {
+      const ids = new Set(selectedStripIds);
+      const picked = [...new Set(stripIds)];
+      if (picked.length < 2) return { can: false, reason: 'Select two or more strips to combine' };
+      if (!picked.every(id => ids.has(id))) return { can: false, reason: 'Select those strips again to combine them' };
+      return { can: true, reason: '' };
+    },
+    combine: stripIds => {
+      const info = wiringActionsRef.current.combineInfo(stripIds);
+      if (!info.can) return { error: info.reason, id: '' };
+      let max = 0;
+      for (const item of strips) { const match = /^strip-(\d+)$/.exec(item?.id || ''); if (match) max = Math.max(max, Number(match[1])); }
+      mergeSelectedStrips();
+      return { error: '', id: `strip-${max + 1}` };
+    },
   };
   const newStripChoices = choicesForOutputs(addGpio, wiring.outputs.length < wiringCard.maxOutputs);
   const newStripPin = (newStripChoices.find(choice => choice.pin === addGpio && !choice.reason)
