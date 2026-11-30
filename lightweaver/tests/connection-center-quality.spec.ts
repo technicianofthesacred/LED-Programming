@@ -296,7 +296,8 @@ test('announces asynchronous connection states without repeating card metadata',
   await expect(announcement).toHaveText('Recovering');
 
   await dispatchCardLinkEvent(page, { type: 'operation-failed' });
-  await expect(announcement).toHaveText('Needs attention');
+  await expect(announcement).toHaveText('Review card recovery');
+  await expect(page.getByTestId('card-link-status')).toHaveAccessibleName('Review card recovery · Needs attention');
 
   await dispatchCardLinkEvent(page, { type: 'operation-confirmed' });
   await connect();

@@ -615,6 +615,33 @@ for (const scenario of ['wrong-rom-card', 'old-build', 'stale-boot', 'no-hello']
   });
 }
 
+test('[usb-unknown-recovery] canceling the USB chooser preserves the LAN fallback and allows a fresh USB check', async ({ page }) => {
+  await openPreservingUsbWifiFixture(page, { savedPhase: 'verification-unknown' });
+  await page.evaluate(() => {
+    const serial = (navigator as any).serial;
+    const requestPort = serial.requestPort.bind(serial);
+    serial.requestPort = () => {
+      serial.requestPort = requestPort;
+      return Promise.reject(new DOMException('No port selected', 'NotFoundError'));
+    };
+  });
+  const panel = page.getByTestId('preserving-update-panel');
+  const usb = panel.getByRole('button', { name: 'Check running firmware over USB' });
+  await usb.click();
+  await expect(usb).toBeEnabled();
+  await expect(panel.getByRole('button', { name: 'Check running firmware over local network' })).toBeEnabled();
+  await expect(panel).toContainText('Not verified after USB transfer');
+  expect(await page.evaluate(() => (window as any).__preservingUsbWifi)).toMatchObject({
+    romConnects: 0, resets: 0, bootstrapRuns: 0, provisions: 0,
+  });
+
+  await usb.click();
+  await expect(page.getByTestId('usb-wifi-status')).toContainText('Exact card and firmware verified');
+  expect(await page.evaluate(() => (window as any).__preservingUsbWifi)).toMatchObject({
+    romConnects: 1, portRequests: 1, bootstrapRuns: 0, provisions: 0,
+  });
+});
+
 test('[usb-ch340-recovery] a UART adapter explains the LAN option without resetting or rewriting the card', async ({ page }) => {
   await openPreservingUsbWifiFixture(page, { ch340: true, savedPhase: 'verification-unknown' });
   const panel = page.getByTestId('preserving-update-panel');
