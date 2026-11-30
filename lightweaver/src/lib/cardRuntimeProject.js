@@ -3,6 +3,7 @@ import { DEFAULT_CARD_CONTROLS, DEFAULT_CARD_LED, DEFAULT_CARD_PATTERN_BANK, mak
 import { DEFAULT_STANDALONE_OUTPUTS, deriveStandaloneOutputsFromStrips, normalizeStandaloneOutputs, totalStandalonePixels } from './standaloneController.js';
 import { normalizeCardVisualLook } from './cardVisualLook.js';
 import { getCardPatternById, getCardPatternRuntimeId, orderedCardPatterns } from './cardPatternBank.js';
+import { arrangementCardZones } from './cardArrangement.js';
 import { applySavedLookToPatchBoard, deriveSectionTargets, findSavedSectionLook, normalizeSavedLooks } from './sectionLookModel.js';
 import { chainAddressCount } from './patchBoard.js';
 import { sideFlipped } from './pieceSymmetry.js';
@@ -42,13 +43,14 @@ export function buildCardRuntimePackageFromProject({
   symmetry = null,
   sidesMirrored = true,
   symSettings = null,
+  groupings = null,
   standaloneController = {},
 } = {}) {
   const usesKaleidoscope = strips.some(strip => strip?.kaleidoscope?.enabled === true);
   if (usesKaleidoscope && !compiledWiring && !wiring) {
     throw new Error('Kaleidoscope card setup requires current project wiring so its standalone mapping can be compiled safely.');
   }
-  const compiled = compiledWiring || (wiring ? compileWiring({ wiring, strips, symmetry }) : null);
+  const compiled = compiledWiring || (wiring ? compileWiring({ wiring, strips, symmetry, groupings }) : null);
   if (compiled && !compiled.ok) throw new Error(compiled.errors.map(error => error.message).join(' '));
   const totalPixels = compiled?.totalPixels ?? totalPhysicalAddresses(patchBoard, strips);
   const configuredOutputs = standaloneController?.outputs || [];
@@ -98,7 +100,7 @@ export function buildCardRuntimePackageFromProject({
     ? compiled.symmetry
     : null;
   const liveMirrored = appliedSymmetry ? sidesMirrored !== false : false;
-  const runtimeZones = zones.length ? mirrorSideZones(
+  const sectionZones = zones.length ? mirrorSideZones(
     applyVisualLookDefaultsToZones(zones, patchBoard, visualLook, compiled, strips),
     appliedSymmetry,
     liveMirrored,
@@ -118,6 +120,11 @@ export function buildCardRuntimePackageFromProject({
     customDrift: visualLook.customDrift,
     ranges: [{ start: 0, count: resolvedPixels }],
   }];
+  // Layout's active arrangement (lib/cardArrangement.js): layers play as one
+  // line each, mirrors copy their source layer, so the wall matches the Layout
+  // preview. Without one the card plays the sections exactly as before.
+  const arrangement = compiled ? arrangementCardZones({ groupings: groupings ?? compiled.groupings ?? null, zones: sectionZones, compiled, playlist: rawPlaylist || [] }) : null;
+  const runtimeZones = arrangement ? arrangement.zones : sectionZones;
   const playlist = normalizeCardPlaylist(rawPlaylist, {
     savedLooks,
     sequenceAssets,
@@ -164,7 +171,7 @@ export function buildCardRuntimePackageFromProject({
     sequenceAssets,
     patchBoard,
     strips,
-    runtimeZones,
+    runtimeZones: sectionZones,
     visualLook,
     compiled: Boolean(compiled),
     stackTargetsFor,
@@ -172,23 +179,29 @@ export function buildCardRuntimePackageFromProject({
     wiring,
     symSettings,
     symmetry: appliedSymmetry,
-  });
+  }).map(look => (arrangement && Array.isArray(look.zones) && look.zones.length
+    ? { ...look, zones: arrangement.lookZones(look.zones) }
+    : look));
   // A plain startup look replaces every zone's pattern at boot. When sections
   // have different appearances, give a non-autoplay project a startup combo
   // that reproduces them. An enabled playlist deliberately chooses its own
   // first look and timing, so its startup selection remains authoritative.
+  // A source-only line draws nothing, so its pattern never changes a thing.
+  const drawnZones = runtimeZones.filter(zone => zone.sourceOnly !== true);
   const sectionLooks = zoneLooksFromZones(runtimeZones);
   const appearance = ({ id, label, mirrorOf, mirrorFlip, ...look }) => JSON.stringify(look);
   const hasIndependentLooks = new Set(sectionLooks.map(appearance)).size > 1;
   const firstPlainPattern = looks[0]?.preset;
-  const plainStartupWouldChangeSections = runtimeZones.some(zone => (
+  const plainStartupWouldChangeSections = drawnZones.some(zone => (
     zone.patternId !== firstPlainPattern || zone.blackout === true
   ));
   const hasAuthoredSectionLook = (patchBoard?.patches || []).some(patch => (
     patch.playback && Object.values(patch.playback).some(value => value !== undefined && value !== null)
   ));
   let startupPatternId = looks[0]?.id || visualLook.patternId;
-  if ((hasIndependentLooks || (hasAuthoredSectionLook && plainStartupWouldChangeSections))
+  // An arrangement's layer looks are authored too: a plain first look would
+  // replace them all at boot.
+  if ((hasIndependentLooks || ((hasAuthoredSectionLook || arrangement) && plainStartupWouldChangeSections))
     && !playlistTiming.enabled && looks[0]?.mode !== 'combo') {
     if (looks.length >= CARD_PLAYLIST_LIMIT) {
       throw new RangeError('The card has no room for a combined startup look. Remove one playlist look and try again.');

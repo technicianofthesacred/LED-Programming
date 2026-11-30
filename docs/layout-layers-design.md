@@ -90,9 +90,8 @@ the whole lookup table: position k is found by walking the runs.
 
 ## Not in this build
 
-- Saving groupings in the project file and sending them to the card. Today the
-  record is kept in the browser beside the project
-  (`components/layout/hooks/useGroupings.js`). Moving it changes that file only.
+- Choosing a different arrangement per playlist entry. The card plays the
+  ACTIVE arrangement for every look (see "How it plays on the card").
 - The Mapper way of playing (patterns by pixel position on the artwork). It
   stays as it is and gets its own build.
 
@@ -153,3 +152,52 @@ the whole lookup table: position k is found by walking the runs.
 - The direction is set by the same rule as the Mirror button (`lib/mirrorDirection.js`), so a reflection runs outward or inward on both sides.
 - Not offered for a layer that is a mirror, sits inside one, is locked, or whose strips do not fall into two sides.
 - Code: `lib/mirrorHalves.js` (`splitHalves`) and `mirrorLayerHalves` in `lib/groupings.js`.
+
+## How it plays on the card
+
+Added 30 Nov 2026. Code: `lightweaver/src/lib/cardArrangement.js` (Studio),
+`firmware/lightweaver-controller/src/LightweaverZoneSymmetry.h` (card). The card
+plays one arrangement, because it holds one set of zones: when playlist entries
+name arrangements, the one the first enabled entry plays on (what shows at
+power-on); otherwise the one open in Layout. Entries naming a different
+arrangement play on the card's arrangement until looks can carry their own zones.
+Studio works out every line and mirror; the card only plays card zones.
+
+- **A player is one card zone.** Its ranges are its line's strips, in listed
+  order, each strip in the order it already played, neighbouring ranges joined.
+  More than one range makes it `continuous`, so the pattern runs from one strip
+  into the next. The card's pixel space runs through every GPIO in turn, so a
+  line can cross GPIOs. A strip with its own look is its own zone too.
+- **A player's look** is its own swatch (pattern, speed, brightness, hue; the
+  hue 0..255 becomes the card's -128..128). A root layer with no look plays the
+  section look of its first strip, as the preview does.
+- **A mirror is a zone with `mirrorOf`.** The card copies its source's pixels
+  stretched to the mirror's length with the same rule as `mirrorSource`
+  (`lwMirrorSourceIndex`). A layer's `mirrorFlip` becomes the zone's `mirrorFlip`, and the card reads position `k` from stretched index `n - 1 - k`, which is the preview's flipped rule. When one player zone draws the whole
+  source line, `mirrorOf` names it, and any card with `symmetrySides`
+  (firmware 1.2.0+) plays it. When several zones draw it (the source has a
+  sublayer or a strip with its own look), Studio adds one more zone with
+  `sourceOnly: true`: it draws nothing, and its ranges only name the source
+  line's pixels for the mirror to read. That needs `layerArrangements`
+  (firmware 1.2.16+); Studio refuses to install it on an older card, before
+  anything is written ("Update this card to play this arrangement ...").
+- **Order.** Players, then strips in no layer, then mirrors (a mirror whose
+  source contains another mirror's strips comes after it, because the card
+  copies in zone order), then source-only lines.
+- **Strips in no layer** keep the zone they had, less any strip that moved into
+  a layer.
+- **Looks.** A plain playlist look still sets one pattern on every part and
+  keeps the arrangement's mirrors. A saved stack (one look per section) is laid
+  over the arrangement: a layer with its own look keeps it, every other part
+  takes the stack's look for the section of its first strip. A project with
+  layer looks and no autoplay playlist starts on a combined startup look, so
+  the layer looks are what the card shows after a power cycle.
+- **Limits.** A card plays 12 zones of up to 6 ranges each. An arrangement
+  that needs more stops the save with a sentence saying which, and nothing is
+  written.
+- **Where it travels.** The record rides on the compiled wiring
+  (`compileWiring({ ..., groupings })`), so every install path, and every path
+  that recognises an installed project by rebuilding its config, builds the
+  same zones.
+- **Not on the card:** the record itself. Adopting a card's project into a
+  blank Studio brings back its strips, not its layers.

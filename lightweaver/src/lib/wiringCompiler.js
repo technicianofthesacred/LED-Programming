@@ -110,7 +110,16 @@ export function playbackSlotsInStripFrame(compiled, strips, hidden = {}) {
   });
 }
 
-export function compileWiring({ wiring, strips = [], groups = [], symmetry = null, capabilities = CARD_HARDWARE_CAPABILITIES } = {}) {
+// `groupings` (Layout's arrangements, lib/groupings.js) is carried on the
+// result untouched, so every install path that receives this compiled wiring
+// plays the same arrangement (lib/cardArrangement.js) without each caller
+// passing it separately. The wiring itself never depends on it.
+export function compileWiring(options = {}) {
+  const compiled = compileWiringCore(options);
+  return options?.groupings ? { ...compiled, groupings: options.groupings } : compiled;
+}
+
+function compileWiringCore({ wiring, strips = [], groups = [], symmetry = null, capabilities = CARD_HARDWARE_CAPABILITIES } = {}) {
   const validation = validateWiring(wiring, strips, capabilities);
   const model = validation.wiring;
   const errors = [...validation.errors];
@@ -260,7 +269,7 @@ export function compileWiring({ wiring, strips = [], groups = [], symmetry = nul
     if (brokenSymmetry) break;
   }
   if (brokenSymmetry) {
-    const retry = compileWiring({ wiring, strips, groups, capabilities });
+    const retry = compileWiringCore({ wiring, strips, groups, capabilities });
     retry.warnings.push({ code: 'symmetry-ignored', message: brokenSymmetry });
     return retry;
   }

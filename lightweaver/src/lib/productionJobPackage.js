@@ -325,6 +325,7 @@ function rebuildRuntime(job, productionJobDigest) {
     strips: snapshot.layout.strips,
     patchBoard: snapshot.layout.patchBoard,
     wiring: snapshot.layout.wiring,
+    groupings: snapshot.layout.groupings || null,
     symSettings: snapshot.symSettings || null,
     standaloneController: snapshot.devices.standaloneController,
   });

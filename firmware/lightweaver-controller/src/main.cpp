@@ -1657,6 +1657,7 @@ void resolveActiveZoneMirrors(const RuntimeConfig& config, const LookConfig* loo
       const uint8_t target = lookZoneRuntimeTarget(config, lookZone, lookZoneIndex, touched);
       if (target >= config.zoneCount) continue;
       touched[target] = true;
+      if (lwZoneSourceOnly(config.zones[target])) continue;
       activeZoneMirrorSource[target] = lookZone.mirrorSource;
       activeZoneMirrorFlip[target] = lookZone.symmetryFlags & LW_ZONE_FLAG_MIRROR_FLIP;
     }
@@ -1962,6 +1963,9 @@ bool renderCurrentLook(bool force) {
   bool anyRendered = false;
   for (uint8_t i = 0; i < runtimeConfig.zoneCount; i++) {
     if (activeZoneMirrorSource[i] != LW_ZONE_NO_MIRROR) continue;
+    // A source-only zone (layer arrangements) only names pixels other zones
+    // draw; drawing it would paint over them.
+    if (lwZoneSourceOnly(runtimeConfig.zones[i])) continue;
     if (renderZone(runtimeConfig.zones[i], i, now, speedScale)) anyRendered = true;
   }
   for (uint8_t i = 0; i < runtimeConfig.zoneCount; i++) {
@@ -3016,6 +3020,7 @@ String runtimeFirmwareInfo() {
   doc["lastCrash"] = serialized(lightweaverCrashLastCrashJson());
   doc["capabilities"]["ownerNoTouch"] = LW_OWNER_NO_TOUCH_VERSION;
   doc["capabilities"]["symmetrySides"] = LW_SYMMETRY_SIDES_VERSION;
+  doc["capabilities"]["layerArrangements"] = LW_LAYER_ARRANGEMENTS_VERSION;
   doc["capabilities"]["warmFade"] = 1;
   lightweaverReportRecordedMedia(doc["capabilities"].as<JsonObject>());
   doc["capabilities"]["firmwareUpdate"]["version"] = LW_FIRMWARE_UPDATE_VERSION;
@@ -4022,6 +4027,7 @@ String runtimeZonesJson() {
     // plays). Emitted only when set, so a project without sides reads back
     // byte-for-byte as it did before the feature existed.
     if (z.symmetryFlags & LW_ZONE_FLAG_CONTINUOUS) obj["continuous"] = true;
+    if (lwZoneSourceOnly(z)) obj["sourceOnly"] = true;
     if (z.mirrorSource < runtimeConfig.zoneCount) {
       obj["mirrorOf"] = runtimeConfig.zones[z.mirrorSource].id;
       obj["mirrorFlip"] = (z.symmetryFlags & LW_ZONE_FLAG_MIRROR_FLIP) != 0;

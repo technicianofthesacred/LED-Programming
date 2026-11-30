@@ -27,6 +27,21 @@
 // that does not report it.
 constexpr uint8_t LW_SYMMETRY_SIDES_VERSION = 1;
 
+// Layer arrangements (docs/layout-layers-design.md, "How it plays on the
+// card"): a Studio layer that mirrors another layer copies that layer's WHOLE
+// line, which can be drawn by several zones (a sublayer or a strip with its
+// own pattern is its own zone). Such a line is sent as one more zone with
+//
+//   zones[].sourceOnly: true   the zone draws nothing and is never cleared; its
+//                              ranges only name, in order, the pixels a mirror
+//                              reads. Other zones draw those pixels.
+//
+// so mirrorOf can name it like any other zone. A source-only zone may not
+// mirror. Reported as capabilities.layerArrangements; Studio refuses to
+// install a config using sourceOnly on a card that does not report it, since
+// older firmware would draw the zone's own pattern over the layers.
+constexpr uint8_t LW_LAYER_ARRANGEMENTS_VERSION = 1;
+
 // Stored as a zone INDEX plus flag bits, never as strings: ZoneConfig and
 // LookZoneConfig live inside RuntimeConfig, which is copied several times.
 constexpr uint8_t LW_ZONE_NO_MIRROR = 0xFF;
@@ -35,6 +50,12 @@ constexpr uint8_t LW_ZONE_NO_MIRROR = 0xFF;
 constexpr uint8_t LW_ZONE_UNKNOWN_MIRROR = 0xFE;
 constexpr uint8_t LW_ZONE_FLAG_CONTINUOUS = 0x01;
 constexpr uint8_t LW_ZONE_FLAG_MIRROR_FLIP = 0x02;
+constexpr uint8_t LW_ZONE_FLAG_SOURCE_ONLY = 0x04;
+
+template <typename Zone>
+inline bool lwZoneSourceOnly(const Zone& zone) {
+  return (zone.symmetryFlags & LW_ZONE_FLAG_SOURCE_ONLY) != 0;
+}
 
 // Target index i of n reads stretched source index round(i*(m-1)/(n-1)) of m.
 // With mirrorFlip the stretched run is reversed (stretch first, then reverse),
@@ -140,6 +161,7 @@ enum class LwZoneMirrorError : uint8_t {
   SelfSource,      // a zone mirrors itself
   ChainedSource,   // the source itself mirrors another zone
   OverlapsSource,  // the mirror copy would write into the source's own pixels
+  SourceOnlyMirrors,  // a source-only zone draws nothing, so it cannot mirror
 };
 
 // Validates one complete mirror assignment: mirrorSource[z] is
@@ -158,6 +180,7 @@ inline LwZoneMirrorError lwValidateZoneMirrors(const Zone* zones, uint8_t zoneCo
     if (source == LW_ZONE_UNKNOWN_MIRROR || source >= zoneCount) {
       return LwZoneMirrorError::UnknownSource;
     }
+    if (lwZoneSourceOnly(zones[z])) return LwZoneMirrorError::SourceOnlyMirrors;
     if (source == z) return LwZoneMirrorError::SelfSource;
     if (mirrorSource[source] != LW_ZONE_NO_MIRROR) return LwZoneMirrorError::ChainedSource;
     if (lwZonesOverlap(zones[z], zones[source])) return LwZoneMirrorError::OverlapsSource;
@@ -172,6 +195,7 @@ inline const char* lwZoneMirrorErrorText(LwZoneMirrorError error) {
     case LwZoneMirrorError::SelfSource: return "cannot mirror itself";
     case LwZoneMirrorError::ChainedSource: return "mirrors a zone that itself mirrors another zone";
     case LwZoneMirrorError::OverlapsSource: return "shares pixels with the zone it mirrors";
+    case LwZoneMirrorError::SourceOnlyMirrors: return "is source-only and cannot mirror";
     default: return "is valid";
   }
 }

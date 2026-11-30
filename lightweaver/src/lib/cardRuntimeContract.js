@@ -421,6 +421,9 @@ function normalizeZones(zones, totalPixels) {
       // logical pixels, stretched, reversed when flipped. Both are emitted
       // only when set so a config without sides is byte-identical to before.
       ...(z.continuous === true ? { continuous: true } : {}),
+      // `sourceOnly`: a layer arrangement's mirror source line. The card draws
+      // nothing for it; a mirror reads its pixels (other zones draw them).
+      ...(z.sourceOnly === true ? { sourceOnly: true } : {}),
       ...mirrorFields(z),
       ranges: Array.isArray(z.ranges) && z.ranges.length
         ? z.ranges.slice(0, CARD_HARDWARE_CONTRACT.maxRangesPerZone).map(r => ({
@@ -710,6 +713,9 @@ function assertMirrorTargets(zones, where) {
   for (const zone of zones) {
     if (!zone.mirrorOf) continue;
     const source = byId.get(zone.mirrorOf);
+    if (zone.sourceOnly === true) {
+      throw new RangeError(`${where} zone ${zone.id} is a source-only line and cannot mirror.`);
+    }
     if (!source || source === zone || source.mirrorOf) {
       throw new RangeError(`${where} zone ${zone.id} mirrors ${zone.mirrorOf}, which is not a zone that plays its own pattern.`);
     }
@@ -726,6 +732,15 @@ export function runtimeConfigUsesSymmetry(configOrPackage = {}) {
   const uses = zone => zone?.continuous === true || Boolean(zone?.mirrorOf);
   return (Array.isArray(config?.zones) && config.zones.some(uses))
     || (Array.isArray(config?.looks) && config.looks.some(look => Array.isArray(look?.zones) && look.zones.some(uses)));
+}
+
+// True when a card config needs firmware that understands layer arrangements:
+// any live zone marked sourceOnly (older cards would draw it over the layers).
+export function runtimeConfigUsesArrangementLines(configOrPackage = {}) {
+  const config = configOrPackage?.config && typeof configOrPackage.config === 'object'
+    ? configOrPackage.config
+    : configOrPackage;
+  return Array.isArray(config?.zones) && config.zones.some(zone => zone?.sourceOnly === true);
 }
 
 export function runtimeConfigUsesWarmFade(configOrPackage = {}) {

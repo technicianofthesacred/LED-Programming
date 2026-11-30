@@ -29,7 +29,7 @@ import { classifyCardReadiness } from './cardReadiness.js';
 import { assertCardOutputCapacity } from './cardHardwareContract.js';
 import { stageCardWiringCandidate } from './cardWiringSafety.js';
 import { runtimeConfigUsesKaleidoscope } from './cardKaleidoscope.js';
-import { runtimeConfigUsesSymmetry, runtimeConfigUsesWarmFade } from './cardRuntimeContract.js';
+import { runtimeConfigUsesArrangementLines, runtimeConfigUsesSymmetry, runtimeConfigUsesWarmFade } from './cardRuntimeContract.js';
 import { BENCH_DEFAULT_PORT_PIXELS, BENCH_PROJECT_ID } from './benchConfig.js';
 import { hasColorJourneyRecipeCapability, runtimeConfigUsesColorJourney } from './colorJourneyNative.js';
 import { assignProductionWiringIdentity, productionWiringDigest } from './productionWiringIdentity.js';
@@ -111,6 +111,12 @@ export function assertCardSymmetrySupport(runtimePackage, evidence) {
   if (!runtimeConfigUsesSymmetry(runtimePackage?.config || runtimePackage)) return true;
   if (!(Number(evidence?.capabilities?.symmetrySides) >= 1)) {
     throw new CardPushError('symmetry-unsupported', 'Update this card to play mirrored sides.');
+  }
+  // A layer that mirrors a layer drawn in several parts reads a source-only
+  // line; older firmware would draw that line's own pattern over the layers.
+  if (runtimeConfigUsesArrangementLines(runtimePackage?.config || runtimePackage)
+    && !(Number(evidence?.capabilities?.layerArrangements) >= 1)) {
+    throw new CardPushError('arrangement-unsupported', 'Update this card to play this arrangement: one of its mirrors copies a layer that plays in several parts.');
   }
   return true;
 }

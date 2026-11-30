@@ -477,7 +477,7 @@ static void resolveZoneSymmetry(JsonDocument& doc, RuntimeConfig& config) {
   for (JsonVariant zoneValue : zones) {
     if (!zoneValue["mirrorOf"].is<const char*>()) continue;
     const uint8_t target = findParsedZoneIndex(config, zoneValue["id"] | "");
-    if (target == LW_ZONE_UNKNOWN_MIRROR) continue;
+    if (target == LW_ZONE_UNKNOWN_MIRROR || lwZoneSourceOnly(config.zones[target])) continue;
     const uint8_t source =
         findParsedZoneIndex(config, zoneValue["mirrorOf"].as<const char*>());
     config.zones[target].mirrorSource =
@@ -495,6 +495,7 @@ static void resolveZoneSymmetry(JsonDocument& doc, RuntimeConfig& config) {
       const uint8_t entry = findLookZoneEntry(look, id);
       const uint8_t target = findParsedZoneIndex(config, id);
       if (entry == LW_ZONE_UNKNOWN_MIRROR || target == LW_ZONE_UNKNOWN_MIRROR) continue;
+      if (lwZoneSourceOnly(config.zones[target])) continue;
       const uint8_t source =
           findParsedZoneIndex(config, zoneValue["mirrorOf"].as<const char*>());
       look.zones[entry].mirrorSource =
@@ -545,6 +546,10 @@ static bool validateZoneSymmetryStrict(JsonDocument& doc, const RuntimeConfig& p
     }
     if (!optionalJsonBool(zoneValue["mirrorFlip"])) {
       message = String("zone ") + id + " mirrorFlip must be a boolean";
+      return false;
+    }
+    if (!optionalJsonBool(zoneValue["sourceOnly"])) {
+      message = String("zone ") + id + " sourceOnly must be a boolean";
       return false;
     }
     JsonVariantConst mirrorOf = zoneValue["mirrorOf"];
@@ -788,6 +793,7 @@ void applyJsonToConfig(JsonDocument& doc, RuntimeConfig& config, RuntimeSource s
       zone.symmetryFlags = 0;
       if (zoneJson["continuous"] | false) zone.symmetryFlags |= LW_ZONE_FLAG_CONTINUOUS;
       if (zoneJson["mirrorFlip"] | false) zone.symmetryFlags |= LW_ZONE_FLAG_MIRROR_FLIP;
+      if (zoneJson["sourceOnly"] | false) zone.symmetryFlags |= LW_ZONE_FLAG_SOURCE_ONLY;
       zone.rangeCount = 0;
       JsonArray ranges = zoneJson["ranges"].as<JsonArray>();
       if (!ranges.isNull()) {
@@ -3369,6 +3375,7 @@ String runtimeStatusJson(const RuntimeConfig& config, ErrorCode errorCode, uint1
   doc["lastCrash"] = serialized(lightweaverCrashLastCrashJson());
   doc["capabilities"]["ownerNoTouch"] = LW_OWNER_NO_TOUCH_VERSION;
   doc["capabilities"]["symmetrySides"] = LW_SYMMETRY_SIDES_VERSION;
+  doc["capabilities"]["layerArrangements"] = LW_LAYER_ARRANGEMENTS_VERSION;
   doc["capabilities"]["warmFade"] = 1;
   lightweaverReportRecordedMedia(doc["capabilities"].as<JsonObject>());
   doc["capabilities"]["firmwareUpdate"]["version"] = LW_FIRMWARE_UPDATE_VERSION;
