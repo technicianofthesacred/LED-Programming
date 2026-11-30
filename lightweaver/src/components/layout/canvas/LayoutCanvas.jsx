@@ -116,7 +116,7 @@ export function LayoutCanvas({
   interactionHandlers,
 }) {
   const { svgRef, artworkRef, vpRef, spaceRef, stripDragSuppressClickRef } = refs;
-  const { selStripId, selLayer, pathSel, selectedPathDecorations = [], existingStrip } = selection;
+  const { selStripId, selectedStripIds, selLayer, pathSel, selectedPathDecorations = [], existingStrip } = selection;
   // Symmetry: each side's strips wear its tint as a band and carry their flow
   // number; two sides also show the line they mirror across. The strip a
   // sidebar row points at is lit, so sides can be arranged by eye.
@@ -238,6 +238,21 @@ export function LayoutCanvas({
     return () => observer.disconnect();
   }, [svgRef]);
   const annotationScale = Math.max(renderedBounds.w / viewportSize.width, renderedBounds.h / viewportSize.height);
+  const showLedDots = Boolean((showLeds || firstLedPicker || kaleidoscopeEditor) && !isEditingGesture);
+  const selectedStripIdSet = useMemo(() => new Set(selectedStripIds), [selectedStripIds]);
+  const selectedDotRadius = annotationScale * 5.8;
+  const selectedBloomRadius = Math.max(vbScale * 3.1, annotationScale * 4.5);
+  const selectedLedOutlines = useMemo(() => {
+    if (!showLedDots || !selectedStripIdSet.size) return [];
+    const radius = selectedDotRadius + annotationScale * 1.1;
+    const arc = `a ${radius} ${radius} 0 1 0 ${radius * 2} 0 a ${radius} ${radius} 0 1 0 ${-radius * 2} 0 Z`;
+    return strips
+      .filter(strip => selectedStripIdSet.has(strip.id) && !hidden[strip.id] && strip.pixels.length > 0)
+      .map(strip => ({
+        id: strip.id,
+        path: strip.pixels.map(pixel => `M ${pixel.x - radius} ${pixel.y} ${arc}`).join(' '),
+      }));
+  }, [showLedDots, selectedStripIdSet, selectedDotRadius, annotationScale, strips, hidden]);
   // The path is the drag/select target behind the LED dots. Keep its corridor
   // usable in screen pixels when the camera is zoomed far out; artwork geometry
   // and the LED positions themselves remain unchanged.
@@ -851,12 +866,12 @@ export function LayoutCanvas({
             )}
 
             {/* ── LED dots — dim hardware at rest, bright only when pattern is lit ── */}
-            {(showLeds || firstLedPicker || kaleidoscopeEditor) && !isEditingGesture && strips.filter(s => !hidden[s.id]).map(s => (
+            {showLedDots && strips.filter(s => !hidden[s.id]).map(s => (
               effectiveGlowMode === 'dots' ? (
                 <g key={s.id + '-dots'} style={{ pointerEvents: firstLedPicker?.stripId === s.id || kaleidoscopeEditor?.stripId === s.id ? 'all' : 'none' }}>
                   {s.pixels.map((px, i) => {
                     const ledFrame = layoutPatternFrame.get(s.id)?.leds?.[i];
-                    const selected = s.id === selStripId;
+                    const selected = selectedStripIdSet.has(s.id);
                     // Warm identity color at rest; pattern-driven tint only when lit.
                     const ledColor = effectiveShowLight ? ledCssColor(ledFrame, litActive ? PLACED_DARK_LED : (s.color || 'oklch(58% 0.04 70)')) : (s.color || 'oklch(58% 0.04 70)');
                     // Keep unlit LEDs clearly visible so the strip's pixels are countable at rest.
@@ -873,7 +888,7 @@ export function LayoutCanvas({
                          else onKaleidoscopeLedPick(s.id, i);
                        }}>
                       <circle cx={px.x} cy={px.y}
-                              r={annotationScale * (selected ? 5.8 : 5)}
+                              r={selected ? selectedDotRadius : annotationScale * 5}
                               fill={ledColor} opacity={shellOpacity}
                               stroke="oklch(22% 0.03 235 / 0.9)"
                               strokeWidth={annotationScale * (selected ? 1.3 : 1)}/>
@@ -892,7 +907,7 @@ export function LayoutCanvas({
                 <g key={s.id + '-dots'} filter="url(#lw-led-bloom)" style={{ pointerEvents: firstLedPicker?.stripId === s.id || kaleidoscopeEditor?.stripId === s.id ? 'all' : 'none' }}>
                   {s.pixels.map((px, i) => {
                     const ledFrame = layoutPatternFrame.get(s.id)?.leds?.[i];
-                    const selected = s.id === selStripId;
+                    const selected = selectedStripIdSet.has(s.id);
                     // Warm identity color at rest; pattern-driven tint only when lit.
                     const ledColor = effectiveShowLight ? ledCssColor(ledFrame, litActive ? PLACED_DARK_LED : (s.color || 'oklch(58% 0.04 70)')) : (s.color || 'oklch(58% 0.04 70)');
                     const coreOpacity = activeLedCoreAlpha(ledFrame, { selected });
@@ -908,8 +923,7 @@ export function LayoutCanvas({
                          else onKaleidoscopeLedPick(s.id, i);
                        }}>
                       <circle cx={px.x} cy={px.y}
-                              r={Math.max(selected ? vbScale * 3.1 : vbScale * 2.2,
-                                annotationScale * (selected ? 4.5 : 4))}
+                              r={selected ? selectedBloomRadius : Math.max(vbScale * 2.2, annotationScale * 4)}
                               fill={ledColor}
                               opacity={Math.max(coreOpacity * (effectiveGlowMode === 'outward' ? 0.58 : 0.74), restOpacity)}/>
                       {(firstLedPicker?.stripId === s.id || (kaleidoscopeEditor?.stripId === s.id && kaleidoscopeEditor.mode === 'pick')) && <circle cx={px.x} cy={px.y} r={vbScale * 20}
@@ -919,6 +933,15 @@ export function LayoutCanvas({
                   })}
                 </g>
               )
+            ))}
+
+            {/* A separate layer keeps the selection visible through bloom and changing LED colors. */}
+            {selectedLedOutlines.map(({ id, path }) => (
+              <g key={id} className="lw-selected-leds" data-testid={`selected-leds-${id}`}
+                 fill="none" pointerEvents="none" aria-hidden="true">
+                <path d={path} stroke="var(--bg-canvas)" strokeWidth={annotationScale * 3.2}/>
+                <path d={path} stroke="var(--text-hi)" strokeWidth={annotationScale * 1.6}/>
+              </g>
             ))}
 
             {kaleidoscopeEditor && !isEditingGesture && (() => {
