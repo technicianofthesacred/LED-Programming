@@ -118,6 +118,8 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
     }, 600);
     return () => clearTimeout(timer);
   }, [handoffSave, state]);
+  // The inspector owns the pin and wire-order handlers; the Sections board calls them through this.
+  const wiringActionsRef = useRef(null);
   const [shapesOpen, setShapesOpen] = useState(false);
   const [previewToolsOpen, setPreviewToolsOpen] = useState(false);
   const previewTrigger = useRef(null);
@@ -628,7 +630,7 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
         {/* ── Canvas (SVG stage + overlays) ─────────────────────────── */}
         <LayoutCanvas {...canvasProps}/>
 
-        {showSectionBoard && <LayoutSectionBoard state={state}/>}
+        {showSectionBoard && <LayoutSectionBoard state={state} wiringActionsRef={wiringActionsRef}/>}
 
       {/* ── Right panel (mockup .side) ─────────────────────────────── */}
       <aside className={`side${inspectorCollapsed ? ' is-collapsed' : ''}`}>
@@ -715,6 +717,7 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
                          addChooserOpen={shapesOpen}
                          setAddChooserOpen={setShapesOpen}
                          onCloseShapes={closeShapes}
+                         wiringActionsRef={wiringActionsRef}
                          onChangePattern={changeSectionPattern}
                          cardHost={cardHost}
                          firstLedPicker={firstLedPicker}

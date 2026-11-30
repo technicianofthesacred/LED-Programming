@@ -18,6 +18,178 @@ import { schematicStripColor } from '../shared/gpioColors.js';
 // wire order is edited in the inspector, as before).
 
 const DRAG_START_PX = 6;
+const VIEW_KEY = 'lw_layout_board_view';
+
+// One pointer drag for both views: lifts after a few pixels, asks `resolve`
+// what is under the pointer, `allows` whether that is a real move, and hands
+// the drop to `commit` on release. The click that ends a drag is swallowed.
+function usePointerDrag({ resolve, allows, commit, disabled = false }) {
+  const [drag, setDrag] = useState(null); // { kind, ids, label, x, y, drop, allowed }
+  const ref = useRef(null);
+  const suppressClickRef = useRef(false);
+  const live = useRef({});
+  live.current = { resolve, allows, commit };
+  const begin = (event, kind, ids, label) => {
+    if (event.button !== 0 || disabled) return;
+    ref.current = { kind, ids, label, startX: event.clientX, startY: event.clientY, active: false, pointerId: event.pointerId, element: event.currentTarget };
+  };
+  const move = event => {
+    const current = ref.current;
+    if (!current || current.pointerId !== event.pointerId) return;
+    if (!current.active) {
+      if (Math.hypot(event.clientX - current.startX, event.clientY - current.startY) < DRAG_START_PX) return;
+      current.active = true;
+      try { current.element.setPointerCapture(event.pointerId); } catch { /* Pointer already gone. */ }
+    }
+    const drop = live.current.resolve(current.kind, current.ids, event.clientX, event.clientY);
+    const allowed = Boolean(drop) && live.current.allows(current.kind, current.ids, drop);
+    setDrag({ kind: current.kind, ids: current.ids, label: current.label, x: event.clientX, y: event.clientY, drop, allowed });
+  };
+  const end = (event, cancelled = false) => {
+    const current = ref.current;
+    if (!current || current.pointerId !== event.pointerId) return;
+    ref.current = null;
+    if (!current.active) return;
+    suppressClickRef.current = true;
+    window.setTimeout(() => { suppressClickRef.current = false; }, 0);
+    if (!cancelled) {
+      const drop = live.current.resolve(current.kind, current.ids, event.clientX, event.clientY);
+      if (drop && live.current.allows(current.kind, current.ids, drop)) live.current.commit(current.kind, current.ids, drop);
+    }
+    setDrag(null);
+  };
+  const handlers = (kind, idsFor, label) => ({
+    onPointerDown: event => begin(event, kind, typeof idsFor === 'function' ? idsFor() : idsFor, label),
+    onPointerMove: move,
+    onPointerUp: event => end(event),
+    onPointerCancel: event => end(event, true),
+  });
+  return { drag, handlers, suppressClickRef };
+}
+
+function DragGhost({ drag }) {
+  if (!drag) return null;
+  return <div className={`lsb-ghost${drag.allowed ? '' : ' is-blocked'}`} style={{ left: drag.x, top: drag.y }} aria-hidden="true">
+    {drag.label}{drag.ids.length > 1 ? ` +${drag.ids.length - 1}` : ''}
+  </div>;
+}
+
+// The wiring view: one row per output pin, its strips in the order the data
+// reaches them. Dragging along a row changes the wire order; dragging to
+// another pin moves the strip to that output. Both go through the inspector's
+// own handlers, so every existing check still decides what is allowed.
+function WiringRows({ state, wiringActionsRef, boardRef, selectedIds, onMessage }) {
+  const { wiring } = useProject();
+  const { strips, gpioColors, hidden, selectStrip, toggleStripSel, sectionFamilies } = state;
+  const stripById = useMemo(() => new Map(strips.map(strip => [strip.id, strip])), [strips]);
+  const outputs = gpioColors?.groups || [];
+  const pinOf = stripId => outputs.find(group => group.strips.some(strip => strip?.id === stripId))?.output.pin;
+  const actions = () => wiringActionsRef?.current || null;
+  const usedPins = new Set(outputs.map(group => group.output.pin));
+  const anyStripId = outputs[0]?.strips[0]?.id;
+  const choices = anyStripId && actions()?.gpioChoicesForStrip ? actions().gpioChoicesForStrip(anyStripId) : [];
+  const freePins = choices.filter(choice => !usedPins.has(choice.pin) && !choice.reason);
+  const blockedFree = choices.find(choice => !usedPins.has(choice.pin) && /^Limit of/.test(choice.reason || ''));
+  const locked = Boolean(wiring?.locked);
+  const partName = strip => {
+    const family = (sectionFamilies || []).find(item => item.memberIds?.includes(strip.id));
+    return family ? `${family.parentName} / ${strip.name}` : strip.name;
+  };
+
+  const { drag, handlers, suppressClickRef } = usePointerDrag({
+    resolve: (kind, ids, x, y) => {
+      const element = document.elementFromPoint(x, y);
+      if (!element || !boardRef.current?.contains(element)) return null;
+      const cell = element.closest('[data-wire-strip]');
+      if (cell) {
+        const box = cell.getBoundingClientRect();
+        return { type: 'strip', stripId: cell.dataset.wireStrip, pin: Number(cell.dataset.wirePin), place: x > box.left + box.width / 2 ? 'after' : 'before' };
+      }
+      const row = element.closest('[data-wire-pin-drop]');
+      return row ? { type: 'pin', pin: Number(row.dataset.wirePinDrop) } : null;
+    },
+    allows: (kind, ids, drop) => {
+      const from = pinOf(ids[0]);
+      if (drop.type === 'strip' && drop.stripId === ids[0]) return false;
+      if (drop.pin === from) return drop.type === 'strip' && !locked;
+      const choice = actions()?.gpioChoicesForStrip?.(ids[0])?.find(item => item.pin === drop.pin);
+      return Boolean(choice) && !choice.reason;
+    },
+    commit: (kind, ids, drop) => {
+      const api = actions();
+      if (!api) return;
+      if (drop.pin === pinOf(ids[0])) {
+        api.moveStripsInGpioOrder(ids, drop.stripId, drop.place);
+        onMessage('');
+        return;
+      }
+      onMessage(api.assignStripGpio(ids[0], drop.pin) || '');
+    },
+  });
+
+  const dropOnStrip = stripId => drag?.allowed && drag.drop?.type === 'strip' && drag.drop.stripId === stripId
+    && drag.drop.pin === pinOf(drag.ids[0]) ? drag.drop.place : undefined;
+  const dropOnPin = pin => drag?.allowed && drag.drop?.pin === pin && pin !== pinOf(drag.ids[0]);
+  let position = 0;
+
+  return <>
+    <div className={`lsb-groups lsb-wire${drag ? ' is-dragging' : ''}`}>
+      {outputs.map(group => {
+        const leds = group.strips.reduce((sum, strip) => sum + (Number(strip?.pixelCount) || 0), 0);
+        return (
+          <div key={group.output.id} className="lsb-group" data-source="output" role="group"
+               aria-label={`GPIO ${group.output.pin}`} data-wire-pin-drop={group.output.pin}
+               data-drop={dropOnPin(group.output.pin) || undefined} style={{ '--cell': group.color }}>
+            <span className="lsb-group-label lsb-pin-label" title={actions()?.pinPlace?.(group.output.pin) || `GPIO ${group.output.pin}`}>
+              <b>GPIO {group.output.pin}</b><small>{leds}</small>
+            </span>
+            <div className="lsb-cells">
+              {group.strips.filter(Boolean).map(strip => {
+                position += 1;
+                const selected = selectedIds.has(strip.id);
+                return (
+                  <div key={strip.id} className={`lsb-cell${selected ? ' is-selected' : ''}${drag?.ids.includes(strip.id) ? ' is-lifted' : ''}${hidden?.[strip.id] ? ' is-hidden' : ''}`}
+                       style={{ '--cell': schematicStripColor(strip, gpioColors) }}
+                       data-wire-strip={strip.id} data-wire-pin={group.output.pin} data-drop={dropOnStrip(strip.id)}>
+                    <button type="button" className="lsb-cell-body" data-testid={`wiring-board-cell-${strip.id}`}
+                            aria-pressed={selected}
+                            title={`${partName(strip)} · GPIO ${group.output.pin} · ${strip.pixelCount} LEDs · number ${position} on the wire`}
+                            {...handlers('strip', [strip.id], strip.name)}
+                            onClick={event => {
+                              if (suppressClickRef.current) return;
+                              if (event.shiftKey || event.metaKey || event.ctrlKey) toggleStripSel(strip.id);
+                              else selectStrip(strip.id);
+                            }}>
+                      <strong>{strip.name}</strong>
+                      <span className="lsb-cell-meta"><span>{position}</span><span>{strip.pixelCount}</span></span>
+                    </button>
+                  </div>
+                );
+              })}
+              {group.linkedStrips?.filter(Boolean).map(strip => (
+                <div key={`linked-${strip.id}`} className="lsb-cell is-linked" style={{ '--cell': 'var(--text-lo)' }}
+                     title={`${strip.name} continues onto this output. Its runs are edited in Specs, Advanced mapping.`}>
+                  <span className="lsb-cell-body"><strong>{strip.name}</strong><span className="lsb-cell-meta"><span>continues</span></span></span>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      })}
+      {freePins.length > 0 && <div className="lsb-free-pins" role="group" aria-label="Free output pins">
+        <span className="lsb-free-k">Free pins</span>
+        {freePins.map(choice => <span key={choice.pin} className="lsb-free-pin" data-wire-pin-drop={choice.pin}
+                                      data-testid={`wiring-board-free-pin-${choice.pin}`}
+                                      data-drop={dropOnPin(choice.pin) || undefined}
+                                      title={`Drag a section here to move it to GPIO ${choice.pin}${choice.note ? ` (${choice.note})` : ''}`}>
+          {choice.pin}
+        </span>)}
+      </div>}
+      {!freePins.length && blockedFree && <p className="lsb-wire-note">{blockedFree.reason}. Every output this card has is in use.</p>}
+    </div>
+    <DragGhost drag={drag}/>
+  </>;
+}
 
 function NameField({ value, label, onCommit, onDone }) {
   const [draft, setDraft] = useState(value);
@@ -40,7 +212,7 @@ function NameField({ value, label, onCommit, onDone }) {
     }}/>;
 }
 
-export function LayoutSectionBoard({ state }) {
+export function LayoutSectionBoard({ state, wiringActionsRef }) {
   const { sectionTargets, compiledWiring, projectId, setSectionFamilies } = useProject();
   const {
     strips, sectionFamilies, layerGroups, gpioColors, hidden,
@@ -104,10 +276,16 @@ export function LayoutSectionBoard({ state }) {
   const selectedNamedGroup = selectedRows.find(entry => entry.group.source === 'named')?.group || null;
 
   const [renaming, setRenaming] = useState(null); // { kind: 'row' | 'group', id }
-  const [drag, setDrag] = useState(null);         // { kind, ids, label, x, y, drop, allowed }
-  const dragRef = useRef(null);
-  const suppressClickRef = useRef(false);
   const boardRef = useRef(null);
+  const [view, setViewState] = useState(() => {
+    try { return window.sessionStorage.getItem(VIEW_KEY) === 'wiring' ? 'wiring' : 'groups'; } catch { return 'groups'; }
+  });
+  const setView = next => {
+    setViewState(next);
+    try { window.sessionStorage.setItem(VIEW_KEY, next); } catch { /* Optional. */ }
+  };
+  const [wireMessage, setWireMessage] = useState('');
+  const { wiring } = useProject();
 
   const resolveDrop = (kind, ids, x, y) => {
     const element = document.elementFromPoint(x, y);
@@ -141,50 +319,20 @@ export function LayoutSectionBoard({ state }) {
     return moveSectionRows(groups, ids, drop);
   };
 
-  const beginPointer = (event, kind, id, label) => {
-    if (event.button !== 0 || renaming) return;
-    let ids = [id];
-    if (kind === 'cell') {
-      const row = groups.flatMap(group => group.rows).find(item => item.id === id);
-      if (row?.stripId && selectedIds.has(row.stripId) && selectedRows.length > 1) ids = selectedRows.map(entry => entry.row.id);
-    }
-    dragRef.current = { kind, ids, label, startX: event.clientX, startY: event.clientY, active: false, pointerId: event.pointerId, element: event.currentTarget };
-  };
-  const movePointer = event => {
-    const current = dragRef.current;
-    if (!current || current.pointerId !== event.pointerId) return;
-    if (!current.active) {
-      if (Math.hypot(event.clientX - current.startX, event.clientY - current.startY) < DRAG_START_PX) return;
-      current.active = true;
-      try { current.element.setPointerCapture(event.pointerId); } catch { /* Pointer already gone. */ }
-    }
-    const drop = resolveDrop(current.kind, current.ids, event.clientX, event.clientY);
-    const allowed = Boolean(applyDrop(current.kind, current.ids, drop));
-    setDrag({ kind: current.kind, ids: current.ids, label: current.label, x: event.clientX, y: event.clientY, drop, allowed });
-  };
-  const endPointer = (event, cancelled = false) => {
-    const current = dragRef.current;
-    if (!current || current.pointerId !== event.pointerId) return;
-    dragRef.current = null;
-    if (!current.active) return;
-    suppressClickRef.current = true;
-    window.setTimeout(() => { suppressClickRef.current = false; }, 0);
-    if (!cancelled) {
-      const drop = resolveDrop(current.kind, current.ids, event.clientX, event.clientY);
-      const next = applyDrop(current.kind, current.ids, drop);
-      if (commit(next) && drop?.type === 'new') {
-        const made = next[next.length - 1];
-        setRenaming({ kind: 'group', id: made.id });
-      }
-    }
-    setDrag(null);
-  };
-  const pointerHandlers = (kind, id, label) => ({
-    onPointerDown: event => beginPointer(event, kind, id, label),
-    onPointerMove: movePointer,
-    onPointerUp: event => endPointer(event),
-    onPointerCancel: event => endPointer(event, true),
+  const { drag, handlers, suppressClickRef } = usePointerDrag({
+    resolve: resolveDrop,
+    allows: (kind, ids, drop) => Boolean(applyDrop(kind, ids, drop)),
+    commit: (kind, ids, drop) => {
+      const next = applyDrop(kind, ids, drop);
+      if (commit(next) && drop.type === 'new') setRenaming({ kind: 'group', id: next[next.length - 1].id });
+    },
+    disabled: Boolean(renaming),
   });
+  const pointerHandlers = (kind, id, label) => handlers(kind, () => {
+    if (kind !== 'cell') return [id];
+    const row = groups.flatMap(group => group.rows).find(item => item.id === id);
+    return row?.stripId && selectedIds.has(row.stripId) && selectedRows.length > 1 ? selectedRows.map(entry => entry.row.id) : [id];
+  }, label);
 
   const nudgeRow = (group, row, direction) => {
     const index = group.rows.indexOf(row);
@@ -226,12 +374,21 @@ export function LayoutSectionBoard({ state }) {
   if (!sectionCount) return null;
 
   return (
-    <section ref={boardRef} className={`lsb${drag ? ' is-dragging' : ''}`} data-scale={scale} data-testid="layout-section-board" aria-label="Sections">
+    <section ref={boardRef} className={`lsb${drag ? ' is-dragging' : ''}`} data-scale={scale} data-view={view} data-testid="layout-section-board" aria-label="Sections">
       <header className="lsb-head">
         <h2>Sections</h2>
         <span className="lsb-count">{sectionCount} on this piece{groupCount ? ` · ${groupCount} ${groupCount === 1 ? 'group' : 'groups'}` : ''}</span>
-        <span className="lsb-hint" id="lsb-help">{drag?.kind === 'cell' ? 'Drop on a section, a group name, or New group.' : 'Drag to reorder or regroup. Double-click a name to rename.'}</span>
-        <div className="lsb-actions">
+        <div className="lsb-view" role="group" aria-label="Board view">
+          <button type="button" aria-pressed={view === 'groups'} data-testid="section-board-view-groups" onClick={() => setView('groups')}
+                  title="Groups, names and the order sections are shown in. Shared with Patterns.">Groups</button>
+          <button type="button" aria-pressed={view === 'wiring'} data-testid="section-board-view-wiring" onClick={() => setView('wiring')}
+                  title="Which output pin each section is on, and the order the data reaches them.">Wiring</button>
+        </div>
+        <span className="lsb-hint" id="lsb-help">{view === 'wiring'
+          ? (wiring?.locked ? 'Wiring is verified. Moving a section to another pin reopens it; reorder along a wire after unlocking in Specs.' : 'Drag along a pin to change wire order. Drag to another pin to move outputs.')
+          : drag?.kind === 'cell' ? 'Drop on a section, a group name, or New group.' : 'Drag to reorder or regroup. Double-click a name to rename.'}</span>
+        {view === 'wiring' && wireMessage && <span className="lsb-error" role="alert" data-testid="wiring-board-error">{wireMessage}</span>}
+        <div className="lsb-actions" hidden={view !== 'groups'}>
           {/* Also where a dragged section is set down to start a group: the
               board itself never grows a slot mid-drag, so nothing shifts under the hand. */}
           <button type="button" className="btn" data-testid="section-board-group" disabled={!groupable.length && !drag}
@@ -247,7 +404,9 @@ export function LayoutSectionBoard({ state }) {
           </button>
         </div>
       </header>
-      <div className="lsb-groups" data-board-end>
+      {view === 'wiring' && <WiringRows state={state} wiringActionsRef={wiringActionsRef} boardRef={boardRef}
+                                        selectedIds={selectedIds} onMessage={setWireMessage}/>}
+      {view === 'groups' && <div className="lsb-groups" data-board-end>
         {groups.map(group => {
           const grouped = group.kind === 'family';
           const groupDragging = drag?.kind === 'group' && drag.ids[0] === group.id;
@@ -322,10 +481,8 @@ export function LayoutSectionBoard({ state }) {
             </div>
           );
         })}
-      </div>
-      {drag && <div className={`lsb-ghost${drag.allowed ? '' : ' is-blocked'}`} style={{ left: drag.x, top: drag.y }} aria-hidden="true">
-        {drag.label}{drag.ids.length > 1 ? ` +${drag.ids.length - 1}` : ''}
       </div>}
+      <DragGhost drag={drag}/>
     </section>
   );
 }

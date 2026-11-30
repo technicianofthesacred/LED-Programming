@@ -235,6 +235,7 @@ export function DrawModePanel({
   addChooserOpen,
   setAddChooserOpen,
   onCloseShapes,
+  wiringActionsRef,
   onChangePattern,
   cardHost,
 }) {
@@ -883,7 +884,7 @@ export function DrawModePanel({
     const unavailable = unavailabilityForPin(selectedPin);
     if (unavailable) {
       setGpioError(`${formatGpio(selectedPin)} · ${unavailable}`);
-      return;
+      return `${formatGpio(selectedPin)} · ${unavailable}`;
     }
     const result = updateWiring(draft => {
       // A direct Draw-mode assignment is an intentional edit to the physical
@@ -906,13 +907,13 @@ export function DrawModePanel({
         maxOutputs: wiringCard.maxOutputs,
       });
     }, { changeKind: 'gpio' });
-    if (result.ok) {
-      setGpioError('');
-    } else {
-      setGpioError(wiring.locked
-        ? 'Unlock wiring in Test & Install before changing GPIO.'
-        : result.errors?.[0]?.message || 'That GPIO assignment could not be changed.');
-    }
+    // The message is also handed back, for callers outside this panel (the
+    // Sections board's wiring view) that have to show a refusal themselves.
+    const message = result.ok ? '' : (wiring.locked
+      ? 'Unlock wiring in Test & Install before changing GPIO.'
+      : result.errors?.[0]?.message || 'That GPIO assignment could not be changed.');
+    setGpioError(message);
+    return message;
   };
 
   const assignFamilyGpio = (family, pin) => {
@@ -1002,6 +1003,12 @@ export function DrawModePanel({
     const outputsLeft = wiring.outputs.filter(output => output.runIds.some(runId => !memberRuns.has(runId))).length;
     const pins = new Set(family.memberIds.map(id => outputForStrip(id)?.pin));
     return choicesForOutputs(pins.size === 1 ? [...pins][0] : null, outputsLeft < wiringCard.maxOutputs);
+  };
+  // The Sections board's wiring view moves strips between outputs and along the
+  // wire with these same handlers, so a drag there and a select here cannot
+  // disagree about what is allowed.
+  if (wiringActionsRef) wiringActionsRef.current = {
+    assignStripGpio, moveStripsInGpioOrder, gpioChoicesForStrip, outputForStrip, pinPlace,
   };
   const newStripChoices = choicesForOutputs(addGpio, wiring.outputs.length < wiringCard.maxOutputs);
   const newStripPin = (newStripChoices.find(choice => choice.pin === addGpio && !choice.reason)

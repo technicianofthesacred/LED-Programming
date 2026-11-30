@@ -168,6 +168,43 @@
 .lsb-actions .btn[data-drop] { border-color: var(--accent-hi); border-style: dashed; background: var(--bg-sel); opacity: 1; }
 .lsb.is-dragging .lsb-actions .btn[data-board-new] { opacity: 1; border-style: dashed; border-color: var(--border); }
 
+/* View switch: the same register read two ways. */
+.lsb-view { display: inline-flex; padding: 2px; border: 1px solid var(--border-soft); border-radius: var(--r-sm); background: var(--bg-canvas); }
+.lsb-view button { min-height: 22px; padding: 2px 10px; border: 0; border-radius: 3px; background: transparent; color: var(--text-mid); font-size: 12px; font-weight: 500; }
+.lsb-view button:hover { color: var(--text-hi); }
+.lsb-view button[aria-pressed="true"] { background: var(--bg-elev-2); color: var(--text-hi); }
+.lsb-view button:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
+.lsb-error { color: color-mix(in oklch, var(--danger) 70%, var(--text-hi)); font-size: 11.5px; }
+.lsb-actions[hidden] { display: none; }
+
+/* Wiring view: one row per output pin, full width, cells in wire order. */
+.lsb-wire.lsb-groups,
+.lsb[data-scale] .lsb-wire.lsb-groups { grid-template-columns: minmax(0, 1fr); }
+.lsb-wire .lsb-group { grid-template-columns: 96px minmax(0, 1fr); border: 1px solid transparent; border-radius: 4px; }
+.lsb-wire .lsb-group[data-drop] { border-color: var(--accent-hi); border-style: dashed; background: var(--bg-sel); }
+.lsb-pin-label { cursor: default; color: color-mix(in oklch, var(--cell) 70%, var(--text-hi)); font-family: var(--font-mono); font-size: 11.5px; }
+.lsb-pin-label:hover { background: var(--bg-elev); color: color-mix(in oklch, var(--cell) 70%, var(--text-hi)); }
+.lsb-wire .lsb-cells,
+.lsb[data-scale] .lsb-wire .lsb-cells { grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); }
+.lsb-cell.is-linked { border-style: dashed; }
+.lsb-cell.is-linked .lsb-cell-body { cursor: default; color: var(--text-mid); }
+.lsb-free-pins { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; padding-top: 3px; }
+.lsb-free-k { margin-right: 6px; color: var(--text-lo); font-size: 11.5px; }
+.lsb-free-pin {
+  display: grid;
+  place-items: center;
+  min-width: 34px;
+  min-height: 26px;
+  padding: 0 6px;
+  border: 1px dashed var(--border);
+  border-radius: 3px;
+  color: var(--text-mid);
+  font: 11px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.lsb-free-pin[data-drop] { border-color: var(--accent-hi); background: var(--bg-sel); color: var(--text-hi); }
+.lsb-wire-note { margin: 2px 0 0; color: var(--text-lo); font-size: 11.5px; }
+
 .lsb-ghost {
   position: fixed;
   z-index: 80;
