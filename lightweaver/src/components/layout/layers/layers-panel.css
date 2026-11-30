@@ -76,6 +76,8 @@
   font-size: 12px;
   font-weight: 500;
 }
+.arr-tab-uses { flex: none; margin-left: 5px; color: var(--text-lo); font-size: 11px; font-variant-numeric: tabular-nums; }
+.arr-tabs:not([data-hide-uses]) .arr-tab[data-has-uses] { min-width: 86px; }
 .arr-tab-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .arr-tab:hover { color: var(--text-hi); }
 .arr-tab.is-open { border-top: 2px solid var(--accent-hi); border-bottom-color: var(--bg-panel); background: var(--bg-panel); color: var(--text-hi); }
@@ -574,3 +576,16 @@
 .arr-tab-x { flex: none; display: inline-grid; place-items: center; width: 14px; height: 14px; margin-left: 4px; border-radius: 2px; color: var(--text-lo); font-size: 13px; line-height: 1; visibility: hidden; }
 .arr-tab.is-open .arr-tab-x, .arr-tab:hover .arr-tab-x { visibility: visible; }
 .arr-tab-x:hover { background: var(--bg-elev-2); color: var(--text-hi); }
+/* Only the open tab carries its X, so closed tabs keep their width for the name. */
+.arr-tab .arr-tab-x { display: none; visibility: visible; }
+.arr-tab.is-open .arr-tab-x { display: inline-grid; }
+.arr-tab-name { min-width: 4ch; }
+/* The open tab keeps its whole name; the others give way first. */
+.arr-tab.is-open { flex: 0 0 auto; }
+.lyr-mirror-btn { white-space: nowrap; }
+/* Touch and pen: a row or swatch is picked up by pressing and holding, so the press must not select text or open the browser menu. */
+.lyr-row, .ptn-swatch { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.lyr-row[data-held="true"], .ptn-swatch[data-held="true"] { opacity: 0.4; }
+@media (prefers-reduced-motion: no-preference) {
+  .lyr-row[data-held="true"], .ptn-swatch[data-held="true"] { transform: scale(1.02); transition: transform 120ms ease-out; }
+}

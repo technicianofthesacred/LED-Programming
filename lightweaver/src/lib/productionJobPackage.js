@@ -86,7 +86,7 @@ const VISUAL_LOOK_OPTIONAL_KEYS = ['breatheCycleSeconds', 'breatheLowerPct', 'br
 // that stays valid forever, not just through a migration window.
 const PLAYLIST_PATTERN_KEYS = ['createdAt', 'enabled', 'id', 'label', 'patternId', 'type'];
 const PLAYLIST_COMBO_KEYS = ['createdAt', 'enabled', 'id', 'label', 'lookId', 'type'];
-const PLAYLIST_ITEM_OPTIONAL_KEYS = ['dwellSeconds'];
+const PLAYLIST_ITEM_OPTIONAL_KEYS = ['dwellSeconds', 'groupingId'];
 const KALEIDOSCOPE_KEYS = ['enabled', 'offsets', 'pointCount', 'startLed'];
 
 function isObject(value) {
