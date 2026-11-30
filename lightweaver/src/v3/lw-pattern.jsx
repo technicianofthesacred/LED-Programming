@@ -2390,8 +2390,8 @@ function writeSectionDisplayOrder(projectId, ids) {
         setStandaloneController(merged);
         setLookLoss(null);
         setLookKeepOutcome({ kind: 'ok', text: added > 0
-          ? `Kept the card's looks: ${added} added back to your project. Save to card again to send them.`
-          : 'Your project already has the card\'s looks. Save to card again.' });
+          ? `Kept the card's looks. Added ${added} to your project. Save the project to the card to apply them.`
+          : 'Your project already has the card\'s looks. Save the project to the card to apply it.' });
       } catch (error) {
         setLookKeepOutcome({ kind: 'err', text: `Studio could not read the card's looks (${error?.message || 'no answer'}). Nothing was changed.` });
       }
@@ -2838,7 +2838,7 @@ function writeSectionDisplayOrder(projectId, ids) {
       setDraftLooks(previous => ({ ...previous, ...Object.fromEntries(copyDestinations.map(id => [id, { ...shared }])) }));
       setCopyToSectionsOpen(false);
       setCopyDestinations([]);
-      setLookSaveState('Copied to selected sections. Save look to keep these changes.');
+      setLookSaveState('Copied to selected sections. Save the look in this project to keep these changes.');
     };
     // The selected section's group, when it belongs to a divided strip.
     const selectedGroup = selectedTarget?.kind === 'section'
@@ -2852,7 +2852,7 @@ function writeSectionDisplayOrder(projectId, ids) {
       const destinations = selectedGroup.rows.map(row => row.id).filter(id => id !== selectedTarget.id);
       setCopyUndo(draftLooks);
       setDraftLooks(previous => ({ ...previous, ...Object.fromEntries(destinations.map(id => [id, { ...shared }])) }));
-      setLookSaveState(`Copied to the rest of ${selectedGroup.label}. Save look to keep these changes.`);
+      setLookSaveState(`Copied to the rest of ${selectedGroup.label}. Save the look in this project to keep these changes.`);
     };
     // One section takes its settings from a saved look; every other section
     // keeps what it has. It edits the open look's working copy exactly as a
@@ -3439,7 +3439,7 @@ function writeSectionDisplayOrder(projectId, ids) {
     const lookSaveDisabled = savedLookReview?.needsReview || lookIsSaving;
     const sectionSaveStatus = scratchError || (lookSaveState && !/^Saved in /.test(lookSaveState) ? lookSaveState
       : hasUnsavedLookChanges && !lookIsSaving ? 'Unsaved look changes'
-        : lookSaveState || (editingSavedLook ? 'Saved' : 'Draft in this browser'));
+        : lookSaveState || (editingSavedLook ? 'Saved in project' : 'Draft in this browser'));
     const unfinishedNewDraft = activeLookId !== '' ? readProjectStackDraft(projectId, '') : null;
     const canResumeNewDraft = Boolean(unfinishedNewDraft?.mixName?.trim() || Object.keys(unfinishedNewDraft?.draftLooks || {}).length);
     const openColorOrder = async () => {
@@ -3472,8 +3472,8 @@ function writeSectionDisplayOrder(projectId, ids) {
                   {newStackResumeMessage && !editingSavedLook && <p className="project-stack-resume-note">{newStackResumeMessage}</p>}
                   <label className="sr-only" htmlFor="project-stack-name">Look name</label>
                   <div className="project-stack-save-controls">
-                    <input id="project-stack-name" className="pm-input" data-testid="look-name" aria-label="Look name" placeholder="Name your look" value={mixName} onChange={event => { setMixName(event.target.value); setLookSaveState(''); }} />
-                    <button type="button" className="btn primary" data-testid="look-save-preset" disabled={!editingLabAuthored && lookSaveDisabled} onClick={savePreset}>{editingLabAuthored ? 'Open in Lab' : editingSavedLook ? 'Save changes' : 'Save look'}</button>
+                    <input id="project-stack-name" className="pm-input" data-testid="look-name" aria-label="Look name" placeholder="Look name" value={mixName} onChange={event => { setMixName(event.target.value); setLookSaveState(''); }} />
+                    <button type="button" className="btn primary" data-testid="look-save-preset" disabled={!editingLabAuthored && lookSaveDisabled} onClick={savePreset}>{editingLabAuthored ? 'Open in Lab' : editingSavedLook ? 'Update look in project' : 'Save look in project'}</button>
                     <button type="button" className="wordlink project-stack-close" data-testid="stack-close-editor" aria-label="Close look editor" onClick={closeStackEditor}>Close</button>
                   </div>
                   <div className="project-stack-save-footer">
@@ -3481,8 +3481,8 @@ function writeSectionDisplayOrder(projectId, ids) {
                     {failedLookSave?.projectId === projectId && !failedLookSave.sectionFix && <button type="button" className="btn" data-testid="stack-save-retry" onClick={() => { setLookSaveState('Retrying…'); setPendingLookSave(failedLookSave); }}>Retry project save</button>}
                     {!editingLabAuthored && (activeStackPlaylistUseCount
                       ? <a className="wordlink" data-testid="stack-arrange-playlist" href="#screen=playlist">Playlist · {activeStackPlaylistUseCount} {activeStackPlaylistUseCount === 1 ? 'entry' : 'entries'}</a>
-                      : <button type="button" className="wordlink" disabled={lookSaveDisabled} data-testid="stack-save-add" onClick={() => saveLook(false, true)}>Save &amp; add to playlist</button>)}
-                    {activeStackPlaylistUseCount > 0 && /^Saved in /.test(sectionSaveStatus) && <span className="project-stack-use-note">Use Save to card to update the card.</span>}
+                      : <button type="button" className="wordlink" disabled={lookSaveDisabled} data-testid="stack-save-add" onClick={() => saveLook(false, true)}>Save look &amp; add to playlist</button>)}
+                    {activeStackPlaylistUseCount > 0 && /^Saved in /.test(lookSaveState) && <span className="project-stack-use-note">Save the project to the card to update its playlist.</span>}
                   </div>
                   <div className="project-stack-composition" data-testid="stack-details">
                     <ProjectStackSummary sections={effectiveSectionTargets.filter(target => target.kind === 'section')}
@@ -3493,7 +3493,7 @@ function writeSectionDisplayOrder(projectId, ids) {
                       }} />
                   </div>
                   {editingSavedLook && <div className="project-stack-actions" role="group" aria-label="Look actions">
-                    <button type="button" className="wordlink" disabled={!editingLabAuthored && lookSaveDisabled} data-testid="look-save-as-new" onClick={editingLabAuthored ? openLookInLab : () => saveLook(true)}>{editingProjectOnly ? 'Duplicate in Lab' : 'Save as new'}</button>
+                    <button type="button" className="wordlink" title={editingProjectOnly ? undefined : 'Save a separate look in this project'} disabled={!editingLabAuthored && lookSaveDisabled} data-testid="look-save-as-new" onClick={editingLabAuthored ? openLookInLab : () => saveLook(true)}>{editingProjectOnly ? 'Duplicate in Lab' : 'Save as new look'}</button>
                     <button type="button" className="wordlink" aria-label="Duplicate look" disabled={lookIsSaving} onClick={() => duplicateStack(editingSavedLook)}>Duplicate</button>
                     <button type="button" className="wordlink" data-testid="stack-revert" disabled={!hasUnsavedLookChanges} onClick={revertStackChanges}>Revert</button>
                     <button type="button" className="wordlink" data-testid="look-rename" disabled={lookIsSaving || !mixName.trim() || mixName.trim() === editingSavedLook.label} onClick={() => renameLook()}>Rename</button>
@@ -3580,7 +3580,7 @@ function writeSectionDisplayOrder(projectId, ids) {
                   disabled={handoffInvalid || editingProjectOnly || !installGate.allowed || installPreparing}
                   aria-busy={installPreparing || cardSave.status === 'pending' ? 'true' : undefined}
                   data-testid="pattern-install-on-card"
-                >{I.bolt}{editingProjectOnly ? 'Studio only' : cardSave.status === 'pending' ? (saveRestarting ? 'Restarting card…' : 'Sending…') : installPreparing ? 'Checking card…' : savedAt && cardSave.status === 'confirmed' ? 'Saved' : cardSave.status === 'failed' ? 'Try saving again' : 'Save to card'}</button>
+                >{I.bolt}{editingProjectOnly ? 'Studio only' : cardSave.status === 'pending' ? (saveRestarting ? 'Restarting card…' : 'Sending…') : installPreparing ? 'Checking card…' : savedAt && cardSave.status === 'confirmed' ? 'Saved to card' : cardSave.status === 'failed' ? 'Retry card save' : 'Save project to card'}</button>
                 {/* Renders whenever a card is paired, not only while
                     `connected` — the uncertain states (reassociating,
                     booting, a mismatch resolving) are exactly when an owner

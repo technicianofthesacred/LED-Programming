@@ -19,7 +19,7 @@ let practice: InterruptionCard | null = null;
 test.afterEach(async ({ page }, info) => { await reportWords(page, practice, info); practice = null; });
 
 // The save's own outcome on its button, or any line that settles it.
-const ENDED = '\\bSaved\\b|has not come back|Not saved to the card|did not verify|did not take|Try saving again';
+const ENDED = '\\bSaved\\b|has not come back|Not saved to the card|did not verify|did not take|Retry card save';
 
 async function pressSaveOnPatterns(page: Page, p: InterruptionCard) {
   await bootConnected(page, p, { hash: '#screen=pattern' });
@@ -87,7 +87,7 @@ test('card comes back at 75 s, after Studio gave up: Studio then sees the card h
   expect(holds(practice.card).projectFingerprint).toBe(sent.projectFingerprint);
   // Within 30 s Studio must stop inviting a resend of a save the card holds.
   await expect(page.getByText('Installed on card', { exact: true }), 'header knows the card holds it').toBeVisible({ timeout: 30_000 });
-  await expect(button, 'button no longer says "Try saving again"').not.toHaveText(/Try saving again/);
+  await expect(button, 'button no longer says "Retry card save"').not.toHaveText(/Retry card save/);
   expect(await notTakenSeen(page)).toEqual([]);
   expect(configWrites(practice.card), 'one save, not a resend').toHaveLength(1);
 });

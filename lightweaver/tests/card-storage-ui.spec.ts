@@ -212,7 +212,7 @@ test('Patterns Save to card preserves exact capacity feedback', async ({ page })
   await gotoSavedProject(page, project, 'patterns');
   await bindCardToOpenProject();
 
-  await page.getByRole('button', { name: 'Save to card', exact: true }).click();
+  await page.getByRole('button', { name: 'Save project to card', exact: true }).click();
   await expect(page.getByText(
     /Card configuration is \d+ bytes, exceeding the 3968-byte flash storage limit\./,
   )).toBeVisible();
