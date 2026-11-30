@@ -1,0 +1,59 @@
+import { playbackSlotsInStripFrame } from './wiringCompiler.js';
+
+// The wiring aid: while the owner sets pixel counts, a strip shows plain white
+// with a red pixel at each end, so they can see where it is cut or moved.
+// Strips that are not being worked on go dark. Nothing here touches the card's
+// saved project: this is only ever a picture, on the artwork and on live frames.
+
+export const WIRING_MARKER_DEFAULT_LEVEL = 64;
+// The most light this stream may ever carry, whatever is asked for. It runs
+// while someone is wiring, often from a laptop's USB port.
+export const WIRING_MARKER_MAX_LEVEL = 96;
+
+const pixelsIn = strip => (Array.isArray(strip?.pixels) ? strip.pixels.length : Math.max(0, Math.floor(Number(strip?.pixelCount) || 0)));
+
+/**
+ * What every pixel of every strip shows: `Map<stripId, Array<'white' | 'red' | 'dim'>>`.
+ * Selected strips are white with the first and last pixel red (a one-pixel
+ * strip is red). Strips not selected are dim. With nothing selected, every
+ * strip is shown as a selected one, so every cut point is visible at once.
+ * `selectedIds` may be a Set or an array.
+ */
+export function wiringMarkerColours(strips = [], { selectedIds = null } = {}) {
+  const picked = new Set(selectedIds ? [...selectedIds].map(String) : []);
+  const all = picked.size === 0;
+  const result = new Map();
+  for (const strip of strips || []) {
+    const count = pixelsIn(strip);
+    const lit = all || picked.has(String(strip.id));
+    result.set(strip.id, Array.from({ length: count }, (_, index) => {
+      if (!lit) return 'dim';
+      return index === 0 || index === count - 1 ? 'red' : 'white';
+    }));
+  }
+  return result;
+}
+
+const hex2 = value => value.toString(16).padStart(2, '0');
+
+/**
+ * The marker as one frame for the card's live stream: hex colours ('rrggbb')
+ * in the card's physical pixel order, mapped exactly as a placed look's frame
+ * is (`playbackSlotsInStripFrame`), so a reversed strip or one split across
+ * runs puts its red on the right physical lights. Returns [] when the wiring
+ * cannot be followed.
+ */
+export function wiringMarkerPhysicalFrame(strips = [], compiledWiring = null, { selectedIds = null, level = WIRING_MARKER_DEFAULT_LEVEL } = {}) {
+  if (!compiledWiring?.ok || !Array.isArray(compiledWiring.pixels) || !compiledWiring.pixels.length) return [];
+  const asked = Number.isFinite(Number(level)) ? Math.round(Number(level)) : WIRING_MARKER_DEFAULT_LEVEL;
+  const value = Math.min(WIRING_MARKER_MAX_LEVEL, Math.max(0, asked));
+  const paint = {
+    white: hex2(value) + hex2(value) + hex2(value),
+    red: hex2(value) + '0000',
+    dim: '000000',
+  };
+  const marks = wiringMarkerColours(strips, { selectedIds });
+  const logical = [];
+  for (const strip of strips || []) for (const mark of marks.get(strip.id) || []) logical.push(paint[mark]);
+  return playbackSlotsInStripFrame(compiledWiring, strips || []).map(source => (source >= 0 ? logical[source] || paint.dim : paint.dim));
+}

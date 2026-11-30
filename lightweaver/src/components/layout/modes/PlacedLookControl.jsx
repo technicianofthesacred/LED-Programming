@@ -7,7 +7,7 @@ import {
   placedLookOnCentre,
   placedLookPhysicalFrame,
 } from '../../../lib/placedLook.js';
-import { createPatternLabPreviewSession } from '../../../lib/patternLabPreviewSession.js';
+import { claimLiveStream, releaseLiveStream, useLiveFrameStream, useLiveStreamOwner } from '../hooks/useLiveFrameStream.js';
 import { useCardStatus } from '../../../hooks/useCardStatus.js';
 import { stripsBoundsCentre } from '../../../lib/mirrorPartners.js';
 import { suggestSymmetry } from '../../../lib/symmetrySuggest.js';
@@ -56,7 +56,6 @@ function nextLookName(assets = []) {
   }
 }
 
-const LIVE_FPS = 18;
 const LIVE_WORDS = {
   starting: 'Putting it on the lights…',
   live: 'On the lights. Drag the frame and the strips follow.',
@@ -70,41 +69,16 @@ const LIVE_WORDS = {
 // Stopping (untick, None, leaving Layout) puts the card's own look back, the
 // same session Pattern Lab's live preview uses.
 function usePlacedLookLive({ enabled, look, strips, compiledWiring, symmetry, host, cardId, projectId }) {
-  const [status, setStatus] = useState(null);
-  const selection = useRef({ host, cardId, projectId });
-  selection.current = { host, cardId, projectId };
-  const transition = useRef(Promise.resolve());
   const latest = useRef({ look, strips, compiledWiring, symmetry });
   latest.current = { look, strips, compiledWiring, symmetry };
   const running = enabled && Boolean(look) && Boolean(compiledWiring?.ok);
-  useEffect(() => {
-    if (!running) return undefined;
-    let cancelled = false;
-    const started = Date.now();
-    const frameNow = () => {
+  return useLiveFrameStream({
+    running, host, cardId, projectId,
+    getFrame: seconds => {
       const now = latest.current;
-      return now.look ? placedLookPhysicalFrame(now.look, now.strips, now.compiledWiring, (Date.now() - started) / 1000, { symmetry: now.symmetry }) : [];
-    };
-    const session = createPatternLabPreviewSession({
-      host: selection.current.host, fps: LIVE_FPS,
-      validateCurrent: () => selection.current.projectId === projectId && selection.current.cardId === cardId,
-      onStateChange: next => { if (!cancelled) setStatus(next); },
-    });
-    const timer = setInterval(() => { session.push(frameNow()); }, Math.round(1000 / LIVE_FPS));
-    void transition.current.then(async () => {
-      if (!cancelled) await session.start(frameNow());
-    }).catch(error => { if (!cancelled) setStatus({ ...session.status(), state: 'error', error }); });
-    return () => {
-      clearInterval(timer);
-      cancelled = true;
-      setStatus({ state: 'stopping' });
-      transition.current = session.stop('user').then(() => setStatus(session.status()))
-        .catch(error => setStatus({ ...session.status(), state: 'error', error }));
-    };
-    // Discovery may find the same card at another address. Keep the session
-    // on its starting address while the paired card and project stay the same.
-  }, [running, cardId, projectId]);
-  return status;
+      return now.look ? placedLookPhysicalFrame(now.look, now.strips, now.compiledWiring, seconds, { symmetry: now.symmetry }) : [];
+    },
+  });
 }
 
 // `uid` keeps the DOM id unique when the control is mounted twice (the Advanced
@@ -133,6 +107,11 @@ export function PlacedLookControl({ strips, hidden = {}, symmetry = null, compil
   const live = usePlacedLookLive({
     enabled: liveWanted && card.connected, look, strips, compiledWiring, symmetry, host: card.host || '', cardId, projectId,
   });
+  // One card shows one stream: the wiring marker's "On the lights" stands this one down.
+  const streamOwner = useLiveStreamOwner();
+  useEffect(() => { if (streamOwner && streamOwner !== 'placed') setLiveWanted(false); }, [streamOwner]);
+  useEffect(() => { if (!liveWanted) releaseLiveStream('placed'); }, [liveWanted]);
+  useEffect(() => () => releaseLiveStream('placed'), []);
   useEffect(() => { if (!look) setLiveWanted(false); }, [look]);
   useEffect(() => { setLiveWanted(false); }, [projectId, cardId]);
   const [recording, setRecording] = useState(null);
@@ -248,7 +227,7 @@ export function PlacedLookControl({ strips, hidden = {}, symmetry = null, compil
             <label className="la-placed-check">
               <input type="checkbox" data-testid="placed-look-live" checked={liveWanted}
                      disabled={!card.connected || !compiledWiring?.ok || live?.state === 'stopping'}
-                     onChange={event => setLiveWanted(event.target.checked)}/>
+                     onChange={event => { if (event.target.checked) claimLiveStream('placed'); setLiveWanted(event.target.checked); }}/>
               Show it on the lights
             </label>
             <p className="la-symmetry-note" role="status" data-testid="placed-look-live-note"

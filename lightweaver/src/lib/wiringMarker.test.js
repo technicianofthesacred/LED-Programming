@@ -1,0 +1,84 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { WIRING_MARKER_MAX_LEVEL, wiringMarkerColours, wiringMarkerPhysicalFrame } from './wiringMarker.js';
+
+const strip = (id, count) => ({ id, pixels: Array.from({ length: count }, (_, x) => ({ x, y: 0 })) });
+const A = strip('a', 5);
+const B = strip('b', 3);
+const C = strip('c', 1);
+
+test('a selected strip is white with red at both ends; the others are dim', () => {
+  const marks = wiringMarkerColours([A, B], { selectedIds: ['a'] });
+  assert.deepEqual(marks.get('a'), ['red', 'white', 'white', 'white', 'red']);
+  assert.deepEqual(marks.get('b'), ['dim', 'dim', 'dim']);
+});
+
+test('a one-pixel strip is red, and a two-pixel strip is red at both', () => {
+  assert.deepEqual(wiringMarkerColours([C], { selectedIds: new Set(['c']) }).get('c'), ['red']);
+  assert.deepEqual(wiringMarkerColours([strip('d', 2)], { selectedIds: ['d'] }).get('d'), ['red', 'red']);
+});
+
+test('with nothing selected every strip shows its cut points', () => {
+  const marks = wiringMarkerColours([A, B], { selectedIds: [] });
+  assert.deepEqual(marks.get('a'), ['red', 'white', 'white', 'white', 'red']);
+  assert.deepEqual(marks.get('b'), ['red', 'white', 'red']);
+  assert.equal(wiringMarkerColours([A, B]).get('b')[1], 'white');
+});
+
+// Physical order a0..a4 then b0..b2, straight through.
+const straight = {
+  ok: true,
+  runs: [{ start: 0, count: 8 }],
+  pixels: [...A.pixels.map((_, i) => ({ stripId: 'a', sourceLed: i })), ...B.pixels.map((_, i) => ({ stripId: 'b', sourceLed: i }))],
+};
+
+test('the physical frame lights the selected strip white and red, the rest off', () => {
+  const frame = wiringMarkerPhysicalFrame([A, B], straight, { selectedIds: ['a'], level: 64 });
+  assert.deepEqual(frame, ['400000', '404040', '404040', '404040', '400000', '000000', '000000', '000000']);
+});
+
+test('a reversed run puts its red on the right physical ends', () => {
+  // One run fed from the far end: physical slot 0 holds the last logical light.
+  const reversed = { ok: true, runs: [{ start: 0, count: 8, reversed: true, playbackReversed: true }], pixels: straight.pixels };
+  const frame = wiringMarkerPhysicalFrame([A, B], reversed, { selectedIds: ['a'], level: 64 });
+  assert.deepEqual(frame, ['000000', '000000', '000000', '400000', '404040', '404040', '404040', '400000']);
+});
+
+test('strips wired in another order than they were drawn light the right slots', () => {
+  const mapped = {
+    ok: true,
+    runs: [],
+    pixels: [{ stripId: 'b', sourceLed: 2 }, { stripId: 'b', sourceLed: 1 }, { stripId: 'b', sourceLed: 0 }, { stripId: 'a', sourceLed: 4 }],
+  };
+  assert.deepEqual(wiringMarkerPhysicalFrame([A, B], mapped, { selectedIds: ['b'], level: 64 }), ['400000', '404040', '400000', '000000']);
+});
+
+test('a strip split across two runs lights both its ends, wherever the pieces sit', () => {
+  // Strip a: LEDs 0-1 go at physical 0-1, then strip b, then LEDs 2-4 at the end.
+  const split = {
+    ok: true,
+    runs: [],
+    pixels: [
+      { stripId: 'a', sourceLed: 0 }, { stripId: 'a', sourceLed: 1 },
+      { stripId: 'b', sourceLed: 0 }, { stripId: 'b', sourceLed: 1 }, { stripId: 'b', sourceLed: 2 },
+      { stripId: 'a', sourceLed: 2 }, { stripId: 'a', sourceLed: 3 }, { stripId: 'a', sourceLed: 4 },
+    ],
+  };
+  const frame = wiringMarkerPhysicalFrame([A, B], split, { selectedIds: ['a'], level: 64 });
+  assert.deepEqual(frame, ['400000', '404040', '000000', '000000', '000000', '404040', '404040', '400000']);
+});
+
+test('the level is clamped and defaults to a quarter', () => {
+  const brightest = wiringMarkerPhysicalFrame([A, B], straight, { selectedIds: ['a'], level: 255 });
+  assert.equal(brightest[1], '606060');
+  assert.equal(WIRING_MARKER_MAX_LEVEL, 96);
+  assert.equal(wiringMarkerPhysicalFrame([A, B], straight, { selectedIds: ['a'], level: 99999 })[0], '600000');
+  assert.equal(wiringMarkerPhysicalFrame([A, B], straight, { selectedIds: ['a'], level: -5 })[1], '000000');
+  assert.equal(wiringMarkerPhysicalFrame([A, B], straight, { selectedIds: ['a'] })[1], '404040');
+});
+
+test('an unusable wiring gives no frame', () => {
+  assert.deepEqual(wiringMarkerPhysicalFrame([A], null), []);
+  assert.deepEqual(wiringMarkerPhysicalFrame([A], { ok: false, pixels: [] }), []);
+});

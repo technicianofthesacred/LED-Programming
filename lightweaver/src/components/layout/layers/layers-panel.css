@@ -212,7 +212,7 @@
 .lyr-tail[data-drop] { box-shadow: inset 0 2px 0 var(--accent-hi); }
 
 /* Illustrator's bottom bar: the layer count on the left, four icon buttons on the right. */
-.lyr-foot { position: sticky; bottom: 0; z-index: 3; display: flex; align-items: center; gap: 2px; height: 30px; padding: 0 6px 0 10px; border-top: 1px solid var(--border-hair); background: var(--bg-panel); }
+.lyr-foot { container-type: inline-size; position: sticky; bottom: 0; z-index: 3; display: flex; align-items: center; gap: 2px; height: 30px; padding: 0 6px 0 10px; border-top: 1px solid var(--border-hair); background: var(--bg-panel); }
 .lyr-foot-count { display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0; color: var(--text-lo); font-size: 11.5px; white-space: nowrap; }
 .lyr-foot-leds { flex: none; width: 64px; height: 22px; padding: 0 5px; border: 1px solid var(--border); border-radius: 3px; background: var(--bg-canvas); color: var(--text-hi); font: 12px var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; appearance: textfield; -moz-appearance: textfield; }
 .lyr-foot-leds::-webkit-outer-spin-button, .lyr-foot-leds::-webkit-inner-spin-button { appearance: none; margin: 0; }
@@ -612,3 +612,18 @@
 @media (pointer: coarse), (max-width: 600px) {
   .ptn-text-button { min-height: 28px; }
 }
+
+/* The output mark on a Wiring header: an icon instead of the words, to save room. */
+.lyr-wire-out { display: inline-flex; align-items: center; flex: 1 1 auto; min-width: 0; padding-left: 2px; color: var(--text-mid); }
+.lyr-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.lyr-wire-out { gap: 4px; }
+.lyr-wire-out .lyr-name { padding-left: 0; }
+
+/* "On the lights" in the Wiring footer: one small checkbox, left of the scissors. */
+.lyr-foot-live { display: inline-flex; flex: none; align-items: center; gap: 4px; margin-right: 2px; color: var(--text-lo); font-size: 11.5px; white-space: nowrap; cursor: pointer; }
+.lyr-foot-live input { margin: 0; accent-color: var(--accent-hi); }
+.lyr-foot-live input:disabled { cursor: not-allowed; }
+.lyr-foot-live:has(input:disabled) { opacity: 0.6; cursor: not-allowed; }
+.lyr-foot-live:has(input:focus-visible) { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
+/* In Arrange the footer is crowded: under this width the label hides and the checkbox keeps its title. */
+@container (max-width: 330px) { .lyr-foot-live-arrange .lyr-foot-live-text { display: none; } }

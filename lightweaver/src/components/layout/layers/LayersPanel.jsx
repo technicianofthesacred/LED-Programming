@@ -24,6 +24,9 @@ import { LayerOptions } from './LayerOptions.jsx';
 import { SwatchOptions } from './SwatchOptions.jsx';
 import { PlacedOptions } from './PlacedOptions.jsx';
 import { LedTotal, NameField, WiringPanel, useTimedMessage } from './WiringPanel.jsx';
+import { useCardStatus } from '../../../hooks/useCardStatus.js';
+import { layoutPhysicalFrame } from '../../../lib/layoutLiveFrame.js';
+import { claimLiveStream, releaseLiveStream, useLiveFrameStream, useLiveStreamOwner } from '../hooks/useLiveFrameStream.js';
 
 // The Layers panel, laid out like Illustrator's.
 //
@@ -89,7 +92,7 @@ const isLayerRef = ref => ref.startsWith('layer:');
 const idOfRef = ref => ref.slice(ref.indexOf(':') + 1);
 const nodeRef = node => (node.stripId ? stripRef(node.stripId) : layerRef(node.id));
 
-export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWiring, onUnlockWiring, onPatternDrop, onPatternLanded }) {
+export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiringLocked, onLockWiring, onUnlockWiring, onPatternDrop, onPatternLanded }) {
   const { projectId, selectStrips, sectionTargets, standaloneController, setStandaloneController, compiledWiring, layoutSymmetry } = useProject();
   const {
     strips, gpioColors, hidden, setHidden, layers: vectorLayers, selStripId, selectedStripIds, selectStrip, toggleStripSel, renameStrip,
@@ -146,6 +149,43 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
   const [treeCollapsed, setTreeCollapsedState] = useState(readLayersCollapsed);
   const setTreeCollapsed = value => { setTreeCollapsedState(value); writeLayersCollapsed(value); };
   const [ledError, showLedError] = useTimedMessage();
+
+  // "On the lights": the real strips show the frame the artwork is drawing, live,
+  // while the owner arranges. Live frames only, never saved, never on by itself;
+  // the card's own look comes back when it stops. These hooks sit before the
+  // Wiring return, so `running` keeps the stream to Arrange.
+  const card = useCardStatus({ enabled: true });
+  const cardId = card.status?.cardId;
+  const [liveWanted, setLiveWanted] = useState(false);
+  const streamOwner = useLiveStreamOwner();
+  const liveNow = useRef({ strips, compiledWiring });
+  liveNow.current = { strips, compiledWiring };
+  const liveAllowed = card.connected && Boolean(compiledWiring?.ok);
+  const live = useLiveFrameStream({
+    running: liveWanted && mode !== 'wiring' && liveAllowed,
+    host: card.host || '', cardId, projectId,
+    getFrame: () => layoutPhysicalFrame(liveFrameRef?.current, liveNow.current.strips, liveNow.current.compiledWiring),
+  });
+  useEffect(() => { if (streamOwner && streamOwner !== 'arrange') setLiveWanted(false); }, [streamOwner]);
+  useEffect(() => { if (!liveWanted) releaseLiveStream('arrange'); }, [liveWanted]);
+  useEffect(() => () => releaseLiveStream('arrange'), []);
+  useEffect(() => { setLiveWanted(false); }, [projectId, cardId]);
+  useEffect(() => { if (mode === 'wiring') setLiveWanted(false); }, [mode]);
+  useEffect(() => { if (liveWanted && !compiledWiring?.ok) setLiveWanted(false); }, [liveWanted, compiledWiring]);
+  useEffect(() => {
+    if (live?.state === 'error') showLedError(`The lights could not follow: ${live.error?.message?.replace(/\.$/, '') || 'the card did not take the stream'}.`);
+  }, [live, showLedError]);
+  const liveReason = !card.connected
+    ? 'Connect the card to see this on the strips.'
+    : !compiledWiring?.ok ? 'The wiring is not complete yet, so the lights cannot follow it.' : '';
+  const switchLive = on => {
+    if (on) {
+      claimLiveStream('arrange');
+      // The lights keep moving only while the preview does: start it, and a pause holds the last frame.
+      if (!previewPlaying) togglePreviewPlaying();
+    }
+    setLiveWanted(on);
+  };
   const panelRef = useRef(null);
 
   // Arrangement tabs. Every tab keeps at least TAB_MIN_PX; tabs that cannot fit go
@@ -1536,6 +1576,16 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
 
       <div className="lyr-foot">
         <LedTotal state={state} testId="layer-total-leds" wrapTestId="layer-totals" onError={showLedError}/>
+        <label className="lyr-foot-live lyr-foot-live-arrange"
+               title={liveReason || (liveWanted
+                 ? 'Live only. The card goes back to its saved look when you turn this off. Pausing the preview holds the lights on the last frame.'
+                 : 'Show what the artwork shows on the real strips, live, while you arrange. Pausing the preview holds the lights on the last frame.')}>
+          <input type="checkbox" data-testid="arrange-live" checked={liveWanted}
+                 aria-label="On the lights"
+                 disabled={Boolean(liveReason) || live?.state === 'stopping'}
+                 onChange={event => switchLive(event.target.checked)}/>
+          <span className="lyr-foot-live-text">On the lights</span>
+        </label>
         <button type="button" className="lyr-icon" data-layer-new data-testid="layer-new" aria-label="New layer" title="New layer"
                 data-drop={drag?.allowed && drag.drop?.kind === 'new' || undefined} onClick={() => newLayer()}>{Icon.plus}</button>
         <button type="button" className="lyr-icon" data-testid="layer-new-sublayer" disabled={!onlyOneLayer}
