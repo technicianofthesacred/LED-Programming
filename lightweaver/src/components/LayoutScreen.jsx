@@ -219,7 +219,7 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
     layoutHistLen, layoutFutLen,
     doUndo, doRedo,
     selLayer, existingStrip,
-    selStripId,
+    selStripId, selectedStripIds,
     pathSel,
     selectedPathDecorations,
     totalLeds,
@@ -435,7 +435,7 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
     sectionFamilies: state.sectionFamilies,
     starterGhost,
     viewBox, computedViewBox, vbScale, svgText, artworkHTML, totalLeds: starterStripsSuppressed ? 0 : totalLeds,
-    selection: { selStripId, selLayer, pathSel, selectedPathDecorations, existingStrip },
+    selection: { selStripId, selectedStripIds, selLayer, pathSel, selectedPathDecorations, existingStrip },
     lightPreview: {
       effectiveShowLight, effectiveGlowMode, glowStdDev, directedGlow,
       showHeat, showLeds, layoutPatternFrame, layoutPreviewError, retryLayoutPreview, stripSamples, stripArrows,
