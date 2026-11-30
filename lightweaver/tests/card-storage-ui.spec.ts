@@ -108,13 +108,16 @@ async function prepareCardHomeInstall(page, cardId: string) {
 test('Settings renders an oversized project and reports exact capacity on save', async ({ page }) => {
   const project = makeOversizedProject();
   capacityErrorForProject(project);
+  const expectedPayloadBytes = 14_374;
+  const capacityBytes = 3_968;
+  const excess = (expectedPayloadBytes - capacityBytes).toLocaleString('en-US');
   const requests: { url: string; method: string }[] = [];
   page.on('request', request => requests.push({ url: request.url(), method: request.method() }));
 
   await gotoSavedProject(page, project, 'settings');
   await expect(page.getByRole('heading', { name: 'Hardware settings', level: 1 })).toBeVisible();
   // Hardware settings reports capacity. The writing control is on Card Setup.
-  await expect(page.getByTestId('card-storage-room')).toHaveText(/^Over the card's room by [\d,]+ bytes; remove a look or a section$/);
+  await expect(page.getByTestId('card-storage-room')).toHaveText(`Over the card's room by ${excess} bytes; remove a look or a section`);
 
   const requestsBefore = requests.length;
   await page.goto('/#screen=card&section=setup&task=install-project&next=patterns');
@@ -126,8 +129,8 @@ test('Settings renders an oversized project and reports exact capacity on save',
   expect(draftBefore.id).toBe(project.id);
   expect(draftBefore.playlist).toHaveLength(project.devices.standaloneController.playlist.length);
   await page.getByTestId('layout-send-to-card').click();
-  await expect(page.locator('.la-card-push-banner')).toHaveText(
-    /Card configuration is 14397 bytes, exceeding the 3968-byte flash storage limit\./,
+  await expect(page.locator('.la-card-push-banner')).toContainText(
+    `Card configuration is ${expectedPayloadBytes} bytes, exceeding the ${capacityBytes}-byte flash storage limit.`,
   );
   const draftAfter = await page.evaluate(() => {
     const draft = JSON.parse(localStorage.getItem('lw_autosave_v3') || '{}');
