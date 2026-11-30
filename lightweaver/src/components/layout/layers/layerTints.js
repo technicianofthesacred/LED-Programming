@@ -1,4 +1,4 @@
-import { flattenGrouping, unsortedStripIds } from '../../../lib/groupings.js';
+import { flattenGrouping, stripIdsIn, unsortedStripIds } from '../../../lib/groupings.js';
 
 // Colour that tells you what plays together. Arrange: one tint per layer, so two
 // strips share a colour only when they sit in the same layer. Wiring: each pin
@@ -11,13 +11,27 @@ export function layerTint(index) {
   return `oklch(0.78 0.105 ${Number(hue.toFixed(2))})`;
 }
 
-export function arrangeTints(grouping, strips) {
+// A layer that holds exactly one GPIO's strips wears that GPIO's colour, so a
+// freshly imported piece (one layer per pin) shows one colour per pin on the
+// tab, the bar and the artwork. Any other layer gets a tint of its own.
+export function arrangeTints(grouping, strips, gpioColors = null) {
   const stripTints = new Map();
   const layerTints = new Map();
+  const pinColor = new Map();
+  for (const group of gpioColors?.groups || []) for (const strip of group.strips) pinColor.set(strip.id, group.color);
+  const used = new Set();
+  const ownPinColor = layer => {
+    const colors = new Set(stripIdsIn(layer).map(id => pinColor.get(id)));
+    if (colors.size !== 1) return null;
+    const [color] = colors;
+    return color && !used.has(color) ? color : null;
+  };
   let n = 0;
   for (const row of flattenGrouping(grouping)) {
     if (row.type === 'layer') {
-      layerTints.set(row.layer.id, layerTint(n));
+      const pin = ownPinColor(row.layer);
+      if (pin) used.add(pin);
+      layerTints.set(row.layer.id, pin || layerTint(n));
       n += 1;
     } else if (!stripTints.has(row.stripId)) {
       stripTints.set(row.stripId, layerTints.get(row.parentId) || LOOSE_TINT);

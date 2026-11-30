@@ -523,7 +523,7 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
   const stripTints = useMemo(() => {
     if (!tintsActive) return null;
     if (layersMode === 'wiring') return wiringTints(state.gpioColors);
-    return arrangeTints(activeGrouping(groupings), strips).stripTints;
+    return arrangeTints(activeGrouping(groupings), strips, state.gpioColors).stripTints;
   }, [tintsActive, layersMode, state.gpioColors, groupings, strips]);
   const canvasStrips = starterStripsSuppressed ? [] : strips;
   const canvasProps = {

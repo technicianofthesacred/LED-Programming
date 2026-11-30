@@ -242,7 +242,7 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
 
   // The tree, flattened once: where each node sits, and which rows show.
   const rows = useMemo(() => flattenGrouping(grouping), [grouping]);
-  const tints = useMemo(() => arrangeTints(grouping, strips), [grouping, strips]);
+  const tints = useMemo(() => arrangeTints(grouping, strips, gpioColors), [grouping, strips, gpioColors]);
   // The separately playing parts: players, strips with their own look, and strips in no layer. A card plays about 12.
   const partsMap = useMemo(() => compileGroupingMap(resolved, strips), [resolved, strips]);
   const partsPlaying = partsMap.players.length + partsMap.stripPlayers.length
