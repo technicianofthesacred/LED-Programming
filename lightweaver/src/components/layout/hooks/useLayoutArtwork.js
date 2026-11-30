@@ -27,7 +27,7 @@ export function useLayoutArtwork(ctx, { getLedCount }) {
     pathSel, pathSelName,
     selLayer,
     nextColor, makeStrip, scrollToStrip, stripGroupMember,
-    wiring, wiringCard, standaloneController, mapArtworkStrips,
+    wiring, wiringCard, standaloneController, mapArtworkStrips, gpioColors,
   } = ctx;
 
   // Layer panel expand + drag state (ephemeral view state — stays local)
@@ -40,8 +40,8 @@ export function useLayoutArtwork(ctx, { getLedCount }) {
   // ── Inline SVG artwork ─────────────────────────────────────────────────────
   const artworkHTML = useMemo(() => {
     if (!svgText || !layers.length) return null;
-    return layers.map(layerArtworkMarkup).join('');
-  }, [svgText, layers]);
+    return layers.map(layer => layerArtworkMarkup(layer, gpioColors)).join('');
+  }, [svgText, layers, gpioColors]);
 
   const readDraggedStripIds = (e) => {
     try {

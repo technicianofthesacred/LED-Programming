@@ -431,7 +431,7 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
   const canvasStrips = starterStripsSuppressed ? [] : strips;
   const canvasProps = {
     refs: { svgRef, artworkRef, vpRef, spaceRef, stripDragSuppressClickRef },
-    strips: canvasStrips, layers, hidden,
+    strips: canvasStrips, layers, hidden, gpioColors: state.gpioColors,
     sectionFamilies: state.sectionFamilies,
     starterGhost,
     viewBox, computedViewBox, vbScale, svgText, artworkHTML, totalLeds: starterStripsSuppressed ? 0 : totalLeds,

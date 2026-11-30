@@ -198,6 +198,67 @@ async function savedWires(page: Page) {
   });
 }
 
+test('shows a GPIO color family with distinct strip shades after importing layered SVG', async ({ page }, testInfo) => {
+  await mapSvg(page);
+  const names = ['Front · Path 1', 'Front · Path 2', 'Front · Path 3', 'Back'];
+  const ids = await Promise.all(names.map(name => stripId(page, name)));
+  const readColor = (value: string) => {
+    const match = /^oklch\(([\d.]+)(%?) ([\d.]+) ([\d.]+)\)$/.exec(value.trim());
+    if (!match) throw new Error(`Expected an OKLCH strip color, got ${value}`);
+    return { lightness: Number(match[1]) / (match[2] ? 100 : 1), hue: Number(match[4]) };
+  };
+  const expectStripColors = async (pins: number[]) => {
+    return Promise.all(ids.map(async (id, index) => {
+      const group = page.getByTestId(`gpio-group-${pins[index]}`);
+      const row = group.locator(`.la-strip-item[data-strip-id="${id}"] .layer-name`);
+      await expect(row).toHaveText(names[index]);
+      const rail = page.locator(`[data-strip-identity="${id}"]`);
+      const stroke = await rail.evaluate(el => getComputedStyle(el).stroke);
+      await expect(row).toHaveCSS('color', stroke);
+      await expect(page.getByTestId(`strip-led-${id}-0`).locator('circle').first()).toHaveCSS('fill', stroke);
+      return readColor(stroke);
+    }));
+  };
+
+  const [first, second, third, back] = await expectStripColors([16, 16, 16, 17]);
+  expect(first.hue).toBeGreaterThan(115);
+  expect(first.hue).toBeLessThan(165);
+  expect(second.hue).toBe(first.hue);
+  expect(third.hue).toBe(first.hue);
+  expect(first.lightness).toBeGreaterThan(second.lightness);
+  expect(second.lightness).toBeGreaterThan(third.lightness);
+  expect(back.hue).toBeGreaterThan(280);
+  expect(back.hue).toBeLessThan(325);
+  for (const [pin, hue] of [[16, first.hue], [17, back.hue]]) {
+    const group = page.getByTestId(`gpio-group-${pin}`);
+    const groupColor = await group.evaluate(el => getComputedStyle(el).getPropertyValue('--gpio-tint'));
+    expect(readColor(groupColor).hue).toBe(hue);
+  }
+
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.la-strip-row.sel')).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath('gpio-colors-desktop.png') });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expectStripColors([16, 16, 16, 17]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2)).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath('gpio-colors-mobile.png'), fullPage: true });
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.getByRole('button', { name: 'Change pin for Front · Path 2', exact: true }).click();
+  await page.getByRole('combobox', { name: 'GPIO output', exact: true }).selectOption('18');
+  const reassigned = await expectStripColors([18, 18, 18, 17]);
+  expect(reassigned[0].hue).not.toBe(first.hue);
+  expect(reassigned[1].hue).toBe(reassigned[0].hue);
+  expect(reassigned[2].hue).toBe(reassigned[0].hue);
+  expect(reassigned[3]).toEqual(back);
+  await expect.poll(() => savedWires(page)).toEqual([
+    { pin: 18, strips: ids.slice(0, 3) },
+    { pin: 17, strips: ids.slice(3) },
+  ]);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  expect(await expectStripColors([18, 18, 18, 17])).toEqual(reassigned);
+});
+
 test('maps disconnected SVG shapes to one GPIO per layer and edits their physical order on canvas', async ({ page }) => {
   await mapSvg(page);
   await expect(page.locator('path[data-strip-path]')).toHaveCount(4, { timeout: 4000 });

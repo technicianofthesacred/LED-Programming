@@ -20,6 +20,7 @@ import { setSymmetryFold } from '../../../lib/pieceSymmetry.js';
 import { suggestSymmetry, symmetryAxisLine, symmetryStripPlaces, worthOffering } from '../../../lib/symmetrySuggest.js';
 import { connectedFamilyForStrip } from '../../../lib/connectedSections.js';
 import { sideTint } from '../shared/sideTints.js';
+import { schematicStripColor } from '../shared/gpioColors.js';
 import { stripsBoundsCentre } from '../../../lib/mirrorPartners.js';
 import { symmetryEchoes } from '../../../lib/symmetryTurns.js';
 import { requestSymmetryReveal, setSymmetryFocus, useMirrorEchoFocus, usePlacedLookPreview, useSymmetryFocus } from './mirrorEcho.js';
@@ -105,7 +106,7 @@ function SymmetryFocusCard({ fold, fits, dealt = false, moved, onDone, onPulse, 
 
 export function LayoutCanvas({
   refs,
-  strips, layers, hidden, sectionFamilies = [],
+  strips, layers, hidden, gpioColors, sectionFamilies = [],
   starterGhost = null,
   viewBox, computedViewBox, vbScale, svgText, artworkHTML, totalLeds,
   selection,
@@ -127,6 +128,9 @@ export function LayoutCanvas({
   const symmetry = layoutSymmetry || null;
   const mirrorFocusId = useMirrorEchoFocus();
   const sidePlaces = useMemo(() => symmetryStripPlaces(symmetry), [symmetry]);
+  const schematicColors = useMemo(() => new Map(
+    strips.map(strip => [strip.id, schematicStripColor(strip, gpioColors)]),
+  ), [strips, gpioColors]);
   const axisLine = useMemo(() => symmetryAxisLine(symmetry, strips.filter(strip => !hidden[strip.id])), [symmetry, strips, hidden]);
   const {
     effectiveShowLight: lightShown, effectiveGlowMode, glowStdDev, directedGlow,
@@ -160,6 +164,15 @@ export function LayoutCanvas({
     firstLedPicker, onFirstLedPick,
     kaleidoscopeEditor, onKaleidoscopeLedPick, onKaleidoscopeSelectPoint,
   } = wire;
+  function restingColor(stripId, ledIndex) {
+    const routes = gpioColors.stripColors.get(stripId);
+    if (routes?.length > 1) {
+      const route = routes.find(({ runs }) => runs.some(({ source }) =>
+        ledIndex >= Math.min(source.from, source.to) && ledIndex <= Math.max(source.from, source.to)));
+      if (route) return route.color;
+    }
+    return schematicColors.get(stripId);
+  }
   const selectedPhysicalRun = wiring?.runs?.find(run => run.id === selectedWiringRunId);
   const selectedPhysicalStrip = strips.find(strip => strip.id === selectedPhysicalRun?.source?.stripId);
   const selectedClosedStrip = strips.find(strip => strip.id === selStripId && (strip.closed || strip.isClosed) && !hidden[strip.id]);
@@ -489,7 +502,7 @@ export function LayoutCanvas({
                  dangerouslySetInnerHTML={{ __html: artworkHTML }}/>
             )}
             {showSvgWiring && svgWireGeometry?.jumpers.length > 0 &&
-              <SvgJumperLines jumpers={svgWireGeometry.jumpers} selected={selStripId}/>}
+              <SvgJumperLines jumpers={svgWireGeometry.jumpers} selected={selStripId} runColors={gpioColors.runColors}/>}
 
             {/* ── Coverage heat map ── */}
             {showHeat && (
@@ -512,7 +525,7 @@ export function LayoutCanvas({
                 : [{ id: selLayer.layerId, d: selLayer.pathData }];
               return glowPaths.filter(p => p.d).map(p => (
                 <g key={p.id} style={{ pointerEvents: 'none' }}>
-                  <path d={p.d} stroke={selLayer._color} strokeWidth="2" strokeOpacity={0.5} fill="none" strokeLinecap="round"/>
+                  <path d={p.d} stroke={gpioColors.pathColors.get(p.id) || gpioColors.layerColors.get(selLayer.layerId) || selLayer._color} strokeWidth="2" strokeOpacity={0.5} fill="none" strokeLinecap="round"/>
                   <path d={p.d} stroke="oklch(0.553 0.109 56)" strokeWidth="7" strokeOpacity={0.14} fill="none" strokeLinecap="round"/>
                   <path d={p.d} stroke="oklch(0.615 0.112 57)" strokeWidth="3" strokeOpacity={0.6} fill="none" strokeLinecap="round"/>
                   <path d={p.d} stroke="white"   strokeWidth="1"  strokeOpacity={0.85} fill="none" strokeLinecap="round"/>
@@ -653,13 +666,10 @@ export function LayoutCanvas({
               const isHid = !!hidden[s.id];
               const isMoving = movingStripIds.includes(s.id);
               const stripFrame = layoutPatternFrame.get(s.id);
-              // Schematic at rest = warm identity color; only let the (possibly
-              // cool) pattern frame tint the strand when light preview is on.
-              const stripColor = effectiveShowLight ? rgbCss(stripFrame, s.color) : (s.color || 'var(--accent)');
+              const stripColor = effectiveShowLight ? rgbCss(stripFrame, s.color) : schematicColors.get(s.id);
               // Identity colors keep adjacent physical sections distinguishable
               // even when their LED dots are too small to resolve.
-              // With sides, a strip at rest wears its side's colour (the same one the
-              // list's Side groups use); strips on their own keep their own colour.
+              // The symmetry view uses the side tint for its flow labels and rails.
               const sideOfStrip = !isHid && !effectiveShowLight && symmetry && mode === 'draw' ? sidePlaces.get(s.id) : null;
               const railColor = isHid
                 ? 'oklch(40% 0.01 75)'
@@ -786,7 +796,7 @@ export function LayoutCanvas({
                     <polyline
                       points={pointsAttr(segment.points)}
                       className="lw-wire-canvas-segment"
-                      style={{ '--wire-color': segment.color }}
+                      style={{ '--wire-color': gpioColors.runColors.get(segment.id) || segment.color }}
                     />
                     {segment.linked && Number.isFinite(segment.order) && (
                       <g className="lw-route-badge">
@@ -872,8 +882,9 @@ export function LayoutCanvas({
                   {s.pixels.map((px, i) => {
                     const ledFrame = layoutPatternFrame.get(s.id)?.leds?.[i];
                     const selected = selectedStripIdSet.has(s.id);
-                    // Warm identity color at rest; pattern-driven tint only when lit.
-                    const ledColor = effectiveShowLight ? ledCssColor(ledFrame, litActive ? PLACED_DARK_LED : (s.color || 'oklch(58% 0.04 70)')) : (s.color || 'oklch(58% 0.04 70)');
+                    const ledColor = effectiveShowLight
+                      ? ledCssColor(ledFrame, litActive ? PLACED_DARK_LED : (s.color || 'oklch(58% 0.04 70)'))
+                      : restingColor(s.id, i);
                     // Keep unlit LEDs clearly visible so the strip's pixels are countable at rest.
                     const shellOpacity = Math.max(selected ? 0.95 : 0.62, restingLedAlpha(ledFrame, { selected }));
                     const coreOpacity = activeLedCoreAlpha(ledFrame, { selected });
@@ -908,8 +919,9 @@ export function LayoutCanvas({
                   {s.pixels.map((px, i) => {
                     const ledFrame = layoutPatternFrame.get(s.id)?.leds?.[i];
                     const selected = selectedStripIdSet.has(s.id);
-                    // Warm identity color at rest; pattern-driven tint only when lit.
-                    const ledColor = effectiveShowLight ? ledCssColor(ledFrame, litActive ? PLACED_DARK_LED : (s.color || 'oklch(58% 0.04 70)')) : (s.color || 'oklch(58% 0.04 70)');
+                    const ledColor = effectiveShowLight
+                      ? ledCssColor(ledFrame, litActive ? PLACED_DARK_LED : (s.color || 'oklch(58% 0.04 70)'))
+                      : restingColor(s.id, i);
                     const coreOpacity = activeLedCoreAlpha(ledFrame, { selected });
                     const restOpacity = Math.max(selected ? 0.8 : 0.5, restingLedAlpha(ledFrame, { selected }));
                     return (
@@ -1095,7 +1107,7 @@ export function LayoutCanvas({
               const partName = canvasStripLabel(s, sectionFamilies);
               const place = symmetry && mode === 'draw' ? sidePlaces.get(s.id) : null;
               const number = place ? place.position : strips.findIndex(item => item.id === s.id) + 1;
-              const tint = place ? sideTint(place.sideIndex) : s.color;
+              const tint = place ? sideTint(place.sideIndex) : schematicColors.get(s.id);
               const label = place
                 ? `${partName} · ${place.label}, ${place.position} of ${place.count} · ${s.pixelCount} LEDs`
                 : `${partName} · ${s.pixelCount} LEDs`;
@@ -1193,7 +1205,7 @@ export function LayoutCanvas({
                 <g key={s.id + '-arrow'} style={{ pointerEvents: 'none' }} opacity={isSel ? 1 : 0.55}>
                   <polygon
                     points={`${arrow.tip.x},${arrow.tip.y} ${arrow.left.x},${arrow.left.y} ${arrow.right.x},${arrow.right.y}`}
-                    fill={s.color} opacity={0.9}/>
+                    fill={schematicColors.get(s.id)} opacity={0.9}/>
                   <circle cx={arrow.start.x} cy={arrow.start.y} r={vbScale * 4} fill="oklch(0.745 0.095 150)" opacity={0.9}/>
                 </g>
               );
@@ -1243,7 +1255,7 @@ export function LayoutCanvas({
             )}
 
             {showSvgWiring && !isEditingGesture && !focusActive && svgWireGeometry?.ports.size > 0 &&
-              <SvgWirePorts ports={svgWireGeometry.ports} selected={selStripId} source={svgWireSource}
+              <SvgWirePorts ports={svgWireGeometry.ports} selected={selStripId} source={svgWireSource} runColors={gpioColors.runColors}
                             scale={annotationScale} bounds={labelBounds} onPort={activateSvgWirePort}/>}
 
             {/* ── Draw mode ghost ── */}

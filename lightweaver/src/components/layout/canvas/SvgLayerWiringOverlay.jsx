@@ -1,16 +1,16 @@
 import './svg-layer-wiring.css';
 
-export function SvgJumperLines({ jumpers, selected }) {
+export function SvgJumperLines({ jumpers, selected, runColors }) {
   return <g aria-hidden="true" pointerEvents="none">
     {jumpers.map(({ from, to }) => <line key={`${from.runId}:${to.runId}`}
       className={from.stripId === selected || to.stripId === selected ? 'la-svg-jumper is-selected' : 'la-svg-jumper'}
       data-svg-jumper="" data-from-strip-id={from.stripId} data-to-strip-id={to.stripId}
       x1={from.out.x} y1={from.out.y} x2={to.in.x} y2={to.in.y}
-      vectorEffect="non-scaling-stroke"/>)}
+      style={{ '--gpio-tint': runColors.get(to.runId) }} vectorEffect="non-scaling-stroke"/>)}
   </g>;
 }
 
-export function SvgWirePorts({ ports, selected, source, scale, bounds, onPort }) {
+export function SvgWirePorts({ ports, selected, source, scale, bounds, onPort, runColors }) {
   const strips = [...ports.values()];
   const counts = new Map();
   for (const strip of strips) {
@@ -43,6 +43,7 @@ export function SvgWirePorts({ ports, selected, source, scale, bounds, onPort })
           Math.min(preferredY, (bounds.y + bounds.h - point.y) / scale - 13));
         return <g key={`${strip.stripId}:${port}`}
           className={`la-svg-wire-port${isSource || isTarget ? ' is-ready' : ''}`}
+          style={{ '--gpio-tint': runColors.get(strip.runId) }}
           data-svg-wire-port={port} data-strip-id={strip.stripId}
           tabIndex="0" role="button" aria-label={`${strip.name} ${port.toUpperCase()}`}
           aria-pressed={port === 'out' ? isSource : undefined}
