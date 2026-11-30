@@ -2782,7 +2782,9 @@ test('HTTPS Studio keeps a blank replacement card config-only across an ambiguou
       runtimePackage: Record<string, unknown>,
       options: Record<string, unknown>,
     ) => {
-      (window as any).__blankProductionPath.capturedPush = structuredClone({ runtimePackage, options });
+      (window as any).__blankProductionPath.capturedPush = structuredClone({
+        runtimePackage, options, messageOffset: messageTypes.length,
+      });
       return cardPushClient.pushConfigToCard(runtimePackage, options);
     };
 
@@ -2870,6 +2872,7 @@ test('HTTPS Studio keeps a blank replacement card config-only across an ambiguou
       configsSent,
       authorityAfterRestore,
       capturedPush: fixture.capturedPush,
+      pushOffset: fixture.capturedPush.messageOffset - start,
       expectedFreshEvidence: fixture.expectedFreshEvidence,
       recoveryCleared,
       replacement,
@@ -2884,8 +2887,9 @@ test('HTTPS Studio keeps a blank replacement card config-only across an ambiguou
   expect(productionPath.capturedPush.options.cardEvidence).toEqual(productionPath.expectedFreshEvidence);
   expect(productionPath.types).not.toContain('wiring-candidate');
   const configIndex = productionPath.types.indexOf('config');
-  expect(configIndex).toBeGreaterThanOrEqual(0);
-  expect(productionPath.types.slice(0, configIndex)).not.toContain('firmware-info');
+  expect(productionPath.pushOffset).toBeGreaterThanOrEqual(0);
+  expect(configIndex).toBeGreaterThanOrEqual(productionPath.pushOffset);
+  expect(productionPath.types.slice(productionPath.pushOffset, configIndex)).not.toContain('firmware-info');
   expect(productionPath.types.slice(configIndex + 1)).toContain('firmware-info');
   expect(productionPath.recoveryCleared).toBe(true);
   expect(productionPath.replacement).toMatchObject({ ok: true, state: 'retargeted' });
