@@ -595,3 +595,20 @@
 @media (prefers-reduced-motion: no-preference) {
   .lyr-row[data-held="true"], .ptn-swatch[data-held="true"] { transform: scale(1.02); transition: transform 120ms ease-out; }
 }
+
+/* Placed look: its own swatch line under Recent, the status line that stands
+   where the preview strip is, and the options box that sits over the side panel. */
+.ptn-placed-row { border-top: 1px solid var(--border-hair); }
+.ptn-swatch.is-placed { background-size: 100% 100%; }
+.ptn-placed-status { display: block; }
+.ptn-placed-fill { width: 100%; height: 100%; }
+.ptn-placed-buttons { position: absolute; right: 4px; top: 50%; z-index: 1; display: flex; gap: 3px; transform: translateY(-50%); }
+.ptn-text-button { min-height: 18px; padding: 0 7px; border: 0; border-radius: 3px; background: color-mix(in oklch, var(--bg-canvas) 78%, transparent); color: var(--text-hi); font-size: 11.5px; line-height: 1.3; }
+.ptn-text-button:hover { background: var(--bg-elev-2); }
+.ptn-text-button:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
+.lopt[data-placement="side"] { inset: 8px 8px auto auto; margin: 0; max-height: calc(100dvh - 16px); }
+.lopt[data-placement="side"]::backdrop { background: transparent; }
+.lopt-placed-body .la-placed { margin: 8px 12px 10px; }
+@media (pointer: coarse), (max-width: 600px) {
+  .ptn-text-button { min-height: 28px; }
+}

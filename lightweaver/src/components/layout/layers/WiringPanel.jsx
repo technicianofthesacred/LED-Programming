@@ -173,7 +173,7 @@ function PinOptions({ pin, strips, actionsRef, locked, onClose, onApplied }) {
   );
 }
 
-export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSplit, onOpenOptions }) {
+export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSplit, onCombine, onOpenOptions }) {
   const {
     strips, gpioColors, hidden, setHidden, selStripId, selectedStripIds, selectStrip, toggleStripSel, renameStrip,
   } = state;
@@ -396,6 +396,18 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
                     title={reason || 'Split the selected strip in two. Then type the pixels for each half.'}
                     onClick={() => { const message = onSplit?.(only); if (message) showMessage(message); }}>
               <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="4" cy="4.500" r="1.800"/><circle cx="4" cy="11.500" r="1.800"/><path d="M5.500 5.500 13.500 12M5.500 10.500 13.500 4"/></svg>
+            </button>
+          );
+        })()}
+        {selectedIds.size >= 2 && (() => {
+          const picked = [...selectedIds];
+          const info = actions.combineInfo?.(picked) || { can: false, reason: 'Combine is not ready yet' };
+          const reason = locked ? 'Unlock wiring to combine strips' : info.can ? '' : info.reason;
+          return (
+            <button type="button" className="btn" data-testid="wire-combine" disabled={Boolean(reason)}
+                    title={reason || 'Combine the selected strips into one strip'}
+                    onClick={() => { const message = onCombine?.(picked); if (message) showMessage(message); refresh(); }}>
+              Combine
             </button>
           );
         })()}
