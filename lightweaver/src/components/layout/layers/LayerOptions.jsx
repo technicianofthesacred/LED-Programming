@@ -200,6 +200,7 @@ export function LayerOptions({
 }) {
   const dialogRef = useRef(null);
   const [error, setError] = useState('');
+  const [sections, setSections] = useState('2');
   // The card actions read the project as it is now. After one runs, ask for a
   // fresh read now and again next frame, since the project state lands later.
   const [, setTick] = useState(0);
@@ -260,6 +261,34 @@ export function LayerOptions({
   const flip = isLayer ? null : actions.flipInfo?.(strip.id) || { flipped: false, reason: '' };
   const splitReason = isLayer ? '' : actions.splitReason?.(strip.id) || '';
   const densityScope = isLayer ? '' : actions.densityScope?.(strip.id) || '';
+  const divideInfo = isLayer ? null : actions.divideInfo?.(strip.id) || { can: false, reason: '', max: 2 };
+  const divideMax = divideInfo ? Math.max(2, divideInfo.max || 2) : 2;
+  const divideValue = Math.min(divideMax, Math.max(2, Math.trunc(Number(sections)) || 2));
+  const divideStrip = () => {
+    const made = actions.divide?.(strip.id, divideValue);
+    if (!made || made.error) { setError(made?.error || 'This strip could not be divided.'); refresh(); return; }
+    setError('');
+    // Each new section sits right after the one before it, in every arrangement.
+    update(current => made.ids.reduce((state, id, index) => insertStripAfter(state, index ? made.ids[index - 1] : strip.id, id), current));
+    refresh();
+  };
+  const firstLight = () => {
+    const message = actions.startFirstLightPick?.(strip.id);
+    if (message) { setError(message); refresh(); return; }
+    dialogRef.current?.close();
+  };
+  const duplicateStrip = () => {
+    const id = actions.duplicate?.(strip.id);
+    if (!id) { setError('This strip could not be duplicated.'); refresh(); return; }
+    setError('');
+    update(current => insertStripAfter(current, strip.id, id));
+    refresh();
+  };
+  const removeReason = isLayer ? '' : actions.removeInfo?.(strip.id) || '';
+  const removeStrip = () => {
+    if (!actions.remove?.(strip.id)) { setError(removeReason || 'This strip could not be removed.'); refresh(); return; }
+    dialogRef.current?.close();
+  };
   const split = () => {
     const made = actions.split?.(strip.id);
     if (!made) { setError(splitReason || 'This strip could not be split.'); refresh(); return; }
@@ -385,6 +414,35 @@ export function LayerOptions({
               <button type="button" className="btn" data-testid="lopt-split" disabled={wiringLocked || Boolean(splitReason)} title={splitReason || 'Makes a second strip from the far half'} onClick={split}>Split in two</button>
             </div>
             {splitReason && <p className="lopt-help">{splitReason}</p>}
+          </div>
+        )}
+        {!isLayer && (
+          <div className="lopt-section" data-testid="lopt-strip-section">
+            <div className="lopt-grid">
+              <label className="lopt-label" htmlFor="lopt-divide-count">Divide into</label>
+              <span className="lopt-density">
+                <span className="lopt-buttons">
+                  <input id="lopt-divide-count" className="lopt-input lopt-number" type="number" min="2" max={divideMax} step="1" inputMode="numeric"
+                         data-testid="lopt-divide-count" aria-label="Number of sections" value={sections}
+                         disabled={wiringLocked || !divideInfo.can}
+                         onFocus={event => event.target.select()} onChange={event => setSections(event.target.value)}
+                         onBlur={() => setSections(String(divideValue))}
+                         onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); } }}/>
+                  <span>sections</span>
+                  <button type="button" className="btn" data-testid="lopt-divide" disabled={wiringLocked || !divideInfo.can}
+                          title={divideInfo.reason || 'Divide this strip into equal connected sections'} onClick={divideStrip}>Divide</button>
+                </span>
+                {divideInfo.reason && <span className="lopt-help" data-testid="lopt-divide-reason">{divideInfo.reason}</span>}
+              </span>
+            </div>
+            <div className="lopt-buttons">
+              <button type="button" className="btn" data-testid="lopt-first-light" disabled={wiringLocked} onClick={firstLight}>Set first light</button>
+              <button type="button" className="btn" data-testid="lopt-duplicate-strip" onClick={duplicateStrip}>Duplicate strip</button>
+              <button type="button" className="btn danger" data-testid="lopt-remove-strip" disabled={wiringLocked || Boolean(removeReason)}
+                      title={removeReason || 'Remove this strip'} onClick={removeStrip}>Remove strip</button>
+            </div>
+            <p className="lopt-help">Then click the LED that should be number 1.</p>
+            {removeReason && <p className="lopt-help">{removeReason}.</p>}
           </div>
         )}
 

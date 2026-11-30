@@ -11,6 +11,10 @@ import { mirrorNeedsFlip } from '../../../lib/mirrorDirection.js';
 import { splitHalves } from '../../../lib/mirrorHalves.js';
 import { REAL_PATTERN_BY_ID } from '../../../v3/v3-data.js';
 import { svgLayerStripId } from '../../../lib/svgLayerWiring.js';
+import { parsedVb } from '../../../lib/layoutGeometry.js';
+import { isPlacedSwatchOn, placedFitStrips, placedLookFromSwatch } from '../../../lib/placedSwatches.js';
+import { setPlacedLookPreview, usePlacedLookPreview } from '../canvas/mirrorEcho.js';
+import { getLookDesigner, setLookDesigner } from '../canvas/lookDesignerStore.js';
 import { schematicStripColor } from '../shared/gpioColors.js';
 import { useGroupings } from '../hooks/useGroupings.js';
 import { arrangeTints } from './layerTints.js';
@@ -18,6 +22,7 @@ import { usePointerDrag, startTouchHold } from './usePointerDrag.js';
 import { PatternPanel, patternGradient, useRecentPatterns } from './PatternPanel.jsx';
 import { LayerOptions } from './LayerOptions.jsx';
 import { SwatchOptions } from './SwatchOptions.jsx';
+import { PlacedOptions } from './PlacedOptions.jsx';
 import { LedTotal, NameField, WiringPanel, useTimedMessage } from './WiringPanel.jsx';
 
 // The Layers panel, laid out like Illustrator's.
@@ -85,7 +90,7 @@ const idOfRef = ref => ref.slice(ref.indexOf(':') + 1);
 const nodeRef = node => (node.stripId ? stripRef(node.stripId) : layerRef(node.id));
 
 export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWiring, onUnlockWiring, onPatternDrop, onPatternLanded }) {
-  const { projectId, selectStrips, sectionTargets, standaloneController, setStandaloneController } = useProject();
+  const { projectId, selectStrips, sectionTargets, standaloneController, setStandaloneController, compiledWiring, layoutSymmetry } = useProject();
   const {
     strips, gpioColors, hidden, setHidden, layers: vectorLayers, selStripId, selectedStripIds, selectStrip, toggleStripSel, renameStrip,
     previewPlaying, togglePreviewPlaying, enableLightPreview,
@@ -113,6 +118,8 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
   const [renaming, setRenaming] = useState(null); // { kind: 'strip' | 'layer' | 'grouping', id }
   const [optionsTarget, setOptionsTarget] = useState(null); // { kind: 'layer' | 'strip', id }
   const [editingSwatch, setEditingSwatch] = useState(null); // a swatch id while Swatch options is open
+  const [editingPlaced, setEditingPlaced] = useState(false); // while Placed look options is open
+  const placedLook = usePlacedLookPreview();
   const key = closedKey(projectId, grouping.id);
   const [closedStore, setClosedStore] = useState(() => ({ key, set: readClosed(key) }));
   const closed = closedStore.key === key ? closedStore.set : readClosed(key);
@@ -236,9 +243,10 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
   }, [menu]); // eslint-disable-line react-hooks/exhaustive-deps
   const focusAfterRef = useRef(null);
   const focusSwatchAfter = useRef(null);
+  const focusPlacedAfter = useRef(null); // a placed swatch id, or 'edit', to focus once Placed look options closes
   // A pattern swatch dragged from the Pattern panel onto a row, and the rows whose pattern just landed.
   const [recent, pushRecent] = useRecentPatterns();
-  const [swatchDrag, setSwatchDrag] = useState(null); // { swatchId, label, gradient, x, y, rowRef, effective, also }
+  const [swatchDrag, setSwatchDrag] = useState(null); // { swatchId, label, gradient, placed, x, y, rowRef, effective, also }
   const [landed, setLanded] = useState({}); // ref -> { phase, gradient }, for LANDED_MS
   const swatchPending = useRef(null);
   const swatchSuppressClick = useRef(false);
@@ -362,6 +370,16 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
     if (!id || editingSwatch) return;
     focusSwatchAfter.current = null;
     panelRef.current?.querySelector(`[data-swatch-id="${id}"]`)?.focus();
+  });
+
+  // Escape or Done in Placed look options hands focus back to the swatch or the Edit button that opened it.
+  useEffect(() => {
+    const id = focusPlacedAfter.current;
+    if (!id || editingPlaced) return;
+    focusPlacedAfter.current = null;
+    const panel = panelRef.current;
+    const target = id === 'edit' ? panel?.querySelector('[data-testid="placed-edit"]') : panel?.querySelector(`[data-testid="placed-swatch-${id}"]`);
+    (target || panel?.querySelector('[data-testid^="placed-swatch-"]'))?.focus();
   });
 
   useEffect(() => {
@@ -913,8 +931,8 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
 
   // Plays the landing animation on these rows. A second landing on the same row
   // swaps the animation name (a / b), so it restarts even inside the first one.
-  const land = (refs, swatchId) => {
-    const gradient = gradientOfSwatch(swatchId);
+  const land = (refs, swatchId, gradientOverride) => {
+    const gradient = gradientOverride || gradientOfSwatch(swatchId);
     if (!gradient) return;
     setLanded(current => {
       const next = { ...current };
@@ -1017,6 +1035,41 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
     const also = effective.kind === 'layer' ? landingRefsOf(effective).filter(other => other !== ref) : [];
     return { rowRef: ref, effective, also, stripIds: stripIdsOfEffective(effective) };
   };
+  // The placed look: a movable frame over the artwork, not a layer's look. A
+  // swatch click or drop turns it on, fitted to the strips it was aimed at.
+  const placedFitIds = () => {
+    if (liveLayerSel.length) return [...new Set(liveLayerSel.flatMap(id => stripIdsIn(findLayer(grouping, id))))];
+    return [...selectedIds].filter(id => stripById.has(id));
+  };
+  const placePlaced = (swatch, { ids = null, refit = false } = {}) => {
+    const fit = placedFitStrips({ strips, hidden, targetIds: ids ?? placedFitIds() });
+    // The look designer and a placed look both colour the LEDs: the later one wins.
+    if (getLookDesigner().look) setLookDesigner(null);
+    setPlacedLookPreview(placedLookFromSwatch(placedLook, swatch, fit, { refit }));
+  };
+  const placedToggled = swatch => {
+    if (isPlacedSwatchOn(placedLook, swatch)) setPlacedLookPreview(null);
+    else placePlaced(swatch);
+  };
+  // A double-click is two clicks first, which leave it off: turn it on, then open its options.
+  const placedEdited = swatch => {
+    if (!isPlacedSwatchOn(placedLook, swatch)) placePlaced(swatch);
+    focusPlacedAfter.current = swatch.id;
+    setEditingPlaced(true);
+  };
+  const openPlacedOptions = () => { focusPlacedAfter.current = 'edit'; setEditingPlaced(true); };
+  const closePlacedOptions = () => setEditingPlaced(false);
+  const dropPlaced = (hit, swatch) => {
+    placePlaced(swatch, { ids: hit.stripIds, refit: true });
+    land(landingRefsOf(hit.effective), null, swatch.gradient);
+    if (hit.effective.kind === 'layer') selectLayer(hit.effective.id, false); else selectStripRow(hit.effective.id, false);
+  };
+  const artworkCentre = useMemo(() => {
+    if (!state.svgText || !state.viewBox) return null;
+    const box = parsedVb(state.viewBox);
+    return { x: box.x + box.w / 2, y: box.y + box.h / 2 };
+  }, [state.svgText, state.viewBox]);
+
   const endSwatchDrag = (event, cancelled) => {
     const current = swatchPending.current;
     if (!current || current.pointerId !== event.pointerId) return;
@@ -1028,48 +1081,53 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
     setSwatchDrag(null);
     if (cancelled || current.cancelled) return;
     const hit = resolveSwatchRow(event.clientX, event.clientY);
-    if (hit) dropPattern(hit.effective, current.swatchId);
+    if (!hit) return;
+    if (current.placed) dropPlaced(hit, current.placed);
+    else dropPattern(hit.effective, current.swatchId);
   };
-  const swatchHandlers = (swatchId, label) => ({
-    onPointerDown: event => {
-      if (event.button !== 0) return;
-      swatchPending.current?.hold?.stop();
-      const pending = { swatchId, label, startX: event.clientX, startY: event.clientY, active: false, cancelled: false, pointerId: event.pointerId, element: event.currentTarget, hold: null };
-      swatchPending.current = pending;
-      // A finger lifts the swatch where it was held, once the hold completes.
-      pending.hold = startTouchHold(event, () => {
-        if (swatchPending.current !== pending || pending.cancelled) return;
-        pending.active = true;
-        try { pending.element.setPointerCapture(pending.pointerId); } catch { /* Pointer already gone. */ }
-        const hit = resolveSwatchRow(pending.startX, pending.startY);
-        setSwatchDrag({
-          swatchId, label, gradient: gradientOfSwatch(swatchId),
-          x: pending.startX, y: pending.startY, rowRef: hit?.rowRef ?? null, effective: hit?.effective ?? null, also: hit?.also ?? [], stripIds: hit?.stripIds ?? [],
+  // One lift for a pattern swatch and a placed swatch alike: `item` is
+  // { swatchId, label, placed }, where `placed` is the placed swatch or null.
+  const liftHandlers = item => {
+    const gradientOf = () => (item.placed ? item.placed.gradient : gradientOfSwatch(item.swatchId));
+    const lifted = (x, y, hit) => ({
+      swatchId: item.swatchId, label: item.label, gradient: gradientOf(), placed: item.placed,
+      x, y, rowRef: hit?.rowRef ?? null, effective: hit?.effective ?? null, also: hit?.also ?? [], stripIds: hit?.stripIds ?? [],
+    });
+    return {
+      onPointerDown: event => {
+        if (event.button !== 0) return;
+        swatchPending.current?.hold?.stop();
+        const pending = { swatchId: item.swatchId, label: item.label, placed: item.placed, startX: event.clientX, startY: event.clientY, active: false, cancelled: false, pointerId: event.pointerId, element: event.currentTarget, hold: null };
+        swatchPending.current = pending;
+        // A finger lifts the swatch where it was held, once the hold completes.
+        pending.hold = startTouchHold(event, () => {
+          if (swatchPending.current !== pending || pending.cancelled) return;
+          pending.active = true;
+          try { pending.element.setPointerCapture(pending.pointerId); } catch { /* Pointer already gone. */ }
+          setSwatchDrag(lifted(pending.startX, pending.startY, resolveSwatchRow(pending.startX, pending.startY)));
         });
-      });
-    },
-    onPointerMove: event => {
-      const current = swatchPending.current;
-      if (!current || current.pointerId !== event.pointerId || current.cancelled) return;
-      if (current.hold) {
-        const state = current.hold.track(event.clientX, event.clientY);
-        if (state === 'abandoned') { swatchPending.current = null; return; }
-        if (state === 'pending') return;
-      }
-      if (!current.active) {
-        if (Math.hypot(event.clientX - current.startX, event.clientY - current.startY) < SWATCH_DRAG_PX) return;
-        current.active = true;
-        try { current.element.setPointerCapture(event.pointerId); } catch { /* Pointer already gone. */ }
-      }
-      const hit = resolveSwatchRow(event.clientX, event.clientY);
-      setSwatchDrag({
-        swatchId: current.swatchId, label: current.label, gradient: gradientOfSwatch(current.swatchId),
-        x: event.clientX, y: event.clientY, rowRef: hit?.rowRef ?? null, effective: hit?.effective ?? null, also: hit?.also ?? [], stripIds: hit?.stripIds ?? [],
-      });
-    },
-    onPointerUp: event => endSwatchDrag(event, false),
-    onPointerCancel: event => endSwatchDrag(event, true),
-  });
+      },
+      onPointerMove: event => {
+        const current = swatchPending.current;
+        if (!current || current.pointerId !== event.pointerId || current.cancelled) return;
+        if (current.hold) {
+          const held = current.hold.track(event.clientX, event.clientY);
+          if (held === 'abandoned') { swatchPending.current = null; return; }
+          if (held === 'pending') return;
+        }
+        if (!current.active) {
+          if (Math.hypot(event.clientX - current.startX, event.clientY - current.startY) < SWATCH_DRAG_PX) return;
+          current.active = true;
+          try { current.element.setPointerCapture(event.pointerId); } catch { /* Pointer already gone. */ }
+        }
+        setSwatchDrag(lifted(event.clientX, event.clientY, resolveSwatchRow(event.clientX, event.clientY)));
+      },
+      onPointerUp: event => endSwatchDrag(event, false),
+      onPointerCancel: event => endSwatchDrag(event, true),
+    };
+  };
+  const swatchHandlers = (swatchId, label) => liftHandlers({ swatchId, label, placed: null });
+  const placedHandlers = swatch => liftHandlers({ swatchId: swatch.dragId, label: swatch.label, placed: swatch });
 
   // What each row is actually playing, and where that comes from: its own
   // pattern, the layer above that plays it, or the layer it mirrors.
@@ -1307,6 +1365,13 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
         <WiringPanel state={state} actionsRef={actionsRef} locked={wiringLocked}
                      onLock={onLockWiring} onUnlock={onUnlockWiring}
                      onOpenOptions={stripId => setOptionsTarget({ kind: 'strip', id: stripId })}
+                     onCombine={stripIds => {
+                       // The combined strip takes the place of the first one in every arrangement.
+                       const made = actionsRef?.current?.combine?.(stripIds);
+                       if (!made || made.error) return made?.error || 'These strips could not be combined.';
+                       update(current => insertStripAfter(current, stripIds[0], made.id));
+                       return '';
+                     }}
                      onSplit={stripId => {
                        // Split where the wiring is set up; the new half stays beside its strip in every arrangement.
                        const made = actionsRef?.current?.split?.(stripId);
@@ -1335,7 +1400,9 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
     <section ref={panelRef} className={`lyr${drag || swatchDrag ? ' is-dragging' : ''}`} data-testid="layers-panel" aria-label="Layers">
       <PatternPanel groupings={groupings} groupingId={grouping.id} target={patternTarget} update={update}
                     recent={recent} onPicked={patternClicked} onEditSwatch={setEditingSwatch}
-                    swatchDrag={{ handlers: swatchHandlers, suppressClickRef: swatchSuppressClick, draggingId: swatchDrag?.swatchId }}/>
+                    swatchDrag={{ handlers: swatchHandlers, suppressClickRef: swatchSuppressClick, draggingId: swatchDrag?.swatchId }}
+                    placed={{ look: placedLook, onToggle: placedToggled, onEdit: placedEdited, onOpen: openPlacedOptions, onOff: () => setPlacedLookPreview(null),
+                              handlers: placedHandlers, draggingId: swatchDrag?.swatchId }}/>
 
       <div className="pnl-bar" data-testid="layers-titlebar" title="Double-click to fold or unfold"
            onDoubleClick={() => setTreeCollapsed(!treeCollapsed)}>
@@ -1503,11 +1570,18 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
         <SwatchOptions groupings={groupings} update={update} swatchId={editingSwatch} onSwitch={setEditingSwatch} onClose={closeSwatchOptions}/>
       )}
 
+      {editingPlaced && (
+        <PlacedOptions strips={strips} hidden={hidden} symmetry={layoutSymmetry || null} compiledWiring={compiledWiring}
+                       artworkCentre={artworkCentre} onClose={closePlacedOptions}/>
+      )}
+
       {swatchDrag && (() => {
-        const pattern = REAL_PATTERN_BY_ID.get(swatchOf(groupings, swatchDrag.swatchId)?.patternId);
+        const pattern = swatchDrag.placed ? null : REAL_PATTERN_BY_ID.get(swatchOf(groupings, swatchDrag.swatchId)?.patternId);
         return (
           <div className="ptn-ghost" data-testid="pattern-drag-ghost" style={{ left: swatchDrag.x + 10, top: swatchDrag.y + 10 }} aria-hidden="true">
-            <span className="ptn-ghost-chip" style={pattern?.pal?.length ? { background: `linear-gradient(90deg, ${[...pattern.pal, ...pattern.pal].join(', ')})` } : undefined}/>
+            <span className="ptn-ghost-chip" style={swatchDrag.placed
+              ? { background: swatchDrag.placed.gradient, backgroundSize: '100% 100%', animation: 'none' }
+              : pattern?.pal?.length ? { background: `linear-gradient(90deg, ${[...pattern.pal, ...pattern.pal].join(', ')})` } : undefined}/>
             <span className="ptn-ghost-name">{swatchDrag.label}</span>
           </div>
         );
