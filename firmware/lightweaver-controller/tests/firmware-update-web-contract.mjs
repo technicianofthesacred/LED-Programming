@@ -51,6 +51,18 @@ assert.doesNotMatch(preflight.slice(0, refusedAt), /g_ticket\s*=/,
 const begin = between('void handleBegin()', 'void handleChunk()');
 assert.match(begin, /g_transfer\.phase\(\) != FirmwareUpdatePhase::Preflighted[\s\S]{0,120}return/,
   'nothing is written to the spare slot without a verified preflight');
+const abortWrite = between('void abortInactiveWrite(', 'void sendStatusBody(');
+assert.match(abortWrite, /if \(g_updateChangedBlackout\) runtimeSetBlackout\(false\)/,
+  'preflight expiry and abort preserve a user blackout when no output was changed');
+assert.match(begin, /g_updateChangedBlackout = !runtimeIsBlackedOut\(\);\s*runtimeSetBlackout\(true\);/,
+  'begin records whether it changed blackout before it takes ownership');
+assert.match(begin, /g_transfer\.expire\(millis\(\)\)[\s\S]*esp_ota_begin\(/,
+  'begin rechecks preflight expiry before it can open the inactive slot');
+assert.match(begin, /g_transfer\.begin\([\s\S]*result != FirmwareUpdateResult::Accepted[\s\S]*noteTransferProgress\(nowMs\)/,
+  'only a successful begin starts progress-based capability timing');
+const chunk = between('void handleChunk()', 'bool partitionContainsString(');
+assert.match(chunk, /g_transfer\.acceptChunk\([\s\S]*esp_ota_write\([\s\S]*mbedtls_sha256_update_ret\([\s\S]*result != FirmwareUpdateResult::Accepted[\s\S]*noteTransferProgress\(nowMs\)/,
+  'only an in-order, written, and hashed chunk renews the update capability');
 const commitStart = updater.indexOf('void handleCommit()');
 assert.ok(commitStart > 0, 'commit handler present');
 const commit = updater.slice(commitStart);

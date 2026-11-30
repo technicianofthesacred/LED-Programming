@@ -39,12 +39,14 @@ test('requests exact card challenge then a public signed grant without cookies',
   });
 
   assert.equal(calls[0].path, '/api/update/challenge');
+  assert.ok(calls[0].init.signal instanceof AbortSignal);
   assert.deepEqual(calls[0].init.body, {
     cardId: 'lw-b0fe81f61b44', bootId: 'boot-1', ownerSessionId: 'owner-1',
     operationGeneration: 8, expectedProjectHead: 'a'.repeat(64),
     studioOrigin: 'https://led.mandalacodes.com', releaseBuildId: BUILD, ticketSha256: TICKET,
   });
   assert.equal(fetchCalls[0].url, '/api/firmware/update-grant');
+  assert.ok(fetchCalls[0].init.signal instanceof AbortSignal);
   assert.equal(fetchCalls[0].init.credentials, 'omit');
   assert.equal(fetchCalls[0].init.cache, 'no-store');
   assert.deepEqual(result, {
@@ -107,6 +109,17 @@ test('a redirect, forbidden origin, or network failure never sends the owner to 
     }),
     /could not reach this card/i,
   );
+});
+
+test('a slow or dropped card challenge identifies the card connection', async () => {
+  for (const cause of [new DOMException('Timed out', 'TimeoutError'), new TypeError('Load failed')]) {
+    await assert.rejects(requestSoftwareFirmwareUpdateGrant({
+      authority: { ...exactAuthority([]), async request() { throw cause; } },
+      release: { manifest: { buildId: BUILD }, ticketSha256: TICKET },
+      origin: 'https://led.mandalacodes.com',
+      fetchImpl() { assert.fail('Signer must not run when no challenge was read'); },
+    }), /could not reach this card/i);
+  }
 });
 
 test('a 404 grant response names the public Studio and preserving USB paths', async () => {
@@ -187,6 +200,7 @@ test('probeFirmwareUpdateGrantService reports ready only for the public signer r
     { state: 'ready', reason: '' },
   );
   assert.equal(fetchCalls[0].url, '/api/firmware/update-grant');
+  assert.ok(fetchCalls[0].init.signal instanceof AbortSignal);
   assert.equal(fetchCalls[0].init.credentials, 'omit');
   // An account session must not be mistaken for public signer readiness.
   assert.deepEqual(

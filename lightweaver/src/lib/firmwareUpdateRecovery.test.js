@@ -203,6 +203,31 @@ test('managed USB acknowledgement reports a changed project on the same boot', a
   assert.deepEqual(await run(false), { state: 'timeout', reason: 'reconnect-timeout' });
 });
 
+test('proven same-boot commit rejection ends readback without another attempt', async () => {
+  const snapshot = {
+    readiness: { ...idleKnownGood, bootId: OLD_BOOT },
+    updateStatus: {
+      phase: 'failed', expectedBuildId: TARGET_BUILD, receivedBytes: 0,
+      pendingSlot: '', rebootCorrelation: '', lastError: 'image digest mismatch',
+    },
+  };
+  const result = await recoverFirmwareUpdate({
+    session: { ...session, phase: 'commit-pending' },
+    hosts: ['lightweaver.local'],
+    connect: async () => {},
+    readSnapshot: async () => snapshot,
+    wait: async () => assert.fail('terminal commit refusal must not retry'),
+    now: () => 0,
+    timeoutMs: 1000,
+  });
+
+  assert.deepEqual(result, {
+    state: 'commit-rejected', reason: 'image digest mismatch',
+    correlation: { ok: false, terminal: true, phase: 'commit-rejected', reason: 'image digest mismatch' },
+    snapshot,
+  });
+});
+
 test('timeout uses bounded exponential retries and does not mutate the session', async () => {
   const attempts = [];
   const time = clock();
@@ -308,6 +333,40 @@ test('a hung snapshot read is aborted at the deadline', async () => {
   assert.deepEqual(result, { state: 'timeout', reason: 'reconnect-timeout' });
   assert.equal(snapshotCancelled, true);
 });
+
+for (const stalledStage of ['connect', 'readSnapshot']) {
+  test(`a hung ${stalledStage} on the first host leaves time for an exact fallback`, async () => {
+    const primary = 'lightweaver.local';
+    const fallback = '192.168.4.1';
+    const time = clock();
+    const attempts = [];
+    const snapshot = { readiness: idleKnownGood, updateStatus: { phase: 'idle' } };
+    let stalledSignal;
+    const hang = signal => {
+      stalledSignal = signal;
+      return new Promise(() => {});
+    };
+    const result = await settlesWithin(recoverFirmwareUpdate({
+      session,
+      hosts: [primary, fallback],
+      connect(host, { signal }) {
+        attempts.push(host);
+        if (host === primary && stalledStage === 'connect') return hang(signal);
+      },
+      readSnapshot(host, { signal }) {
+        if (host === primary && stalledStage === 'readSnapshot') return hang(signal);
+        return snapshot;
+      },
+      wait: time.wait,
+      now: time.now,
+      timeoutMs: 12_000,
+    }));
+    assert.equal(result.state, 'reconnected');
+    assert.deepEqual(attempts, [primary, fallback]);
+    assert.equal(stalledSignal.aborted, true);
+    assert.ok(time.now() < 12_000);
+  });
+}
 
 test('a completed operation cancels its pending deadline timer without aborting the operation', async () => {
   let releaseConnect;

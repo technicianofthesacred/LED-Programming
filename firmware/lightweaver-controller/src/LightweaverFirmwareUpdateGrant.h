@@ -50,6 +50,7 @@ class LightweaverFirmwareUpdateGrant {
   FirmwareUpdateGrantResult validateCapability(
       const String& capabilityToken,
       const FirmwareUpdateGrantBinding& binding, uint32_t nowMs);
+  void noteTransferProgress(uint32_t nowMs);
   void revokeChallenge();
   void revokeCapability();
   void revokeAll();
@@ -69,6 +70,7 @@ class LightweaverFirmwareUpdateGrant {
   FirmwareUpdateGrantBinding capabilityBinding_;
   String capabilityToken_;
   uint32_t capabilityExpiresAtMs_ = 0;
+  uint32_t capabilityMaximumExpiresAtMs_ = 0;
   bool capabilityIssued_ = false;
 };
 

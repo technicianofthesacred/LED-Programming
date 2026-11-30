@@ -1,10 +1,14 @@
 #include "LightweaverFirmwareUpdateGrant.h"
+#include "LightweaverFirmwareUpdate.h"
 
 #include <cstdio>
 #include <cstring>
 
 namespace {
 LightweaverFirmwareUpdateGrant g_updateGrant;
+// A full app slot takes 200 requests at 32 KiB each. Ten minutes lets
+// that transfer make steady progress at just under three seconds per chunk.
+constexpr uint32_t kMaxCapabilityLifetimeMs = 10 * 60 * 1000;
 
 bool expiredAt(uint32_t nowMs, uint32_t expiresAtMs) {
   return static_cast<int32_t>(nowMs - expiresAtMs) > 0;
@@ -199,6 +203,7 @@ FirmwareUpdateGrantResult LightweaverFirmwareUpdateGrant::consumeSignedGrant(
   capabilityBinding_ = binding;
   capabilityToken_ = capabilityToken;
   capabilityExpiresAtMs_ = nowMs + LW_UPDATE_GRANT_TTL_MS;
+  capabilityMaximumExpiresAtMs_ = nowMs + kMaxCapabilityLifetimeMs;
   capabilityIssued_ = true;
   return FirmwareUpdateGrantResult::Accepted;
 }
@@ -220,6 +225,14 @@ FirmwareUpdateGrantResult LightweaverFirmwareUpdateGrant::validateCapability(
   return FirmwareUpdateGrantResult::Accepted;
 }
 
+void LightweaverFirmwareUpdateGrant::noteTransferProgress(uint32_t nowMs) {
+  if (!capabilityIssued_ || expiredAt(nowMs, capabilityExpiresAtMs_)) return;
+  const uint32_t remainingMs = capabilityMaximumExpiresAtMs_ - nowMs;
+  capabilityExpiresAtMs_ = remainingMs < LW_FIRMWARE_UPDATE_LEASE_TTL_MS
+      ? capabilityMaximumExpiresAtMs_
+      : nowMs + LW_FIRMWARE_UPDATE_LEASE_TTL_MS;
+}
+
 void LightweaverFirmwareUpdateGrant::revokeChallenge() {
   challengeBinding_ = FirmwareUpdateGrantBinding{};
   memset(challengePayload_, 0, sizeof(challengePayload_));
@@ -232,6 +245,7 @@ void LightweaverFirmwareUpdateGrant::revokeCapability() {
   capabilityBinding_ = FirmwareUpdateGrantBinding{};
   capabilityToken_ = String();
   capabilityExpiresAtMs_ = 0;
+  capabilityMaximumExpiresAtMs_ = 0;
   capabilityIssued_ = false;
 }
 
