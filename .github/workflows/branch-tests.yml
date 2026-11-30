@@ -94,7 +94,13 @@ jobs:
     # The smoke set grew past 30 min on GitHub runners (27.0, 28.6, then
     # two cancels at 30:00 on f0feaa9f). Raised to 45 on 2026-11-22.
     timeout-minutes: 45
-    name: browser smoke
+    # The chain in ci:browser-smoke is dealt out over three parallel jobs
+    # (scripts/run-chain-part.mjs), so the slowest lane no longer sets the pace.
+    name: browser smoke (${{ matrix.part }}/3)
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     env:
       LW_BROWSER_FAIL_FAST: 'true'
     steps:
@@ -113,18 +119,19 @@ jobs:
       - run: node scripts/ensure-rollup-native.mjs
         working-directory: lightweaver
       - name: Run zone-identity and card-section node specs
+        if: matrix.part == 1
         working-directory: lightweaver
         run: npm run ci:pr-lane-node-specs
       - run: npx playwright install --with-deps chromium
         working-directory: lightweaver
       - name: Run critical-workflow browser smoke
         working-directory: lightweaver
-        run: npm run ci:browser-smoke
+        run: npm run ci:browser-smoke:part -- ${{ matrix.part }}/3
       - name: Upload failed browser traces
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: browser-failure-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: browser-failure-${{ github.job }}-${{ strategy.job-index }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: lightweaver/test-results/
           if-no-files-found: ignore
           retention-days: 7

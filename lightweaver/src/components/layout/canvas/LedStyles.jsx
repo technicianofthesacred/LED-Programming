@@ -19,6 +19,11 @@ export function readLedStyle() {
 }
 
 const DARK = 'oklch(24% 0.012 240)';
+
+// The wiring aid: white for a pixel being counted, red at its ends. These are
+// literal colours on purpose. They stand for the real light on the strip, not
+// for interface chrome, so they must not follow the theme.
+export const MARKER_LIGHT = { white: '#ffffff', red: '#ff2020' };
 const BODY = 'oklch(15% 0.012 240)';
 
 // Direction of travel at each pixel, from its neighbours.
@@ -40,24 +45,33 @@ function pitchOf(pixels) {
   return total / (pixels.length - 1);
 }
 
-export function LedStyleStrip({ style, pixels, colours, tint, scale, selected = false }) {
+// `marker`: per pixel 'white' | 'red' | 'dim' (see lib/wiringMarker.js). White and
+// red replace the pattern colour whatever the Light toggle says; 'dim' leaves
+// the pixel at its usual resting look.
+export function LedStyleStrip({ style, pixels, colours: patternColours, tint, scale, selected = false, stripId, marker = null }) {
   if (!pixels?.length) return null;
+  const marked = Boolean(marker?.some(mark => mark === 'white' || mark === 'red'));
+  const colours = marked ? pixels.map((_, i) => MARKER_LIGHT[marker[i]] || patternColours[i] || null) : patternColours;
+  const markOf = i => (marked && MARKER_LIGHT[marker[i]] ? marker[i] : undefined);
   const pitch = pitchOf(pixels);
   const dirs = tangents(pixels);
   const wire = pixels.map((px, i) => `${i ? 'L' : 'M'}${px.x} ${px.y}`).join(' ');
 
   if (style === 'chip') {
     const size = Math.min(scale * 9, pitch * 0.72);
-    const win = size * 0.64;
+    const win = size * 0.8;
     return (
-      <g pointerEvents="none">
+      <g pointerEvents="none" data-strip-chips={stripId}>
         <path d={wire} fill="none" stroke={tint} strokeWidth={Math.min(scale * 1.2, size * 0.16)} opacity={0.45}/>
         {pixels.map((px, i) => (
-          <g key={i} transform={`translate(${px.x} ${px.y}) rotate(${dirs[i].deg})`}>
+          <g key={i} data-marker={markOf(i)} transform={`translate(${px.x} ${px.y}) rotate(${dirs[i].deg})`}>
             <rect x={-size / 2} y={-size / 2} width={size} height={size} rx={size * 0.16}
                   fill={BODY} stroke={tint} strokeWidth={size * (selected ? 0.14 : 0.09)}/>
+            {colours[i] && <rect x={-size / 2} y={-size / 2} width={size} height={size} rx={size * 0.16} fill={colours[i]} opacity={0.38}/>}
             <circle r={win / 2} fill={colours[i] || DARK}/>
             {colours[i] && <circle cx={-win * 0.14} cy={-win * 0.14} r={win * 0.14} fill="white" opacity={0.45}/>}
+            {/* A red end pixel is the thing being looked for: a wide red ring makes it findable under labels and selection marks. */}
+            {markOf(i) === 'red' && <circle r={size * 1.15} fill="none" stroke={MARKER_LIGHT.red} strokeWidth={size * 0.34}/>}
           </g>
         ))}
       </g>
@@ -67,10 +81,10 @@ export function LedStyleStrip({ style, pixels, colours, tint, scale, selected = 
   if (style === 'bead') {
     const r = Math.min(scale * 5, pitch * 0.4);
     return (
-      <g pointerEvents="none">
+      <g pointerEvents="none" data-strip-chips={stripId}>
         <path d={wire} fill="none" stroke={tint} strokeWidth={Math.min(scale * 1, r * 0.3)} opacity={0.5}/>
         {pixels.map((px, i) => (
-          <g key={i}>
+          <g key={i} data-marker={markOf(i)}>
             {colours[i] && <circle cx={px.x} cy={px.y} r={r * 1.7} fill={colours[i]} opacity={0.22}/>}
             <circle cx={px.x} cy={px.y} r={r} fill={BODY} stroke={tint} strokeWidth={r * (selected ? 0.34 : 0.24)}/>
             <circle cx={px.x} cy={px.y} r={r * 0.5} fill={colours[i] || DARK}/>
@@ -84,13 +98,13 @@ export function LedStyleStrip({ style, pixels, colours, tint, scale, selected = 
   const half = Math.min(scale * 7, pitch * 0.4);
   const thick = Math.min(scale * 6, pitch * 0.6);
   return (
-    <g pointerEvents="none" strokeLinecap="butt">
+    <g pointerEvents="none" strokeLinecap="butt" data-strip-chips={stripId}>
       {pixels.map((px, i) => {
         const d = dirs[i];
         const x1 = px.x - d.x * half; const y1 = px.y - d.y * half;
         const x2 = px.x + d.x * half; const y2 = px.y + d.y * half;
         return (
-          <g key={i}>
+          <g key={i} data-marker={markOf(i)}>
             <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={tint} strokeWidth={thick + scale * (selected ? 2.6 : 1.8)}/>
             <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={BODY} strokeWidth={thick}/>
             <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={colours[i] || DARK} strokeWidth={thick * 0.62}/>

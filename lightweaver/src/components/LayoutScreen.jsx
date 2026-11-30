@@ -9,6 +9,7 @@ import { LayersPanel, LayersLockIcon } from './layout/layers/LayersPanel.jsx';
 import { useGroupings } from './layout/hooks/useGroupings.js';
 import { activeGrouping } from '../lib/groupings.js';
 import { arrangeTints, wiringTints } from './layout/layers/layerTints.js';
+import { wiringMarkerColours } from '../lib/wiringMarker.js';
 import { WireHoverDescription } from './layout/shared/WireHoverDescription.jsx';
 import { DrawModePanel } from './layout/modes/DrawModePanel.jsx';
 import { WirePlanTools } from './layout/modes/WirePlanTools.jsx';
@@ -165,6 +166,8 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
   }, [handoffSave, state]);
   // The inspector owns the pin, count, flip and split handlers; the Layers panel calls them through this.
   const wiringActionsRef = useRef(null);
+  // The frame the canvas is drawing, kept for the Arrange "On the lights" stream.
+  const liveFrameRef = useRef(null);
   // The side column reads two ways: Layers (strips in folders, per grouping)
   // and Details (the full inspector). It opens on whichever the owner last
   // used in this browser, and on Details until they have chosen.
@@ -565,8 +568,15 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
     if (layersMode === 'wiring') return wiringTints(state.gpioColors);
     return arrangeTints(activeGrouping(groupings), strips, state.gpioColors).stripTints;
   }, [tintsActive, layersMode, state.gpioColors, groupings, strips]);
+  // While counting pixels in Wiring: the picked strips show white with red end
+  // pixels on the artwork (none picked: every strip), whatever the Light toggle says.
+  const wiringMarker = useMemo(() => {
+    if (!tintsActive || layersMode !== 'wiring') return null;
+    return wiringMarkerColours(strips, { selectedIds: new Set([...(selectedStripIds || []), selStripId].filter(Boolean)) });
+  }, [tintsActive, layersMode, strips, selectedStripIds, selStripId]);
   const canvasStrips = starterStripsSuppressed ? [] : strips;
   const canvasProps = {
+    liveFrameRef,
     refs: { svgRef, artworkRef, vpRef, spaceRef, stripDragSuppressClickRef },
     strips: canvasStrips, layers, hidden, gpioColors: state.gpioColors, stripTints,
     sectionFamilies: state.sectionFamilies,
@@ -576,7 +586,7 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
     lightPreview: {
       effectiveShowLight, effectiveGlowMode: state.effectiveGlowMode === 'dots' ? 'dots' : 'center', glowStdDev: 1.6, directedGlow: false,
       showHeat: false, showLeds, layoutPatternFrame, layoutPreviewError, retryLayoutPreview, stripSamples, stripArrows,
-      patternDrop, patternLanded,
+      patternDrop, patternLanded, wiringMarker,
     },
     wire: {
       wireOverlayMode, visibleWirePathCanvasSegments, wireRouteJumps, wireCutMarkers,
@@ -885,7 +895,7 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
         </WireHoverDescription>
         {phone && sideSwitch}
         <div className="la-mode-content is-draw" id="layout-inspector-content">
-          {showLayers && !specsOpen && <LayersPanel state={state} actionsRef={wiringActionsRef}
+          {showLayers && !specsOpen && <LayersPanel state={state} actionsRef={wiringActionsRef} liveFrameRef={liveFrameRef}
                                                  onPatternDrop={setPatternDrop} onPatternLanded={setPatternLanded}
                                                  mode={layersMode} wiringLocked={wiringLocked}
                                                  onLockWiring={() => changeLayersMode('arrange', true)}

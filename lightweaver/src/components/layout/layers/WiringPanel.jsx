@@ -3,6 +3,10 @@ import { schematicStripColor } from '../shared/gpioColors.js';
 import { usePointerDrag } from './usePointerDrag.js';
 import { wiringTints } from './layerTints.js';
 import { DensitySelect } from './LayerOptions.jsx';
+import { useProject } from '../../../state/ProjectContext.jsx';
+import { useCardStatus } from '../../../hooks/useCardStatus.js';
+import { wiringMarkerPhysicalFrame } from '../../../lib/wiringMarker.js';
+import { claimLiveStream, releaseLiveStream, useLiveFrameStream, useLiveStreamOwner } from '../hooks/useLiveFrameStream.js';
 
 // The Wiring mode of the Layers panel: the physical truth, one group per GPIO
 // pin, strips in the order they are wired. Everything here is a fact about the
@@ -16,6 +20,8 @@ import { DensitySelect } from './LayerOptions.jsx';
 // - Lock wiring freezes all of it once it is right.
 
 const Icon = {
+  // An output: a plug with two pins. It stands in for the words, the number is in the tab beside it.
+  output: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 1.500v3.500M10.5 1.500v3.500M3.500 5h9v2.500a4.500 4.500 0 0 1-9 0zM8 12v2.500"/></svg>,
   flip: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 5.5h10m-2.5-2.5 2.5 2.5-2.5 2.5M13.5 10.5h-10m2.5-2.5-2.5 2.5 2.5 2.5"/></svg>,
   eye: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.500 8S4 3.500 8 3.500 14.500 8 14.500 8 12 12.500 8 12.500 1.500 8 1.500 8z"/><circle cx="8" cy="8" r="2"/></svg>,
   eyeOff: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.500 8S4 3.500 8 3.500c.9 0 1.700.2 2.400.5M14.500 8s-2.500 4.500-6.500 4.500c-.9 0-1.700-.2-2.400-.5M2.500 2.500l11 11"/></svg>,
@@ -190,6 +196,35 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
   };
   const actions = actionsRef?.current || {};
 
+  // "On the lights": the picked strips show white with red end pixels on the
+  // real strip too. Live frames only, never saved, never started by itself, and
+  // the card's own look comes back when it stops (the placed look's stream).
+  const { compiledWiring, projectId } = useProject();
+  const card = useCardStatus({ enabled: true });
+  const cardId = card.status?.cardId;
+  const [liveWanted, setLiveWanted] = useState(false);
+  const streamOwner = useLiveStreamOwner();
+  const markerRef = useRef({ strips, compiledWiring, selected: [] });
+  markerRef.current = {
+    strips, compiledWiring,
+    selected: [...new Set([...(selectedStripIds || []), selStripId].filter(Boolean))],
+  };
+  const live = useLiveFrameStream({
+    running: liveWanted && card.connected && Boolean(compiledWiring?.ok),
+    host: card.host || '', cardId, projectId,
+    getFrame: () => wiringMarkerPhysicalFrame(markerRef.current.strips, markerRef.current.compiledWiring, { selectedIds: markerRef.current.selected }),
+  });
+  useEffect(() => { if (streamOwner && streamOwner !== 'wiring') setLiveWanted(false); }, [streamOwner]);
+  useEffect(() => { if (!liveWanted) releaseLiveStream('wiring'); }, [liveWanted]);
+  useEffect(() => () => releaseLiveStream('wiring'), []);
+  useEffect(() => { setLiveWanted(false); }, [projectId, cardId]);
+  useEffect(() => {
+    if (live?.state === 'error') showMessage(`The lights could not follow: ${live.error?.message?.replace(/\.$/, '') || 'the card did not take the stream'}.`);
+  }, [live, showMessage]);
+  const liveReason = !card.connected
+    ? 'Connect the card to see this on the strips.'
+    : !compiledWiring?.ok ? 'The wiring is not complete yet, so the lights cannot follow it.' : '';
+
   // The artwork wears the same alternating tones, so the list and the strips agree.
   const tints = wiringTints(gpioColors);
   const groups = (gpioColors?.groups || [])
@@ -338,7 +373,7 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
             {allHidden ? Icon.eyeOff : Icon.eye}
           </button>
           <span className="lyr-tab" style={{ background: schematicStripColor(group.strips[0], gpioColors) }} title={`GPIO ${pin}`} aria-hidden="true">{pin}</span>
-          <span className="lyr-name lyr-layer-name">GPIO {pin}</span>
+          <span className="lyr-wire-out" title={`Plugs into pin ${pin}`}>{Icon.output}<span className="lyr-name lyr-layer-name">GPIO {pin}</span></span>
           {sameDensity && densities[0] > 0 && (
             <span className="lyr-wire-dens" data-testid={`wire-pin-density-${pin}`} title="LEDs per meter">{densities[0]}/m</span>
           )}
@@ -385,6 +420,12 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
           </div>
         )}
         <LedTotal state={state} testId="wire-total-leds" onError={showMessage}/>
+        <label className="lyr-foot-live" title={liveReason || 'Show white with red end pixels on the real strip while you set pixel counts'}>
+          <input type="checkbox" data-testid="wire-live" checked={liveWanted}
+                 disabled={Boolean(liveReason) || live?.state === 'stopping'}
+                 onChange={event => { if (event.target.checked) claimLiveStream('wiring'); setLiveWanted(event.target.checked); }}/>
+          On the lights
+        </label>
         {(() => {
           // Split acts on the one selected strip: it becomes two, each with half the pixels.
           const picked = [...selectedIds];

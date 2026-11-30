@@ -116,6 +116,32 @@ test('importing a four-layer SVG into an empty piece wires each layer to its own
   await expect(page.getByTestId('artwork-create-all-strips')).toBeHidden();
 });
 
+test('Wiring marks the picked strip with white chips and a red pixel at each end, and "On the lights" waits for a card', async ({ page }) => {
+  await page.goto('/#screen=layout', { waitUntil: 'domcontentloaded' });
+  await page.evaluate(() => localStorage.clear());
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.setInputFiles('input[accept=".svg"]', {
+    name: 'four-layers.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(FOUR_LAYER_ARTWORK),
+  });
+  await expect(page.getByTestId('mode-wiring')).toHaveAttribute('aria-pressed', 'true');
+
+  const first = page.locator('[data-wire-row]').first();
+  const stripId = await first.getAttribute('data-wire-row');
+  await first.locator('.lyr-name').click();
+  const chips = page.locator(`[data-strip-chips="${stripId}"] > g[data-marker]`);
+  await expect(chips.first()).toHaveAttribute('data-marker', 'red');
+  await expect(chips.last()).toHaveAttribute('data-marker', 'red');
+  const count = await chips.count();
+  expect(count).toBeGreaterThan(2);
+  await expect(chips.nth(Math.floor(count / 2))).toHaveAttribute('data-marker', 'white');
+
+  // No card is connected: the toggle is there, unticked and disabled, and says why.
+  const live = page.getByTestId('wire-live');
+  await expect(live).toBeVisible();
+  await expect(live).not.toBeChecked();
+  await expect(live).toBeDisabled();
+});
+
 test('a playlist entry names its arrangement, and that arrangement tab counts it', async ({ page }) => {
   await openArrange(page);
   await addArrangement(page, 'Second');
@@ -357,4 +383,13 @@ test('Strip options duplicates a strip', async ({ page }) => {
   await page.getByTestId('lopt-duplicate-strip').click();
   await page.getByTestId('lopt-done').click();
   await expect(rows).toHaveCount(2);
+});
+
+test('Arrange has an On the lights switch that waits for a card', async ({ page }) => {
+  await openArrange(page);
+  const live = page.getByTestId('arrange-live');
+  await expect(live).toBeVisible();
+  await expect(live).not.toBeChecked();
+  await expect(live).toBeDisabled();
+  await expect(page.locator('label.lyr-foot-live-arrange')).toHaveAttribute('title', 'Connect the card to see this on the strips.');
 });
