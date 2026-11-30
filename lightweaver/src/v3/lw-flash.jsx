@@ -593,7 +593,8 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
       && isFullyAcknowledgedLegacyWifiTransfer(savedUpdateSession, release, card.id);
     const wifiReadbackRequired = mode === 'wifi' && savedUpdateSession?.cardId === card.id
       && (legacyWifiReadback || needsWifiFirmwareReadback(savedUpdateSession));
-    const checkingRestartedCard = phase === 'restarting' || (wifiReadbackRequired && phase === 'probation');
+    // The selected USB card owns verification until that read finishes.
+    const checkingRestartedCard = !usbCheckBusy && (phase === 'restarting' || (wifiReadbackRequired && phase === 'probation'));
     const wifiWritesBlocked = wifiUpdateActive || wifiReadbackRequired;
     const savedUsbSession = mode === 'usb' ? savedUpdateSession : null;
     const matchingUsbSession = savedUsbSession?.mode === 'usb'
@@ -716,7 +717,7 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
     }, [error, onFirmwareRecoveryState, phase, recoveryBlocker, rollback?.reason, wifiTransferInterrupted]);
 
     useEffect(() => {
-      if (!target) return;
+      if (!target || usbCheckBusy) return;
       let session = readFirmwareUpdateSession();
       if (!session || session.cardId !== card.id
         || session.targetBuildId !== target.buildId
@@ -757,7 +758,7 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
         setPhase(session.phase === 'probation' ? 'probation' : 'restarting');
       }
     }, [card.id, error, legacyWifiReadback, observedUpdateStatus, onFirmwareRecoveryState, onFirmwareSession,
-      phase, readiness, release, target, wifiReadbackRequired]);
+      phase, readiness, release, target, usbCheckBusy, wifiReadbackRequired]);
 
     useEffect(() => {
       const session = readFirmwareUpdateSession();
@@ -1060,8 +1061,10 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
                 setPhase('restarting');
                 if (!result.wifiReady) setUsbCheckNote('USB confirmed this exact card is running the new firmware. It already has Wi-Fi or a project; reconnect its card page to finish checking setup.');
               }
-            }).catch(cause => setError(cause?.message || 'Could not verify the updated card over USB. The update result remains unknown.'))
-              .finally(() => { usbCheckBusyRef.current = false; setUsbCheckBusy(false); });
+            }).catch(cause => {
+              setError(cause?.message || 'Could not verify the updated card over USB. The update result remains unknown.');
+              setPhase('idle');
+            }).finally(() => { usbCheckBusyRef.current = false; setUsbCheckBusy(false); });
           }}>
             {usbCheckBusy ? 'Checking card…' : usbResultUnknown ? 'Check running firmware over USB' : 'Resume Wi-Fi setup with USB'}
           </button>
