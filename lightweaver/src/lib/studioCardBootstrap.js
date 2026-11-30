@@ -11,6 +11,7 @@ import {
   bootstrapCardLink,
   getCardLinkState,
   isCardLinkConnected,
+  isCardLinkUserDisconnected,
   reportDirectCardStatus,
 } from './cardLink.js';
 import { readCardStatusEnvelope } from './cardPushClient.js';
@@ -78,7 +79,12 @@ export async function bootstrapStudioCardConnection({
   locationHash = typeof window === 'undefined' ? '' : window.location.hash,
   readUpdateSession = readFirmwareUpdateSession,
 } = {}) {
+  const start = getLinkState();
+  const disconnectedSinceStart = current => isCardLinkUserDisconnected(current)
+    || current?.disconnectGeneration !== start?.disconnectGeneration;
+  if (disconnectedSinceStart(start)) return start;
   const bridgeState = await bootstrapLink();
+  if (disconnectedSinceStart(getLinkState())) return getLinkState();
   if (isConnected(bridgeState) || bridgeState?.handoffCorrelation) return bridgeState;
 
   const expectedCard = readIdentity();
@@ -93,6 +99,7 @@ export async function bootstrapStudioCardConnection({
     for (const host of unpairedHosts) {
       try {
         const status = await readStatus({ host, transport: 'direct', timeoutMs: 900 });
+        if (disconnectedSinceStart(getLinkState())) return getLinkState();
         if (!normalizeCardIdentity(status, host).id) continue;
         reportStatus({ connected: true, host, status, allowAdopt: false });
         return getLinkState();
@@ -107,7 +114,7 @@ export async function bootstrapStudioCardConnection({
   const hosts = candidateHosts(readHost(), expectedCard);
   const probe = await probeRememberedCard(hosts, { expectedCardId: expectedCard.id, probeTransport });
   const current = getLinkState();
-  if (isConnected(current) || current?.handoffCorrelation) return current;
+  if (disconnectedSinceStart(current) || isConnected(current) || current?.handoffCorrelation) return current;
   if (!probe || readIdentity()?.id !== expectedCard.id) return bridgeState;
   const authority = activateTransport(probe, {
     expectedCardId: expectedCard.id,

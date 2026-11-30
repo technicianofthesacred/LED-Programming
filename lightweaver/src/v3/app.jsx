@@ -35,13 +35,16 @@ import { classifyFooterFirmwareStatus, resolveFooterFirmwareInstalled } from '..
 import { getInstallFirmwareEvidence, settleInstallFirmwareVerification, subscribeInstallFirmwareEvidence } from '../lib/installFirmwareEvidence.js';
 import {
   connectCardLink,
+  disconnectCardLink,
   getCardLinkState,
   isCardLinkConnected,
+  isCardLinkUserDisconnected,
   isCardTransportConnected,
   noteCardCheckHold,
   noteCardCheckRelease,
   reportCardStatusEnvelope,
   reportDirectCardStatus,
+  resumeCardLink,
   subscribeCardLink,
 } from '../lib/cardLink.js';
 import { exportProjectToFile, importProjectFromPickedFile } from '../lib/projectTransfer.js';
@@ -136,7 +139,7 @@ import {
   readPendingInstallationVerification,
   recordPendingInstallationVerification,
 } from '../lib/studioPendingInstallationVerification.js';
-import { getActiveCardTransportAuthority, reacquireCardTransportAuthority } from '../lib/cardTransport.js';
+import { getActiveCardTransportAuthority, reacquireCardTransportAuthority, revokeActiveCardTransportAuthority } from '../lib/cardTransport.js';
 import { sha256Canonical, validateProjectEnvelope } from '../lib/projectRepository.js';
 import {
   prepareExpressionSceneDelivery,
@@ -1186,7 +1189,12 @@ function Shell({ offlineUpdateController = null }) {
   }, [flushProjectAutosave, routeStore]);
 
   const disconnectCardSetup = useCallback(async () => {
-    await releaseCardBridge('disconnected');
+    if (installActiveRef.current || hardwareOperationActiveRef.current || commissioningActiveRef.current || cardSaveRef.current) {
+      throw new Error('Finish the current card operation before disconnecting.');
+    }
+    if (getCardLinkState().transport !== 'direct') await releaseCardBridge('disconnected');
+    revokeActiveCardTransportAuthority();
+    disconnectCardLink();
     closeCardSetup();
   }, [closeCardSetup]);
 
@@ -1875,7 +1883,11 @@ function Shell({ offlineUpdateController = null }) {
     setBridgeResult(outcome === 'complete' ? { kind: 'complete' } : null);
   }, []);
   const onConnectCard = useCallback((host = '', { background = false } = {}) => {
-    if (directCardControl) return cardStatus.connect?.(host);
+    if (directCardControl) {
+      if (background && isCardLinkUserDisconnected()) return null;
+      if (!background) resumeCardLink();
+      return cardStatus.connect?.(host);
+    }
     return connectCardLink(host, { background });
   }, [directCardControl, cardStatus.connect]);
 

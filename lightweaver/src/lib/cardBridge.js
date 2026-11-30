@@ -174,7 +174,7 @@ function nextBridgeLaunchAttemptToken() {
 // Messages from the outgoing document carry no authority during this gap.
 let bridgeReservedWindow = null;
 let bridgeSearchWindow = null;
-const cancelledCardSearchWindows = new WeakSet();
+const ignoredBridgeWindows = new WeakSet();
 // Exact AP evidence retained across the origin switch. It remains present when
 // the first station navigation fails, allowing the caller to retry the same
 // WindowProxy without accepting a new/stale generation. While this is set,
@@ -500,7 +500,7 @@ export function existingCardBridgeWindow(rawHost = '') {
 
 function trackNavigatedBridgeWindow(source, { host, origin, persistHost = true } = {}) {
   if (source) {
-    cancelledCardSearchWindows.delete(source);
+    ignoredBridgeWindows.delete(source);
     rememberBridgeWindow(source);
   }
   if (origin) bridgeOrigin = origin;
@@ -1098,7 +1098,7 @@ function applyOpenStudioBridgeMessage(event, data) {
 function handleBridgeMessage(event) {
   const data = event?.data || {};
   if (data.app !== CARD_BRIDGE_APP) return;
-  if (event.source && cancelledCardSearchWindows.has(event.source)) return;
+  if (event.source && ignoredBridgeWindows.has(event.source)) return;
   if (bridgeReservedWindow) return;
 
   if (data.type === 'ready') {
@@ -1285,7 +1285,7 @@ function adoptNamedCardBridgeWindow() {
   if (!win?.open) return null;
   try {
     const source = win.open('', CARD_BRIDGE_WINDOW_NAME);
-    if (!source || bridgeTargetClosed(source)) return null;
+    if (!source || bridgeTargetClosed(source) || ignoredBridgeWindows.has(source)) return null;
     if (isCurrentBrowsingContext(source, win)) {
       // The name resolved back to THIS window -- there is no separate card
       // tab to adopt (the card page's handoff can leave this Studio tab
@@ -1307,6 +1307,7 @@ export function bootstrapCardBridgeFromOpener() {
   attachCardBridgeListener();
   const params = parseBridgeParams();
   const bridgeHostWindow = win?.opener || (win?.parent && win.parent !== win ? win.parent : null);
+  if (bridgeHostWindow && ignoredBridgeWindows.has(bridgeHostWindow)) return false;
   // An opener/parent, or explicit cardBridge launch params, is what makes this
   // a BOOTSTRAP at all. With neither, this Studio page was not opened by a card
   // page: a live `bridgeWindow` belongs to a flow this same page lifecycle is
@@ -2259,7 +2260,7 @@ export function startCardBridgeSearch() {
   }
   bridgeReservedWindow = target;
   bridgeSearchWindow = target;
-  cancelledCardSearchWindows.delete(target);
+  ignoredBridgeWindows.delete(target);
   return {
     current: () => bridgeSearchWindow === target && !bridgeTargetClosed(target),
     navigate(host) {
@@ -2275,7 +2276,7 @@ export function startCardBridgeSearch() {
       if (bridgeSearchWindow !== target) return;
       bridgeSearchWindow = null;
       if (keepPage) return;
-      cancelledCardSearchWindows.add(target);
+      ignoredBridgeWindows.add(target);
       rejectPendingBridgeRequests('bridge-closed', 'The card search ended.');
       if (bridgeReservedWindow === target || bridgeWindow === target) clearBridgeTarget();
       try { target.close?.(); } catch { /* Script-opened window may already be closed. */ }
@@ -2885,14 +2886,20 @@ export async function releaseCardBridge(reason, { timeoutMs = 1500 } = {}) {
   const host = normalizeCardHost(bridgeHost || readStoredCardHost());
   const origin = bridgeOrigin || cardHostToUrl(host);
   const lifecycle = bridgeLifecycle;
-  if (!target || bridgeTargetClosed(target)) {
+  const clearReleasedTarget = () => {
+    if (bridgeWindow !== target || bridgeLifecycle !== lifecycle) return;
+    if (target) ignoredBridgeWindows.add(target);
+    rejectPendingBridgeRequests('bridge-closed', 'Studio disconnected the card page.');
     clearBridgeTarget({ host, origin });
+  };
+  if (!target || bridgeTargetClosed(target)) {
+    clearReleasedTarget();
     return { released: true, reason: normalizedReason, fallback: true };
   }
 
   if (bridgeVersion < CARD_BRIDGE_FEATURE_VERSIONS['release-bridge']) {
     try { target.close?.(); } catch { /* Explicit disconnect still revokes Studio's handle. */ }
-    if (bridgeWindow === target && bridgeLifecycle === lifecycle) clearBridgeTarget({ host, origin });
+    clearReleasedTarget();
     return { released: true, reason: normalizedReason, fallback: true };
   }
 
@@ -2904,6 +2911,6 @@ export async function releaseCardBridge(reason, { timeoutMs = 1500 } = {}) {
   if (response?.released !== true) {
     throw bridgeError('The card bridge did not confirm that the utility window was released.', 'bridge-release-unconfirmed');
   }
-  if (bridgeWindow === target && bridgeLifecycle === lifecycle) clearBridgeTarget({ host, origin });
+  clearReleasedTarget();
   return { released: true, reason: normalizedReason };
 }

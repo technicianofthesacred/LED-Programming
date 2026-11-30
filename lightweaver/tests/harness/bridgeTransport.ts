@@ -143,6 +143,9 @@ export async function installPracticeCardPopup(page: Page, card: Pick<CardSimula
     if (event.origin !== studio || event.source !== window.opener || message?.app !== 'LightweaverStudioBridge') return;
     const answer = await window.__lwPracticePopupRelay(message.type, message.payload);
     send({ id: message.id, type: message.type, ...answer });
+    if (message.type === 'release-bridge' && answer.ok && answer.response?.released === true) {
+      setTimeout(() => window.close(), 0);
+    }
   });
   send({ type: 'ready', href: location.href });
 </script>` });

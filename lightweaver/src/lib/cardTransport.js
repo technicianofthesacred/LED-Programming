@@ -6,7 +6,7 @@ import {
   refreshExpectedCardFirmware,
 } from './cardIdentity.js';
 import { classifyCardReadiness, isDifferentCardMismatch } from './cardReadiness.js';
-import { getSharedCardLink } from './cardLink.js';
+import { getSharedCardLink, isCardLinkUserDisconnected } from './cardLink.js';
 import { allowLanProbes } from './usbInspection.js';
 
 // Re-exported so callers that need to know WHETHER a persisted identity
@@ -367,7 +367,8 @@ export function activateCardTransport(probe, {
 } = {}) {
   if (!probe.connected) return probe;
   const { host, card, readiness: status } = probe;
-  if (signal?.aborted || (readPersistedCardIdentity()?.id || '') !== expectedPersistedCardId) {
+  if (signal?.aborted || isCardLinkUserDisconnected(link?.getState?.() || {})
+    || (readPersistedCardIdentity()?.id || '') !== expectedPersistedCardId) {
     return failure('connection-superseded', host);
   }
   if (!card?.id || (expectedCardId && card.id !== expectedCardId)
@@ -405,7 +406,12 @@ export function activateCardTransport(probe, {
 
 async function connectCardTransportOnce(options) {
   const expectedPersistedCardId = readPersistedCardIdentity()?.id || '';
-  return activateCardTransport(await probeCardTransport(options), { ...options, expectedPersistedCardId });
+  const { link, disconnectGeneration } = options;
+  const probe = await probeCardTransport(options);
+  if (link?.getState?.().disconnectGeneration !== disconnectGeneration) {
+    return failure('connection-superseded', options.host);
+  }
+  return activateCardTransport(probe, { ...options, expectedPersistedCardId });
 }
 
 /**
@@ -434,11 +440,14 @@ function transportAcquisitionKey(host, expectedCardId, transport) {
 }
 
 export function connectCardTransport(options = {}) {
-  allowLanProbes();
   const host = normalizeCardHost(options.host);
+  const link = options.link || getSharedCardLink();
+  const current = link.getState();
+  if (isCardLinkUserDisconnected(current)) return Promise.resolve(failure('connection-superseded', host));
+  allowLanProbes();
   const expectedCardId = options.expectedCardId ?? readPersistedCardIdentity()?.id ?? '';
   const transport = options.transport || CARD_TRANSPORTS.DIRECT;
-  const key = transportAcquisitionKey(host, expectedCardId, transport);
+  const key = `${transportAcquisitionKey(host, expectedCardId, transport)}\n${current.disconnectGeneration || 0}`;
   const existing = transportAcquisitionFlights.get(key);
   if (existing) return existing;
   const flight = connectCardTransportOnce({
@@ -446,6 +455,8 @@ export function connectCardTransport(options = {}) {
     host,
     expectedCardId,
     transport,
+    link,
+    disconnectGeneration: current.disconnectGeneration,
   }).finally(() => {
     if (transportAcquisitionFlights.get(key) === flight) {
       transportAcquisitionFlights.delete(key);

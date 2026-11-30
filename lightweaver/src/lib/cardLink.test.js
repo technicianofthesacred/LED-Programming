@@ -50,6 +50,27 @@ function connectedBridgeState() {
   });
 }
 
+test('an explicit disconnect holds the exact pairing until an explicit reconnect', () => {
+  const exactStatus = readyEnvelope();
+  const status = {
+    type: 'direct-status', host: HOST, connected: true, card: { id: CARD_ID },
+    expectedCard: { id: CARD_ID }, readiness: exactStatus,
+  };
+  const live = reduceCardLink(initialCardLinkState(HOST), status);
+  assert.equal(live.state, 'connected-direct');
+  const disconnected = reduceCardLink(live, { type: 'user-disconnect' });
+  assert.equal(disconnected.state, 'disconnected');
+  assert.equal(disconnected.reason, 'disconnected-by-user');
+  assert.equal(disconnected.card, null);
+  assert.equal(disconnected.readiness, null);
+  assert.equal(disconnected.expectedCard.id, CARD_ID);
+  assert.ok(disconnected.operationGeneration > live.operationGeneration);
+  assert.equal(reduceCardLink(disconnected, status), disconnected);
+  assert.equal(reduceCardLink(disconnected, { type: 'bridge-ready', host: HOST }), disconnected);
+  const resumed = reduceCardLink(disconnected, { type: 'user-reconnect' });
+  assert.equal(reduceCardLink(resumed, status).state, 'connected-direct');
+});
+
 test('acknowledged active setup keeps exact direct status transiently connected without pairing', async () => {
   const priorLocal = globalThis.localStorage;
   const priorSession = globalThis.sessionStorage;

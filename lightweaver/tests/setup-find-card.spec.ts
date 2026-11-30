@@ -5,6 +5,7 @@ import { CARD_HOSTS } from './harness/cardSimulator';
 import { cardState, MATRIX_BUILD_ID, MATRIX_CARD_ID, MATRIX_FIRMWARE_VERSION, MATRIX_HOST } from './harness/cardStates';
 import { createPracticeCard } from './harness/practiceTiming';
 import { isLoopbackHost, isPrivateHost } from './harness/networkGuard';
+import { installReplacementFixture } from './harness/replacementFixture';
 
 test.use({ viewport: { width: 1440, height: 1000 } });
 
@@ -182,6 +183,7 @@ test('a failed Studio runtime load offers a working reload', async ({ page, base
   failLoad = false;
   await page.getByRole('button', { name: 'Reload Studio' }).click();
   await expect(page.getByTestId('card-link-status')).toBeVisible();
+  await page.unrouteAll({ behavior: 'wait' });
 });
 
 test('a remembered card with a slow initial reply shows connection progress before controls are ready', async ({ page, baseURL }) => {
@@ -627,4 +629,96 @@ test('closing connection options cancels the attempt while its card page is stil
   expect(after.identity?.id).toBe(MATRIX_CARD_ID);
   expect(connectionEvidence(after)).toBeUndefined();
   expect(card.requests).toEqual([]);
+});
+
+function savedProjectAndPairing(page: Page) {
+  return page.evaluate(() => {
+    const { id, name, layout } = JSON.parse(localStorage.getItem('lw_autosave_v3') || '{}');
+    const pairing = JSON.parse(localStorage.getItem('lw_card_identity_v1') || '{}');
+    return {
+      id,
+      name,
+      cardId: pairing.id,
+      strips: layout?.strips?.map(({ id, name, pixelCount, pathData, x, y }) => ({ id, name, pixelCount, pathData, x, y })),
+      outputs: layout?.wiring?.outputs?.map(({ id, pin, runIds }) => ({ id, pin, runIds })),
+      runs: layout?.wiring?.runs?.map(({ id, type, source }) => ({ id, type, source })),
+    };
+  });
+}
+
+test('Studio disconnect stays disconnected through reload and can find the same card', async ({ page }) => {
+  const { card } = await installReplacementFixture(page);
+  await page.goto('/#screen=card&section=setup', { waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: 'Connect this card', exact: true }).click();
+  await page.goto('/#screen=card&section=overview');
+  const footer = page.getByTestId('card-link-status');
+  await expect(footer).toHaveAccessibleName('Matrix piece · Connected');
+  const saved = await savedProjectAndPairing(page);
+  expect(saved.cardId).toBe(card.state.cardId);
+  const installed = [card.state.projectId, card.state.projectRevision, card.state.projectFingerprint];
+  const before = card.requests.length;
+
+  const changeWiring = page.getByTestId('fact-outputs').getByRole('link', { name: 'Change wiring', exact: true });
+  await changeWiring.click();
+  await page.getByTestId('card-setup-close').click();
+  await expect(footer).toHaveAccessibleName('Matrix piece · Connected');
+
+  await changeWiring.click();
+  await page.getByTestId('card-setup-disconnect').click();
+  await expect(page.getByTestId('card-setup-overlay')).toHaveCount(0);
+  await expect(footer).not.toHaveAccessibleName('Matrix piece · Connected', { timeout: 5000 });
+
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect(footer).toBeVisible();
+  await expect(footer.locator('.card-status-state')).toHaveText('Not connected');
+  expect(await savedProjectAndPairing(page)).toEqual(saved);
+
+  await page.goto('/#screen=card&section=setup', { waitUntil: 'domcontentloaded' });
+  const reconnect = page.getByTestId('setup-connect-card');
+  await expect(reconnect).toHaveAccessibleName(/Find my card|Reconnect this card/i);
+  await reconnect.click();
+  await expect(footer).toHaveAccessibleName('Matrix piece · Connected');
+  expect(await savedProjectAndPairing(page)).toEqual(saved);
+  expect([card.state.projectId, card.state.projectRevision, card.state.projectFingerprint]).toEqual(installed);
+  expect(card.requests.slice(before).filter(request => !['GET', 'OPTIONS'].includes(request.method))).toEqual([]);
+});
+
+test('Studio disconnect releases the HTTPS card-page bridge and can reconnect', async ({ page, baseURL }) => {
+  test.setTimeout(75_000);
+  const { card } = await installReplacementFixture(page);
+  for (const host of CARD_HOSTS) {
+    await page.route(`http://${host}/api/**`, route => route.abort('connectionrefused'));
+  }
+  await installHttpsStudio(page, baseURL!);
+  const bridge = await installPracticeCardPopup(page, card, { hosts: CARD_HOSTS });
+  await page.goto(`${STUDIO_ORIGIN}/#screen=card&section=setup`, { waitUntil: 'domcontentloaded' });
+
+  const footer = page.getByTestId('card-link-status');
+  const connect = page.getByRole('dialog', { name: 'Connect Lightweaver', exact: true });
+  const find = connect.getByRole('button', { name: 'Find card already on Wi-Fi', exact: true });
+  await footer.click();
+  await find.click();
+  await connect.getByRole('button', { name: 'Connect this card', exact: true }).click({ timeout: 30_000 });
+  await expect(footer).toHaveAccessibleName('Matrix piece · Connected');
+  await page.goto(`${STUDIO_ORIGIN}/#screen=card&section=overview`);
+  const saved = await savedProjectAndPairing(page);
+  expect(saved.cardId).toBe(card.state.cardId);
+  const before = card.requests.length;
+
+  await page.getByTestId('fact-outputs').getByRole('link', { name: 'Change wiring', exact: true }).click();
+  await page.getByTestId('card-setup-disconnect').click();
+  await expect(page.getByTestId('card-setup-overlay')).toHaveCount(0);
+  await expect(footer).not.toHaveAccessibleName('Matrix piece · Connected');
+  expect(bridge.relays.filter(relay => relay.type === 'release-bridge')).toHaveLength(1);
+
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect(footer).toBeVisible();
+  await expect(footer.locator('.card-status-state')).toHaveText('Not connected');
+  await footer.click();
+  await expect(connect.getByRole('heading', { name: 'Card disconnected', exact: true })).toBeVisible();
+  await connect.getByRole('button', { name: 'Reconnect this card', exact: true }).click({ timeout: 5_000 });
+  await expect(footer).toHaveAccessibleName('Matrix piece · Connected', { timeout: 30_000 });
+  expect(await savedProjectAndPairing(page)).toEqual(saved);
+  expect(card.requests.slice(before).filter(request => !['GET', 'OPTIONS'].includes(request.method))).toEqual([]);
+  await page.unrouteAll({ behavior: 'wait' });
 });
