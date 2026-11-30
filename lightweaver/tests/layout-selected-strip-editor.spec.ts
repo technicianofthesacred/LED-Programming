@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 
+
 const artwork = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 100"><g id="ribbon" data-name="Ribbon"><path d="M 30 50 L 550 50" stroke="white" fill="none"/></g></svg>';
 
 async function fourSections(page: any) {
@@ -179,7 +180,7 @@ test('Layout pattern gallery previews and applies successive choices until the s
   await expect(gallery.getByRole('status')).toContainText('Connect a ready card');
   await expect(audition).toHaveAttribute('aria-label', 'Plasma animated preview for Ribbon 2');
   await expect(row).toContainText('Plasma');
-  await expect(page.getByTitle('Toggle ambient light preview (click). Right-click or use ▾ for glow options.')).toHaveClass(/active/);
+  await expect(page.getByTitle('Turn the light preview on or off')).toHaveClass(/active/);
   const stripId = await row.locator('xpath=..').getAttribute('data-strip-id');
   const ledColors = () => page.locator(`[data-testid^="strip-led-${stripId}-"] circle:first-child`)
     .evaluateAll((dots: SVGCircleElement[]) => dots.map(dot => dot.getAttribute('fill')));

@@ -23,6 +23,11 @@ export function mapLayoutPatternFrame(frame, { strips, renderSegments, previewTi
       const target = byStrip.get(pixel.stripId);
       if (target && Number.isInteger(pixel.sourceLed)) target.leds[pixel.sourceLed] = stripFrame.leds[ledIndex];
     });
+    // A mirrored folder renders half its line; the far half shows the near half.
+    segment.echo?.forEach(pixel => {
+      const target = byStrip.get(pixel.stripId);
+      if (target && Number.isInteger(pixel.sourceLed)) target.leds[pixel.sourceLed] = stripFrame.leds[pixel.ledIndex];
+    });
   });
   // Mirrored sides: sides 2..n copy side 1's run stretched to their own
   // length, reversed where the flip rule says (same rule as the card).
