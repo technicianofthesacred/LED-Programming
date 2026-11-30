@@ -374,6 +374,14 @@ export function LayersPanel({ state, actionsRef }) {
   };
 
   const rowTitle = name => `${name}. Double-click for options.`;
+  const mirroredBy = useMemo(() => {
+    const map = new Map();
+    for (const row of rows) {
+      if (row.type !== 'layer' || !row.layer.mirrorOf) continue;
+      map.set(row.layer.mirrorOf, [...(map.get(row.layer.mirrorOf) || []), row.layer]);
+    }
+    return map;
+  }, [rows]);
 
   // What each row is actually playing, and where that comes from: its own
   // pattern, the layer above that plays it, or the layer it mirrors.
@@ -485,6 +493,9 @@ export function LayersPanel({ state, actionsRef }) {
     const onePin = ids.length > 0 && pins.size === 1 && pinOf.has(ids[0]) && firstStrip;
     const pixels = ids.reduce((sum, id) => sum + (Number(stripById.get(id)?.pixelCount) || 0), 0);
     const source = layer.mirrorOf ? findLayer(grouping, layer.mirrorOf) : null;
+    // Both ends of a mirror link are marked, and selecting one lights up the other.
+    const copies = mirroredBy.get(layer.id) || [];
+    const partnerSelected = (source && liveLayerSel.includes(source.id)) || copies.some(copy => liveLayerSel.includes(copy.id));
     const isRenaming = renaming?.kind === 'layer' && renaming.id === layer.id;
     const pick = event => {
       if (suppressClickRef.current) return;
@@ -493,6 +504,8 @@ export function LayersPanel({ state, actionsRef }) {
     return (
       <div key={ref} className="lyr-node">
         <div {...rowProps(ref, depth, layer.name, selected, allHidden, open)}
+             data-mirror-link={source ? 'copy' : copies.length ? 'source' : undefined}
+             data-mirror-partner={partnerSelected || undefined}
              title={rowTitle(layer.name)}
              data-testid={`layer-row-${layer.id}`} aria-keyshortcuts="F2 Enter Delete Alt+ArrowUp Alt+ArrowDown"
              onClick={pick} onDoubleClick={openOptionsFromRow('layer', layer.id)}
@@ -531,7 +544,11 @@ export function LayersPanel({ state, actionsRef }) {
                          onCommit={name => update(current => renameLayer(current, grouping.id, layer.id, name))} onDone={() => setRenaming(null)}/>
             : <span className="lyr-name lyr-layer-name"
                     onDoubleClick={event => { event.stopPropagation(); setRenaming({ kind: 'layer', id: layer.id }); }}>{layer.name}</span>}
-          {source && <span className="lyr-mark lyr-mark-mirror" title={`Mirrors ${source.name}`}>{Icon.mirror}<span>{source.name}</span></span>}
+          {/* Marks, not buttons: a click in the middle of a row must select that row. */}
+          {source && <span className="lyr-mark lyr-mark-mirror" data-testid={`layer-mirror-mark-${layer.id}`}
+                           title={`Mirrors ${source.name}. To unlink, select this layer and press Mirror.`}>{Icon.mirror}<span>{source.name}</span></span>}
+          {copies.length > 0 && <span className="lyr-mark lyr-mark-mirror is-source" data-testid={`layer-mirrored-by-${layer.id}`}
+                           title={`Mirrored by ${copies.map(copy => copy.name).join(', ')}`}>{Icon.mirror}<span>{copies.map(copy => copy.name).join(', ')}</span></span>}
           {pixelCell(layer.id, pixels, selected, layerRef(layer.id))}
         </div>
       </div>

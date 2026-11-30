@@ -1,7 +1,7 @@
 // Drives the Illustrator-style Layers panel, Pattern panel and Layer Options
 // the way a hand would. Used with layoutShot.mjs through LW_SHOT_SCRIPT; talks to no card.
 const strip = (page, name) => page.locator('[data-layer-ref^="strip:"]', { hasText: name }).first();
-const layer = (page, name) => page.locator('[data-layer-ref^="layer:"]', { hasText: name }).first();
+const layer = (page, name) => page.locator('[data-layer-ref^="layer:"]', { has: page.locator('.lyr-layer-name', { hasText: new RegExp('^' + name + '$') }) }).first();
 async function drag(page, from, to, where = 'middle') {
   const a = await from.boundingBox();
   const b = await to.boundingBox();
@@ -43,7 +43,7 @@ export default async function proof(page, { out }) {
   steps.mirror = await layer(page, 'Right wing').innerText();
   const right = await layer(page, 'Right wing').boundingBox();
   await layer(page, 'Right wing').click();
-  await page.mouse.dblclick(right.x + right.width - 110, right.y + right.height / 2);
+  await page.mouse.dblclick(right.x + right.width - 46, right.y + right.height / 2);
   await dialog(page).waitFor();
   await page.screenshot({ path: out.replace('.png', '-options.png') });
   await dialog(page).getByRole('button', { name: 'Done' }).click();

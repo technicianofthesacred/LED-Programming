@@ -307,3 +307,8 @@
 .lyr-mirror-btn[aria-pressed="true"] { border-color: var(--accent-hi); background: var(--accent-soft); }
 .lyr-mirror-btn:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
 @media (pointer: coarse), (max-width: 600px) { .lyr-mirror-btn { height: 36px; } }
+
+/* A mirror link is marked at both ends in the accent colour; selecting one end outlines the other. */
+.lyr-mark-mirror { padding: 1px 4px; border-radius: 3px; background: var(--accent-soft); color: var(--text-hi); }
+.lyr-mark-mirror svg { stroke: var(--accent-hi); }
+.lyr-row[data-mirror-partner]:not(.is-selected) { box-shadow: inset 0 0 0 1px var(--accent-line); background: color-mix(in oklch, var(--accent) 8%, transparent); }
