@@ -5,6 +5,7 @@ import { GLOW_MODES, svgPt, sampleStripPixels } from '../lib/layoutGeometry.js';
 import { createPrimitiveStripDefinition } from '../lib/layoutPrimitives.js';
 import { scaleStripGeometry } from '../lib/stripScale.js';
 import { LayoutCanvas } from './layout/canvas/LayoutCanvas.jsx';
+import { LayoutSectionBoard } from './layout/board/LayoutSectionBoard.jsx';
 import { WireHoverDescription } from './layout/shared/WireHoverDescription.jsx';
 import { DrawModePanel } from './layout/modes/DrawModePanel.jsx';
 import { WirePlanTools } from './layout/modes/WirePlanTools.jsx';
@@ -429,6 +430,9 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
 
   const starterStripsSuppressed = state.starterLayoutActive && mode === 'draw';
   const canvasStrips = starterStripsSuppressed ? [] : strips;
+  // The organising board belongs to a piece that has sections to organise;
+  // the installer's guided setup keeps its own single-purpose screen.
+  const showSectionBoard = !installerSetup && !starterStripsSuppressed && strips.length > 1;
   const canvasProps = {
     refs: { svgRef, artworkRef, vpRef, spaceRef, stripDragSuppressClickRef },
     strips: canvasStrips, layers, hidden, gpioColors: state.gpioColors,
@@ -489,7 +493,7 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
 
   return (
     <div className="screen">
-      <div className={`la mode-${mode}${installerSetup ? ' installer-setup' : ''}${inspectorCollapsed ? ' inspector-collapsed' : ''}${specsOpen ? ' specs-open' : ''}`}>
+      <div className={`la mode-${mode}${showSectionBoard ? ' has-section-board' : ''}${installerSetup ? ' installer-setup' : ''}${inspectorCollapsed ? ' inspector-collapsed' : ''}${specsOpen ? ' specs-open' : ''}`}>
 
         <input ref={fileRef} type="file" accept=".svg" hidden onChange={handleFile}/>
 
@@ -623,6 +627,8 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
 
         {/* ── Canvas (SVG stage + overlays) ─────────────────────────── */}
         <LayoutCanvas {...canvasProps}/>
+
+        {showSectionBoard && <LayoutSectionBoard state={state}/>}
 
       {/* ── Right panel (mockup .side) ─────────────────────────────── */}
       <aside className={`side${inspectorCollapsed ? ' is-collapsed' : ''}`}>

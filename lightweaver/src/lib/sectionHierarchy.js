@@ -26,8 +26,12 @@ export function shortSectionLabel(label, groupLabel) {
   return full;
 }
 
-export function groupSectionRows({ rows = [], targets = [], sectionFamilies = [], layerGroups = [] } = {}) {
+export function groupSectionRows({ rows = [], targets = [], sectionFamilies = [], layerGroups = [], namedGroups = [] } = {}) {
   const families = Array.isArray(sectionFamilies) ? sectionFamilies : [];
+  // Groups the owner made by hand (lib/sectionOrganisation.js). A divided
+  // strip's sections always stay with their strip; a named group only gathers
+  // sections that stand alone.
+  const named = Array.isArray(namedGroups) ? namedGroups : [];
   const targetById = new Map((targets || []).map(target => [target.id, target]));
   const stripGroupSize = new Map();
   for (const group of Array.isArray(layerGroups) ? layerGroups : []) {
@@ -41,13 +45,17 @@ export function groupSectionRows({ rows = [], targets = [], sectionFamilies = []
     const target = targetById.get(row.id);
     if (!target || target.kind !== 'section') continue;
     const family = familyForStrip(families, target.stripId);
-    const key = family ? `family:${family.id}` : `single:${row.id}`;
+    const namedGroup = family || !target.stripId ? null
+      : named.find(group => Array.isArray(group?.stripIds) && group.stripIds.includes(target.stripId)) || null;
+    const key = family ? `family:${family.id}` : namedGroup ? `named:${namedGroup.id}` : `single:${row.id}`;
     let group = byKey.get(key);
     if (!group) {
       group = {
         id: key,
-        kind: family ? 'family' : 'single',
-        label: family ? String(family.parentName || 'Strip') : String(row.label || ''),
+        kind: family || namedGroup ? 'family' : 'single',
+        source: family ? 'strip' : namedGroup ? 'named' : 'single',
+        sourceId: family ? family.id : namedGroup ? namedGroup.id : row.id,
+        label: family ? String(family.parentName || 'Strip') : namedGroup ? String(namedGroup.name || 'Group') : String(row.label || ''),
         rows: [],
       };
       byKey.set(key, group);
@@ -56,7 +64,7 @@ export function groupSectionRows({ rows = [], targets = [], sectionFamilies = []
     const stripCount = stripGroupSize.get(target.zoneId) || stripGroupSize.get(target.id) || 0;
     group.rows.push({
       ...row,
-      shortLabel: family ? shortSectionLabel(row.label, group.label) : String(row.label || ''),
+      shortLabel: family || namedGroup ? shortSectionLabel(row.label, group.label) : String(row.label || ''),
       stripCount,
     });
   }

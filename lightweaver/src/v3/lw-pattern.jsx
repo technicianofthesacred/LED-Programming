@@ -150,6 +150,9 @@ import {
   sidesHintCopy,
 } from '../lib/mirrorSectionCopy.js';
 import { groupSectionRows, sectionRegisterScale } from '../lib/sectionHierarchy.js';
+import {
+  readSectionDisplayOrder, writeSectionDisplayOrder, readSectionGroups, subscribeSectionOrganisation,
+} from '../lib/sectionOrganisation.js';
 import { LookArtwork } from '../components/patterns/LookArtwork.jsx';
 import './patterns-workspace.css';
 import '../styles/project-stacks.css';
@@ -195,20 +198,8 @@ function StackSectionFix({ savedLook, targets, review, defaultPatternName, onUpd
   </div>;
 }
 
-const sectionOrderKey = projectId => `lw_pattern_section_display_v1:${String(projectId || 'default')}`;
 const PATTERN_DRAG_TYPE = 'application/x-lightweaver-pattern';
 const BROWSE_REPEAT_CLICK_MS = 500;
-function readSectionDisplayOrder(projectId) {
-  try {
-    const value = JSON.parse(window.localStorage.getItem(sectionOrderKey(projectId)) || '[]');
-    return Array.isArray(value) ? value.filter(id => typeof id === 'string') : [];
-  } catch {
-    return [];
-  }
-}
-function writeSectionDisplayOrder(projectId, ids) {
-  try { window.localStorage.setItem(sectionOrderKey(projectId), JSON.stringify(ids)); } catch { /* Optional UI preference. */ }
-}
 
   // Mockup geometry id -> live symSettings.
   const GEOMETRY_SETTINGS = {
@@ -1315,8 +1306,15 @@ function writeSectionDisplayOrder(projectId, ids) {
       patternNameFor,
     }), [effectiveSectionTargets, compiledWiring, patternNameFor]);
     const [sectionDisplayOrder, setSectionDisplayOrder] = useState(() => ({ projectId, ids: readSectionDisplayOrder(projectId) }));
+    const [namedSectionGroups, setNamedSectionGroups] = useState(() => readSectionGroups(projectId));
+    // Layout organises the same record; follow it whenever it changes.
     useEffect(() => {
-      setSectionDisplayOrder({ projectId, ids: readSectionDisplayOrder(projectId) });
+      const refresh = () => {
+        setSectionDisplayOrder({ projectId, ids: readSectionDisplayOrder(projectId) });
+        setNamedSectionGroups(readSectionGroups(projectId));
+      };
+      refresh();
+      return subscribeSectionOrganisation(projectId, refresh);
     }, [projectId]);
     const displayedSectionRows = useMemo(() => {
       const rows = presentationRows.filter(row => row.id === ALL_SECTIONS_TARGET_ID || previewTargetIds.includes(row.id));
@@ -1335,7 +1333,8 @@ function writeSectionDisplayOrder(projectId, ids) {
     // section's own id.
     const sectionGroups = useMemo(() => groupSectionRows({
       rows: displayedSectionRows, targets: sectionTargets, sectionFamilies, layerGroups: layoutLayerGroups,
-    }), [displayedSectionRows, sectionTargets, sectionFamilies, layoutLayerGroups]);
+      namedGroups: namedSectionGroups,
+    }), [displayedSectionRows, sectionTargets, sectionFamilies, layoutLayerGroups, namedSectionGroups]);
     const sectionScale = sectionRegisterScale(sectionGroups);
     const sectionListRef = useRef(null);
     const sectionDragRef = useRef(null);

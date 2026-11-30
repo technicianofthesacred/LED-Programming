@@ -157,7 +157,19 @@ export function useLayoutStrips(ctx) {
     setStrips(newStrips);
   };
 
-  const renameStrip = (id, name) => updateStrip(id, { name });
+  // A strip's section carries the strip's name into Patterns, the playlist and
+  // the card. Renaming the strip renames that section too, as long as the
+  // section still has the strip's old name (one named separately keeps its own).
+  const renameStrip = (id, name) => {
+    const previous = strips.find(strip => strip.id === id)?.name;
+    updateStrip(id, { name });
+    if (!name || name === previous) return;
+    setPatchBoard(current => {
+      const follows = patch => patch?.source?.type === 'strip' && patch.source.stripId === id && patch.name === previous;
+      if (!current?.patches?.some(follows)) return current;
+      return { ...current, patches: current.patches.map(patch => follows(patch) ? { ...patch, name } : patch) };
+    });
+  };
 
   const duplicateStrip = useCallback((id) => {
     const s = strips.find(st => st.id === id);
