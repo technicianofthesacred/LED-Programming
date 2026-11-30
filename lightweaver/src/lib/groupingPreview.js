@@ -1,9 +1,11 @@
 // Plays a grouping in the Studio preview. The preview already renders a list of
-// "segments" (one per section), each a line of physical pixels. A folder
-// becomes one segment whose line runs through its strips in folder order, so
-// the pattern flows from one strip into the next. Strips in no folder keep the
-// segment they had.
-import { folderMirrors, mirrorSource } from './groupings.js';
+// "segments" (one per section), each a line of physical pixels. A PLAYER layer
+// becomes one segment whose line runs through its strips in listed order, so
+// the pattern flows from one strip into the next. A MIRROR layer renders no
+// segment of its own: its pixels are "echoes" that borrow the colour of the
+// pixel they mirror, in whichever segment draws that pixel. Strips in no layer
+// keep the segment they had.
+import { groupingLines, mirrorSource, playsOwnLook } from './groupings.js';
 
 // A segment's pixels in the order the pattern reaches them. `playbackOrder`
 // says "pixel i shows engine position order[i]"; undo that into a plain line.
@@ -16,46 +18,78 @@ function playLine(segment) {
   return line.every(Boolean) ? line : pixels;
 }
 
-export function applyGroupingToPreviewSegments(segments, grouping) {
-  const folders = (grouping?.folders || []).filter(folder => folder.stripIds.length);
-  if (!folders.length) return segments;
-  const foldered = new Set(folders.flatMap(folder => folder.stripIds));
+const pixelKey = pixel => `${pixel.stripId}:${pixel.sourceLed}`;
+
+export function applyGroupingToPreviewSegments(segments, grouping, { paletteForPattern = null } = {}) {
+  const { players, mirrors } = groupingLines(grouping || { layers: [] });
+  const placed = new Set();
+  for (const layer of grouping?.layers || []) collectStrips(layer, placed);
+  if (!placed.size) return segments;
+
   const lineByStrip = new Map();
   const segmentByStrip = new Map();
   const kept = [];
   for (const segment of segments) {
     const line = playLine(segment);
     for (const pixel of line) {
-      if (!foldered.has(pixel.stripId)) continue;
+      if (!placed.has(pixel.stripId)) continue;
       if (!lineByStrip.has(pixel.stripId)) { lineByStrip.set(pixel.stripId, []); segmentByStrip.set(pixel.stripId, segment); }
       lineByStrip.get(pixel.stripId).push(pixel);
     }
-    const rest = line.filter(pixel => !foldered.has(pixel.stripId));
+    const rest = line.filter(pixel => !placed.has(pixel.stripId));
     if (rest.length === line.length) kept.push(segment);
     else if (rest.length) kept.push({ ...segment, pixels: rest.map((pixel, index) => ({ ...pixel, index })), playbackOrder: undefined });
   }
-  const folderSegments = folders.flatMap(folder => {
-    const lineOf = stripIds => stripIds.flatMap(stripId => lineByStrip.get(stripId) || []);
-    const mirrors = folderMirrors(folder);
-    const rendered = lineOf(mirrors ? folder.stripIds.slice(0, folder.mirrorAt) : folder.stripIds);
-    // Below the divider: the line that shows what the line above shows.
-    const copy = mirrors ? lineOf(folder.stripIds.slice(folder.mirrorAt)) : [];
-    const template = folder.stripIds.map(stripId => segmentByStrip.get(stripId)).find(Boolean);
-    if (!rendered.length || !template) return [];
-    return [{
+
+  const lineOf = stripIds => stripIds.flatMap(stripId => lineByStrip.get(stripId) || []);
+  const rendered = new Map(); // pixel -> the output segment drawing it, and which led of it
+  const echoes = new Map(); // output segment -> echo entries
+  const playerSegments = players.flatMap(({ layer, stripIds }) => {
+    const line = lineOf(stripIds);
+    const template = stripIds.map(stripId => segmentByStrip.get(stripId)).find(Boolean);
+    if (!line.length || !template) return [];
+    const look = playsOwnLook(layer) ? layer.look : null;
+    const segment = {
       ...template,
-      id: `folder:${folder.id}`,
-      label: folder.name,
-      folderId: folder.id,
-      run: { before: 0, length: rendered.length },
-      pixels: rendered.map((pixel, index) => ({ ...pixel, index })),
+      id: `layer:${layer.id}`,
+      label: layer.name,
+      layerId: layer.id,
+      run: { before: 0, length: line.length },
+      pixels: line.map((pixel, index) => ({ ...pixel, index })),
       playbackOrder: undefined,
-      echo: copy.length ? copy.map((pixel, position) => ({
-        stripId: pixel.stripId,
-        sourceLed: pixel.sourceLed,
-        ledIndex: mirrorSource(position, copy.length, rendered.length),
-      })) : undefined,
-    }];
+      echo: undefined,
+    };
+    if (look) {
+      segment.patternId = look.patternId;
+      segment.sourcePatternId = look.patternId;
+      segment.speed = look.speed;
+      segment.brightness = look.brightness;
+      segment.visualLook = { ...template.visualLook, ...look };
+      const palette = typeof paletteForPattern === 'function' ? paletteForPattern(look.patternId) : null;
+      if (palette) segment.palette = palette;
+    }
+    line.forEach((pixel, ledIndex) => rendered.set(pixelKey(pixel), { segment, ledIndex }));
+    return [segment];
   });
-  return [...kept, ...folderSegments];
+
+  for (const { stripIds, sourceStripIds } of mirrors) {
+    const copy = lineOf(stripIds);
+    const source = lineOf(sourceStripIds);
+    copy.forEach((pixel, position) => {
+      const from = source[mirrorSource(position, copy.length, source.length)];
+      const hit = from && rendered.get(pixelKey(from));
+      if (!hit) return;
+      if (!echoes.has(hit.segment)) echoes.set(hit.segment, []);
+      echoes.get(hit.segment).push({ stripId: pixel.stripId, sourceLed: pixel.sourceLed, ledIndex: hit.ledIndex });
+    });
+  }
+  for (const [segment, echo] of echoes) segment.echo = echo;
+  return [...kept, ...playerSegments];
+}
+
+function collectStrips(layer, into) {
+  for (const node of layer.children) {
+    if (typeof node.stripId === 'string') into.add(node.stripId);
+    else collectStrips(node, into);
+  }
 }

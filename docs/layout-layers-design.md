@@ -1,0 +1,113 @@
+# Layout layers: the model and the panels
+
+Adrian's design, 30 Nov 2026. This is the contract for the Studio Layers panel,
+the Studio preview, and later the card. Code: `lightweaver/src/lib/groupings.js`.
+
+## What the owner sees
+
+Layout's right side works like Adobe Illustrator: a **Layers** panel with real
+nesting, and above it a **Pattern** panel whose swatches are patterns.
+
+- **Strips are the physical truth.** Each layer of the imported vector file is
+  on its own GPIO, and each GPIO has its own colour. A strip has a pixel count,
+  a flip (the wiring runs the other way) and can be split in two. These are
+  facts about the strip. They are the same in every grouping and are NOT stored
+  in the model below.
+- **Layers hold strips and other layers**, to any depth, like Illustrator. A
+  layer opens and closes with its arrow, hides with its eye, and can be
+  selected, renamed, dragged anywhere, and deleted.
+- **The order listed is the order it plays.** A layer plays as one line through
+  everything inside it, top to bottom, sublayers included.
+- **A piece has several groupings** (like Photoshop layer comps). One is shown
+  and played at a time. Each has a name the owner types.
+- **Mirror is a link.** A layer can be set to mirror another layer. It then
+  shows what that layer shows, top to bottom.
+- **Any layer can take its own pattern.** A layer with no pattern of its own
+  plays as part of its parent.
+- All arranging happens in Studio. The card only plays what it is given.
+
+## The record
+
+```js
+{ version: 2, activeId: 'g1',
+  groupings: [{ id: 'g1', name: 'Whole tree', seeded: true,
+    layers: [Layer] }] }
+
+Layer = { id: 'l1', name: 'Canopy',
+          mirrorOf: null | 'l3',          // another layer's id in this grouping
+          look: null | { patternId, speed, brightness, hueShift },
+          children: [Layer | StripRef] }
+StripRef = { stripId: 'strip-4' }
+```
+
+- The root of a grouping holds layers only. A strip is always inside a layer or
+  it is **unsorted**: every project strip that appears nowhere in the grouping.
+  Unsorted strips play on their own, exactly as they do without groupings, and
+  are listed in wire order. They are not stored.
+- A strip appears at most once in a grouping. Layer ids are unique across the
+  whole record.
+- `seeded` records that the grouping was once filled from the artwork, so
+  emptying it by hand does not refill it.
+- Which layers are open in the panel is not part of the record.
+- Hidden is not part of the record: the eye uses Layout's existing per-strip
+  hidden flag.
+
+## How it plays
+
+1. **Players.** Walk each root layer. A root layer is a player. A nested layer
+   is a player if it has its own `look`. A layer that mirrors another is never
+   a player.
+2. **A player's line** is every strip inside it, depth first in listed order,
+   skipping strips that belong to a nested player or to a nested mirror layer.
+   The pattern runs along the line from its first pixel to its last, crossing
+   from one strip into the next.
+3. **A player's pattern** is its `look`. A root layer with no look plays the
+   pattern its first strip already has.
+4. **A mirror layer's line** is every strip inside it, depth first. Position
+   `k` of that line shows what position `mirrorSource(k, length, sourceLength)`
+   of the source layer's line shows, where the source layer's line is every
+   strip inside the source, depth first: first with first, last with last, in
+   step between. `mirrorSource(k, n, m) = round(k * (m - 1) / (n - 1))`, and 0
+   when either length is 1.
+5. **Mirror rules.** The source must be in the same grouping, must not be the
+   layer itself, an ancestor or a descendant of it, and must not be (or be
+   inside) a mirror layer. A link that breaks these is dropped on read.
+6. **An empty player or mirror** plays nothing.
+
+## The compiled map (what a card would be given)
+
+`compileGroupingMap(grouping, strips)` returns:
+
+```js
+{ groupingId,
+  players: [{ layerId, name, look, runs: [{ stripId, count }], length }],
+  mirrors: [{ layerId, name, ofLayerId, runs, length, sourceRuns, sourceLength }],
+  unsorted: [stripId] }
+```
+
+`runs` is the line as strips with their pixel counts, in play order. That is
+the whole lookup table: position k is found by walking the runs.
+
+## Not in this build
+
+- Saving groupings in the project file and sending them to the card. Today the
+  record is kept in the browser beside the project
+  (`components/layout/hooks/useGroupings.js`). Moving it changes that file only.
+- The Mapper way of playing (patterns by pixel position on the artwork). It
+  stays as it is and gets its own build.
+
+## Added 30 Nov 2026, after the first review
+
+- **Effect on/off.** A layer keeps its `look` but can carry `lookOn: false`
+  (the key exists only when off). Off, the layer is not a player: its parent
+  plays it again. On brings its own pattern back, settings intact. Like hiding
+  a layer effect in Photoshop. `setLayerLookOn`, `playsOwnLook`.
+- **Duplicate layer.** `duplicateLayer(state, gid, layerId, { mirror })` copies
+  a layer's structure (sublayers, names, patterns) right after it, with no
+  strips, because a strip is a real piece of LED and sits in one layer only.
+  With `mirror`, the copy mirrors the original. Duplicating a whole stack with
+  its strips is a new grouping (`addGrouping`).
+- **Layer Options** (double-click a row, not its name): name, colour (the GPIO),
+  show, mirrors, pattern with speed, brightness and hue; for a strip also
+  pixels, flip and split. A pattern change applies to this layer only unless
+  the owner picks "All N" layers using that pattern.
