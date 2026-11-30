@@ -516,3 +516,60 @@
 .lopt-swatch-settings { min-width: 0; color: var(--text-lo); font-size: 11.5px; overflow-wrap: anywhere; }
 .lopt-swatch-line .btn { flex: none; min-height: 24px; padding: 2px 9px; font-size: 12px; }
 .lopt-swatch-line .btn:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
+
+/* The gradient and its sliders inside Layer and Strip options. */
+.lopt-swatch-editor { display: grid; gap: 6px; min-width: 0; }
+.lopt-swatch-editor .lopt-help { margin: 0; }
+.lopt-link { padding: 0; border: 0; background: none; color: var(--accent-hi); font: inherit; text-decoration: underline; cursor: pointer; }
+.lopt-link:disabled { color: var(--text-lo); cursor: default; }
+.lopt-swatch-editor .lopt-preview { grid-column: auto; }
+.lopt-swatch-choice { display: flex; align-items: center; gap: 8px; }
+.lopt-swatch-mode { flex: 1; min-width: 0; color: var(--text-mid); }
+.lopt-swatch-choice .btn { flex: 1; }
+.lopt-swatch-choice .btn[aria-pressed="true"] { border-color: var(--accent-hi); color: var(--text-hi); background: var(--bg-sel); }
+.lopt-swatch-editor { grid-template-columns: minmax(0, 1fr); }
+.lopt-swatch-choice { min-width: 0; }
+.lopt-swatch-choice .btn { flex: 1 1 0; min-width: 0; padding-left: 6px; padding-right: 6px; white-space: nowrap; }
+
+/* Illustrator's gestures: the tree scrolls inside itself; the Pattern/Layers divider; the lock column; the right-click menu. */
+.lyr-scroll { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+
+/* One divider between the Pattern panel and the Layers title bar. Drag it, or double-click to reset. */
+.ptn-resize { height: 5px; }
+.ptn-resize::after { display: none; }
+.ptn-resize:hover, .ptn-resize[data-active] { background: var(--accent-line); }
+.ptn-swatches[data-rows="0"] { display: none; }
+
+/* The lock column, after the eye: shown when locked or when the row is pointed at. */
+.lyr-row .lyr-lock { display: inline-grid; place-items: center; flex: none; align-self: stretch; box-sizing: border-box; width: 20px; padding: 0; border: 0; border-right: 1px solid var(--border-hair); border-radius: 0; background: transparent; color: var(--text-lo); }
+.lyr-row .lyr-lock:hover { background: var(--bg-elev-2); color: var(--text-hi); }
+.lyr-row .lyr-lock svg { width: 12px; height: 12px; opacity: 0; }
+.lyr-row:hover .lyr-lock svg, .lyr-row .lyr-lock.is-locked svg { opacity: 1; }
+.lyr-row .lyr-lock.is-locked { color: var(--text-hi); }
+.lyr-row .lyr-lock.is-inherited svg { opacity: 0.5; }
+.lyr-row .lyr-lock[aria-disabled="true"] { cursor: default; }
+.lyr-lock:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: -2px; }
+.lyr-row.is-locked { cursor: default; }
+.lyr-row.is-locked .lyr-name, .lyr-row.is-locked .lyr-pixels { color: var(--text-lo); }
+
+/* The right-click menu: the arrangement menu, set down at the pointer. */
+.arr-menu.lyr-ctx { position: fixed; right: auto; z-index: 70; max-width: none; }
+
+/* Option/Alt while dragging layers: the badge says they are copied, not moved. */
+.lyr-ghost-plus { display: inline-grid; place-items: center; width: 12px; height: 12px; margin-left: 6px; border: 1px solid var(--accent-hi); border-radius: 50%; color: var(--accent-hi); font-size: 11px; line-height: 1; }
+
+/* More than a card plays at once. */
+.lyr-parts.is-over { color: color-mix(in oklch, var(--danger) 70%, var(--text-hi)); }
+
+@media (pointer: coarse), (max-width: 600px) {
+  .lyr-row .lyr-lock { width: 36px; }
+}
+
+/* Recently used: one fixed line of its own above the swatches. */
+.ptn-recent-row { display: flex; align-items: center; gap: 3px; height: 24px; padding: 4px 8px 0; overflow: hidden; }
+.ptn-recent-label { flex: none; width: 44px; color: var(--text-lo); font-size: 11px; }
+.ptn-recent-row .ptn-swatch { flex: none; width: 32px; }
+/* The X on an arrangement tab. It asks before deleting. */
+.arr-tab-x { flex: none; display: inline-grid; place-items: center; width: 14px; height: 14px; margin-left: 4px; border-radius: 2px; color: var(--text-lo); font-size: 13px; line-height: 1; visibility: hidden; }
+.arr-tab.is-open .arr-tab-x, .arr-tab:hover .arr-tab-x { visibility: visible; }
+.arr-tab-x:hover { background: var(--bg-elev-2); color: var(--text-hi); }

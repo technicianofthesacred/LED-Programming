@@ -3,7 +3,7 @@ import './layers-panel.css';
 import { useProject } from '../../../state/ProjectContext.jsx';
 import {
   activeGrouping, addBlankGrouping, addGrouping, insertStripAfter, addLayer, canMirror, canMoveNodes, findLayer, flattenGrouping, layerRef, setLayerMirror,
-  duplicateLayer, moveNodes, playsOwnLook, removeGrouping, removeLayer, renameGrouping, renameLayer, seedGrouping,
+  compileGroupingMap, duplicateLayer, moveNodes, playsOwnLook, releaseNodes, removeGrouping, removeLayer, renameGrouping, renameLayer, seedGrouping,
   resolveGrouping, selectGrouping, setLayerLook, setLayerLookOn, setStripLook, stripIdsIn, stripLookOf, stripRef, swatchOf, unsortedStripIds,
 } from '../../../lib/groupings.js';
 import { REAL_PATTERN_BY_ID } from '../../../v3/v3-data.js';
@@ -72,6 +72,7 @@ const OVERFLOW_PX = 30;
 export const LayersLockIcon = <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.500" y="7" width="9" height="6.500" rx="1"/><path d="M5.500 7V5a2.500 2.500 0 0 1 5 0v2"/></svg>;
 
 const SWATCH_DRAG_PX = 6;
+const PARTS_AT_ONCE = 12;
 const LANDED_MS = 520;
 
 const isLayerRef = ref => ref.startsWith('layer:');
@@ -115,6 +116,21 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
     writeClosed(key, next);
     setClosedStore({ key, set: next });
   };
+  // Locks live beside the open arrangement in this browser, not in the project: a Set of row refs.
+  // Locking a layer locks everything inside it (see isLocked).
+  const locksKey = `lw_layout_layer_locks:${String(projectId || 'default')}:${grouping.id}`;
+  const [lockStore, setLockStore] = useState(() => ({ key: locksKey, set: readClosed(locksKey) }));
+  const locks = lockStore.key === locksKey ? lockStore.set : readClosed(locksKey);
+  const locksRef = useRef(locks);
+  locksRef.current = locks;
+  const setLocksTo = next => {
+    locksRef.current = next;
+    writeClosed(locksKey, next);
+    setLockStore({ key: locksKey, set: next });
+  };
+  const anchorRef = useRef(null); // the row a Shift-click range grows from
+  const swipeRef = useRef(null); // a held swipe down the eye or lock column
+  const [ctx, setCtx] = useState(null); // { x, y, ref, refs } while the right-click menu is open
   const [treeCollapsed, setTreeCollapsedState] = useState(readLayersCollapsed);
   const setTreeCollapsed = value => { setTreeCollapsedState(value); writeLayersCollapsed(value); };
   const [ledError, showLedError] = useTimedMessage();
@@ -166,7 +182,9 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
     tabFocusRef.current = null;
     panelRef.current?.querySelector(`[data-testid="grouping-${id}"]`)?.focus();
   });
-  const openerOf = kind => panelRef.current?.querySelector(`[data-arr-menu-button="${kind}"]`);
+  const openerOf = kind => (kind === 'ctx'
+    ? (ctx ? panelRef.current?.querySelector(`[data-layer-ref="${ctx.ref}"]`) : null)
+    : panelRef.current?.querySelector(`[data-arr-menu-button="${kind}"]`));
   const closeMenu = returnFocus => {
     const kind = menu;
     setMenu(null);
@@ -225,6 +243,11 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
   // The tree, flattened once: where each node sits, and which rows show.
   const rows = useMemo(() => flattenGrouping(grouping), [grouping]);
   const tints = useMemo(() => arrangeTints(grouping, strips), [grouping, strips]);
+  // The separately playing parts: players, strips with their own look, and strips in no layer. A card plays about 12.
+  const partsMap = useMemo(() => compileGroupingMap(resolved, strips), [resolved, strips]);
+  const partsPlaying = partsMap.players.length + partsMap.stripPlayers.length
+    + partsMap.unsorted.filter(id => !partsMap.stripPlayers.some(entry => entry.stripId === id)).length;
+  const partsOver = partsPlaying > PARTS_AT_ONCE;
   const info = useMemo(() => {
     const map = new Map();
     for (const row of rows) map.set(row.type === 'layer' ? layerRef(row.layer.id) : stripRef(row.stripId), { parentId: row.parentId ?? null, depth: row.depth, row });
@@ -256,6 +279,11 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
     for (let id = info.get(ref)?.parentId; id; id = info.get(layerRef(id))?.parentId) out.push(id);
     return out;
   };
+  // A row is locked by its own lock or by any layer around it.
+  const isLocked = ref => locks.has(ref) || ancestorLayerIds(ref).some(id => locks.has(layerRef(id)));
+  const stripIdsOfRef = ref => (isLayerRef(ref) ? stripIdsIn(findLayer(grouping, idOfRef(ref))) : [idOfRef(ref)]);
+  // The rows with no row above them that is also in the list.
+  const topRefs = refs => refs.filter(ref => !ancestorLayerIds(ref).some(id => refs.includes(layerRef(id))));
   const layerIdsInside = layerId => {
     const out = [];
     const walk = layer => { for (const child of layer.children) if (!child.stripId) { out.push(child.id); walk(child); } };
@@ -268,9 +296,19 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
   const stripIsSelected = id => selectedIds.has(id) && !ancestorLayerIds(stripRef(id)).some(ancestor => layerSel.has(ancestor));
   // Everything selected, without a strip that is already inside a selected layer.
   const selectionRefs = () => orderedRefs.filter(ref => (isLayerRef(ref) ? liveLayerSel.includes(idOfRef(ref)) : stripIsSelected(idOfRef(ref))));
+  // Dragging a selected row takes the whole selection, in listed order. A locked row does not move.
   const dragIdsFor = ref => () => {
-    const selection = selectionRefs();
-    return selection.includes(ref) && selection.length > 1 ? selection : [ref];
+    if (isLocked(ref)) return [];
+    const selection = topRefs(selectionRefs());
+    const ids = selection.includes(ref) && selection.length > 1 ? selection : [ref];
+    return ids.filter(id => !isLocked(id));
+  };
+  // The rows as listed on screen, open layers only, then the loose strips.
+  const visibleRefs = [...visible.map(rowRef), ...unsorted.map(strip => stripRef(strip.id))];
+  // What the keyboard and the right-click menu act on: the selection when the row is in it, else the row.
+  const actRefs = ref => {
+    const selection = topRefs(selectionRefs());
+    return selection.includes(ref) ? selection : [ref];
   };
 
   // Imported artwork makes layers: one per vector layer, once.
@@ -301,10 +339,30 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
     panelRef.current?.querySelector(`[data-layer-ref="${ref}"]`)?.focus();
   });
 
+  // A strip chosen on the artwork: open the layers around it and bring its row into view.
+  useEffect(() => {
+    if (!selStripId || !stripById.has(selStripId) || selectedIds.size !== 1 || !stripIsSelected(selStripId)) return undefined;
+    const closedAround = ancestorLayerIds(stripRef(selStripId)).filter(id => closed.has(id));
+    if (closedAround.length) setClosedIds(current => { const next = new Set(current); closedAround.forEach(id => next.delete(id)); return next; });
+    const frame = window.requestAnimationFrame(() => {
+      panelRef.current?.querySelector(`[data-layer-ref="${stripRef(selStripId)}"]`)?.scrollIntoView?.({ block: 'nearest' });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [selStripId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A swipe down the eye or lock column never outlives the panel.
+  useEffect(() => {
+    const swipe = swipeRef;
+    return () => swipe.current?.stop?.();
+  }, []);
+
   const openLayer = layerId => { if (closed.has(layerId)) setClosedIds(current => { const next = new Set(current); next.delete(layerId); return next; }); };
 
   const { drag, handlers, suppressClickRef } = usePointerDrag({
     disabled: Boolean(renaming),
+    getScroller: () => panelRef.current?.querySelector('.lyr-scroll'),
+    // Holding a dragged row over a closed layer for a moment opens it, so the drop can go inside.
+    hoverKey: drop => (drop.kind === 'move' && drop.mode === 'into' && closed.has(idOfRef(drop.targetRef)) ? drop.targetRef : null),
+    onHoverOpen: ref => openLayer(idOfRef(ref)),
     resolve: (kind, refs, x, y) => {
       const element = document.elementFromPoint(x, y);
       if (!element || !panelRef.current?.contains(element)) return null;
@@ -337,8 +395,16 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
       if (element.closest('[data-layer-tail]') || element.closest('.lyr-scroll')) return { kind: 'tail' };
       return null;
     },
-    allows: (kind, refs, drop) => {
+    allows: (kind, refs, drop, mods = {}) => {
       const allStrips = refs.every(ref => !isLayerRef(ref));
+      // Option/Alt: layers are copied to the drop position (a copy has no strips), strips are moved.
+      if (mods.alt && refs.some(isLayerRef) && (drop.kind === 'move' || drop.kind === 'tail')) {
+        if (drop.kind === 'tail') return refs.every(isLayerRef);
+        if (drop.mode === 'into' && refs.includes(drop.targetRef)) return false;
+        if (drop.parentId != null && isLocked(layerRef(drop.parentId))) return false;
+        return drop.parentId != null || refs.every(isLayerRef);
+      }
+      if (drop.kind === 'move' && drop.parentId != null && isLocked(layerRef(drop.parentId))) return false;
       if (drop.kind === 'new') return allStrips;
       if (drop.kind === 'unsorted') return allStrips && canMoveNodes(grouping, refs, { parentId: null, beforeRef: null });
       if (drop.kind === 'tail') return refs.every(isLayerRef) && canMoveNodes(grouping, refs, { parentId: null, beforeRef: null });
@@ -350,7 +416,12 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
       }
       return canMoveNodes(grouping, refs, { parentId: drop.parentId, beforeRef: drop.beforeRef });
     },
-    commit: (kind, refs, drop) => {
+    commit: (kind, refs, drop, mods = {}) => {
+      if (mods.alt && refs.some(isLayerRef) && (drop.kind === 'move' || drop.kind === 'tail')) {
+        if (drop.kind === 'move' && drop.parentId) openLayer(drop.parentId);
+        copyRowsTo(refs, drop.kind === 'move' ? { parentId: drop.parentId, beforeRef: drop.beforeRef } : { parentId: null, beforeRef: null });
+        return;
+      }
       if (drop.kind === 'new') {
         update(current => {
           const made = addLayer(current, grouping.id, { refs });
@@ -368,7 +439,7 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
 
   const nudge = (ref, direction) => {
     const node = info.get(ref);
-    if (!node || node.unsorted) return;
+    if (!node || node.unsorted || isLocked(ref)) return;
     const siblings = childRefs(node.parentId);
     const index = siblings.indexOf(ref);
     if (index < 0 || !siblings[index + direction]) return;
@@ -390,16 +461,45 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
     setLayerSel(new Set());
     if (additive) toggleStripSel(stripId); else selectStrip(stripId);
   };
+  // Any mix of layers and strips: the layers are selected, and every strip involved on the canvas.
+  const applySelection = refs => {
+    setLayerSel(new Set(refs.filter(isLayerRef).map(idOfRef)));
+    selectStrips?.([...new Set(refs.flatMap(stripIdsOfRef))]);
+  };
+  const selectOnly = ref => { if (isLayerRef(ref)) selectLayer(idOfRef(ref), false); else selectStripRow(idOfRef(ref), false); };
+  // Shift: every row from the anchor to this one, layers and strips alike.
+  const rangeSelect = (from, to) => {
+    const a = visibleRefs.indexOf(from);
+    const b = visibleRefs.indexOf(to);
+    if (a < 0 || b < 0) return;
+    applySelection(visibleRefs.slice(Math.min(a, b), Math.max(a, b) + 1));
+  };
+  // Click selects one row; Cmd/Ctrl-click toggles it; Shift-click selects the range from the last clicked row.
+  const pickRow = (ref, event) => {
+    if (suppressClickRef.current) return;
+    if (event.shiftKey && visibleRefs.includes(anchorRef.current)) { rangeSelect(anchorRef.current, ref); return; }
+    if (event.metaKey || event.ctrlKey) {
+      const current = topRefs(selectionRefs());
+      applySelection(current.includes(ref) ? current.filter(item => item !== ref) : [...current, ref]);
+    } else selectOnly(ref);
+    anchorRef.current = ref;
+  };
+  const clearSelection = () => {
+    if (!liveLayerSel.length && !selectedIds.size) return;
+    applySelection([]);
+    anchorRef.current = null;
+  };
 
   const deleteLayers = ids => {
-    const doomed = ids.filter(id => !ancestorLayerIds(layerRef(id)).some(ancestor => ids.includes(ancestor)));
+    const doomed = ids.filter(id => !isLocked(layerRef(id)) && !ancestorLayerIds(layerRef(id)).some(ancestor => ids.includes(ancestor)));
     if (!doomed.length) return;
     update(current => doomed.reduce((next, id) => removeLayer(next, grouping.id, id), current));
     setLayerSel(new Set());
   };
 
-  const newLayer = () => {
-    const picked = selectionRefs();
+  // Wraps the rows (the selection by default) in a new layer at the first row's position.
+  const newLayer = override => {
+    const picked = topRefs(override || selectionRefs()).filter(ref => !isLocked(ref));
     let parentId = null;
     let beforeRef = null;
     if (picked.length) {
@@ -445,9 +545,211 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
   };
   const dropDepth = ref => (drag?.allowed && drag.drop?.kind === 'move' && drag.drop.mode !== 'into' && drag.drop.lineRef === ref ? drag.drop.depth : undefined);
 
-  const focusSibling = (event, step) => {
-    const all = [...(panelRef.current?.querySelectorAll('[data-layer-ref]') || [])];
-    all[all.indexOf(event.currentTarget) + step]?.focus();
+  const focusRow = ref => panelRef.current?.querySelector(`[data-layer-ref="${ref}"]`)?.focus();
+  // Up and Down move focus; with Shift the selection grows from the anchor to the row reached.
+  const stepFocus = (ref, step, extend) => {
+    const at = visibleRefs.indexOf(ref);
+    const next = visibleRefs[at + step];
+    if (at < 0 || !next) return;
+    focusRow(next);
+    if (!extend) return;
+    const from = visibleRefs.includes(anchorRef.current) ? anchorRef.current : ref;
+    anchorRef.current = from;
+    rangeSelect(from, next);
+  };
+
+  const startRename = ref => {
+    if (isLocked(ref)) return;
+    setRenaming({ kind: isLayerRef(ref) ? 'layer' : 'strip', id: idOfRef(ref) });
+  };
+  const openOptions = ref => {
+    if (isLocked(ref)) return;
+    setOptionsTarget({ kind: isLayerRef(ref) ? 'layer' : 'strip', id: idOfRef(ref) });
+  };
+
+  // ---- eye and lock columns
+  const rowHidden = ref => { const ids = stripIdsOfRef(ref); return ids.length > 0 && ids.every(id => hidden?.[id]); };
+  const setRowHidden = (ref, value) => {
+    const ids = stripIdsOfRef(ref);
+    if (ids.length) setHidden(current => { const next = { ...current }; for (const id of ids) next[id] = value; return next; });
+  };
+  // Hide others: everything but these rows is hidden. Doing it again shows everything.
+  const soloRows = refs => {
+    const mine = new Set(refs.flatMap(stripIdsOfRef));
+    if (!mine.size) return;
+    const alreadySolo = strips.every(strip => Boolean(hidden?.[strip.id]) === !mine.has(strip.id));
+    setHidden(() => Object.fromEntries(strips.map(strip => [strip.id, alreadySolo ? false : !mine.has(strip.id)])));
+  };
+  const lockedAround = ref => ancestorLayerIds(ref).some(id => locksRef.current.has(layerRef(id)));
+  const setRowsLocked = (refs, value) => {
+    const next = new Set(locksRef.current);
+    for (const ref of refs) { if (value) next.add(ref); else next.delete(ref); }
+    setLocksTo(next);
+  };
+  const swipeApply = (column, ref, value) => {
+    if (column === 'eye') setRowHidden(ref, value);
+    else if (!lockedAround(ref)) setRowsLocked([ref], value);
+  };
+  const swipeEnter = (column, ref) => {
+    const swipe = swipeRef.current;
+    if (!swipe || swipe.column !== column || swipe.seen.has(ref)) return;
+    swipe.seen.add(ref);
+    swipeApply(column, ref, swipe.value);
+  };
+  const stopSwipe = () => { swipeRef.current?.stop?.(); swipeRef.current = null; };
+  // Pointer down on an eye or a lock sets it, and holding the button while moving over the others sets them the same way.
+  // Option/Alt on an eye is Hide others instead.
+  const startSwipe = (event, column, ref) => {
+    if (event.button !== 0) return;
+    stopSwipe();
+    if (column === 'eye' && event.altKey) { soloRows([ref]); return; }
+    if (column === 'lock' && lockedAround(ref)) return;
+    const value = column === 'eye' ? !rowHidden(ref) : !locksRef.current.has(ref);
+    swipeApply(column, ref, value);
+    const onMove = moveEvent => {
+      const cell = document.elementFromPoint(moveEvent.clientX, moveEvent.clientY)?.closest?.('[data-swipe-ref]');
+      if (cell && cell.dataset.swipeColumn === column) swipeEnter(column, cell.dataset.swipeRef);
+    };
+    const onUp = () => stopSwipe();
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+    swipeRef.current = {
+      column, value, seen: new Set([ref]),
+      stop: () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointercancel', onUp);
+      },
+    };
+  };
+  // A click with no pointer press before it (the keyboard) toggles; a mouse press already did.
+  const eyeButton = (ref, id, name, off, titleOff, titleOn) => (
+    <button type="button" className="lyr-eye" data-no-drag data-swipe-ref={ref} data-swipe-column="eye" data-testid={`layer-eye-${id}`}
+            aria-label={`${off ? 'Show' : 'Hide'} ${name}`} title={off ? titleOff : titleOn}
+            onPointerDown={event => startSwipe(event, 'eye', ref)} onPointerEnter={() => swipeEnter('eye', ref)}
+            onClick={event => { event.stopPropagation(); if (event.detail === 0) setRowHidden(ref, !rowHidden(ref)); }}>
+      {off ? Icon.eyeOff : Icon.eye}
+    </button>
+  );
+  const lockButton = (ref, id, name) => {
+    const own = locks.has(ref);
+    const inherited = !own && lockedAround(ref);
+    return (
+      <button type="button" className={`lyr-lock${own ? ' is-locked' : inherited ? ' is-inherited' : ''}`} data-no-drag
+              data-swipe-ref={ref} data-swipe-column="lock" data-testid={`layer-lock-${id}`}
+              aria-pressed={own || inherited} aria-disabled={inherited || undefined}
+              aria-label={`${own ? 'Unlock' : 'Lock'} ${name}`} title={inherited ? 'Locked by the layer around it' : own ? 'Unlock' : 'Lock'}
+              onPointerDown={event => startSwipe(event, 'lock', ref)} onPointerEnter={() => swipeEnter('lock', ref)}
+              onClick={event => { event.stopPropagation(); if (event.detail === 0 && !inherited) setRowsLocked([ref], !own); }}>
+        {LayersLockIcon}
+      </button>
+    );
+  };
+
+  // ---- actions on rows, shared by drag, the menu and the keyboard
+  // Copies the layers (structure and patterns, no strips) to a place; strips among the rows are moved there.
+  const copyRowsTo = (refs, place) => {
+    const picked = topRefs(refs);
+    const layerIds = picked.filter(isLayerRef).map(idOfRef);
+    const moving = picked.filter(ref => !isLayerRef(ref));
+    let made = [];
+    update(current => {
+      let next = current;
+      made = [];
+      for (const id of layerIds) {
+        const copy = duplicateLayer(next, grouping.id, id);
+        if (copy.layerId) { next = copy.state; made.push(copy.layerId); }
+      }
+      return made.length ? moveNodes(next, grouping.id, [...made.map(layerRef), ...moving], place) : current;
+    });
+    if (made.length) applySelection(made.map(layerRef));
+  };
+  const duplicateLayers = (refs, mirror) => {
+    const ids = topRefs(refs).filter(isLayerRef).map(idOfRef);
+    let made = [];
+    update(current => {
+      let next = current;
+      made = [];
+      for (const id of ids) {
+        const copy = duplicateLayer(next, grouping.id, id, { mirror });
+        if (copy.layerId) { next = copy.state; made.push(copy.layerId); }
+      }
+      return next;
+    });
+    if (made.length) applySelection(made.map(layerRef));
+  };
+  // Out of the layer they are in, one level up, right after it.
+  const releaseRows = refs => {
+    const rows = topRefs(refs).filter(ref => !isLocked(ref) && info.get(ref)?.parentId);
+    if (rows.length) update(current => releaseNodes(current, grouping.id, rows));
+  };
+  const deleteRows = refs => deleteLayers(refs.filter(isLayerRef).map(idOfRef));
+
+  // ---- right-click menu
+  const openContext = (event, ref) => {
+    event.preventDefault();
+    if (!topRefs(selectionRefs()).includes(ref)) { selectOnly(ref); anchorRef.current = ref; }
+    setCtx({ x: event.clientX, y: event.clientY, ref, refs: actRefs(ref) });
+    setMenu('ctx');
+  };
+  const ctxItems = () => {
+    const { refs } = ctx;
+    const layerRefs = refs.filter(isLayerRef);
+    const unlocked = refs.filter(ref => !isLocked(ref));
+    const lockedRow = isLocked(ctx.ref);
+    const lockable = refs.filter(ref => !lockedAround(ref));
+    const allLocked = lockable.length > 0 && lockable.every(ref => locks.has(ref));
+    const releasable = unlocked.filter(ref => info.get(ref)?.parentId);
+    return [
+      { id: 'options', label: 'Options...', disabled: lockedRow, run: () => openOptions(ctx.ref) },
+      { id: 'rename', label: 'Rename', disabled: lockedRow, run: () => startRename(ctx.ref) },
+      { id: 'duplicate', label: 'Duplicate', disabled: !layerRefs.length, run: () => duplicateLayers(layerRefs, false) },
+      { id: 'duplicate-mirror', label: 'Duplicate as mirror', disabled: !layerRefs.length || layerRefs.some(ref => mirrorSourceOfRef(ref)), run: () => duplicateLayers(layerRefs, true) },
+      { id: 'new-layer', label: 'New layer from selection', disabled: !unlocked.length, run: () => newLayer(unlocked) },
+      { id: 'release', label: 'Release to parent', disabled: !releasable.length, run: () => releaseRows(releasable) },
+      { id: 'hide-others', label: 'Hide others', disabled: false, run: () => soloRows(refs) },
+      { id: 'lock', label: allLocked ? 'Unlock' : 'Lock', disabled: !lockable.length, run: () => setRowsLocked(lockable, !allLocked) },
+      { id: 'delete', label: 'Delete', disabled: !layerRefs.some(ref => !isLocked(ref)), run: () => deleteRows(refs) },
+    ];
+  };
+  // The same arrow, Home, End and Tab behaviour as the arrangement menus.
+  const menuKeyDown = event => {
+    const items = [...event.currentTarget.querySelectorAll('[role="menuitem"]')];
+    const at = items.indexOf(document.activeElement);
+    if (event.key === 'ArrowDown') { event.preventDefault(); items[(at + 1) % items.length]?.focus(); }
+    else if (event.key === 'ArrowUp') { event.preventDefault(); items[(at - 1 + items.length) % items.length]?.focus(); }
+    else if (event.key === 'Home') { event.preventDefault(); items[0]?.focus(); }
+    else if (event.key === 'End') { event.preventDefault(); items[items.length - 1]?.focus(); }
+    else if (event.key === 'Tab') setMenu(null);
+  };
+
+  // ---- keyboard, with focus on a row (never while typing in a field)
+  const onRowKey = (event, ref) => {
+    if (event.target !== event.currentTarget) return;
+    const key = event.key;
+    const mod = event.metaKey || event.ctrlKey;
+    const layerId = isLayerRef(ref) ? idOfRef(ref) : null;
+    const handled = () => event.preventDefault();
+    if (key === 'F2') { handled(); startRename(ref); }
+    else if (mod && key.toLowerCase() === 'g') {
+      handled();
+      if (event.shiftKey) releaseRows(actRefs(ref)); else newLayer(actRefs(ref));
+    } else if (mod && key.toLowerCase() === 'a') {
+      handled();
+      applySelection(visibleRefs);
+      if (!visibleRefs.includes(anchorRef.current)) anchorRef.current = ref;
+    } else if (event.altKey && key === 'ArrowUp') { handled(); nudge(ref, -1); }
+    else if (event.altKey && key === 'ArrowDown') { handled(); nudge(ref, 1); }
+    else if (key === 'ArrowUp' || key === 'ArrowDown') { handled(); stepFocus(ref, key === 'ArrowUp' ? -1 : 1, event.shiftKey); }
+    else if (key === 'ArrowRight' && layerId && closed.has(layerId)) { handled(); toggleOpen(layerId); }
+    else if (key === 'ArrowLeft') {
+      const parentId = info.get(ref)?.parentId;
+      if (layerId && !closed.has(layerId)) { handled(); toggleOpen(layerId); }
+      else if (parentId) { handled(); focusRow(layerRef(parentId)); }
+    } else if (key === 'Delete' || key === 'Backspace') { handled(); deleteRows(actRefs(ref)); }
+    else if (key === ' ') { handled(); pickRow(ref, event); }
+    else if (key === 'Enter') { handled(); openOptions(ref); }
   };
 
   const rowProps = (ref, depth, name, selected, isHidden, expanded) => {
@@ -457,8 +759,10 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
     const pointedAt = swatchDrag?.rowRef === ref;
     const alsoChanges = !pointedAt && swatchDrag?.also.includes(ref);
     const landing = landed[ref];
+    const locked = isLocked(ref);
     return {
-      className: `lyr-row${selected ? ' is-selected' : ''}${isHidden ? ' is-hidden' : ''}${lifted ? ' is-lifted' : ''}`,
+      className: `lyr-row${selected ? ' is-selected' : ''}${isHidden ? ' is-hidden' : ''}${lifted ? ' is-lifted' : ''}${locked ? ' is-locked' : ''}`,
+      onContextMenu: event => openContext(event, ref),
       role: 'treeitem', 'aria-level': depth + 1, 'aria-selected': selected, 'aria-expanded': expanded,
       tabIndex: 0, 'data-layer-ref': ref, 'data-drop': mark,
       'data-pattern-drop': pointedAt ? 'true' : undefined,
@@ -477,7 +781,7 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
   // Double-click anywhere on a row but its name opens the options dialog.
   const openOptionsFromRow = (kind, id) => event => {
     if (event.target.closest?.('button, input, select, textarea, [data-no-drag]')) return;
-    setOptionsTarget({ kind, id });
+    openOptions(kind === 'layer' ? layerRef(id) : stripRef(id));
   };
   const closeOptions = () => {
     setOptionsTarget(current => {
@@ -602,6 +906,7 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
   // A swatch dropped on a row: its id goes to the effective target as the look (a
   // custom swatch plays its variant), and the effect is switched on.
   const dropPattern = (effective, swatchId) => {
+    if (isLocked(effective.kind === 'layer' ? layerRef(effective.id) : stripRef(effective.id))) return;
     const was = patternNowOn(effective);
     update(current => {
       const group = current.groupings.find(item => item.id === grouping.id);
@@ -642,6 +947,8 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
     }
     const effective = ref ? effectiveTargetOf(ref) : null;
     if (!effective) return null;
+    // A locked layer or strip does not take a pattern.
+    if (isLocked(effective.kind === 'layer' ? layerRef(effective.id) : stripRef(effective.id))) return null;
     const also = effective.kind === 'layer' ? landingRefsOf(effective).filter(other => other !== ref) : [];
     return { rowRef: ref, effective, also, stripIds: stripIdsOfEffective(effective) };
   };
@@ -733,7 +1040,8 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
       <span className={`lyr-fx${pattern ? '' : ' is-empty'}${effect?.own ? ' is-own' : ''}`} title={label}
             data-testid={`layer-effect-${id}`} data-pattern={pattern ? effect.patternId : undefined}
             style={pattern ? { background: patternGradient(pattern) } : undefined}/>
-      <span className={`lyr-target${selected ? ' is-on' : ''}`} data-testid={`layer-target-${id}`} title="Select" aria-hidden="true"><i/></span>
+      <span className={`lyr-target${selected ? ' is-on' : ''}`} data-testid={`layer-target-${id}`} title="Select" aria-hidden="true"
+            onClick={event => { event.stopPropagation(); if (suppressClickRef.current) return; selectOnly(ref); anchorRef.current = ref; }}><i/></span>
     </>;
   };
 
@@ -744,31 +1052,15 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
     const flip = actions().flipInfo?.(strip.id) || { flipped: false, reason: '' };
     const pin = pinOf.get(strip.id);
     const isRenaming = renaming?.kind === 'strip' && renaming.id === strip.id;
-    const pick = event => {
-      if (suppressClickRef.current) return;
-      selectStripRow(strip.id, event.shiftKey || event.metaKey || event.ctrlKey);
-    };
     return (
       <div key={ref} {...rowProps(ref, depth, strip.name, selected, isHidden)}
            title={rowTitle(strip.name)}
            data-testid={`layer-strip-${strip.id}`} aria-keyshortcuts="F2 Enter Alt+ArrowUp Alt+ArrowDown"
-           onClick={pick} onDoubleClick={openOptionsFromRow('strip', strip.id)}
-           onKeyDown={event => {
-             if (event.target !== event.currentTarget) return;
-             if (event.key === 'F2') { event.preventDefault(); setRenaming({ kind: 'strip', id: strip.id }); }
-             else if (event.altKey && event.key === 'ArrowUp') { event.preventDefault(); nudge(ref, -1); }
-             else if (event.altKey && event.key === 'ArrowDown') { event.preventDefault(); nudge(ref, 1); }
-             else if (event.key === 'ArrowUp') { event.preventDefault(); focusSibling(event, -1); }
-             else if (event.key === 'ArrowDown') { event.preventDefault(); focusSibling(event, 1); }
-             else if (event.key === ' ') { event.preventDefault(); pick(event); }
-             else if (event.key === 'Enter') { event.preventDefault(); setOptionsTarget({ kind: 'strip', id: strip.id }); }
-           }}>
+           onClick={event => pickRow(ref, event)} onDoubleClick={openOptionsFromRow('strip', strip.id)}
+           onKeyDown={event => onRowKey(event, ref)}>
         <span className="lyr-colorbar" style={{ background: tints.stripTints.get(strip.id) }} aria-hidden="true"/>
-        <button type="button" className="lyr-eye" data-no-drag data-testid={`layer-eye-${strip.id}`}
-                aria-label={`${isHidden ? 'Show' : 'Hide'} ${strip.name}`} title={isHidden ? 'Show this strip' : 'Hide this strip'}
-                onClick={event => { event.stopPropagation(); setHidden(current => ({ ...current, [strip.id]: !current[strip.id] })); }}>
-          {isHidden ? Icon.eyeOff : Icon.eye}
-        </button>
+        {eyeButton(ref, strip.id, strip.name, isHidden, 'Show this strip', 'Hide this strip')}
+        {lockButton(ref, strip.id, strip.name)}
         {pin == null
           ? <span className="lyr-tab is-mix" title="Not on an output yet" aria-hidden="true">-</span>
           : <span className="lyr-tab" style={{ background: schematicStripColor(strip, gpioColors) }} title={`GPIO ${pin}`} aria-hidden="true">{pin}</span>}
@@ -778,7 +1070,7 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
           ? <NameField value={strip.name} label={`New name for ${strip.name}`}
                        onCommit={name => renameStrip(strip.id, name)} onDone={() => setRenaming(null)}/>
           : <span className="lyr-name"
-                  onDoubleClick={event => { event.stopPropagation(); setRenaming({ kind: 'strip', id: strip.id }); }}>{strip.name}</span>}
+                  onDoubleClick={event => { event.stopPropagation(); startRename(ref); }}>{strip.name}</span>}
         {flip.flipped && <span className="lyr-mark" title="Reversed: fed from the far end">{Icon.flip}</span>}
         {pixelCell(strip.id, strip.pixelCount, selected, stripRef(strip.id))}
       </div>
@@ -801,10 +1093,6 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
     const copies = mirroredBy.get(layer.id) || [];
     const partnerSelected = (source && liveLayerSel.includes(source.id)) || copies.some(copy => liveLayerSel.includes(copy.id));
     const isRenaming = renaming?.kind === 'layer' && renaming.id === layer.id;
-    const pick = event => {
-      if (suppressClickRef.current) return;
-      selectLayer(layer.id, event.shiftKey || event.metaKey || event.ctrlKey);
-    };
     return (
       <div key={ref} className="lyr-node">
         <div {...rowProps(ref, depth, layer.name, selected, allHidden, open)}
@@ -812,29 +1100,11 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
              data-mirror-partner={partnerSelected || undefined}
              title={rowTitle(layer.name)}
              data-testid={`layer-row-${layer.id}`} aria-keyshortcuts="F2 Enter Delete Alt+ArrowUp Alt+ArrowDown"
-             onClick={pick} onDoubleClick={openOptionsFromRow('layer', layer.id)}
-             onKeyDown={event => {
-               if (event.target !== event.currentTarget) return;
-               if (event.key === 'F2') { event.preventDefault(); setRenaming({ kind: 'layer', id: layer.id }); }
-               else if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); deleteLayers(selected ? liveLayerSel : [layer.id]); }
-               else if (event.altKey && event.key === 'ArrowUp') { event.preventDefault(); nudge(ref, -1); }
-               else if (event.altKey && event.key === 'ArrowDown') { event.preventDefault(); nudge(ref, 1); }
-               else if (event.key === 'ArrowUp') { event.preventDefault(); focusSibling(event, -1); }
-               else if (event.key === 'ArrowDown') { event.preventDefault(); focusSibling(event, 1); }
-               else if (event.key === 'ArrowRight' && !open) { event.preventDefault(); toggleOpen(layer.id); }
-               else if (event.key === 'ArrowLeft' && open) { event.preventDefault(); toggleOpen(layer.id); }
-               else if (event.key === ' ') { event.preventDefault(); pick(event); }
-               else if (event.key === 'Enter') { event.preventDefault(); setOptionsTarget({ kind: 'layer', id: layer.id }); }
-             }}>
+             onClick={event => pickRow(ref, event)} onDoubleClick={openOptionsFromRow('layer', layer.id)}
+             onKeyDown={event => onRowKey(event, ref)}>
           <span className="lyr-colorbar" style={{ background: tints.layerTints.get(layer.id) }} aria-hidden="true"/>
-          <button type="button" className="lyr-eye" data-no-drag data-testid={`layer-eye-${layer.id}`}
-                  aria-label={`${allHidden ? 'Show' : 'Hide'} ${layer.name}`} title={allHidden ? 'Show everything in this layer' : 'Hide everything in this layer'}
-                  onClick={event => {
-                    event.stopPropagation();
-                    setHidden(current => { const next = { ...current }; for (const id of ids) next[id] = !allHidden; return next; });
-                  }}>
-            {allHidden ? Icon.eyeOff : Icon.eye}
-          </button>
+          {eyeButton(ref, layer.id, layer.name, allHidden, 'Show everything in this layer', 'Hide everything in this layer')}
+          {lockButton(ref, layer.id, layer.name)}
           {!ids.length
             ? <span className="lyr-tab is-empty" title="No strips yet" aria-hidden="true"/>
             : onePin
@@ -848,7 +1118,7 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
             ? <NameField value={layer.name} label={`New name for ${layer.name}`}
                          onCommit={name => update(current => renameLayer(current, grouping.id, layer.id, name))} onDone={() => setRenaming(null)}/>
             : <span className="lyr-name lyr-layer-name"
-                    onDoubleClick={event => { event.stopPropagation(); setRenaming({ kind: 'layer', id: layer.id }); }}>{layer.name}</span>}
+                    onDoubleClick={event => { event.stopPropagation(); startRename(ref); }}>{layer.name}</span>}
           {/* Marks, not buttons: a click in the middle of a row must select that row. */}
           {source && <span className="lyr-mark lyr-mark-mirror" data-testid={`layer-mirror-mark-${layer.id}`}
                            title={`Mirrors ${source.name}. To unlink, select this layer and press Mirror.`}>{Icon.mirror}<span>{source.name}</span></span>}
@@ -895,6 +1165,11 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
       ? { kind: 'strip-in-layer', stripId: strip.id, stripName: strip.name, layerId: owner.id, layerName: owner.name, look, mirrorSource }
       : { kind: 'loose-strip', stripId: strip.id, stripName: strip.name, look, mirrorSource: null };
   }
+  // A locked layer or strip does not take a pattern: the Pattern panel then has nothing to edit.
+  const patternTargetRef = patternTarget.kind === 'layer' ? layerRef(patternTarget.layer.id)
+    : patternTarget.kind === 'none' ? null
+      : patternTarget.mirrorSource ? layerRef(patternTarget.mirrorSource.id) : stripRef(patternTarget.stripId);
+  if (patternTargetRef && isLocked(patternTargetRef)) patternTarget = { kind: 'none' };
   const selectNewLayer = layerId => { setLayerSel(new Set([layerId])); selectStrips?.([]); };
   const duplicateSelected = () => {
     if (liveLayerSel.length !== 1) return;
@@ -971,7 +1246,10 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
                 aria-label={treeCollapsed ? 'Open the Layers panel' : 'Fold the Layers panel away'} title={treeCollapsed ? 'Open the Layers panel' : 'Fold the Layers panel away'}
                 onClick={() => setTreeCollapsed(!treeCollapsed)} onDoubleClick={event => event.stopPropagation()}>{Icon.chevron}</button>
         <span className="pnl-title">Layers</span>
-        <span className="pnl-sub">{layerCount === 1 ? '1 layer' : `${layerCount} layers`}</span>
+        <span className="pnl-sub">{layerCount === 1 ? '1 layer' : `${layerCount} layers`}
+          <span className={`lyr-parts${partsOver ? ' is-over' : ''}`} data-testid="layers-parts"
+                title={partsOver ? 'A card plays about 12 parts at once.' : undefined}>{` · playing ${partsPlaying} of ${PARTS_AT_ONCE}`}</span>
+        </span>
       </div>
 
       {!treeCollapsed && <div className="arr-wrap">
@@ -1003,6 +1281,15 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
                                update(current => selectGrouping(current, target.id));
                              }}>
                 <span className="arr-tab-name">{item.name}</span>
+                {arrangements.length > 1 && (
+                  <span className="arr-tab-x" data-testid={`grouping-close-${item.id}`} role="button" aria-label={`Delete the arrangement ${item.name}`}
+                        title={`Delete "${item.name}"`}
+                        onDoubleClick={event => event.stopPropagation()}
+                        onClick={event => {
+                          event.stopPropagation();
+                          if (window.confirm(`Delete the arrangement "${item.name}"? The strips themselves stay.`)) update(current => removeGrouping(current, item.id));
+                        }}>{'×'}</span>
+                )}
               </button>;
             })}
           </div>
@@ -1017,18 +1304,10 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
                     onClick={() => setMenu(menu === 'more' ? null : 'more')}>{Icon.more}</button>
           </div>
         </div>
-        {menu && <div className="arr-menu" ref={menuListRef} role="menu" data-arr-menu
+        {menu && menu !== 'ctx' && <div className="arr-menu" ref={menuListRef} role="menu" data-arr-menu
                       data-testid={menu === 'more' ? 'grouping-menu-list' : 'grouping-overflow-list'}
                       aria-label={menu === 'more' ? 'Arrangement actions' : 'More arrangements'}
-                      onKeyDown={event => {
-                        const items = [...event.currentTarget.querySelectorAll('[role="menuitem"]')];
-                        const at = items.indexOf(document.activeElement);
-                        if (event.key === 'ArrowDown') { event.preventDefault(); items[(at + 1) % items.length]?.focus(); }
-                        else if (event.key === 'ArrowUp') { event.preventDefault(); items[(at - 1 + items.length) % items.length]?.focus(); }
-                        else if (event.key === 'Home') { event.preventDefault(); items[0]?.focus(); }
-                        else if (event.key === 'End') { event.preventDefault(); items[items.length - 1]?.focus(); }
-                        else if (event.key === 'Tab') setMenu(null);
-                      }}>
+                      onKeyDown={menuKeyDown}>
           {menu === 'more' ? <>
             <button type="button" role="menuitem" className="arr-item" data-testid="grouping-duplicate" onClick={duplicateArrangement}>Duplicate "{grouping.name}"</button>
             <button type="button" role="menuitem" className="arr-item" data-testid="grouping-from-pins" onClick={arrangementFromPins}>New from GPIO pins</button>
@@ -1048,7 +1327,11 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
         </div>}
       </div>}
 
-      {!treeCollapsed && <div className="lyr-scroll" id="lyr-scroll">
+      {!treeCollapsed && <div className="lyr-scroll" id="lyr-scroll"
+                              onClick={event => {
+                                if (suppressClickRef.current || event.target.closest('[data-layer-ref], button, input, select, textarea')) return;
+                                clearSelection();
+                              }}>
         {hasLayers && <div className="lyr-tree" role="tree" aria-label="Layers" aria-multiselectable="true"
                                 title="Order listed is the order it plays.">
           {visible.map(row => (row.type === 'layer' ? layerRow(row, row.depth) : (() => {
@@ -1063,7 +1346,7 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
               <div className="lyr-help">
                 <div>
                   <button type="button" className="btn" data-testid="layer-seed-pins" onClick={seedByPin}>One layer per GPIO pin</button>
-                  <button type="button" className="btn" onClick={newLayer}>New layer</button>
+                  <button type="button" className="btn" onClick={() => newLayer()}>New layer</button>
                 </div>
               </div>
             )}
@@ -1086,7 +1369,7 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
       <div className="lyr-foot">
         <LedTotal state={state} testId="layer-total-leds" wrapTestId="layer-totals" onError={showLedError}/>
         <button type="button" className="lyr-icon" data-layer-new data-testid="layer-new" aria-label="New layer" title="New layer"
-                data-drop={drag?.allowed && drag.drop?.kind === 'new' || undefined} onClick={newLayer}>{Icon.plus}</button>
+                data-drop={drag?.allowed && drag.drop?.kind === 'new' || undefined} onClick={() => newLayer()}>{Icon.plus}</button>
         <button type="button" className="lyr-icon" data-testid="layer-new-sublayer" disabled={!onlyOneLayer}
                 aria-label="New sublayer" title="New sublayer inside the selected layer"
                 onClick={newSublayer}>{Icon.sublayer}</button>
@@ -1126,8 +1409,21 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
         );
       })()}
 
+      {menu === 'ctx' && ctx && (
+        <div className="arr-menu lyr-ctx" ref={menuListRef} role="menu" data-arr-menu data-testid="layer-menu" aria-label="Row actions"
+             style={{ left: Math.max(4, Math.min(ctx.x, window.innerWidth - 190)), top: Math.max(4, Math.min(ctx.y, window.innerHeight - 270)) }}
+             onKeyDown={menuKeyDown}>
+          {ctxItems().map(item => (
+            <button key={item.id} type="button" role="menuitem" className="arr-item" data-testid={`layer-menu-${item.id}`}
+                    aria-disabled={item.disabled || undefined}
+                    onClick={() => { if (item.disabled) return; closeMenu(true); item.run(); }}>{item.label}</button>
+          ))}
+        </div>
+      )}
+
       {drag && <div className={`lyr-ghost${drag.allowed ? '' : ' is-blocked'}`} style={{ left: drag.x, top: drag.y }} aria-hidden="true">
         {drag.label}{drag.ids.length > 1 ? ` +${drag.ids.length - 1}` : ''}
+        {drag.alt && drag.ids.some(isLayerRef) && <span className="lyr-ghost-plus" data-testid="layer-drag-copy">+</span>}
       </div>}
     </section>
   );

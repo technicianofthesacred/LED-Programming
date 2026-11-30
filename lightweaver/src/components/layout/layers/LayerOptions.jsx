@@ -128,20 +128,36 @@ function PatternOptions({ groupings }) {
 // change here changes every layer and strip that uses it. "Make it its own"
 // gives this one a copy first, so only it changes.
 function SwatchEditor({ look, groupings, update, disabled, onOwn }) {
+  const copyNameRef = useRef(null);
+  const focusCopyName = useRef(false);
+  // Typed text is kept here so a space at the end survives until the next letter.
+  const [draft, setDraft] = useState('');
+  const shownId = look?.swatchId || '';
+  useEffect(() => { setDraft(swatchOf(groupings, shownId)?.name || ''); }, [shownId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A fresh copy asks for its name straight away, selected and ready to type over.
+  useEffect(() => {
+    if (!focusCopyName.current || !copyNameRef.current || !copyNameRef.current.value) return;
+    focusCopyName.current = false;
+    copyNameRef.current.focus();
+    copyNameRef.current.select();
+  });
   if (!look) return <span className="lopt-swatch-settings" data-testid="lopt-swatch-settings">Choose a pattern to adjust it.</span>;
   const swatch = swatchOf(groupings, look.swatchId);
   const pattern = swatch ? REAL_PATTERN_BY_ID.get(swatch.patternId) : null;
   if (!swatch || !pattern) return null;
   const usage = swatchUsage(groupings, swatch.id);
-  const others = usage.layers + usage.strips - 1;
+  const places = usage.layers + usage.strips;
   const duration = Math.min(40, Math.max(0.6, 8 / Math.max(0.05, swatch.speed)));
+  const swatchLabel = swatch.custom ? swatch.name : pattern.label;
   const own = () => update(current => {
     const taken = new Set(Object.values(current.swatches || {}).map(entry => entry.name).filter(Boolean));
     const base = swatch.custom ? swatch.name : pattern.label;
     let name = `${base} copy`;
     for (let n = 2; taken.has(name); n += 1) name = `${base} copy ${n}`;
     const made = duplicateSwatch(current, swatch.id, name);
-    return made.swatchId ? onOwn(made.state, made.swatchId) : current;
+    if (!made.swatchId) return current;
+    focusCopyName.current = true;
+    return onOwn(made.state, made.swatchId);
   });
   return (
     <div className="lopt-swatch-editor" data-testid="lopt-swatch-editor">
@@ -157,12 +173,22 @@ function SwatchEditor({ look, groupings, update, disabled, onOwn }) {
         <LookSliders prefix="lopt" look={swatch} testIds={false} disabled={disabled}
                      onChange={change => update(current => updateSwatch(current, swatch.id, change))}/>
       </div>
-      {others > 0 && (
-        <p className="lopt-help" data-testid="lopt-swatch-shared">
-          Also changes {others === 1 ? '1 other' : `${others} others`} using this swatch.{' '}
-          <button type="button" className="lopt-link" data-testid="lopt-swatch-own" disabled={disabled} onClick={own}>Make it its own</button>
-        </p>
+      {swatch.custom && (
+        <input ref={copyNameRef} className="lopt-input" type="text" value={draft} aria-label="Name of this copy" data-testid="lopt-swatch-name"
+               disabled={disabled}
+               onChange={event => { const name = event.target.value; setDraft(name); if (name.trim()) update(current => updateSwatch(current, swatch.id, { name })); }}
+               onBlur={() => { if (!draft.trim()) setDraft(swatch.name); }}/>
       )}
+      <div className="lopt-swatch-choice" role="group" aria-label="What a change here affects">
+<button type="button" className="btn" data-testid="lopt-swatch-original" aria-pressed={!swatch.custom} disabled={disabled}
+                title={`Changes ${pattern.label} everywhere it is used in this project.`}
+                onClick={() => { if (swatch.custom) update(current => onOwn(current, swatch.patternId)); }}>Edit original</button>
+        <button type="button" className="btn" data-testid="lopt-swatch-own" aria-pressed={swatch.custom} disabled={disabled} onClick={own}
+                title="Makes a copy you can name. Only this one changes.">Make a copy</button>
+      </div>
+      <p className="lopt-help" data-testid="lopt-swatch-shared">
+        {places <= 1 ? `Only this uses ${swatchLabel}.` : `Changes all ${places} places that use ${swatchLabel} in this project.`}
+      </p>
     </div>
   );
 }

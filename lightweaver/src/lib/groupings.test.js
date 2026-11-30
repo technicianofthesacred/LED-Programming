@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   activeGrouping, addGrouping, addLayer, canMirror, canMoveNodes, compileGroupingMap, findLayer, flattenGrouping, groupingLines,
-  insertStripAfter, layerRef, mirrorChoices, mirrorSource, moveNodes, normalizeGroupings, parentOf, parseRef, removeGrouping,
+  insertStripAfter, layerRef, mirrorChoices, mirrorSource, moveNodes, normalizeGroupings, releaseNodes, parentOf, parseRef, removeGrouping,
   removeLayer, renameLayer, seedGrouping, selectGrouping, setLayerLook, setLayerMirror, setStripLook, stripIdsIn, stripLookOf, stripRef, unsortedStripIds,
   addBlankGrouping, customSwatches, duplicateLayer, duplicateSwatch, groupingsAreEmpty, removeSwatch, resolveGrouping, resolveLook, resolvedActiveGrouping, swatchOf, swatchUsage, updateSwatch,
 } from './groupings.js';
@@ -900,4 +900,29 @@ test('addBlankGrouping can be seeded once, as one new arrangement', () => {
   assert.deepEqual(pick(grouping(seeded).layers), [['GPIO 1', ['a', 'b']], ['GPIO 2', ['c']]]);
   assert.equal(grouping(seeded).seeded, true);
   assert.equal(seeded.groupings[0].layers.length, 0);
+});
+
+test('releaseNodes: a layer and a strip go up one level, right after their parent', () => {
+  const { state, top, mid } = nested();
+  // Top[ a, Mid[ b, Deep[ c ] ] ]: release Deep out of Mid, then b out of Mid.
+  const out = releaseNodes(state, 'g1', [layerRef(findLayer(grouping(state), mid).children[1].id)]);
+  assert.deepEqual(shape(out), [['Top', ['a', ['Mid', ['b']], ['Deep', ['c']]]]]);
+  const again = releaseNodes(out, 'g1', [stripRef('b')]);
+  assert.deepEqual(shape(again), [['Top', ['a', ['Mid', []], 'b', ['Deep', ['c']]]]]);
+  assert.equal(parentOf(grouping(again), top), null);
+});
+
+test('releaseNodes: a strip leaving a top layer becomes unsorted; rows with no parent do nothing', () => {
+  const { state, top } = nested();
+  const out = releaseNodes(state, 'g1', [stripRef('a')]);
+  assert.deepEqual(shape(out), [['Top', [['Mid', ['b', ['Deep', ['c']]]]]]]);
+  assert.ok(unsortedStripIds(grouping(out), strips).includes('a'));
+  assert.equal(releaseNodes(state, 'g1', [layerRef(top)]), state);
+  assert.equal(releaseNodes(state, 'g1', [stripRef('d')]), state);
+});
+
+test('releaseNodes: rows from different parents each land after their own parent', () => {
+  const { state } = nested();
+  const out = releaseNodes(state, 'g1', [stripRef('b'), stripRef('c')]);
+  assert.deepEqual(shape(out), [['Top', ['a', ['Mid', [['Deep', []], 'c']], 'b']]]);
 });

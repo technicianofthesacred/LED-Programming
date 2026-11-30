@@ -25,8 +25,9 @@ const RECENT_MAX = 12;
 // the real row height is measured, because the swatches stretch.
 const SWATCH_H_KEY = 'lw_layout_pattern_swatch_h';
 const SWATCH_ROW = 33;
-const SWATCH_H_MIN = SWATCH_ROW;
-const SWATCH_H_MAX = 8 * SWATCH_ROW;
+// Zero rows is allowed: the panel is then its title bar and preview strip, and Layers has the room.
+const SWATCH_H_MIN = 0;
+const SWATCH_H_MAX = 20 * SWATCH_ROW;
 const SWATCH_H_DEFAULT = 2 * SWATCH_ROW;
 const clampSwatchH = value => Math.min(SWATCH_H_MAX, Math.max(SWATCH_H_MIN, Math.round(value)));
 
@@ -260,17 +261,17 @@ export function PatternPanel({ groupings, groupingId, target, update, recent = [
 
       {!collapsed && (
         <div className="ptn-body" id="ptn-body">
+          {/* Recently used has its own line, so the swatches below never move. */}
+          <div className="ptn-recent-row" data-testid="pattern-recent" role="group" aria-label="Recently used">
+            <span className="ptn-recent-label">Recent</span>
+            {recentEntries.map(entry => (
+              <button key={entry.id} {...swatchProps(entry)} className={`ptn-swatch${entry.custom ? ' is-custom' : ''}`}
+                      aria-label={`Recent: ${entry.label}`} data-testid={`pattern-recent-${entry.id}`}
+                      style={{ background: patternGradient(entry.pattern) }}>{marks(entry)}</button>
+            ))}
+          </div>
           <div className="ptn-swatches" data-testid="pattern-swatches" role="group" aria-label="Patterns"
-               ref={swatchBoxRef} style={{ '--ptn-swatch-h': `${(swatchH / SWATCH_ROW) * rowPitch}px` }}>
-            {recentEntries.length > 0 && (
-              <span className="ptn-recent" data-testid="pattern-recent" role="group" aria-label="Recent patterns">
-                {recentEntries.map((entry, index, list) => (
-                  <button key={entry.id} {...swatchProps(entry)} className={`ptn-swatch${entry.custom ? ' is-custom' : ''}${index === list.length - 1 ? ' is-recent-last' : ''}`}
-                          aria-label={`Recent: ${entry.label}`} data-testid={`pattern-recent-${entry.id}`}
-                          style={{ background: patternGradient(entry.pattern) }}>{marks(entry)}</button>
-                ))}
-              </span>
-            )}
+               ref={swatchBoxRef} data-rows={swatchH === 0 ? '0' : undefined} style={{ '--ptn-swatch-h': `${(swatchH / SWATCH_ROW) * rowPitch}px` }}>
             {noneSwatch}
             {REAL_PATTERNS.map(swatch)}
             {customSwatches(groupings).map(customSwatch)}
@@ -290,9 +291,10 @@ export function PatternPanel({ groupings, groupingId, target, update, recent = [
               </div>
             </>
           )}
-          <div className="ptn-resize" data-testid="panel-resize" role="separator" aria-orientation="horizontal" tabIndex={0}
-               aria-label="Resize the pattern swatches" aria-valuemin={SWATCH_H_MIN} aria-valuemax={SWATCH_H_MAX} aria-valuenow={swatchH}
-               title="Drag to make the swatches taller or shorter"
+          <div className="ptn-resize" data-testid="pattern-layers-divider" role="separator" aria-orientation="horizontal" tabIndex={0}
+               aria-label="Resize the Pattern and Layers panels" aria-valuemin={SWATCH_H_MIN} aria-valuemax={SWATCH_H_MAX} aria-valuenow={swatchH}
+               title="Drag to give the swatches or the Layers more room. Double-click to reset."
+               onDoubleClick={() => setSwatchH(SWATCH_H_DEFAULT)}
                onPointerDown={event => {
                  if (event.button !== 0) return;
                  resizing.current = { startY: event.clientY, startH: swatchH, pointerId: event.pointerId };

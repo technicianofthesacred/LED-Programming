@@ -799,6 +799,35 @@ export function moveNodes(state, groupingId, refs, { parentId = null, beforeRef 
   return withGrouping(state, groupingId, item => ({ ...item, layers: cleanMirrors(next) }));
 }
 
+// Takes rows out of their layer, one level up, set down right after that layer.
+// A strip released from a top layer leaves the tree and becomes unsorted. Rows
+// with no layer around them stay where they are. Callers pass rows without any
+// ancestor that is also in the list.
+export function releaseNodes(state, groupingId, refs) {
+  const grouping = state.groupings.find(item => item.id === groupingId);
+  if (!grouping) return state;
+  const groups = new Map(); // owner layer id -> its rows being released
+  for (const ref of Array.isArray(refs) ? refs : []) {
+    const parsed = parseRef(ref);
+    if (!parsed) continue;
+    const owner = parsed.type === 'layer'
+      ? parentOf(grouping, parsed.id)
+      : allLayers(grouping.layers).find(layer => layer.children.some(node => isStrip(node) && node.stripId === parsed.id));
+    if (owner) groups.set(owner.id, [...(groups.get(owner.id) || []), ref]);
+  }
+  let next = state;
+  for (const [ownerId, group] of groups) {
+    const current = next.groupings.find(item => item.id === groupingId);
+    if (!current || !findLayer(current, ownerId)) continue;
+    const grand = parentOf(current, ownerId);
+    const siblings = grand ? grand.children : current.layers;
+    const at = siblings.findIndex(node => !isStrip(node) && node.id === ownerId);
+    const after = siblings.slice(at + 1).find(node => !group.includes(nodeRef(node)));
+    next = moveNodes(next, groupingId, group, { parentId: grand ? grand.id : null, beforeRef: after ? nodeRef(after) : null });
+  }
+  return next;
+}
+
 // A strip that was split leaves its second half beside it, in the same layer.
 export function insertStripAfter(state, stripId, newStripId) {
   const insert = list => {
