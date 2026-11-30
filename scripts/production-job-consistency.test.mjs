@@ -234,6 +234,15 @@ test('fast Tests workflow relies on selected lane conclusions without a runner-o
     assert.ok(Number(timeout[1]) <= cap, `${job} timeout must not exceed ${cap} minutes`);
   }
   assert.doesNotMatch(workflow, /^  gate:/m, 'workflow conclusion must not require a separate billed runner');
+  // The merge queue's required check runs only for merge groups, and a push
+  // to main reuses a passed merge-group run for the same commit.
+  const prChecks = workflow.slice(workflow.indexOf('\n  pr-checks:\n'));
+  assert.match(prChecks, /if: always\(\) && github\.event_name == 'merge_group'/);
+  for (const job of ['source', 'browser', 'browser_journeys', 'browser_windowless', 'browser_firmware_update', 'cloud', 'production', 'firmware', 'artifact']) {
+    assert.match(prChecks, new RegExp(`^          \\S+ ${job}$`, 'm'), `pr-checks must require ${job}`);
+  }
+  assert.match(workflow, /id: reuse\n\s+if: github\.event_name == 'push'[\s\S]*?event=merge_group&status=success/);
+  assert.match(workflow, /id: lanes\n\s+if: steps\.reuse\.outputs\.reused != 'true'/);
   assert.doesNotMatch(workflow, /npm run launch:(?:source|check)/, 'fast lanes must not rerun the monolithic launch gate');
   assert.doesNotMatch(workflow, /test:release-ui|--shard=/, 'blocking browser validation must remain a focused smoke set');
   for (const [job, nextJob] of [
