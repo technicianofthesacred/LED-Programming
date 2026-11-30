@@ -47,3 +47,30 @@ test('Studio rejects identity or byte drift even after the shared loader returns
     /ticket SHA-256/i,
   );
 });
+
+test('the signed manifest and application share a download deadline', async context => {
+  const controller = new AbortController();
+  const deadline = context.mock.method(AbortSignal, 'timeout', () => controller.signal);
+  const received = [];
+  const loading = loadVerifiedFirmwareUpdateRelease({
+    async loadRelease(fetch) {
+      await fetch('/firmware/release-manifest.json', { cache: 'no-store' });
+      await fetch('/firmware/application.bin', { redirect: 'error' });
+      return fixture();
+    },
+    async fetchImpl(url, options) {
+      received.push({ url, options });
+      if (!url.endsWith('.bin')) return {};
+      queueMicrotask(() => controller.abort(new DOMException('Timed out', 'TimeoutError')));
+      return new Promise((resolve, reject) => {
+        options.signal.addEventListener('abort', () => reject(options.signal.reason), { once: true });
+      });
+    },
+  });
+  await assert.rejects(loading, /signed firmware download timed out/i);
+  assert.equal(deadline.mock.callCount(), 1);
+  assert.deepEqual(received, [
+    { url: '/firmware/release-manifest.json', options: { cache: 'no-store', signal: controller.signal } },
+    { url: '/firmware/application.bin', options: { redirect: 'error', signal: controller.signal } },
+  ]);
+});

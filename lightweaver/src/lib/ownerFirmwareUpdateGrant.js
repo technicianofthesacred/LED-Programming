@@ -1,6 +1,8 @@
 const BUILD_ID = /^[a-f0-9]{40}$/;
 const SHA256 = /^[a-f0-9]{64}$/;
 const SIGNATURE = /^[A-Za-z0-9_-]{86}$/;
+const CHALLENGE_TIMEOUT_MS = 13_000;
+const GRANT_SERVICE_TIMEOUT_MS = 10_000;
 
 function exactText(value, maximum) {
   return typeof value === 'string' ? value.trim().slice(0, maximum) : '';
@@ -32,7 +34,7 @@ export async function requestSoftwareFirmwareUpdateGrant({
     // A card-side HTTP refusal already carries the card's own message; only a
     // network-level failure surfaces as a bare TypeError ("Failed to fetch"),
     // which tells the owner nothing they can act on.
-    if (cause?.reason || cause?.message !== 'Failed to fetch') throw cause;
+    if (cause?.reason || !(cause instanceof TypeError || cause?.name === 'TimeoutError')) throw cause;
     const error = new Error('Studio could not reach this card to request its secure update challenge. Reconnect the exact card, then retry, or use the preserving USB update.');
     error.cause = cause;
     throw error;
@@ -43,6 +45,8 @@ export async function requestSoftwareFirmwareUpdateGrant({
   }
 
   let response;
+  let signed;
+  const signal = AbortSignal.timeout(GRANT_SERVICE_TIMEOUT_MS);
   try {
     response = await fetchImpl('/api/firmware/update-grant', {
       method: 'POST',
@@ -51,7 +55,9 @@ export async function requestSoftwareFirmwareUpdateGrant({
       redirect: 'manual',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
       body: JSON.stringify({ grantPayload }),
+      signal,
     });
+    if (!isUnexpectedRedirect(response)) signed = await readGrantJson(response, signal);
   } catch (cause) {
     const error = new Error('Studio could not reach its firmware update service. Check the connection and retry, or use the preserving USB update.');
     error.reason = 'grant-service-unreachable';
@@ -63,8 +69,6 @@ export async function requestSoftwareFirmwareUpdateGrant({
     error.reason = 'grant-service-redirect';
     throw error;
   }
-  let signed;
-  try { signed = await response.json(); } catch { signed = null; }
   if (response.status === 401 || response.status === 403) {
     const error = new Error('The firmware update service rejected this Studio origin. Open led.mandalacodes.com and retry, or use the preserving USB update.');
     error.reason = 'grant-service-forbidden';
@@ -105,9 +109,18 @@ function isUnexpectedRedirect(response) {
   return response?.type === 'opaqueredirect' || (status >= 300 && status < 400);
 }
 
+async function readGrantJson(response, signal) {
+  try { return await response.json(); }
+  catch {
+    signal.throwIfAborted();
+    return null;
+  }
+}
+
 function requestChallenge(authority, { origin, releaseBuildId, ticketSha256 }) {
   return authority.request('/api/update/challenge', {
     method: 'POST',
+    signal: AbortSignal.timeout(CHALLENGE_TIMEOUT_MS),
     body: {
       cardId: authority.cardId,
       bootId: authority.bootId,
@@ -127,8 +140,10 @@ function requestChallenge(authority, { origin, releaseBuildId, ticketSha256 }) {
 export async function probeFirmwareUpdateGrantService({ fetchImpl = globalThis.fetch } = {}) {
   if (typeof fetchImpl !== 'function') return { state: 'unavailable', reason: 'no-fetch' };
   try {
+    const signal = AbortSignal.timeout(GRANT_SERVICE_TIMEOUT_MS);
     const response = await fetchImpl('/api/firmware/update-grant', {
       method: 'GET',
+      signal,
       credentials: 'omit',
       cache: 'no-store',
       redirect: 'manual',
@@ -141,8 +156,7 @@ export async function probeFirmwareUpdateGrantService({ fetchImpl = globalThis.f
       if (!contentType.toLowerCase().includes('application/json')) {
         return { state: 'unavailable', reason: 'no-grant-service' };
       }
-      let body;
-      try { body = await response.json(); } catch { body = null; }
+      const body = await readGrantJson(response, signal);
       if (body?.service === 'firmware-update-grant' && body.ready === true) return { state: 'ready', reason: '' };
       return { state: 'unavailable', reason: 'no-grant-service' };
     }

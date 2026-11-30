@@ -2,6 +2,7 @@ import { correlateFirmwareUpdateRecovery, correlateKeptUsbFirmware } from './car
 import { isLocalCardHost, normalizeCardHost } from './cardConnection.js';
 
 const TERMINAL_BLOCKERS = new Set(['wrong-card', 'target-mismatch', 'project-changed']);
+const RECOVERY_HOST_TIMEOUT_MS = 6_000;
 const DEADLINE_REACHED = Symbol('deadline-reached');
 
 // Pairing is necessary before automatic bridge readback. The same lifecycle
@@ -122,18 +123,17 @@ export async function recoverFirmwareUpdate({
     const host = candidates[attempt % candidates.length];
     attempt += 1;
     onState({ state: 'reconnecting', host, attempt });
+    // One dead address must leave time to try the other exact-card routes.
+    const hostDeadline = Math.min(deadline, now() + RECOVERY_HOST_TIMEOUT_MS);
     const connection = await runBeforeDeadline(
       signal => connect(host, { expectedCardId: session.cardId, signal }),
-      { deadline, now, wait },
+      { deadline: hostDeadline, now, wait },
     );
-    if (connection.deadline) return { state: 'timeout', reason: 'reconnect-timeout' };
-
-    const snapshotRead = await runBeforeDeadline(
+    const snapshotRead = connection.deadline ? null : await runBeforeDeadline(
       signal => readSnapshot(host, { signal }),
-      { deadline, now, wait },
+      { deadline: hostDeadline, now, wait },
     );
-    if (snapshotRead.deadline) return { state: 'timeout', reason: 'reconnect-timeout' };
-    const snapshot = snapshotRead.error ? null : snapshotRead.value;
+    const snapshot = snapshotRead?.value;
     if (snapshot?.readiness) {
       const correlation = correlateFirmwareUpdateRecovery(
         session,
@@ -156,6 +156,9 @@ export async function recoverFirmwareUpdate({
         if (alternate) return { state: 'alternate', alternate, snapshot };
       }
       if (correlation.phase === 'rolled-back') return { state: 'rolled-back', correlation, snapshot };
+      if (correlation.phase === 'commit-rejected') {
+        return { state: 'commit-rejected', reason: correlation.reason, correlation, snapshot };
+      }
       if (TERMINAL_BLOCKERS.has(correlation.reason)) {
         return { state: 'blocked', reason: correlation.reason, correlation };
       }

@@ -754,6 +754,7 @@ function studioInstallationFingerprint(project) {
 function firmwareRecoveryStateFromSession(session) {
   if (!session) return null;
   if (session.phase === 'rolled-back') return { phase: 'rolled-back' };
+  if (['transfer-interrupted', 'commit-rejected'].includes(session.phase)) return { phase: 'blocked', reason: session.phase };
   if (['preflight', 'sending', 'verifying'].includes(session.phase)) return { phase: session.phase };
   return { phase: 'restarting' };
 }
