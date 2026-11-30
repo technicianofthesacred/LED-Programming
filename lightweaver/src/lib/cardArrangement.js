@@ -20,6 +20,7 @@
 // Contract: docs/layout-layers-design.md, "How it plays on the card".
 import { getCardPatternRuntimeId } from './cardPatternBank.js';
 import { groupingLines, playsOwnLook, lookWithPattern, normalizeGroupings, resolvedActiveGrouping } from './groupings.js';
+import { entryArrangementId } from './playlistArrangements.js';
 import { CARD_HARDWARE_CAPABILITIES } from './cardRuntimeContract.js';
 import { sanitizeProjectId } from './projectIdentity.js';
 
@@ -104,10 +105,23 @@ export class CardArrangementError extends Error {
 
 // Does this record ask the card for anything? Only an active arrangement with
 // a layer, or a strip with its own look.
-export function arrangementPlays(groupings) {
-  if (!groupings || typeof groupings !== 'object') return false;
+// The card holds one set of zones, so it plays one arrangement. When the
+// playlist names arrangements, it is the one the first enabled entry plays on
+// (what the card shows at power-on); otherwise the arrangement open in Layout.
+export function cardArrangementOf(groupings, playlist = []) {
+  if (!groupings || typeof groupings !== 'object') return null;
   const state = normalizeGroupings(groupings);
-  const grouping = resolvedActiveGrouping(state);
+  const enabled = (Array.isArray(playlist) ? playlist : []).filter(entry => entry && entry.enabled !== false);
+  if (enabled.some(entry => typeof entry.groupingId === 'string')) {
+    const id = entryArrangementId(enabled[0], state);
+    const chosen = state.groupings?.find(grouping => grouping.id === id);
+    if (chosen) return chosen;
+  }
+  return resolvedActiveGrouping(state);
+}
+
+export function arrangementPlays(groupings, playlist = []) {
+  const grouping = cardArrangementOf(groupings, playlist);
   if (!grouping) return false;
   return Boolean(grouping.layers?.length) || Object.keys(grouping.stripLooks || {}).length > 0;
 }
@@ -117,10 +131,9 @@ export function arrangementPlays(groupings) {
  * applied, sides mirrored). compiled: the compileWiring result they came from.
  * Returns { zones, sourceOnly } or null when there is no arrangement to play.
  */
-export function arrangementCardZones({ groupings, zones = [], compiled, capabilities = CARD_HARDWARE_CAPABILITIES } = {}) {
-  if (!arrangementPlays(groupings) || !compiled?.ok) return null;
-  const state = normalizeGroupings(groupings);
-  const grouping = resolvedActiveGrouping(state);
+export function arrangementCardZones({ groupings, zones = [], compiled, playlist = [], capabilities = CARD_HARDWARE_CAPABILITIES } = {}) {
+  if (!arrangementPlays(groupings, playlist) || !compiled?.ok) return null;
+  const grouping = cardArrangementOf(groupings, playlist);
   const { players, mirrors, strips: ownStrips } = groupingLines(grouping);
   const rangesByStrip = stripRanges(compiled);
   const zoneOfStrip = new Map();

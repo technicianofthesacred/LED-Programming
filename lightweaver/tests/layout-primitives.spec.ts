@@ -197,7 +197,8 @@ test('importing artwork clears starter provenance before reload', async ({ page 
     buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400"><g id="shape" data-name="Shape"><path d="M 100 200 H 540" fill="none" stroke="#fff"/></g></svg>'),
   });
   await expect(page.getByTestId('layout-primitive-picker')).toHaveCount(0);
-  await expect(page.getByText('Artwork layers')).toBeVisible();
+  // Import wires the artwork by itself and shows Wiring.
+  await expect(page.getByTestId('mode-wiring')).toBeVisible();
   await expect.poll(() => page.evaluate(() => {
     const saved = JSON.parse(localStorage.getItem('lw_autosave_v3') || 'null');
     return saved ? [saved.layout?.starterPending, Boolean(saved.layout?.svgText)] : null;
@@ -205,7 +206,7 @@ test('importing artwork clears starter provenance before reload', async ({ page 
 
   await page.reload({ waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('layout-primitive-picker')).toHaveCount(0);
-  await expect(page.getByText('Artwork layers')).toBeVisible();
+  await expect(page.getByTestId('mode-wiring')).toBeVisible();
 });
 
 async function readAutosaveStrips(page: any) {
@@ -367,7 +368,7 @@ test('physical strip values can be typed and density is chosen before creating a
     const layout = await page.evaluate(() =>
       JSON.parse(localStorage.getItem('lw_autosave_v3') || 'null')?.layout);
     const strip = layout?.strips?.[0];
-    return strip ? [strip.pixelCount, strip.svgLength / layout.pxPerMm / 1000] : null;
+    return strip ? [strip.pixelCount, Number((strip.svgLength / layout.pxPerMm / 1000).toFixed(9))] : null;
   }).toEqual([48, 0.5]);
 
   const ledCount = page.getByRole('spinbutton', { name: /LED count$/ });
@@ -417,7 +418,7 @@ test('the physical creation controls keep LEDs, size, and density linked', async
     const layout = await page.evaluate(() =>
       JSON.parse(localStorage.getItem('lw_autosave_v3') || 'null')?.layout);
     const strip = layout?.strips?.[0];
-    return strip ? [strip.pixelCount, layout.stripDensities?.[strip.id], strip.svgLength / layout.pxPerMm / 1000] : null;
+    return strip ? [strip.pixelCount, layout.stripDensities?.[strip.id], Number((strip.svgLength / layout.pxPerMm / 1000).toFixed(9))] : null;
   }).toEqual([45, 30, 1.5]);
 });
 

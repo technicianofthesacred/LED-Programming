@@ -4,6 +4,62 @@ const DRAG_START_PX = 6;
 const HOVER_OPEN_MS = 600;
 const EDGE_PX = 24;
 const SCROLL_MAX_PX = 14;
+const HOLD_MS = 350;
+const HOLD_SLOP_PX = 8;
+
+// A finger or pen picks a row up by pressing and holding, because a plain drag is a scroll.
+// startTouchHold arms that for one pointerdown. Within 8px for 350ms calls `onHold`; moving
+// further first abandons the hold (the list scrolls natively). From the moment it holds, the
+// element takes no touch-action and touchmove is cancelled so nothing scrolls under the
+// finger, the context menu and text selection are blocked, and the element is marked
+// data-held. `stop()` undoes all of it and is safe to call any number of times.
+// Returns null for a mouse, a second finger, or a press that starts on a control.
+export function startTouchHold(event, onHold, holdMs = HOLD_MS) {
+  if (event.pointerType === 'mouse' || event.isPrimary === false) return null;
+  if (event.target.closest?.('input, [data-no-drag]')) return null;
+  const element = event.currentTarget;
+  const hold = { held: false, moved: false, abandoned: false, startX: event.clientX, startY: event.clientY, timer: 0 };
+  const stopScroll = touchEvent => { if (touchEvent.cancelable) touchEvent.preventDefault(); };
+  const stopMenu = menuEvent => { menuEvent.preventDefault(); menuEvent.stopPropagation(); };
+  let previousTouchAction = null;
+  window.addEventListener('contextmenu', stopMenu, true);
+  hold.timer = window.setTimeout(() => {
+    hold.timer = 0;
+    hold.held = true;
+    if (element?.isConnected) {
+      element.dataset.held = 'true';
+      previousTouchAction = element.style.touchAction;
+      element.style.touchAction = 'none';
+    }
+    document.addEventListener('touchmove', stopScroll, { passive: false, capture: true });
+    try { navigator.vibrate?.(8); } catch { /* No haptics here. */ }
+    onHold();
+  }, holdMs);
+  // Where is the finger now: 'pending' (still deciding), 'abandoned' (it is a scroll) or 'held'.
+  hold.track = (x, y) => {
+    const far = Math.hypot(x - hold.startX, y - hold.startY) > HOLD_SLOP_PX;
+    if (!hold.held) {
+      if (!far) return 'pending';
+      hold.abandoned = true;
+      hold.stop();
+      return 'abandoned';
+    }
+    if (far) hold.moved = true;
+    return 'held';
+  };
+  hold.stop = () => {
+    window.clearTimeout(hold.timer);
+    hold.timer = 0;
+    window.removeEventListener('contextmenu', stopMenu, true);
+    document.removeEventListener('touchmove', stopScroll, { capture: true });
+    if (element) {
+      delete element.dataset.held;
+      if (previousTouchAction !== null) element.style.touchAction = previousTouchAction;
+      previousTouchAction = null;
+    }
+  };
+  return hold;
+}
 
 // The nearest ancestor that really scrolls (the tree box, or the column around it).
 function scrollParentOf(element) {
@@ -24,12 +80,14 @@ function scrollParentOf(element) {
 //   600ms calls `onHoverOpen(key)`.
 // - Escape cancels the drag and changes nothing.
 // - Within 24px of the top or bottom of the scrolling box, the box scrolls.
-export function usePointerDrag({ resolve, allows, commit, hoverKey, onHoverOpen, getScroller, disabled = false }) {
+// With a finger or pen the row is picked up by holding (see startTouchHold). A hold that is
+// released without moving calls `onHoldRelease(element, event)` instead of dropping.
+export function usePointerDrag({ resolve, allows, commit, hoverKey, onHoverOpen, onHoldRelease, getScroller, disabled = false }) {
   const [drag, setDrag] = useState(null); // { kind, ids, label, x, y, drop, allowed, alt }
   const ref = useRef(null);
   const suppressClickRef = useRef(false);
   const live = useRef({});
-  live.current = { resolve, allows, commit, hoverKey, onHoverOpen, getScroller };
+  live.current = { resolve, allows, commit, hoverKey, onHoverOpen, onHoldRelease, getScroller };
   const hover = useRef({ key: null, timer: 0 });
   const dragging = Boolean(drag);
 
@@ -62,14 +120,29 @@ export function usePointerDrag({ resolve, allows, commit, hoverKey, onHoverOpen,
   const begin = (event, kind, ids, label) => {
     if (event.button !== 0 || disabled || !ids.length) return;
     if (event.target.closest?.('input, [data-no-drag]')) return;
-    ref.current = {
+    ref.current?.hold?.stop();
+    const current = {
       kind, ids, label, startX: event.clientX, startY: event.clientY, x: event.clientX, y: event.clientY,
-      active: false, cancelled: false, alt: event.altKey, scroller: null, pointerId: event.pointerId, element: event.currentTarget,
+      active: false, cancelled: false, alt: event.altKey, scroller: null, pointerId: event.pointerId, element: event.currentTarget, hold: null,
     };
+    ref.current = current;
+    // A finger lifts the row where it was held, once the hold completes.
+    current.hold = startTouchHold(event, () => {
+      if (ref.current !== current || current.cancelled) return;
+      current.active = true;
+      current.scroller = scrollParentOf(live.current.getScroller?.());
+      try { current.element.setPointerCapture(current.pointerId); } catch { /* Pointer already gone. */ }
+      refresh(current);
+    });
   };
   const move = event => {
     const current = ref.current;
     if (!current || current.pointerId !== event.pointerId || current.cancelled) return;
+    if (current.hold) {
+      const state = current.hold.track(event.clientX, event.clientY);
+      if (state === 'abandoned') { ref.current = null; return; }
+      if (state === 'pending') return;
+    }
     if (!current.active) {
       if (Math.hypot(event.clientX - current.startX, event.clientY - current.startY) < DRAG_START_PX) return;
       current.active = true;
@@ -86,9 +159,17 @@ export function usePointerDrag({ resolve, allows, commit, hoverKey, onHoverOpen,
     if (!current || current.pointerId !== event.pointerId) return;
     ref.current = null;
     clearHover();
+    const hold = current.hold;
+    hold?.stop();
     if (!current.active) return;
     suppressClickRef.current = true;
-    window.setTimeout(() => { suppressClickRef.current = false; }, 0);
+    window.setTimeout(() => { suppressClickRef.current = false; }, hold ? 120 : 0);
+    // Held and lifted without moving: that opens the row's menu, it is not a drop.
+    if (hold && !hold.moved) {
+      setDrag(null);
+      if (!cancelled && !current.cancelled) live.current.onHoldRelease?.(current.element, event);
+      return;
+    }
     if (!cancelled && !current.cancelled) {
       const mods = { alt: event.altKey };
       const drop = live.current.resolve(current.kind, current.ids, event.clientX, event.clientY);
@@ -143,7 +224,10 @@ export function usePointerDrag({ resolve, allows, commit, hoverKey, onHoverOpen,
     };
   }, [dragging]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => () => window.clearTimeout(hover.current.timer), []);
+  useEffect(() => () => {
+    window.clearTimeout(hover.current.timer);
+    ref.current?.hold?.stop();
+  }, []);
 
   const handlers = (kind, idsFor, label) => ({
     onPointerDown: event => begin(event, kind, typeof idsFor === 'function' ? idsFor() : idsFor, label),

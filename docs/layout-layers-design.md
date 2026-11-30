@@ -144,11 +144,23 @@ the whole lookup table: position k is found by walking the runs.
 - Studio applies the rule when the owner links two layers in the panel (the Mirror button, or Layer Options), in the same undo step as the link. Layer Options also has a Reverse checkbox to change it by hand.
 - A strip's own Reverse (its flip) stays a wiring fact about the strip. The mirror flag only changes how the mirror layer reads its source line.
 
+## Added: mirror halves
+
+- Right-click a layer, or select one layer and press the footer button (it then reads Mirror halves). One press, one undo step.
+- The layer's strips are split by the middle of their bounding box: left and right of a vertical line, else top and bottom of a horizontal one. A strip on the line stays where it is.
+- Two new sublayers (Left and Right, or Top and Bottom) take the place of the first strip moved. The second mirrors the first.
+- The direction is set by the same rule as the Mirror button (`lib/mirrorDirection.js`), so a reflection runs outward or inward on both sides.
+- Not offered for a layer that is a mirror, sits inside one, is locked, or whose strips do not fall into two sides.
+- Code: `lib/mirrorHalves.js` (`splitHalves`) and `mirrorLayerHalves` in `lib/groupings.js`.
+
 ## How it plays on the card
 
 Added 30 Nov 2026. Code: `lightweaver/src/lib/cardArrangement.js` (Studio),
 `firmware/lightweaver-controller/src/LightweaverZoneSymmetry.h` (card). The card
-plays the ACTIVE arrangement, so the wall shows what the Layout preview shows.
+plays one arrangement, because it holds one set of zones: when playlist entries
+name arrangements, the one the first enabled entry plays on (what shows at
+power-on); otherwise the one open in Layout. Entries naming a different
+arrangement play on the card's arrangement until looks can carry their own zones.
 Studio works out every line and mirror; the card only plays card zones.
 
 - **A player is one card zone.** Its ranges are its line's strips, in listed

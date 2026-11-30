@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { customSwatches, setLayerLook, setStripLook, swatchOf } from '../../../lib/groupings.js';
 import { REAL_PATTERNS, REAL_PATTERN_BY_ID } from '../../../v3/v3-data.js';
+import { PLACED_SWATCHES, isPlacedSwatchOn, placedLookGradient } from '../../../lib/placedSwatches.js';
 import {
   LOOK_SPEED_SLIDER_MAX, LOOK_SPEED_SLIDER_MIN, lookSpeedToSliderValue, sliderValueToLookSpeed,
 } from '../../../lib/controlScale.js';
@@ -123,7 +124,12 @@ export function LookSliders({ prefix, look, disabled, testIds = true, onChange }
 // A swatch can be dragged onto a row; the Layers panel owns that drag.
 // groupings is the whole record: it holds the swatches. onEditSwatch(swatchId)
 // opens Swatch options (a double-click on a swatch).
-export function PatternPanel({ groupings, groupingId, target, update, recent = [], onPicked, swatchDrag, onEditSwatch }) {
+//
+// placed is the placed look (lib/placedLook.js), which plays over the artwork
+// and belongs to no layer: { look, onToggle(swatch), onEdit(swatch), onOpen(), onOff(),
+// handlers(swatch), draggingId }. Its swatches have their own line under Recent,
+// and while one is on a status line stands where the preview strip is.
+export function PatternPanel({ groupings, groupingId, target, update, recent = [], onPicked, swatchDrag, onEditSwatch, placed = null }) {
   const [collapsed, setCollapsedState] = useState(readCollapsed);
   const [hoverId, setHoverId] = useState(null);
   const [swatchH, setSwatchHState] = useState(readSwatchH);
@@ -248,6 +254,15 @@ export function PatternPanel({ groupings, groupingId, target, update, recent = [
   );
   const recentEntries = recent.map(entryOf).filter(Boolean);
 
+  const placedSwatch = swatch => (
+    <button key={swatch.id} type="button" className="ptn-swatch is-placed" aria-label={swatch.label} title={swatch.title}
+            aria-pressed={isPlacedSwatchOn(placed.look, swatch)} data-testid={`placed-swatch-${swatch.id}`}
+            data-dragging={placed.draggingId === swatch.dragId ? 'true' : undefined} draggable={false}
+            onClick={() => { if (swatchDrag?.suppressClickRef.current) return; placed.onToggle(swatch); }}
+            onDoubleClick={() => placed.onEdit(swatch)}
+            {...placed.handlers(swatch)} style={{ background: swatch.gradient }}/>
+  );
+
   return (
     <section className={`ptn${collapsed ? ' is-collapsed' : ''}`} data-testid="pattern-panel" aria-label="Pattern">
       <div className="pnl-bar" data-testid="pattern-titlebar" title="Double-click to fold or unfold"
@@ -270,6 +285,12 @@ export function PatternPanel({ groupings, groupingId, target, update, recent = [
                       style={{ background: patternGradient(entry.pattern) }}>{marks(entry)}</button>
             ))}
           </div>
+          {placed && (
+            <div className="ptn-recent-row ptn-placed-row" data-testid="pattern-placed" role="group" aria-label="Placed looks">
+              <span className="ptn-recent-label">Placed</span>
+              {PLACED_SWATCHES.map(placedSwatch)}
+            </div>
+          )}
           <div className="ptn-swatches" data-testid="pattern-swatches" role="group" aria-label="Patterns"
                ref={swatchBoxRef} data-rows={swatchH === 0 ? '0' : undefined} style={{ '--ptn-swatch-h': `${(swatchH / SWATCH_ROW) * rowPitch}px` }}>
             {noneSwatch}
@@ -277,7 +298,17 @@ export function PatternPanel({ groupings, groupingId, target, update, recent = [
             {customSwatches(groupings).map(customSwatch)}
           </div>
 
-          {canPick && (
+          {placed?.look && (
+            <div className="ptn-preview ptn-placed-status" data-testid="placed-status">
+              <div className="ptn-placed-fill" aria-hidden="true" style={{ background: placedLookGradient(placed.look) }}/>
+              <span className="ptn-name">Placed look on</span>
+              <span className="ptn-placed-buttons">
+                <button type="button" className="ptn-text-button" data-testid="placed-edit" onClick={placed.onOpen}>Edit</button>
+                <button type="button" className="ptn-text-button" data-testid="placed-off" onClick={placed.onOff}>Off</button>
+              </span>
+            </div>
+          )}
+          {!placed?.look && canPick && (
             <>
               <div className="ptn-preview" data-testid="pattern-preview-strip">
                 {shown && (

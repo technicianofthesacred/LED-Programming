@@ -150,7 +150,7 @@ async function mapSvg(page: Page, source = artwork) {
     mimeType: 'image/svg+xml',
     buffer: Buffer.from(source),
   });
-  await page.getByTestId('artwork-create-all-strips').click();
+  await page.getByTestId('layout-tab-details').click();
 }
 
 function stripPath(page: Page, name: string) {

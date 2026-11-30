@@ -696,4 +696,4 @@ now only runs on a crash loop at boot.
 - **Splitting a composite-source mirror into one mirror per source zone.** The stretch rounding of the parts does not equal the stretch of the whole, so the wall would drift from the preview by a pixel at the joins.
 - **Raising the 6-ranges-per-zone limit.** Same struct pin. Neighbouring ranges are joined, so a layer wired in order is one range; a layer that still needs more stops the save with a sentence.
 
-**Open:** the card plays the ACTIVE arrangement for every look; per-playlist-entry arrangements are the Layout thread's Studio work. A nested mirror inside a mirror's source is copied first on the card (it shows), where the preview leaves it dark.
+**Open:** the card holds one set of zones, so it plays one arrangement for every look: the first enabled playlist entry's when entries name one, else the one open in Layout. A playlist that mixes arrangements needs looks that carry their own zones, which is a firmware change. A nested mirror inside a mirror's source is copied first on the card (it shows), where the preview leaves it dark.

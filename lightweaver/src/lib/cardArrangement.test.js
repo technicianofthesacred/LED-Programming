@@ -6,10 +6,10 @@ import assert from 'node:assert/strict';
 
 import { buildCardRuntimePackageFromProject } from './cardRuntimeProject.js';
 import { assertCardSymmetrySupport } from './cardPushClient.js';
-import { arrangementCardZones, arrangementPlays, cardHueShift, CardArrangementError } from './cardArrangement.js';
+import { arrangementCardZones, arrangementPlays, cardArrangementOf, cardHueShift, CardArrangementError } from './cardArrangement.js';
 import { normalizeCardProjectEvidence } from './cardIdentity.js';
 import { runtimeConfigUsesArrangementLines } from './cardRuntimeContract.js';
-import { addLayer, normalizeGroupings, setLayerLook, setLayerMirror, setStripLook, mirrorSource, activeGrouping } from './groupings.js';
+import { addGrouping, addBlankGrouping, selectGrouping, addLayer, normalizeGroupings, setLayerLook, setLayerMirror, setStripLook, mirrorSource, activeGrouping } from './groupings.js';
 import { createDefaultPatchBoard } from './patchBoard.js';
 import { compileWiring } from './wiringCompiler.js';
 import { makeDefaultWiring } from './wiringModel.js';
@@ -212,4 +212,22 @@ test('an arrangement too big for the card says so', () => {
     return next;
   });
   assert.throws(() => cardFor(p, state), error => error instanceof CardArrangementError && error.code === 'arrangement-zone-limit');
+});
+
+test('the card plays the arrangement of the first playlist entry when entries name one', () => {
+  const p = piece({ a: 4, b: 4 });
+  let state = arrange(p.strips, s => add(s, { name: 'Both', refs: [ref('a'), ref('b')] }));
+  const first = gid(state);
+  state = addBlankGrouping(state, 'Apart');
+  const apart = gid(state);
+  state = add(state, { name: 'Only A', refs: [ref('a')] });
+  // Open in Layout: "Apart". No entry names an arrangement, so that is what plays.
+  assert.equal(cardArrangementOf(state, [{ id: 'x', enabled: true }]).id, apart);
+  // Entries name arrangements: the first enabled one wins, a disabled one is skipped.
+  const playlist = [{ id: 'off', enabled: false, groupingId: apart }, { id: 'on', enabled: true, groupingId: first }, { id: 'b', enabled: true, groupingId: apart }];
+  assert.equal(cardArrangementOf(state, playlist).id, first);
+  const config = cardFor(p, state, { standaloneController: { playlist: playlist.map(entry => ({ ...entry, type: 'pattern', patternId: 'ocean', label: entry.id })) } }).config;
+  assert.ok(config.zones.some(zone => zone.label === 'Both'), 'the zones are the first entry\'s arrangement');
+  assert.ok(!config.zones.some(zone => zone.label === 'Only A'));
+  assert.equal(selectGrouping(state, first).activeId, first);
 });

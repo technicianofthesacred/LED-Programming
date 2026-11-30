@@ -2,20 +2,27 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import './layers-panel.css';
 import { useProject } from '../../../state/ProjectContext.jsx';
 import {
-  activeGrouping, addBlankGrouping, addGrouping, insertStripAfter, addLayer, canMirror, canMoveNodes, findLayer, flattenGrouping, layerRef, setLayerMirror,
+  activeGrouping, addBlankGrouping, addGrouping, insertStripAfter, addLayer, canMirror, canMoveNodes, findLayer, flattenGrouping, layerRef, setLayerMirror, mirrorLayerHalves,
   compileGroupingMap, duplicateLayer, moveNodes, playsOwnLook, releaseNodes, removeGrouping, removeLayer, renameGrouping, renameLayer, seedGrouping,
   resolveGrouping, selectGrouping, setLayerLook, setLayerLookOn, setStripLook, stripIdsIn, stripLookOf, stripRef, swatchOf, unsortedStripIds,
 } from '../../../lib/groupings.js';
+import { arrangementUseCounts, repointPlaylistArrangement } from '../../../lib/playlistArrangements.js';
 import { mirrorNeedsFlip } from '../../../lib/mirrorDirection.js';
+import { splitHalves } from '../../../lib/mirrorHalves.js';
 import { REAL_PATTERN_BY_ID } from '../../../v3/v3-data.js';
 import { svgLayerStripId } from '../../../lib/svgLayerWiring.js';
+import { parsedVb } from '../../../lib/layoutGeometry.js';
+import { isPlacedSwatchOn, placedFitStrips, placedLookFromSwatch } from '../../../lib/placedSwatches.js';
+import { setPlacedLookPreview, usePlacedLookPreview } from '../canvas/mirrorEcho.js';
+import { getLookDesigner, setLookDesigner } from '../canvas/lookDesignerStore.js';
 import { schematicStripColor } from '../shared/gpioColors.js';
 import { useGroupings } from '../hooks/useGroupings.js';
 import { arrangeTints } from './layerTints.js';
-import { usePointerDrag } from './usePointerDrag.js';
+import { usePointerDrag, startTouchHold } from './usePointerDrag.js';
 import { PatternPanel, patternGradient, useRecentPatterns } from './PatternPanel.jsx';
 import { LayerOptions } from './LayerOptions.jsx';
 import { SwatchOptions } from './SwatchOptions.jsx';
+import { PlacedOptions } from './PlacedOptions.jsx';
 import { LedTotal, NameField, WiringPanel, useTimedMessage } from './WiringPanel.jsx';
 
 // The Layers panel, laid out like Illustrator's.
@@ -66,6 +73,8 @@ function writeLayersCollapsed(value) {
 // Arrangement tabs: each keeps at least this width, and the overflow button has a fixed width (see layers-panel.css).
 const TAB_MIN_PX = 64;
 const OVERFLOW_PX = 30;
+// The `▸N` count on a tab. A tab that carries one needs this much more than TAB_MIN_PX.
+const USES_PX = 22;
 
 // Wiring and Arrange are two modes of the same panel. LayoutScreen owns the
 // switch, the mode and the lock (it lives in the side column's top row) and
@@ -81,7 +90,7 @@ const idOfRef = ref => ref.slice(ref.indexOf(':') + 1);
 const nodeRef = node => (node.stripId ? stripRef(node.stripId) : layerRef(node.id));
 
 export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWiring, onUnlockWiring, onPatternDrop, onPatternLanded }) {
-  const { projectId, selectStrips, sectionTargets } = useProject();
+  const { projectId, selectStrips, sectionTargets, standaloneController, setStandaloneController, compiledWiring, layoutSymmetry } = useProject();
   const {
     strips, gpioColors, hidden, setHidden, layers: vectorLayers, selStripId, selectedStripIds, selectStrip, toggleStripSel, renameStrip,
     previewPlaying, togglePreviewPlaying, enableLightPreview,
@@ -109,6 +118,8 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
   const [renaming, setRenaming] = useState(null); // { kind: 'strip' | 'layer' | 'grouping', id }
   const [optionsTarget, setOptionsTarget] = useState(null); // { kind: 'layer' | 'strip', id }
   const [editingSwatch, setEditingSwatch] = useState(null); // a swatch id while Swatch options is open
+  const [editingPlaced, setEditingPlaced] = useState(false); // while Placed look options is open
+  const placedLook = usePlacedLookPreview();
   const key = closedKey(projectId, grouping.id);
   const [closedStore, setClosedStore] = useState(() => ({ key, set: readClosed(key) }));
   const closed = closedStore.key === key ? closedStore.set : readClosed(key);
@@ -143,11 +154,31 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
   const arrangementCount = arrangements.length;
   const openIndex = Math.max(0, arrangements.findIndex(item => item.id === grouping.id));
   const [hiddenCount, setHiddenCount] = useState(0);
+  // How many playlist entries play on each arrangement. Shown as `▸N` on the tab.
+  const playlistEntries = standaloneController?.playlist;
+  const useCounts = useMemo(() => arrangementUseCounts(playlistEntries, groupings), [playlistEntries, groupings]);
+  const usesKey = arrangements.map(item => useCounts.get(item.id) || 0).join(',');
+  const [hideUses, setHideUses] = useState(false);
   const [menu, setMenu] = useState(null); // null | 'more' | 'overflow'
   const tabsRef = useRef(null);
   const menuListRef = useRef(null);
   const tabFocusRef = useRef(null);
   const fitRef = useRef(null);
+  // Deleting an arrangement also moves the playlist entries that played on it.
+  const deleteArrangement = target => {
+    const fallback = arrangements.find(item => item.id !== target.id);
+    const used = fallback ? useCounts.get(target.id) || 0 : 0;
+    const note = used ? ` ${used} playlist ${used === 1 ? 'entry' : 'entries'} will play on ${fallback.name} instead.` : '';
+    if (!window.confirm(`Delete the arrangement "${target.name}"? The strips themselves stay.${note}`)) return;
+    update(current => removeGrouping(current, target.id));
+    if (used) {
+      setStandaloneController(previous => {
+        const list = previous?.playlist;
+        const repointed = repointPlaylistArrangement(list, target.id, fallback.id);
+        return repointed === list ? previous : { ...previous, playlist: repointed };
+      });
+    }
+  };
   const hiddenN = Math.min(hiddenCount, Math.max(0, arrangementCount - 1));
   const shownIndexes = useMemo(() => {
     const all = arrangements.map((_item, index) => index);
@@ -156,17 +187,22 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
     return openIndex < keep ? all.slice(0, keep) : [...all.slice(0, keep - 1), openIndex];
   }, [arrangements, arrangementCount, hiddenN, openIndex]);
   const hiddenArrangements = arrangements.filter((_item, index) => !shownIndexes.includes(index));
-  const tabsKey = `${arrangements.map(item => `${item.id}:${item.name}`).join('|')}#${grouping.id}#${mode}#${treeCollapsed}`;
+  const tabsKey = `${arrangements.map(item => `${item.id}:${item.name}`).join('|')}#${grouping.id}#${mode}#${treeCollapsed}#${usesKey}`;
   fitRef.current = () => {
     const row = tabsRef.current;
     if (!row) return;
     const fixed = [...row.querySelectorAll('[data-arr-fixed]')].reduce((sum, element) => sum + element.offsetWidth, 0);
     const available = row.clientWidth - fixed;
+    // Order of giving way: tabs shrink to their minimum, then the counts go,
+    // then tabs move into the overflow menu. Arithmetic only, no trial render.
+    const withCounts = arrangements.reduce((sum, item) => sum + TAB_MIN_PX + (useCounts.get(item.id) ? USES_PX : 0), 0);
+    const hide = withCounts > available;
     let next = 0;
     if (arrangementCount * TAB_MIN_PX > available) {
       next = arrangementCount - Math.max(1, Math.floor((available - OVERFLOW_PX) / TAB_MIN_PX));
     }
     next = Math.max(0, Math.min(next, arrangementCount - 1));
+    setHideUses(current => (current === hide ? current : hide));
     setHiddenCount(current => (current === next ? current : next));
   };
   useLayoutEffect(() => { fitRef.current?.(); }, [tabsKey]);
@@ -207,9 +243,10 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
   }, [menu]); // eslint-disable-line react-hooks/exhaustive-deps
   const focusAfterRef = useRef(null);
   const focusSwatchAfter = useRef(null);
+  const focusPlacedAfter = useRef(null); // a placed swatch id, or 'edit', to focus once Placed look options closes
   // A pattern swatch dragged from the Pattern panel onto a row, and the rows whose pattern just landed.
   const [recent, pushRecent] = useRecentPatterns();
-  const [swatchDrag, setSwatchDrag] = useState(null); // { swatchId, label, gradient, x, y, rowRef, effective, also }
+  const [swatchDrag, setSwatchDrag] = useState(null); // { swatchId, label, gradient, placed, x, y, rowRef, effective, also }
   const [landed, setLanded] = useState({}); // ref -> { phase, gradient }, for LANDED_MS
   const swatchPending = useRef(null);
   const swatchSuppressClick = useRef(false);
@@ -226,6 +263,7 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
     const timers = landTimers.current;
     return () => { timers.forEach(timer => window.clearTimeout(timer)); timers.clear(); };
   }, []);
+  useEffect(() => () => swatchPending.current?.hold?.stop(), []);
   // Escape puts a lifted swatch back.
   useEffect(() => {
     if (!swatchDragging) return undefined;
@@ -322,7 +360,8 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
       .filter(bucket => bucket.stripIds.length);
     if (!buckets.length) return;
     seededFor.current.add(grouping.id);
-    update(current => seedGrouping(current, grouping.id, buckets));
+    // Filling the first arrangement from the artwork is not the owner's edit: no Undo step.
+    update(current => seedGrouping(current, grouping.id, buckets), { history: false });
   }, [grouping.id, grouping.layers.length, grouping.seeded, strips, vectorLayers, wireOrder]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Escape or Done in Swatch options hands focus back to the swatch that was edited.
@@ -331,6 +370,16 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
     if (!id || editingSwatch) return;
     focusSwatchAfter.current = null;
     panelRef.current?.querySelector(`[data-swatch-id="${id}"]`)?.focus();
+  });
+
+  // Escape or Done in Placed look options hands focus back to the swatch or the Edit button that opened it.
+  useEffect(() => {
+    const id = focusPlacedAfter.current;
+    if (!id || editingPlaced) return;
+    focusPlacedAfter.current = null;
+    const panel = panelRef.current;
+    const target = id === 'edit' ? panel?.querySelector('[data-testid="placed-edit"]') : panel?.querySelector(`[data-testid="placed-swatch-${id}"]`);
+    (target || panel?.querySelector('[data-testid^="placed-swatch-"]'))?.focus();
   });
 
   useEffect(() => {
@@ -360,6 +409,11 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
 
   const { drag, handlers, suppressClickRef } = usePointerDrag({
     disabled: Boolean(renaming),
+    // A finger held on a row and lifted without moving opens the row's menu where it was held.
+    onHoldRelease: (element, event) => {
+      const ref = element?.dataset?.layerRef;
+      if (ref) openContext({ preventDefault() {}, clientX: event.clientX, clientY: event.clientY }, ref);
+    },
     getScroller: () => panelRef.current?.querySelector('.lyr-scroll'),
     // Holding a dragged row over a closed layer for a moment opens it, so the drop can go inside.
     hoverKey: drop => (drop.kind === 'move' && drop.mode === 'into' && closed.has(idOfRef(drop.targetRef)) ? drop.targetRef : null),
@@ -687,6 +741,33 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
   };
   const deleteRows = refs => deleteLayers(refs.filter(isLayerRef).map(idOfRef));
 
+  // ---- mirror halves: split one layer into two sublayers and link them
+  // The two halves of a plain layer, or null when it cannot be split (a mirror,
+  // inside a mirror, or strips that do not fall into two sides).
+  const halvesOf = layerId => {
+    const layer = findLayer(grouping, layerId);
+    if (!layer || layer.mirrorOf || ancestorLayerIds(layerRef(layerId)).some(id => findLayer(grouping, id)?.mirrorOf)) return null;
+    const split = splitHalves(stripIdsIn(layer).map(id => stripById.get(id)).filter(Boolean));
+    return split.axis ? split : null;
+  };
+  const mirrorHalves = layerId => {
+    const split = halvesOf(layerId);
+    if (!split || isLocked(layerRef(layerId))) return;
+    const line = ids => ids.flatMap(id => stripById.get(id)?.pixels || []);
+    const names = split.axis === 'vertical' ? ['Left', 'Right'] : ['Top', 'Bottom'];
+    const flip = mirrorNeedsFlip(line(split.first), line(split.second));
+    let made = null;
+    update(current => {
+      const out = mirrorLayerHalves(current, grouping.id, layerId, { first: split.first, second: split.second, names, flip });
+      made = out.secondId ? out : null;
+      return out.state;
+    });
+    if (!made) return;
+    openLayer(layerId); openLayer(made.firstId); openLayer(made.secondId);
+    setLayerSel(new Set([made.secondId]));
+    selectStrips?.(split.second);
+  };
+
   // ---- right-click menu
   const openContext = (event, ref) => {
     event.preventDefault();
@@ -707,6 +788,7 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
       { id: 'rename', label: 'Rename', disabled: lockedRow, run: () => startRename(ctx.ref) },
       { id: 'duplicate', label: 'Duplicate', disabled: !layerRefs.length, run: () => duplicateLayers(layerRefs, false) },
       { id: 'duplicate-mirror', label: 'Duplicate as mirror', disabled: !layerRefs.length || layerRefs.some(ref => mirrorSourceOfRef(ref)), run: () => duplicateLayers(layerRefs, true) },
+      { id: 'mirror-halves', label: 'Mirror halves', disabled: refs.length !== 1 || !isLayerRef(refs[0]) || isLocked(refs[0]) || !halvesOf(idOfRef(refs[0])), run: () => mirrorHalves(idOfRef(refs[0])) },
       { id: 'new-layer', label: 'New layer from selection', disabled: !unlocked.length, run: () => newLayer(unlocked) },
       { id: 'release', label: 'Release to parent', disabled: !releasable.length, run: () => releaseRows(releasable) },
       { id: 'hide-others', label: 'Hide others', disabled: false, run: () => soloRows(refs) },
@@ -849,8 +931,8 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
 
   // Plays the landing animation on these rows. A second landing on the same row
   // swaps the animation name (a / b), so it restarts even inside the first one.
-  const land = (refs, swatchId) => {
-    const gradient = gradientOfSwatch(swatchId);
+  const land = (refs, swatchId, gradientOverride) => {
+    const gradient = gradientOverride || gradientOfSwatch(swatchId);
     if (!gradient) return;
     setLanded(current => {
       const next = { ...current };
@@ -953,40 +1035,99 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
     const also = effective.kind === 'layer' ? landingRefsOf(effective).filter(other => other !== ref) : [];
     return { rowRef: ref, effective, also, stripIds: stripIdsOfEffective(effective) };
   };
+  // The placed look: a movable frame over the artwork, not a layer's look. A
+  // swatch click or drop turns it on, fitted to the strips it was aimed at.
+  const placedFitIds = () => {
+    if (liveLayerSel.length) return [...new Set(liveLayerSel.flatMap(id => stripIdsIn(findLayer(grouping, id))))];
+    return [...selectedIds].filter(id => stripById.has(id));
+  };
+  const placePlaced = (swatch, { ids = null, refit = false } = {}) => {
+    const fit = placedFitStrips({ strips, hidden, targetIds: ids ?? placedFitIds() });
+    // The look designer and a placed look both colour the LEDs: the later one wins.
+    if (getLookDesigner().look) setLookDesigner(null);
+    setPlacedLookPreview(placedLookFromSwatch(placedLook, swatch, fit, { refit }));
+  };
+  const placedToggled = swatch => {
+    if (isPlacedSwatchOn(placedLook, swatch)) setPlacedLookPreview(null);
+    else placePlaced(swatch);
+  };
+  // A double-click is two clicks first, which leave it off: turn it on, then open its options.
+  const placedEdited = swatch => {
+    if (!isPlacedSwatchOn(placedLook, swatch)) placePlaced(swatch);
+    focusPlacedAfter.current = swatch.id;
+    setEditingPlaced(true);
+  };
+  const openPlacedOptions = () => { focusPlacedAfter.current = 'edit'; setEditingPlaced(true); };
+  const closePlacedOptions = () => setEditingPlaced(false);
+  const dropPlaced = (hit, swatch) => {
+    placePlaced(swatch, { ids: hit.stripIds, refit: true });
+    land(landingRefsOf(hit.effective), null, swatch.gradient);
+    if (hit.effective.kind === 'layer') selectLayer(hit.effective.id, false); else selectStripRow(hit.effective.id, false);
+  };
+  const artworkCentre = useMemo(() => {
+    if (!state.svgText || !state.viewBox) return null;
+    const box = parsedVb(state.viewBox);
+    return { x: box.x + box.w / 2, y: box.y + box.h / 2 };
+  }, [state.svgText, state.viewBox]);
+
   const endSwatchDrag = (event, cancelled) => {
     const current = swatchPending.current;
     if (!current || current.pointerId !== event.pointerId) return;
     swatchPending.current = null;
+    current.hold?.stop();
     if (!current.active) return;
     swatchSuppressClick.current = true;
-    window.setTimeout(() => { swatchSuppressClick.current = false; }, 0);
+    window.setTimeout(() => { swatchSuppressClick.current = false; }, current.hold ? 120 : 0);
     setSwatchDrag(null);
     if (cancelled || current.cancelled) return;
     const hit = resolveSwatchRow(event.clientX, event.clientY);
-    if (hit) dropPattern(hit.effective, current.swatchId);
+    if (!hit) return;
+    if (current.placed) dropPlaced(hit, current.placed);
+    else dropPattern(hit.effective, current.swatchId);
   };
-  const swatchHandlers = (swatchId, label) => ({
-    onPointerDown: event => {
-      if (event.button !== 0) return;
-      swatchPending.current = { swatchId, label, startX: event.clientX, startY: event.clientY, active: false, cancelled: false, pointerId: event.pointerId, element: event.currentTarget };
-    },
-    onPointerMove: event => {
-      const current = swatchPending.current;
-      if (!current || current.pointerId !== event.pointerId || current.cancelled) return;
-      if (!current.active) {
-        if (Math.hypot(event.clientX - current.startX, event.clientY - current.startY) < SWATCH_DRAG_PX) return;
-        current.active = true;
-        try { current.element.setPointerCapture(event.pointerId); } catch { /* Pointer already gone. */ }
-      }
-      const hit = resolveSwatchRow(event.clientX, event.clientY);
-      setSwatchDrag({
-        swatchId: current.swatchId, label: current.label, gradient: gradientOfSwatch(current.swatchId),
-        x: event.clientX, y: event.clientY, rowRef: hit?.rowRef ?? null, effective: hit?.effective ?? null, also: hit?.also ?? [], stripIds: hit?.stripIds ?? [],
-      });
-    },
-    onPointerUp: event => endSwatchDrag(event, false),
-    onPointerCancel: event => endSwatchDrag(event, true),
-  });
+  // One lift for a pattern swatch and a placed swatch alike: `item` is
+  // { swatchId, label, placed }, where `placed` is the placed swatch or null.
+  const liftHandlers = item => {
+    const gradientOf = () => (item.placed ? item.placed.gradient : gradientOfSwatch(item.swatchId));
+    const lifted = (x, y, hit) => ({
+      swatchId: item.swatchId, label: item.label, gradient: gradientOf(), placed: item.placed,
+      x, y, rowRef: hit?.rowRef ?? null, effective: hit?.effective ?? null, also: hit?.also ?? [], stripIds: hit?.stripIds ?? [],
+    });
+    return {
+      onPointerDown: event => {
+        if (event.button !== 0) return;
+        swatchPending.current?.hold?.stop();
+        const pending = { swatchId: item.swatchId, label: item.label, placed: item.placed, startX: event.clientX, startY: event.clientY, active: false, cancelled: false, pointerId: event.pointerId, element: event.currentTarget, hold: null };
+        swatchPending.current = pending;
+        // A finger lifts the swatch where it was held, once the hold completes.
+        pending.hold = startTouchHold(event, () => {
+          if (swatchPending.current !== pending || pending.cancelled) return;
+          pending.active = true;
+          try { pending.element.setPointerCapture(pending.pointerId); } catch { /* Pointer already gone. */ }
+          setSwatchDrag(lifted(pending.startX, pending.startY, resolveSwatchRow(pending.startX, pending.startY)));
+        });
+      },
+      onPointerMove: event => {
+        const current = swatchPending.current;
+        if (!current || current.pointerId !== event.pointerId || current.cancelled) return;
+        if (current.hold) {
+          const held = current.hold.track(event.clientX, event.clientY);
+          if (held === 'abandoned') { swatchPending.current = null; return; }
+          if (held === 'pending') return;
+        }
+        if (!current.active) {
+          if (Math.hypot(event.clientX - current.startX, event.clientY - current.startY) < SWATCH_DRAG_PX) return;
+          current.active = true;
+          try { current.element.setPointerCapture(event.pointerId); } catch { /* Pointer already gone. */ }
+        }
+        setSwatchDrag(lifted(event.clientX, event.clientY, resolveSwatchRow(event.clientX, event.clientY)));
+      },
+      onPointerUp: event => endSwatchDrag(event, false),
+      onPointerCancel: event => endSwatchDrag(event, true),
+    };
+  };
+  const swatchHandlers = (swatchId, label) => liftHandlers({ swatchId, label, placed: null });
+  const placedHandlers = swatch => liftHandlers({ swatchId: swatch.dragId, label: swatch.label, placed: swatch });
 
   // What each row is actually playing, and where that comes from: its own
   // pattern, the layer above that plays it, or the layer it mirrors.
@@ -1148,6 +1289,7 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
   const mirrorAction = (() => {
     const picked = rows.filter(row => row.type === 'layer' && liveLayerSel.includes(row.layer.id)).map(row => row.layer);
     if (picked.length === 1 && picked[0].mirrorOf) return { kind: 'remove', copy: picked[0] };
+    if (picked.length === 1 && !picked[0].mirrorOf && !isLocked(layerRef(picked[0].id)) && halvesOf(picked[0].id)) return { kind: 'halves', layer: picked[0] };
     if (picked.length !== 2) return null;
     const [source, copy] = picked;
     if (canMirror(grouping, copy.id, source.id)) return { kind: 'link', source, copy };
@@ -1223,6 +1365,13 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
         <WiringPanel state={state} actionsRef={actionsRef} locked={wiringLocked}
                      onLock={onLockWiring} onUnlock={onUnlockWiring}
                      onOpenOptions={stripId => setOptionsTarget({ kind: 'strip', id: stripId })}
+                     onCombine={stripIds => {
+                       // The combined strip takes the place of the first one in every arrangement.
+                       const made = actionsRef?.current?.combine?.(stripIds);
+                       if (!made || made.error) return made?.error || 'These strips could not be combined.';
+                       update(current => insertStripAfter(current, stripIds[0], made.id));
+                       return '';
+                     }}
                      onSplit={stripId => {
                        // Split where the wiring is set up; the new half stays beside its strip in every arrangement.
                        const made = actionsRef?.current?.split?.(stripId);
@@ -1251,7 +1400,9 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
     <section ref={panelRef} className={`lyr${drag || swatchDrag ? ' is-dragging' : ''}`} data-testid="layers-panel" aria-label="Layers">
       <PatternPanel groupings={groupings} groupingId={grouping.id} target={patternTarget} update={update}
                     recent={recent} onPicked={patternClicked} onEditSwatch={setEditingSwatch}
-                    swatchDrag={{ handlers: swatchHandlers, suppressClickRef: swatchSuppressClick, draggingId: swatchDrag?.swatchId }}/>
+                    swatchDrag={{ handlers: swatchHandlers, suppressClickRef: swatchSuppressClick, draggingId: swatchDrag?.swatchId }}
+                    placed={{ look: placedLook, onToggle: placedToggled, onEdit: placedEdited, onOpen: openPlacedOptions, onOff: () => setPlacedLookPreview(null),
+                              handlers: placedHandlers, draggingId: swatchDrag?.swatchId }}/>
 
       <div className="pnl-bar" data-testid="layers-titlebar" title="Double-click to fold or unfold"
            onDoubleClick={() => setTreeCollapsed(!treeCollapsed)}>
@@ -1266,7 +1417,7 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
       </div>
 
       {!treeCollapsed && <div className="arr-wrap">
-        <div className="arr-tabs" ref={tabsRef} data-testid="arrangement-tabs" role="tablist" aria-label="Arrangements">
+        <div className="arr-tabs" ref={tabsRef} data-testid="arrangement-tabs" role="tablist" aria-label="Arrangements" data-hide-uses={hideUses ? 'true' : undefined}>
           <div className="arr-strip">
             {shownIndexes.map(index => {
               const item = arrangements[index];
@@ -1278,7 +1429,7 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
                 </span>;
               }
               return <button key={item.id} type="button" role="tab" className={`arr-tab${open ? ' is-open' : ''}`} aria-selected={open}
-                             tabIndex={open ? 0 : -1} data-testid={`grouping-${item.id}`} title={item.name}
+                             tabIndex={open ? 0 : -1} data-testid={`grouping-${item.id}`} title={item.name} data-has-uses={useCounts.get(item.id) ? 'true' : undefined}
                              onClick={() => update(current => selectGrouping(current, item.id))}
                              onDoubleClick={() => setRenaming({ kind: 'grouping', id: item.id })}
                              onKeyDown={event => {
@@ -1294,13 +1445,17 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
                                update(current => selectGrouping(current, target.id));
                              }}>
                 <span className="arr-tab-name">{item.name}</span>
+                {!hideUses && useCounts.get(item.id) > 0 && (
+                  <span className="arr-tab-uses" data-testid={`grouping-uses-${item.id}`}
+                        title={`Used by ${useCounts.get(item.id)} playlist ${useCounts.get(item.id) === 1 ? 'entry' : 'entries'}`}>{'▸'}{useCounts.get(item.id)}</span>
+                )}
                 {arrangements.length > 1 && (
                   <span className="arr-tab-x" data-testid={`grouping-close-${item.id}`} role="button" aria-label={`Delete the arrangement ${item.name}`}
                         title={`Delete "${item.name}"`}
                         onDoubleClick={event => event.stopPropagation()}
                         onClick={event => {
                           event.stopPropagation();
-                          if (window.confirm(`Delete the arrangement "${item.name}"? The strips themselves stay.`)) update(current => removeGrouping(current, item.id));
+                          deleteArrangement(item);
                         }}>{'×'}</span>
                 )}
               </button>;
@@ -1331,7 +1486,7 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
                     onClick={() => {
                       if (arrangementCount < 2) return;
                       closeMenu(true);
-                      if (window.confirm(`Delete the arrangement "${grouping.name}"? The strips themselves stay.`)) update(current => removeGrouping(current, grouping.id));
+                      deleteArrangement(grouping);
                     }}>Delete</button>
           </> : hiddenArrangements.map(item => (
             <button key={item.id} type="button" role="menuitem" className="arr-item" data-testid={`grouping-overflow-${item.id}`} title={item.name}
@@ -1388,13 +1543,14 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
                 onClick={newSublayer}>{Icon.sublayer}</button>
         <button type="button" className="lyr-mirror-btn" data-testid="layer-mirror" disabled={!mirrorAction}
                 aria-pressed={mirrorAction?.kind === 'remove'}
-                title={mirrorAction?.kind === 'link' ? `Make ${mirrorAction.copy.name} mirror ${mirrorAction.source.name}: it will show the same thing, top to bottom`
+                title={mirrorAction?.kind === 'halves' ? 'Split this layer into two halves and mirror them'
+                  : mirrorAction?.kind === 'link' ? `Make ${mirrorAction.copy.name} mirror ${mirrorAction.source.name}: it will show the same thing, top to bottom`
                   : mirrorAction?.kind === 'remove' ? `${mirrorAction.copy.name} mirrors another layer. Press to remove the link.`
                   : 'Mirror: select two layers. The lower one will show what the upper one shows.'}
-                onClick={() => update(current => (mirrorAction.kind === 'link'
+                onClick={() => (mirrorAction.kind === 'halves' ? mirrorHalves(mirrorAction.layer.id) : update(current => (mirrorAction.kind === 'link'
                   ? setLayerMirror(current, grouping.id, mirrorAction.copy.id, mirrorAction.source.id, { flip: mirrorFlipIn(current, mirrorAction.copy.id, mirrorAction.source.id) })
-                  : setLayerMirror(current, grouping.id, mirrorAction.copy.id, null)))}>
-          {Icon.mirror}<span>Mirror</span>
+                  : setLayerMirror(current, grouping.id, mirrorAction.copy.id, null))))}>
+          {Icon.mirror}<span>{mirrorAction?.kind === 'halves' ? 'Mirror halves' : 'Mirror'}</span>
         </button>
         <button type="button" className="lyr-icon" data-testid="layer-duplicate" disabled={!onlyOneLayer}
                 aria-label="Duplicate selected layer" title="Duplicate the selected layer (structure and patterns, not strips)"
@@ -1414,11 +1570,18 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
         <SwatchOptions groupings={groupings} update={update} swatchId={editingSwatch} onSwitch={setEditingSwatch} onClose={closeSwatchOptions}/>
       )}
 
+      {editingPlaced && (
+        <PlacedOptions strips={strips} hidden={hidden} symmetry={layoutSymmetry || null} compiledWiring={compiledWiring}
+                       artworkCentre={artworkCentre} onClose={closePlacedOptions}/>
+      )}
+
       {swatchDrag && (() => {
-        const pattern = REAL_PATTERN_BY_ID.get(swatchOf(groupings, swatchDrag.swatchId)?.patternId);
+        const pattern = swatchDrag.placed ? null : REAL_PATTERN_BY_ID.get(swatchOf(groupings, swatchDrag.swatchId)?.patternId);
         return (
           <div className="ptn-ghost" data-testid="pattern-drag-ghost" style={{ left: swatchDrag.x + 10, top: swatchDrag.y + 10 }} aria-hidden="true">
-            <span className="ptn-ghost-chip" style={pattern?.pal?.length ? { background: `linear-gradient(90deg, ${[...pattern.pal, ...pattern.pal].join(', ')})` } : undefined}/>
+            <span className="ptn-ghost-chip" style={swatchDrag.placed
+              ? { background: swatchDrag.placed.gradient, backgroundSize: '100% 100%', animation: 'none' }
+              : pattern?.pal?.length ? { background: `linear-gradient(90deg, ${[...pattern.pal, ...pattern.pal].join(', ')})` } : undefined}/>
             <span className="ptn-ghost-name">{swatchDrag.label}</span>
           </div>
         );

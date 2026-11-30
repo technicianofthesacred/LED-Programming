@@ -97,6 +97,9 @@ const SHAPE_ICONS = {
   line: shapeGlyph(<line x1="2" y1="14" x2="14" y2="2"/>),
   circle: shapeGlyph(<circle cx="8" cy="8" r="6"/>),
   square: shapeGlyph(<rect x="2.5" y="2.5" width="11" height="11" rx="1"/>),
+  rings: shapeGlyph(<><circle cx="8" cy="8" r="6.5"/><circle cx="8" cy="8" r="4.2"/><circle cx="8" cy="8" r="1.9"/></>),
+  spiral: shapeGlyph(<path d="M8 8 m0 -1 a1 1 0 0 1 1 1 a2 2 0 0 1 -2 2 a3.2 3.2 0 0 1 -3.2 -3.2 a4.5 4.5 0 0 1 4.5 -4.5 a5.8 5.8 0 0 1 5.8 5.8"/>),
+  grid: shapeGlyph(<path d="M2.5 3 H13.5 M13.5 6.3 H2.5 M2.5 9.7 H13.5 M13.5 13 H2.5"/>),
   free: shapeGlyph(<path d="M2 12 C 4.5 3, 8 14, 11 6 S 13.5 4.5, 14 4"/>),
   import: shapeGlyph(<>
     <path d="M3 2.5 h6.5 L13 6 v7.5 H3 Z"/>
@@ -528,8 +531,8 @@ export function DrawModePanel({
       setDrawMode(true);
       return;
     }
-    const stripId = addPrimitiveStrip(key, clampLedCount(addLedCount), addDensity, addLengthM);
-    if (Number.isInteger(newStripPin)) setPendingAddGpio({ stripId, pin: newStripPin });
+    const stripIds = addPrimitiveStrip(key, clampLedCount(addLedCount), addDensity, addLengthM);
+    if (Number.isInteger(newStripPin)) setPendingAddGpio({ stripIds, pin: newStripPin });
   };
 
   const addShapeTiles = [
@@ -1066,15 +1069,74 @@ export function DrawModePanel({
       stripIds.filter(id => !connectedFamilyForStrip(sectionFamilies, id)).forEach(id => setStripPhysical(id, { ledsPerM: Number(value) }));
       return message;
     },
+    // The most-used per-strip actions of the strip's own settings, for the Strip
+    // options box. Each calls the same handler the matching control calls.
+    divideInfo: stripId => {
+      const strip = stripById.get(stripId);
+      if (!strip) return { can: false, reason: 'This strip is not in the project', max: 2 };
+      const reason = divideBlockedReason(strip, splitStripIds.has(stripId));
+      return { can: !reason, reason, max: divideSectionsCap(strip) };
+    },
+    // An equal split. Returns { error, ids }: the new strips' ids, in order, so the caller can place them.
+    divide: (stripId, sections) => {
+      const strip = stripById.get(stripId);
+      const count = Number(sections);
+      if (!strip) return { error: 'This strip is not in the project', ids: [] };
+      const blocked = divideBlockedReason(strip, splitStripIds.has(stripId));
+      if (blocked) return { error: blocked, ids: [] };
+      if (!Number.isSafeInteger(count) || count < 2 || count > divideSectionsCap(strip)) {
+        return { error: `Enter a whole number from 2 to ${divideSectionsCap(strip)}.`, ids: [] };
+      }
+      const divided = divideStripIntoSections(stripId, planStripSplitCounts(strip.pixelCount, count)?.counts || count);
+      if (!divided) return { error: 'This strip could not be divided. Check its path and runs in Advanced wiring, then try again.', ids: [] };
+      return { error: '', ids: divided };
+    },
+    startFirstLightPick: stripId => {
+      if (!stripRuns.get(stripId)) return 'This strip is not on an output yet.';
+      onBeginFirstLedPicker(stripId);
+      return '';
+    },
+    // The next free strip id, worked out the way the duplicate handler does, so the caller knows the copy's id.
+    duplicate: stripId => {
+      if (!stripById.get(stripId)) return '';
+      let max = 0;
+      for (const item of strips) { const match = /^strip-(\d+)$/.exec(item?.id || ''); if (match) max = Math.max(max, Number(match[1])); }
+      duplicateStrip(stripId);
+      return `strip-${max + 1}`;
+    },
+    removeInfo: stripId => (connectedFamilyForStrip(sectionFamilies, stripId) ? 'Merge this connected section first' : ''),
+    remove: stripId => {
+      if (!stripById.get(stripId) || connectedFamilyForStrip(sectionFamilies, stripId)) return false;
+      removeStrip(stripId);
+      return true;
+    },
+    // Combine works on the layout's own selection, as the Combine button does.
+    combineInfo: stripIds => {
+      const ids = new Set(selectedStripIds);
+      const picked = [...new Set(stripIds)];
+      if (picked.length < 2) return { can: false, reason: 'Select two or more strips to combine' };
+      if (!picked.every(id => ids.has(id))) return { can: false, reason: 'Select those strips again to combine them' };
+      return { can: true, reason: '' };
+    },
+    combine: stripIds => {
+      const info = wiringActionsRef.current.combineInfo(stripIds);
+      if (!info.can) return { error: info.reason, id: '' };
+      let max = 0;
+      for (const item of strips) { const match = /^strip-(\d+)$/.exec(item?.id || ''); if (match) max = Math.max(max, Number(match[1])); }
+      mergeSelectedStrips();
+      return { error: '', id: `strip-${max + 1}` };
+    },
   };
   const newStripChoices = choicesForOutputs(addGpio, wiring.outputs.length < wiringCard.maxOutputs);
   const newStripPin = (newStripChoices.find(choice => choice.pin === addGpio && !choice.reason)
     || newStripChoices.find(choice => !choice.reason))?.pin;
 
   useEffect(() => {
-    if (!pendingAddGpio || !strips.some(strip => strip.id === pendingAddGpio.stripId)) return;
-    assignStripGpio(pendingAddGpio.stripId, pendingAddGpio.pin);
-    setPendingAddGpio(null);
+    if (!pendingAddGpio || !strips.some(strip => strip.id === pendingAddGpio.stripIds[0])) return;
+    // One strip per pass: each assignment rewrites the wiring the next one reads.
+    const [stripId, ...rest] = pendingAddGpio.stripIds;
+    assignStripGpio(stripId, pendingAddGpio.pin);
+    setPendingAddGpio(rest.length ? { ...pendingAddGpio, stripIds: rest } : null);
   }, [pendingAddGpio, strips]);
 
   const stripsFirst = strips.length > 0 && !(selLayer && !existingStrip && !selStripId);
