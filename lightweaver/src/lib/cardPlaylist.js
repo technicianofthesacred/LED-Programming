@@ -77,6 +77,7 @@ export function normalizeCardPlaylist(playlist = [], {
       enabled: item.enabled !== false,
       dwellSeconds: clampDwellSeconds(item.dwellSeconds),
       createdAt: Number.isFinite(Number(item.createdAt)) ? Number(item.createdAt) : index,
+      ...groupingIdField(item.groupingId),
     });
   };
 
@@ -94,6 +95,7 @@ export function normalizeCardPlaylist(playlist = [], {
       enabled: item.enabled !== false,
       dwellSeconds: clampDwellSeconds(item.dwellSeconds),
       createdAt: Number.isFinite(Number(item.createdAt)) ? Number(item.createdAt) : index,
+      ...groupingIdField(item.groupingId),
     });
   };
 
@@ -108,6 +110,7 @@ export function normalizeCardPlaylist(playlist = [], {
       enabled: item.enabled !== false,
       dwellSeconds: clampDwellSeconds(item.dwellSeconds),
       createdAt: Number.isFinite(Number(item.createdAt)) ? Number(item.createdAt) : index,
+      ...groupingIdField(item.groupingId),
     });
   };
 
@@ -223,7 +226,7 @@ export function playlistLabels(playlist = [], limit = 3) {
     .map(item => item.label || item.patternId || item.lookId || item.id);
 }
 
-export function makePatternPlaylistItem(patternId = '') {
+export function makePatternPlaylistItem(patternId = '', { groupingId } = {}) {
   const id = sanitizeId(patternId);
   const pattern = PATTERN_BY_ID.get(id);
   if (!pattern) return null;
@@ -235,10 +238,11 @@ export function makePatternPlaylistItem(patternId = '') {
     enabled: true,
     dwellSeconds: DEFAULT_PLAYLIST_DWELL_SECONDS,
     createdAt: Date.now(),
+    ...groupingIdField(groupingId),
   };
 }
 
-export function makeComboPlaylistItem(savedLook = {}) {
+export function makeComboPlaylistItem(savedLook = {}, { groupingId } = {}) {
   const lookId = sanitizeId(savedLook.id);
   if (!lookId) return null;
   return {
@@ -249,16 +253,18 @@ export function makeComboPlaylistItem(savedLook = {}) {
     enabled: true,
     dwellSeconds: DEFAULT_PLAYLIST_DWELL_SECONDS,
     createdAt: Date.now(),
+    ...groupingIdField(groupingId),
   };
 }
 
-export function makeSequencePlaylistItem(asset = {}) {
+export function makeSequencePlaylistItem(asset = {}, { groupingId } = {}) {
   const sequenceAssetId = sanitizeId(asset.id);
   if (!sequenceAssetId || asset?.mediaRef?.sha256 !== asset?.manifest?.lwseqSha256) return null;
   return {
     id: sequenceAssetId, type: 'sequence', sequenceAssetId,
     label: asset.label || titleFromId(sequenceAssetId), enabled: true,
     dwellSeconds: DEFAULT_PLAYLIST_DWELL_SECONDS, createdAt: Date.now(),
+    ...groupingIdField(groupingId),
   };
 }
 
@@ -283,6 +289,16 @@ function uniqueId(base = 'playlist-item', usedIds) {
   }
   usedIds.add(candidate);
   return candidate;
+}
+
+// The arrangement an entry plays on. Absent unless the owner chose one, so a
+// playlist that never used arrangements serialises exactly as it always did.
+export const PLAYLIST_GROUPING_ID_PATTERN = /^[A-Za-z0-9_-]+$/;
+export function isValidPlaylistGroupingId(value) {
+  return typeof value === 'string' && value.length > 0 && value.length <= 40 && PLAYLIST_GROUPING_ID_PATTERN.test(value);
+}
+function groupingIdField(value) {
+  return isValidPlaylistGroupingId(value) ? { groupingId: value } : {};
 }
 
 function sanitizeId(value = '') {

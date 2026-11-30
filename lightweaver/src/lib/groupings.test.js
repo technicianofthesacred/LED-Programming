@@ -4,7 +4,7 @@ import {
   activeGrouping, addGrouping, addLayer, canMirror, canMoveNodes, compileGroupingMap, findLayer, flattenGrouping, groupingLines,
   insertStripAfter, layerRef, mirrorChoices, mirrorSource, moveNodes, normalizeGroupings, releaseNodes, parentOf, parseRef, removeGrouping,
   removeLayer, renameLayer, seedGrouping, selectGrouping, setLayerLook, setLayerMirror, setLayerMirrorFlip, setStripLook, stripIdsIn, stripLookOf, stripRef, unsortedStripIds,
-  addBlankGrouping, customSwatches, duplicateLayer, duplicateSwatch, groupingsAreEmpty, removeSwatch, resolveGrouping, resolveLook, resolvedActiveGrouping, swatchOf, swatchUsage, updateSwatch,
+  addBlankGrouping, mirrorLayerHalves, customSwatches, duplicateLayer, duplicateSwatch, groupingsAreEmpty, removeSwatch, resolveGrouping, resolveLook, resolvedActiveGrouping, swatchOf, swatchUsage, updateSwatch,
 } from './groupings.js';
 import { applyGroupingToPreviewSegments } from './groupingPreview.js';
 
@@ -1026,4 +1026,56 @@ test('preview: a flipped mirror echoes the source from its other end', () => {
   };
   assert.deepEqual(echoes(false), [[0, 0], [1, 1], [2, 2], [3, 3]]);
   assert.deepEqual(echoes(true), [[0, 3], [1, 2], [2, 1], [3, 0]]);
+});
+
+// ---- mirror halves
+
+function wholeLayer() {
+  const made = addLayer(fresh(), 'g1', { name: 'Whole', refs: ['a', 'b', 'c', 'd'].map(stripRef) });
+  return { state: made.state, layer: made.layerId };
+}
+
+test('mirrorLayerHalves splits a layer into two sublayers and links the second to the first', () => {
+  const { state, layer } = wholeLayer();
+  const out = mirrorLayerHalves(state, 'g1', layer, { first: ['c', 'a'], second: ['b'], flip: true });
+  assert.notEqual(out.state, state);
+  assert.deepEqual(shape(out.state), [['Whole', [['Left', ['c', 'a']], ['Right', ['b']], 'd']]]);
+  const right = findLayer(grouping(out.state), out.secondId);
+  assert.equal(right.mirrorOf, out.firstId);
+  assert.equal(right.mirrorFlip, true);
+  assert.equal(findLayer(grouping(out.state), out.firstId).mirrorOf, null);
+  assert.equal(new Set([layer, out.firstId, out.secondId]).size, 3);
+  assert.deepEqual(normalizeGroupings(out.state, strips), out.state);
+});
+
+test('mirrorLayerHalves names the halves, and leaves out the flip when not asked', () => {
+  const { state, layer } = wholeLayer();
+  const out = mirrorLayerHalves(state, 'g1', layer, { first: ['a'], second: ['d'], names: ['Top', 'Bottom'] });
+  assert.deepEqual(shape(out.state), [['Whole', [['Top', ['a']], ['Bottom', ['d']], 'b', 'c']]]);
+  assert.equal('mirrorFlip' in findLayer(grouping(out.state), out.secondId), false);
+});
+
+test('mirrorLayerHalves takes strips from nested layers and keeps their own looks', () => {
+  const { state, top, mid } = nested();
+  const looked = setStripLook(state, 'g1', 'c', look('plasma'));
+  const out = mirrorLayerHalves(looked, 'g1', top, { first: ['a'], second: ['c'] });
+  assert.deepEqual(stripIdsIn(findLayer(grouping(out.state), out.secondId)), ['c']);
+  assert.deepEqual(stripIdsIn(findLayer(grouping(out.state), mid)), ['b']);
+  assert.ok(stripLookOf(grouping(out.state), 'c'));
+});
+
+test('mirrorLayerHalves changes nothing for a missing layer, a mirror, or an empty side', () => {
+  const { state, layer } = wholeLayer();
+  const none = out => { assert.equal(out.state, state); assert.equal(out.firstId, null); assert.equal(out.secondId, null); };
+  none(mirrorLayerHalves(state, 'g1', 'nope', { first: ['a'], second: ['b'] }));
+  none(mirrorLayerHalves(state, 'g1', layer, { first: [], second: ['b'] }));
+  none(mirrorLayerHalves(state, 'g1', layer, { first: ['a'], second: [] }));
+  none(mirrorLayerHalves(state, 'g1', layer, { first: ['a'], second: ['zzz'] }));
+  none(mirrorLayerHalves(state, 'g1', layer, { first: ['a'], second: ['a'] }));
+  const src = addLayer(state, 'g1', { name: 'Src' });
+  const linked = setLayerMirror(src.state, 'g1', layer, src.layerId);
+  assert.equal(findLayer(grouping(linked), layer).mirrorOf, src.layerId);
+  const refused = mirrorLayerHalves(linked, 'g1', layer, { first: ['a'], second: ['b'] });
+  assert.equal(refused.state, linked);
+  assert.equal(refused.firstId, null);
 });
