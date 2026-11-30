@@ -2435,6 +2435,7 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
 
     const openStage = async (stage) => {
       if (findingRef.current || installState === 'installing' || installState === 'observing' || installState === 'wifi-setup') return;
+      let inspectedCardId = cardState.state === 'ready' ? cardState.hardware?.cardId : '';
       // USB inspection holds the ESP32-S3 in its ROM loader while reading the
       // installed firmware. The setup and light-check steps need the running
       // card application, so restart it and release COM before opening either
@@ -2450,12 +2451,15 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
           }));
           return;
         }
+        inspectedCardId = cardId || inspectedCardId;
         requireFreshRuntimeAfterUsbInspection(cardId);
         setUsbInspectionReleasedForSetup(true);
       }
       let flow = readCardCommissioning() || commissioning;
       const official = releaseState.state === 'ready' ? releaseState.release.manifest : null;
-      const remembered = installedFirmware || cardLink?.card || readPersistedCardIdentity();
+      const priorFirmware = installedFirmware || cardLink?.card || readPersistedCardIdentity();
+      const priorCardId = priorFirmware?.id || priorFirmware?.cardId || '';
+      const remembered = !inspectedCardId || priorCardId === inspectedCardId ? priorFirmware : null;
       if (!flow && (stage === 'set-up-card' || stage === 'check-lights')) {
         const project = serializeProject();
         flow = beginCardCommissioning({
@@ -2469,7 +2473,8 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
           projectRevision: projectLifecycle.editedRevision,
           projectGeneration: Number.isSafeInteger(projectLifecycle.generation) ? projectLifecycle.generation : 0,
           installTarget: {
-            id: remembered?.id || remembered?.cardId || '',
+            // ROM proves the card ID. The running firmware still needs its own readback.
+            id: inspectedCardId || priorCardId,
             firmwareVersion: official?.firmwareVersion || remembered?.firmwareVersion || '',
             buildId: remembered?.buildId || official?.buildId || '',
           },

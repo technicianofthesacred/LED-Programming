@@ -332,6 +332,12 @@ test('opening Set up card releases the USB loader so the card application can re
   await expect.poll(() => page.evaluate(() => (window as any).__usbSetupRelease.resets)).toBe(4);
   await expect.poll(() => page.evaluate(() => (window as any).__usbSetupRelease.disconnects)).toBe(1);
   await expect(page.getByRole('heading', { name: 'Set up card' })).toBeVisible();
+  const setupFlow = await page.evaluate(async () => (await import('/src/lib/cardCommissioningFlow.js')).readCardCommissioning());
+  expect(setupFlow).toMatchObject({
+    installTarget: { id: 'lw-301bd5a172e0' },
+    expectedCard: null,
+    cardAcknowledgedAt: null,
+  });
 });
 
 for (const failure of ['read-error', 'incomplete-read'] as const) {
@@ -405,6 +411,8 @@ test('Set up card waits for a pending USB find before a loader can be left behin
   await page.getByRole('button', { name: 'Set up card', exact: true }).click();
   await expect.poll(() => page.evaluate(() => (window as any).__pendingUsbFind.disconnects)).toBe(1);
   await expect(page.getByRole('heading', { name: 'Set up card' })).toBeVisible();
+  const setupFlow = await page.evaluate(async () => (await import('/src/lib/cardCommissioningFlow.js')).readCardCommissioning());
+  expect(setupFlow).toMatchObject({ installTarget: { id: 'lw-301bd5a172e0' }, expectedCard: null });
 });
 
 // F11 — a browser that remembers a configured card (identity AND the host it
