@@ -108,7 +108,7 @@ export function useLayoutArtwork(ctx, { getLedCount }) {
 
   // ── Add-as-strip flows ─────────────────────────────────────────────────────
 
-  function createSvgStrips(entries, { replace = false } = {}) {
+  function createSvgStrips(entries, { replace = false, history = true } = {}) {
     const nextStrips = replace ? [] : [...strips];
     // Retired IDs cannot attach their saved looks to an unrelated SVG shape.
     const idPool = [...strips];
@@ -153,7 +153,7 @@ export function useLayoutArtwork(ctx, { getLedCount }) {
       return [];
     }
     setSvgWiringIssue(result.warning);
-    mapArtworkStrips(nextStrips, result.wiring, { replace });
+    mapArtworkStrips(nextStrips, result.wiring, { replace, history });
     return created;
   }
 
@@ -253,14 +253,14 @@ export function useLayoutArtwork(ctx, { getLedCount }) {
     scrollToStrip(created[0]?.id);
   };
 
-  const addAllStrips = () => {
+  const addAllStrips = ({ history = true } = {}) => {
     const drawableLayers = layers.filter(layer => layer.pathData);
     const entries = drawableLayers.map(entryForLayer);
     if (entries.some(entry => !entry)) return;
     const hasArtworkStrips = strips.length > 0;
     if (hasArtworkStrips && typeof window !== 'undefined' &&
         !window.confirm('Replace the current LED strips with separate runs from every artwork layer? Review the data wiring and affected looks before installing again.')) return;
-    finishCreatedStrips(createSvgStrips(entries, { replace: true }));
+    finishCreatedStrips(createSvgStrips(entries, { replace: true, history }));
   };
 
   // ── Rename helpers ─────────────────────────────────────────────────────────

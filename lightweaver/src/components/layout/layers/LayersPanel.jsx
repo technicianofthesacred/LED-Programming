@@ -322,7 +322,8 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
       .filter(bucket => bucket.stripIds.length);
     if (!buckets.length) return;
     seededFor.current.add(grouping.id);
-    update(current => seedGrouping(current, grouping.id, buckets));
+    // Filling the first arrangement from the artwork is not the owner's edit: no Undo step.
+    update(current => seedGrouping(current, grouping.id, buckets), { history: false });
   }, [grouping.id, grouping.layers.length, grouping.seeded, strips, vectorLayers, wireOrder]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Escape or Done in Swatch options hands focus back to the swatch that was edited.

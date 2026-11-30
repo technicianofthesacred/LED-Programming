@@ -10,7 +10,6 @@ export default async function proof(page) {
   await page.evaluate(() => { localStorage.clear(); sessionStorage.setItem('lw_shot_seeded', '1'); localStorage.setItem('lw_layout_side_tab', 'layers'); });
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.setInputFiles('input[accept=".svg"]', { name: 'four-layers.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(artwork) });
-  await page.getByTestId('artwork-create-all-strips').click();
   await page.getByTestId('layout-tab-layers').click();
   await page.waitForTimeout(900);
   return page.evaluate(() => [...document.querySelectorAll('[data-testid="layers-panel"] [data-layer-ref]')].map(row =>

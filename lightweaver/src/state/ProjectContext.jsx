@@ -233,7 +233,8 @@ function layoutRootReducer(state, action) {
       return {
         ...finishMutation(next),
         wiring: action.wiring,
-        _history: { past: pushSnapshotStack(state._history.past, snapshot), future: [] },
+        // An import that wires itself is one step for Undo: the import already recorded it.
+        _history: action.history === false ? state._history : { past: pushSnapshotStack(state._history.past, snapshot), future: [] },
       };
     }
     case 'layout/convertRunSections': {
@@ -575,8 +576,8 @@ export function ProjectProvider({ children, repository = null, initialProjectEnv
       }, 1),
     });
   }, []);
-  const mapArtworkStrips = useCallback((strips, wiring, { replace = false } = {}) => {
-    dispatchLayout({ type: 'layout/mapArtworkStrips', strips, wiring, replace });
+  const mapArtworkStrips = useCallback((strips, wiring, { replace = false, history = true } = {}) => {
+    dispatchLayout({ type: 'layout/mapArtworkStrips', strips, wiring, replace, history });
   }, []);
   const compiledWiring = useMemo(() => compileWiring({ wiring, strips, groups: layoutLayerGroups, symmetry: layoutSymmetry }), [wiring, strips, layoutLayerGroups, layoutSymmetry]);
 
