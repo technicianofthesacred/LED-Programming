@@ -5,8 +5,9 @@
 // segment of its own: its pixels are "echoes" that borrow the colour of the
 // pixel they mirror, in whichever segment draws that pixel. A strip with its
 // own look gets its own `strip:<id>` segment, in a layer or not. Other strips
-// in no layer keep the segment they had.
-import { groupingLines, mirrorSource, playsOwnLook } from './groupings.js';
+// in no layer keep the segment they had. Pass a RESOLVED grouping
+// (`resolveGrouping`): a look is read as its swatch's pattern and settings.
+import { groupingLines, lookWithPattern, mirrorSource, playsOwnLook } from './groupings.js';
 
 // A segment's pixels in the order the pattern reaches them. `playbackOrder`
 // says "pixel i shows engine position order[i]"; undo that into a plain line.
@@ -28,7 +29,9 @@ function giveLook(segment, template, look, { paletteForPattern, resolvePatternId
   segment.sourcePatternId = look.patternId;
   segment.speed = look.speed;
   segment.brightness = look.brightness;
-  segment.visualLook = { ...template.visualLook, ...look };
+  // The swatch id says where the settings came from; the preview needs only the values.
+  const { swatchId: _swatch, ...values } = look;
+  segment.visualLook = { ...template.visualLook, ...values };
   const palette = typeof paletteForPattern === 'function' ? paletteForPattern(look.patternId) : null;
   if (palette) segment.palette = palette;
 }
@@ -63,7 +66,7 @@ export function applyGroupingToPreviewSegments(segments, grouping, { paletteForP
     const line = lineOf(stripIds);
     const template = stripIds.map(stripId => segmentByStrip.get(stripId)).find(Boolean);
     if (!line.length || !template) return [];
-    const look = playsOwnLook(layer) ? layer.look : null;
+    const look = playsOwnLook(layer) ? lookWithPattern(layer.look) : null;
     const segment = {
       ...template,
       id: `layer:${layer.id}`,

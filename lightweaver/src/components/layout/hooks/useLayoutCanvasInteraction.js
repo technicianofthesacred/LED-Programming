@@ -30,7 +30,7 @@ import { normalizeProjectRenderStrips } from '../../../lib/renderGeometry.js';
 import { buildPatternPreviewSegments, resolvePreviewPatternId } from '../../../lib/patternPiecePreview.js';
 import { useIsolatedLayoutFrame } from './useIsolatedLayoutFrame.js';
 import { REAL_PATTERN_BY_ID } from '../../../v3/v3-data.js';
-import { activeGrouping } from '../../../lib/groupings.js';
+import { resolvedActiveGrouping } from '../../../lib/groupings.js';
 import { applyGroupingToPreviewSegments } from '../../../lib/groupingPreview.js';
 import { useGroupings } from './useGroupings.js';
 
@@ -710,7 +710,7 @@ export function useLayoutCanvasInteraction(ctx, deps) {
   const { projectId } = useProject();
   const [groupingState] = useGroupings(projectId, strips);
   const renderSegments = useMemo(
-    () => applyGroupingToPreviewSegments(previewSegments, activeGrouping(groupingState), {
+    () => applyGroupingToPreviewSegments(previewSegments, resolvedActiveGrouping(groupingState), {
       paletteForPattern: patternId => REAL_PATTERN_BY_ID.get(patternId)?.pal,
       resolvePatternId: resolvePreviewPatternId,
     }),

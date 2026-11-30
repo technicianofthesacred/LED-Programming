@@ -1039,6 +1039,33 @@ export function DrawModePanel({
     },
     splitReason: stripId => wiring.locked ? 'Wiring is verified. Unlock it in Specs first'
       : (stripById.get(stripId)?.pixelCount || 0) < 2 ? 'Needs at least 2 LEDs' : '',
+    // LEDs per metre, with the same handlers the strip's own density buttons use.
+    // A part of a divided strip shares one density with the whole divided strip.
+    densityChoices: DENSITY_OPTIONS,
+    densityOf: stripId => stripDensity(stripId),
+    densityScope: stripId => connectedFamilyForStrip(sectionFamilies, stripId)?.parentName || '',
+    setDensity: (stripId, value) => {
+      const family = connectedFamilyForStrip(sectionFamilies, stripId);
+      if (family) {
+        const result = setConnectedFamilyDensity(family.id, Number(value));
+        setConnectedError(result.ok ? '' : result.error);
+        return result.ok ? '' : result.error;
+      }
+      setStripPhysical(stripId, { ledsPerM: Number(value) });
+      return '';
+    },
+    // A whole GPIO at once: every divided strip in one write, then the plain strips.
+    setDensityMany: (stripIds, value) => {
+      const familyIds = [...new Set(stripIds.map(id => connectedFamilyForStrip(sectionFamilies, id)?.id).filter(Boolean))];
+      let message = '';
+      if (familyIds.length) {
+        const result = setConnectedFamilyDensity(familyIds, Number(value));
+        setConnectedError(result.ok ? '' : result.error);
+        if (!result.ok) message = result.error;
+      }
+      stripIds.filter(id => !connectedFamilyForStrip(sectionFamilies, id)).forEach(id => setStripPhysical(id, { ledsPerM: Number(value) }));
+      return message;
+    },
   };
   const newStripChoices = choicesForOutputs(addGpio, wiring.outputs.length < wiringCard.maxOutputs);
   const newStripPin = (newStripChoices.find(choice => choice.pin === addGpio && !choice.reason)

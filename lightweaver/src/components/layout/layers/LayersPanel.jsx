@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import './layers-panel.css';
 import { useProject } from '../../../state/ProjectContext.jsx';
 import {
-  activeGrouping, addGrouping, insertStripAfter, addLayer, canMirror, canMoveNodes, findLayer, flattenGrouping, layerRef, setLayerMirror,
+  activeGrouping, addBlankGrouping, addGrouping, insertStripAfter, addLayer, canMirror, canMoveNodes, findLayer, flattenGrouping, layerRef, setLayerMirror,
   duplicateLayer, moveNodes, playsOwnLook, removeGrouping, removeLayer, renameGrouping, renameLayer, seedGrouping,
-  selectGrouping, setLayerLook, setLayerLookOn, setStripLook, stripIdsIn, stripLookOf, stripRef, unsortedStripIds,
+  resolveGrouping, selectGrouping, setLayerLook, setLayerLookOn, setStripLook, stripIdsIn, stripLookOf, stripRef, swatchOf, unsortedStripIds,
 } from '../../../lib/groupings.js';
 import { REAL_PATTERN_BY_ID } from '../../../v3/v3-data.js';
 import { svgLayerStripId } from '../../../lib/svgLayerWiring.js';
@@ -12,8 +12,9 @@ import { schematicStripColor } from '../shared/gpioColors.js';
 import { useGroupings } from '../hooks/useGroupings.js';
 import { arrangeTints } from './layerTints.js';
 import { usePointerDrag } from './usePointerDrag.js';
-import { DEFAULT_LOOK, PatternPanel, patternGradient, useRecentPatterns } from './PatternPanel.jsx';
+import { PatternPanel, patternGradient, useRecentPatterns } from './PatternPanel.jsx';
 import { LayerOptions } from './LayerOptions.jsx';
+import { SwatchOptions } from './SwatchOptions.jsx';
 import { LedTotal, NameField, WiringPanel, useTimedMessage } from './WiringPanel.jsx';
 
 // The Layers panel, laid out like Illustrator's.
@@ -34,7 +35,7 @@ const Icon = {
   flip: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 5.5h10m-2.5-2.5 2.5 2.5-2.5 2.5M13.5 10.5h-10m2.5-2.5-2.5 2.5 2.5 2.5"/></svg>,
   mirror: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v12M5.500 5 2.500 8l3 3zM10.500 5l3 3-3 3z"/></svg>,
   plus: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>,
-  pencil: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m10 3.500 2.500 2.500L6 12.500l-3 .500.500-3zM9 4.500 11.500 7"/></svg>,
+  more: <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3.500" cy="8" r="0.800"/><circle cx="8" cy="8" r="0.800"/><circle cx="12.500" cy="8" r="0.800"/></svg>,
   eye: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.500 8S4 3.500 8 3.500 14.500 8 14.500 8 12 12.500 8 12.500 1.500 8 1.500 8z"/><circle cx="8" cy="8" r="2"/></svg>,
   eyeOff: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.500 8S4 3.500 8 3.500c.9 0 1.700.2 2.400.5M14.500 8s-2.500 4.500-6.500 4.500c-.9 0-1.700-.2-2.400-.5M2.500 2.500l11 11"/></svg>,
   trash: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.500 4.500h11M6 4.500V3h4v1.500M4 4.500l.6 8.500h6.800l.6-8.500M6.500 7v4M9.500 7v4"/></svg>,
@@ -61,13 +62,9 @@ function writeLayersCollapsed(value) {
   try { window.localStorage.setItem(LAYERS_COLLAPSED_KEY, value ? '1' : '0'); } catch { /* Kept in memory for this visit. */ }
 }
 
-const GROUPINGS_COLLAPSED_KEY = 'lw_layout_groupings_collapsed';
-function readGroupingsCollapsed() {
-  try { return window.localStorage.getItem(GROUPINGS_COLLAPSED_KEY) === '1'; } catch { return false; }
-}
-function writeGroupingsCollapsed(value) {
-  try { window.localStorage.setItem(GROUPINGS_COLLAPSED_KEY, value ? '1' : '0'); } catch { /* Kept in memory for this visit. */ }
-}
+// Arrangement tabs: each keeps at least this width, and the overflow button has a fixed width (see layers-panel.css).
+const TAB_MIN_PX = 64;
+const OVERFLOW_PX = 30;
 
 // Wiring and Arrange are two modes of the same panel. LayoutScreen owns the
 // switch, the mode and the lock (it lives in the side column's top row) and
@@ -89,6 +86,8 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
   } = state;
   const [groupings, update] = useGroupings(projectId, strips);
   const grouping = activeGrouping(groupings);
+  // Looks are stored as swatch ids. Everything that reads a look reads this copy, where each one is resolved.
+  const resolved = useMemo(() => resolveGrouping(groupings, grouping), [groupings, grouping]);
   const stripById = useMemo(() => new Map(strips.map(strip => [strip.id, strip])), [strips]);
   // Loose strips (in no layer) are listed in wire order, pin by pin.
   const wireOrder = useMemo(() => {
@@ -107,6 +106,7 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
   const [layerSel, setLayerSel] = useState(() => new Set());
   const [renaming, setRenaming] = useState(null); // { kind: 'strip' | 'layer' | 'grouping', id }
   const [optionsTarget, setOptionsTarget] = useState(null); // { kind: 'layer' | 'strip', id }
+  const [editingSwatch, setEditingSwatch] = useState(null); // a swatch id while Swatch options is open
   const key = closedKey(projectId, grouping.id);
   const [closedStore, setClosedStore] = useState(() => ({ key, set: readClosed(key) }));
   const closed = closedStore.key === key ? closedStore.set : readClosed(key);
@@ -118,13 +118,79 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
   const [treeCollapsed, setTreeCollapsedState] = useState(readLayersCollapsed);
   const setTreeCollapsed = value => { setTreeCollapsedState(value); writeLayersCollapsed(value); };
   const [ledError, showLedError] = useTimedMessage();
-  const [groupingsFolded, setGroupingsFoldedState] = useState(readGroupingsCollapsed);
-  const setGroupingsFolded = value => { setGroupingsFoldedState(value); writeGroupingsCollapsed(value); };
   const panelRef = useRef(null);
+
+  // Arrangement tabs. Every tab keeps at least TAB_MIN_PX; tabs that cannot fit go
+  // into the overflow menu, from the end of the list, never the open one.
+  const arrangements = groupings.groupings;
+  const arrangementCount = arrangements.length;
+  const openIndex = Math.max(0, arrangements.findIndex(item => item.id === grouping.id));
+  const [hiddenCount, setHiddenCount] = useState(0);
+  const [menu, setMenu] = useState(null); // null | 'more' | 'overflow'
+  const tabsRef = useRef(null);
+  const menuListRef = useRef(null);
+  const tabFocusRef = useRef(null);
+  const fitRef = useRef(null);
+  const hiddenN = Math.min(hiddenCount, Math.max(0, arrangementCount - 1));
+  const shownIndexes = useMemo(() => {
+    const all = arrangements.map((_item, index) => index);
+    if (!hiddenN) return all;
+    const keep = arrangementCount - hiddenN;
+    return openIndex < keep ? all.slice(0, keep) : [...all.slice(0, keep - 1), openIndex];
+  }, [arrangements, arrangementCount, hiddenN, openIndex]);
+  const hiddenArrangements = arrangements.filter((_item, index) => !shownIndexes.includes(index));
+  const tabsKey = `${arrangements.map(item => `${item.id}:${item.name}`).join('|')}#${grouping.id}#${mode}#${treeCollapsed}`;
+  fitRef.current = () => {
+    const row = tabsRef.current;
+    if (!row) return;
+    const fixed = [...row.querySelectorAll('[data-arr-fixed]')].reduce((sum, element) => sum + element.offsetWidth, 0);
+    const available = row.clientWidth - fixed;
+    let next = 0;
+    if (arrangementCount * TAB_MIN_PX > available) {
+      next = arrangementCount - Math.max(1, Math.floor((available - OVERFLOW_PX) / TAB_MIN_PX));
+    }
+    next = Math.max(0, Math.min(next, arrangementCount - 1));
+    setHiddenCount(current => (current === next ? current : next));
+  };
+  useLayoutEffect(() => { fitRef.current?.(); }, [tabsKey]);
+  useEffect(() => {
+    const row = tabsRef.current;
+    if (!row || typeof ResizeObserver !== 'function') return undefined;
+    const observer = new ResizeObserver(() => fitRef.current?.());
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, [mode, treeCollapsed]);
+  useEffect(() => {
+    const id = tabFocusRef.current;
+    if (!id) return;
+    tabFocusRef.current = null;
+    panelRef.current?.querySelector(`[data-testid="grouping-${id}"]`)?.focus();
+  });
+  const openerOf = kind => panelRef.current?.querySelector(`[data-arr-menu-button="${kind}"]`);
+  const closeMenu = returnFocus => {
+    const kind = menu;
+    setMenu(null);
+    if (returnFocus && kind) openerOf(kind)?.focus();
+  };
+  useEffect(() => {
+    if (!menu) return undefined;
+    menuListRef.current?.querySelector('[role="menuitem"]')?.focus();
+    const onDown = event => { if (!event.target.closest?.('[data-arr-menu]')) setMenu(null); };
+    const onKey = event => {
+      if (event.key !== 'Escape') return;
+      event.stopPropagation();
+      setMenu(null);
+      openerOf(menu)?.focus();
+    };
+    document.addEventListener('pointerdown', onDown, true);
+    document.addEventListener('keydown', onKey, true);
+    return () => { document.removeEventListener('pointerdown', onDown, true); document.removeEventListener('keydown', onKey, true); };
+  }, [menu]); // eslint-disable-line react-hooks/exhaustive-deps
   const focusAfterRef = useRef(null);
+  const focusSwatchAfter = useRef(null);
   // A pattern swatch dragged from the Pattern panel onto a row, and the rows whose pattern just landed.
   const [recent, pushRecent] = useRecentPatterns();
-  const [swatchDrag, setSwatchDrag] = useState(null); // { patternId, label, gradient, x, y, rowRef, effective, also }
+  const [swatchDrag, setSwatchDrag] = useState(null); // { swatchId, label, gradient, x, y, rowRef, effective, also }
   const [landed, setLanded] = useState({}); // ref -> { phase, gradient }, for LANDED_MS
   const swatchPending = useRef(null);
   const swatchSuppressClick = useRef(false);
@@ -219,6 +285,14 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
     seededFor.current.add(grouping.id);
     update(current => seedGrouping(current, grouping.id, buckets));
   }, [grouping.id, grouping.layers.length, grouping.seeded, strips, vectorLayers, wireOrder]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Escape or Done in Swatch options hands focus back to the swatch that was edited.
+  useEffect(() => {
+    const id = focusSwatchAfter.current;
+    if (!id || editingSwatch) return;
+    focusSwatchAfter.current = null;
+    panelRef.current?.querySelector(`[data-swatch-id="${id}"]`)?.focus();
+  });
 
   useEffect(() => {
     const ref = focusAfterRef.current;
@@ -354,10 +428,11 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
     });
   };
 
+  const pinBuckets = () => (gpioColors?.groups || [])
+    .map(group => ({ name: `GPIO ${group.output.pin}`, stripIds: group.strips.filter(Boolean).map(strip => strip.id) }))
+    .filter(bucket => bucket.stripIds.length);
   const seedByPin = () => {
-    const buckets = (gpioColors?.groups || [])
-      .map(group => ({ name: `GPIO ${group.output.pin}`, stripIds: group.strips.filter(Boolean).map(strip => strip.id) }))
-      .filter(bucket => bucket.stripIds.length);
+    const buckets = pinBuckets();
     if (buckets.length) update(current => seedGrouping(current, grouping.id, buckets));
   };
 
@@ -411,6 +486,15 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
     });
   };
 
+  // Layer options hands over to Swatch options: the first closes, so two modals never stack.
+  const editSwatchFromOptions = swatchId => { setOptionsTarget(null); setEditingSwatch(swatchId); };
+  const closeSwatchOptions = () => {
+    setEditingSwatch(current => {
+      if (current) focusSwatchAfter.current = current;
+      return null;
+    });
+  };
+
   const rowTitle = name => `${name}. Double-click for options.`;
   const mirroredBy = useMemo(() => {
     const map = new Map();
@@ -450,15 +534,18 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
   const patternNowOn = effective => {
     if (effective.kind === 'layer') {
       const layer = findLayer(grouping, effective.id);
-      return layer && playsOwnLook(layer) ? layer.look.patternId : null;
+      return layer && playsOwnLook(layer) ? layer.look.swatchId : null;
     }
-    return stripLookOf(grouping, effective.id)?.patternId ?? null;
+    return stripLookOf(grouping, effective.id)?.swatchId ?? null;
   };
+
+  // A swatch is drawn with its base pattern's gradient.
+  const gradientOfSwatch = swatchId => patternGradient(REAL_PATTERN_BY_ID.get(swatchOf(groupings, swatchId)?.patternId));
 
   // Plays the landing animation on these rows. A second landing on the same row
   // swaps the animation name (a / b), so it restarts even inside the first one.
-  const land = (refs, patternId) => {
-    const gradient = patternGradient(REAL_PATTERN_BY_ID.get(patternId));
+  const land = (refs, swatchId) => {
+    const gradient = gradientOfSwatch(swatchId);
     if (!gradient) return;
     setLanded(current => {
       const next = { ...current };
@@ -491,8 +578,8 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
   };
   // After a pattern is applied: the run along its strips on the canvas, and the
   // light preview switched on and playing so the owner sees it move on the artwork.
-  const landOnCanvas = (effective, patternId) => {
-    const gradient = patternGradient(REAL_PATTERN_BY_ID.get(patternId)) || '';
+  const landOnCanvas = (effective, swatchId) => {
+    const gradient = gradientOfSwatch(swatchId) || '';
     landToken.current += 1;
     onPatternLanded?.({ stripIds: stripIdsOfEffective(effective), gradient, token: landToken.current });
     if (previewPlaying) return;
@@ -502,19 +589,19 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
   };
 
   // The swatch click path: the Pattern panel has applied it to the target it shows.
-  const patternClicked = patternId => {
+  const patternClicked = swatchId => {
     const effective = patternTarget.kind === 'layer'
       ? { kind: 'layer', id: patternTarget.layer.id }
       : patternTarget.kind === 'none' ? null
         : patternTarget.mirrorSource ? { kind: 'layer', id: patternTarget.mirrorSource.id } : { kind: 'strip', id: patternTarget.stripId };
-    pushRecent(patternId);
-    if (effective && patternNowOn(effective) !== patternId) land(landingRefsOf(effective), patternId);
-    if (effective) landOnCanvas(effective, patternId);
+    pushRecent(swatchId);
+    if (effective && patternNowOn(effective) !== swatchId) land(landingRefsOf(effective), swatchId);
+    if (effective) landOnCanvas(effective, swatchId);
   };
 
-  // A swatch dropped on a row: the pattern goes to the effective target, keeping
-  // that target's speed, brightness and hue shift, and the effect is switched on.
-  const dropPattern = (effective, patternId) => {
+  // A swatch dropped on a row: its id goes to the effective target as the look (a
+  // custom swatch plays its variant), and the effect is switched on.
+  const dropPattern = (effective, swatchId) => {
     const was = patternNowOn(effective);
     update(current => {
       const group = current.groupings.find(item => item.id === grouping.id);
@@ -522,13 +609,13 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
       if (effective.kind === 'layer') {
         const layer = findLayer(group, effective.id);
         if (!layer) return current;
-        return setLayerLookOn(setLayerLook(current, group.id, layer.id, { ...(layer.look || DEFAULT_LOOK), patternId }), group.id, layer.id, true);
+        return setLayerLookOn(setLayerLook(current, group.id, layer.id, swatchId), group.id, layer.id, true);
       }
-      return setStripLook(current, group.id, effective.id, { ...(stripLookOf(group, effective.id) || DEFAULT_LOOK), patternId });
+      return setStripLook(current, group.id, effective.id, swatchId);
     });
-    pushRecent(patternId);
-    if (was !== patternId) land(landingRefsOf(effective), patternId);
-    landOnCanvas(effective, patternId);
+    pushRecent(swatchId);
+    if (was !== swatchId) land(landingRefsOf(effective), swatchId);
+    landOnCanvas(effective, swatchId);
     if (effective.kind === 'layer') selectLayer(effective.id, false); else selectStripRow(effective.id, false);
   };
 
@@ -568,12 +655,12 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
     setSwatchDrag(null);
     if (cancelled || current.cancelled) return;
     const hit = resolveSwatchRow(event.clientX, event.clientY);
-    if (hit) dropPattern(hit.effective, current.patternId);
+    if (hit) dropPattern(hit.effective, current.swatchId);
   };
-  const swatchHandlers = (patternId, label) => ({
+  const swatchHandlers = (swatchId, label) => ({
     onPointerDown: event => {
       if (event.button !== 0) return;
-      swatchPending.current = { patternId, label, startX: event.clientX, startY: event.clientY, active: false, cancelled: false, pointerId: event.pointerId, element: event.currentTarget };
+      swatchPending.current = { swatchId, label, startX: event.clientX, startY: event.clientY, active: false, cancelled: false, pointerId: event.pointerId, element: event.currentTarget };
     },
     onPointerMove: event => {
       const current = swatchPending.current;
@@ -585,7 +672,7 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
       }
       const hit = resolveSwatchRow(event.clientX, event.clientY);
       setSwatchDrag({
-        patternId: current.patternId, label: current.label, gradient: patternGradient(REAL_PATTERN_BY_ID.get(current.patternId)),
+        swatchId: current.swatchId, label: current.label, gradient: gradientOfSwatch(current.swatchId),
         x: event.clientX, y: event.clientY, rowRef: hit?.rowRef ?? null, effective: hit?.effective ?? null, also: hit?.also ?? [], stripIds: hit?.stripIds ?? [],
       });
     },
@@ -612,14 +699,14 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
       for (const node of layer.children) {
         if (node.stripId) {
           // A strip with a pattern of its own plays it itself, whatever its layer plays.
-          const strip = stripLookOf(grouping, node.stripId);
+          const strip = stripLookOf(resolved, node.stripId);
           map.set(stripRef(node.stripId), strip ? { patternId: strip.patternId, from: '', own: true } : own ? { ...own, own: false } : null);
         } else walk(node, own);
       }
     };
-    grouping.layers.forEach(layer => walk(layer, null));
+    resolved.layers.forEach(layer => walk(layer, null));
     for (const layer of mirrors) {
-      const source = findLayer(grouping, layer.mirrorOf);
+      const source = findLayer(resolved, layer.mirrorOf);
       const shown = source ? map.get(layerRef(source.id)) : null;
       const effect = shown ? { patternId: shown.patternId, from: source.name, own: false, mirror: true } : null;
       const fill = node => {
@@ -630,11 +717,11 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
     }
     for (const strip of strips) {
       if (map.has(stripRef(strip.id))) continue;
-      const own = stripLookOf(grouping, strip.id);
+      const own = stripLookOf(resolved, strip.id);
       map.set(stripRef(strip.id), { patternId: own ? own.patternId : sectionPattern(strip.id), from: '', own: true });
     }
     return map;
-  }, [grouping, strips, sectionTargets]);
+  }, [resolved, strips, sectionTargets]);
 
   // The pixel amount, then the swatch of the pattern playing there as the last thing in the row.
   const pixelCell = (id, count, selected, ref) => {
@@ -646,6 +733,7 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
       <span className={`lyr-fx${pattern ? '' : ' is-empty'}${effect?.own ? ' is-own' : ''}`} title={label}
             data-testid={`layer-effect-${id}`} data-pattern={pattern ? effect.patternId : undefined}
             style={pattern ? { background: patternGradient(pattern) } : undefined}/>
+      <span className={`lyr-target${selected ? ' is-on' : ''}`} data-testid={`layer-target-${id}`} title="Select" aria-hidden="true"><i/></span>
     </>;
   };
 
@@ -792,7 +880,7 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
   const loneStripIds = [...selectedIds].filter(id => stripById.has(id) && stripIsSelected(id));
   let patternTarget = { kind: 'none' };
   if (liveLayerSel.length === 1 && loneStripIds.length === 0) {
-    const layer = findLayer(grouping, liveLayerSel[0]);
+    const layer = findLayer(resolved, liveLayerSel[0]);
     if (layer) {
       const parentId = info.get(layerRef(layer.id))?.parentId;
       patternTarget = { kind: 'layer', layer, path: layerPath(layer.id), parentName: parentId ? findLayer(grouping, parentId)?.name || '' : '' };
@@ -802,7 +890,7 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
     const node = info.get(stripRef(strip.id));
     const owner = node && !node.unsorted && node.parentId ? findLayer(grouping, node.parentId) : null;
     const mirrorSource = mirrorSourceOfRef(stripRef(strip.id));
-    const look = stripLookOf(grouping, strip.id);
+    const look = stripLookOf(resolved, strip.id);
     patternTarget = owner
       ? { kind: 'strip-in-layer', stripId: strip.id, stripName: strip.name, layerId: owner.id, layerName: owner.name, look, mirrorSource }
       : { kind: 'loose-strip', stripId: strip.id, stripName: strip.name, look, mirrorSource: null };
@@ -816,6 +904,30 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
       return made.state;
     });
   };
+
+  // A new arrangement starts as a copy of the open one and asks for its name straight away.
+  function duplicateArrangement() {
+    setMenu(null);
+    update(current => {
+      const open = activeGrouping(current);
+      const next = addGrouping(current, `${open.name} copy`);
+      setRenaming({ kind: 'grouping', id: next.activeId });
+      return next;
+    });
+  }
+
+  // A new arrangement with one layer per GPIO pin, as one undo step. It is named By GPIO, then By GPIO 2, 3...
+  function arrangementFromPins() {
+    setMenu(null);
+    const buckets = pinBuckets();
+    update(current => {
+      const taken = new Set(current.groupings.map(item => item.name));
+      let name = 'By GPIO';
+      for (let n = 2; taken.has(name); n += 1) name = `By GPIO ${n}`;
+      const blank = addBlankGrouping(current, name);
+      return seedGrouping(blank, blank.activeId, buckets);
+    });
+  }
 
   if (mode === 'wiring') {
     return (
@@ -835,9 +947,13 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
                        return '';
                      }}/>
         {optionsTarget && (
-          <LayerOptions target={optionsTarget} onClose={closeOptions} grouping={grouping} groupingId={grouping.id} update={update}
+          <LayerOptions groupings={groupings} resolved={resolved} onEditSwatch={editSwatchFromOptions}
+                        target={optionsTarget} onClose={closeOptions} grouping={grouping} groupingId={grouping.id} update={update}
                         stripById={stripById} pinOf={pinOf} gpioColors={gpioColors} hidden={hidden} setHidden={setHidden} wiringLocked={wiringLocked}
                         actionsRef={actionsRef} renameStrip={renameStrip} layerPath={layerPath} onDuplicated={selectNewLayer}/>
+        )}
+        {editingSwatch && (
+          <SwatchOptions groupings={groupings} update={update} swatchId={editingSwatch} onSwitch={setEditingSwatch} onClose={closeSwatchOptions}/>
         )}
       </section>
     );
@@ -845,49 +961,9 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
 
   return (
     <section ref={panelRef} className={`lyr${drag || swatchDrag ? ' is-dragging' : ''}`} data-testid="layers-panel" aria-label="Layers">
-      <div className="lyr-arr" data-testid="arrangements">
-        <div className="pnl-bar" data-testid="arrangements-titlebar"
-             title="Whole arrangements of the same strips. Only the selected one plays. Double-click to fold."
-             onDoubleClick={() => setGroupingsFolded(!groupingsFolded)}>
-          <button type="button" className="pnl-fold" data-testid="arrangements-fold" aria-expanded={!groupingsFolded} aria-controls="lyr-groupings"
-                  aria-label={groupingsFolded ? 'Open the arrangements' : 'Fold the arrangements away'} title={groupingsFolded ? 'Open the arrangements' : 'Fold the arrangements away'}
-                  onClick={() => setGroupingsFolded(!groupingsFolded)} onDoubleClick={event => event.stopPropagation()}>{Icon.chevron}</button>
-          <span className="pnl-title">Arrangements</span>
-          <span className="pnl-sub" title={grouping.name}>{grouping.name}</span>
-        </div>
-        {!groupingsFolded && (
-          <div className="lyr-groupings" id="lyr-groupings" role="group" aria-label="Grouping">
-            {groupings.groupings.map(item => (renaming?.kind === 'grouping' && renaming.id === item.id
-              ? <NameField key={item.id} value={item.name} label={`New name for ${item.name}`}
-                           onCommit={name => update(current => renameGrouping(current, item.id, name))} onDone={() => setRenaming(null)}/>
-              : <button key={item.id} type="button" className="lyr-grouping" aria-pressed={item.id === grouping.id}
-                        data-testid={`grouping-${item.id}`}
-                        title={item.id === grouping.id ? `${item.name}. Double-click to rename.` : `Show and play ${item.name}`}
-                        onClick={() => update(current => selectGrouping(current, item.id))}
-                        onDoubleClick={() => setRenaming({ kind: 'grouping', id: item.id })}>{item.name}</button>))}
-            <button type="button" className="lyr-grouping lyr-grouping-add" data-testid="grouping-add"
-                    aria-label="New grouping" title="New grouping, starting as a copy of this one"
-                    onClick={() => update(current => {
-                      // A new grouping asks for its name straight away.
-                      const next = addGrouping(current);
-                      setRenaming({ kind: 'grouping', id: next.activeId });
-                      return next;
-                    })}>{Icon.plus}</button>
-            <button type="button" className="lyr-icon" data-testid="grouping-rename" aria-label={`Rename the grouping ${grouping.name}`}
-                    title={`Rename "${grouping.name}"`}
-                    onClick={() => setRenaming({ kind: 'grouping', id: grouping.id })}>{Icon.pencil}</button>
-            {groupings.groupings.length > 1 && <button type="button" className="lyr-grouping-remove" data-testid="grouping-remove"
-                    title={`Delete the grouping ${grouping.name}. The strips are not touched.`}
-                    onClick={() => { if (window.confirm(`Delete the grouping "${grouping.name}"? The strips themselves stay.`)) update(current => removeGrouping(current, grouping.id)); }}>
-              Delete
-            </button>}
-          </div>
-        )}
-      </div>
-
-      <PatternPanel grouping={grouping} groupingId={grouping.id} target={patternTarget} update={update}
-                    recent={recent} onPicked={patternClicked}
-                    swatchDrag={{ handlers: swatchHandlers, suppressClickRef: swatchSuppressClick, draggingId: swatchDrag?.patternId }}/>
+      <PatternPanel groupings={groupings} groupingId={grouping.id} target={patternTarget} update={update}
+                    recent={recent} onPicked={patternClicked} onEditSwatch={setEditingSwatch}
+                    swatchDrag={{ handlers: swatchHandlers, suppressClickRef: swatchSuppressClick, draggingId: swatchDrag?.swatchId }}/>
 
       <div className="pnl-bar" data-testid="layers-titlebar" title="Double-click to fold or unfold"
            onDoubleClick={() => setTreeCollapsed(!treeCollapsed)}>
@@ -895,8 +971,82 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
                 aria-label={treeCollapsed ? 'Open the Layers panel' : 'Fold the Layers panel away'} title={treeCollapsed ? 'Open the Layers panel' : 'Fold the Layers panel away'}
                 onClick={() => setTreeCollapsed(!treeCollapsed)} onDoubleClick={event => event.stopPropagation()}>{Icon.chevron}</button>
         <span className="pnl-title">Layers</span>
-        <span className="pnl-sub" title={grouping.name}>{grouping.name} · {layerCount === 1 ? '1 layer' : `${layerCount} layers`}</span>
+        <span className="pnl-sub">{layerCount === 1 ? '1 layer' : `${layerCount} layers`}</span>
       </div>
+
+      {!treeCollapsed && <div className="arr-wrap">
+        <div className="arr-tabs" ref={tabsRef} data-testid="arrangement-tabs" role="tablist" aria-label="Arrangements">
+          <div className="arr-strip">
+            {shownIndexes.map(index => {
+              const item = arrangements[index];
+              const open = item.id === grouping.id;
+              if (renaming?.kind === 'grouping' && renaming.id === item.id) {
+                return <span key={item.id} className={`arr-tab arr-tab-edit${open ? ' is-open' : ''}`}>
+                  <NameField value={item.name} label={`New name for ${item.name}`}
+                             onCommit={name => update(current => renameGrouping(current, item.id, name))} onDone={() => setRenaming(null)}/>
+                </span>;
+              }
+              return <button key={item.id} type="button" role="tab" className={`arr-tab${open ? ' is-open' : ''}`} aria-selected={open}
+                             tabIndex={open ? 0 : -1} data-testid={`grouping-${item.id}`} title={item.name}
+                             onClick={() => update(current => selectGrouping(current, item.id))}
+                             onDoubleClick={() => setRenaming({ kind: 'grouping', id: item.id })}
+                             onKeyDown={event => {
+                               const at = shownIndexes.indexOf(index);
+                               let target = null;
+                               if (event.key === 'ArrowRight') target = arrangements[shownIndexes[(at + 1) % shownIndexes.length]];
+                               else if (event.key === 'ArrowLeft') target = arrangements[shownIndexes[(at - 1 + shownIndexes.length) % shownIndexes.length]];
+                               else if (event.key === 'Home') target = arrangements[shownIndexes[0]];
+                               else if (event.key === 'End') target = arrangements[shownIndexes[shownIndexes.length - 1]];
+                               if (!target) return;
+                               event.preventDefault();
+                               tabFocusRef.current = target.id;
+                               update(current => selectGrouping(current, target.id));
+                             }}>
+                <span className="arr-tab-name">{item.name}</span>
+              </button>;
+            })}
+          </div>
+          <div className="arr-fixed">
+            {hiddenN > 0 && <button type="button" className="arr-btn arr-overflow" data-testid="grouping-overflow" data-arr-menu data-arr-menu-button="overflow"
+                                    aria-haspopup="menu" aria-expanded={menu === 'overflow'} aria-label={`${hiddenN} more arrangements`} title={`${hiddenN} more arrangements`}
+                                    onClick={() => setMenu(menu === 'overflow' ? null : 'overflow')}>{'»'}{hiddenN}</button>}
+            <button type="button" className="arr-btn" data-arr-fixed data-testid="grouping-add" aria-label="New arrangement"
+                    title="New arrangement, a copy of this one" onClick={duplicateArrangement}>{Icon.plus}</button>
+            <button type="button" className="arr-btn" data-arr-fixed data-arr-menu data-arr-menu-button="more" data-testid="grouping-menu"
+                    aria-haspopup="menu" aria-expanded={menu === 'more'} aria-label="Arrangement actions" title="Arrangement actions"
+                    onClick={() => setMenu(menu === 'more' ? null : 'more')}>{Icon.more}</button>
+          </div>
+        </div>
+        {menu && <div className="arr-menu" ref={menuListRef} role="menu" data-arr-menu
+                      data-testid={menu === 'more' ? 'grouping-menu-list' : 'grouping-overflow-list'}
+                      aria-label={menu === 'more' ? 'Arrangement actions' : 'More arrangements'}
+                      onKeyDown={event => {
+                        const items = [...event.currentTarget.querySelectorAll('[role="menuitem"]')];
+                        const at = items.indexOf(document.activeElement);
+                        if (event.key === 'ArrowDown') { event.preventDefault(); items[(at + 1) % items.length]?.focus(); }
+                        else if (event.key === 'ArrowUp') { event.preventDefault(); items[(at - 1 + items.length) % items.length]?.focus(); }
+                        else if (event.key === 'Home') { event.preventDefault(); items[0]?.focus(); }
+                        else if (event.key === 'End') { event.preventDefault(); items[items.length - 1]?.focus(); }
+                        else if (event.key === 'Tab') setMenu(null);
+                      }}>
+          {menu === 'more' ? <>
+            <button type="button" role="menuitem" className="arr-item" data-testid="grouping-duplicate" onClick={duplicateArrangement}>Duplicate "{grouping.name}"</button>
+            <button type="button" role="menuitem" className="arr-item" data-testid="grouping-from-pins" onClick={arrangementFromPins}>New from GPIO pins</button>
+            <button type="button" role="menuitem" className="arr-item" data-testid="grouping-rename-open"
+                    onClick={() => { setMenu(null); setRenaming({ kind: 'grouping', id: grouping.id }); }}>Rename</button>
+            <button type="button" role="menuitem" className="arr-item" data-testid="grouping-remove" aria-disabled={arrangementCount < 2 || undefined}
+                    title={arrangementCount < 2 ? 'The last arrangement cannot be deleted' : `Delete "${grouping.name}". The strips are not touched.`}
+                    onClick={() => {
+                      if (arrangementCount < 2) return;
+                      closeMenu(true);
+                      if (window.confirm(`Delete the arrangement "${grouping.name}"? The strips themselves stay.`)) update(current => removeGrouping(current, grouping.id));
+                    }}>Delete</button>
+          </> : hiddenArrangements.map(item => (
+            <button key={item.id} type="button" role="menuitem" className="arr-item" data-testid={`grouping-overflow-${item.id}`} title={item.name}
+                    onClick={() => { setMenu(null); tabFocusRef.current = item.id; update(current => selectGrouping(current, item.id)); }}>{item.name}</button>
+          ))}
+        </div>}
+      </div>}
 
       {!treeCollapsed && <div className="lyr-scroll" id="lyr-scroll">
         {hasLayers && <div className="lyr-tree" role="tree" aria-label="Layers" aria-multiselectable="true"
@@ -957,13 +1107,17 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
       </div>
 
       {optionsTarget && (
-        <LayerOptions target={optionsTarget} onClose={closeOptions} grouping={grouping} groupingId={grouping.id} update={update}
+        <LayerOptions groupings={groupings} resolved={resolved} onEditSwatch={editSwatchFromOptions}
+                        target={optionsTarget} onClose={closeOptions} grouping={grouping} groupingId={grouping.id} update={update}
                       stripById={stripById} pinOf={pinOf} gpioColors={gpioColors} hidden={hidden} setHidden={setHidden} wiringLocked={wiringLocked}
                       actionsRef={actionsRef} renameStrip={renameStrip} layerPath={layerPath} onDuplicated={selectNewLayer}/>
       )}
+      {editingSwatch && (
+        <SwatchOptions groupings={groupings} update={update} swatchId={editingSwatch} onSwitch={setEditingSwatch} onClose={closeSwatchOptions}/>
+      )}
 
       {swatchDrag && (() => {
-        const pattern = REAL_PATTERN_BY_ID.get(swatchDrag.patternId);
+        const pattern = REAL_PATTERN_BY_ID.get(swatchOf(groupings, swatchDrag.swatchId)?.patternId);
         return (
           <div className="ptn-ghost" data-testid="pattern-drag-ghost" style={{ left: swatchDrag.x + 10, top: swatchDrag.y + 10 }} aria-hidden="true">
             <span className="ptn-ghost-chip" style={pattern?.pal?.length ? { background: `linear-gradient(90deg, ${[...pattern.pal, ...pattern.pal].join(', ')})` } : undefined}/>

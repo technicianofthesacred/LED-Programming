@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  duplicateLayer, findLayer, flattenGrouping, insertStripAfter, mirrorChoices, parentOf, renameLayer, setLayerLook, setLayerLookOn,
+  customSwatches, duplicateLayer, findLayer, flattenGrouping, insertStripAfter, mirrorChoices, parentOf, renameLayer, setLayerLook, setLayerLookOn,
   setLayerMirror, setStripLook, stripIdsIn, stripLookOf,
 } from '../../../lib/groupings.js';
 import { REAL_PATTERNS } from '../../../v3/v3-data.js';
 import { schematicStripColor } from '../shared/gpioColors.js';
-import { DEFAULT_LOOK, LookSliders } from './PatternPanel.jsx';
 
 // Layer Options, laid out like Illustrator's dialog: a small modal, labels on
 // the left and controls on the right. Changes apply as you make them, so there
-// is no Cancel and OK pair, just Done. Escape closes it too.
+// is no Cancel and OK pair, just Done. Escape closes it too. A pattern is a
+// global swatch: this dialog picks which one, and "Edit swatch..." opens Swatch
+// options, where its speed, brightness and hue are set for everything using it.
 
 const Icon = {
   options: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.500 4.500h6m3 0h2M2.500 11.500h2m3 0h6M9 3v3M6 10v3"/></svg>,
@@ -41,6 +42,23 @@ function PixelsField({ strip, disabled, onCommit }) {
     aria-label={`${strip.name} pixels`} data-testid="lopt-pixels" disabled={disabled}
     onFocus={event => event.target.select()} onChange={event => setDraft(event.target.value)} onBlur={commit}
     onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur(); }}/>;
+}
+
+// LEDs per meter: the standard reel densities, plus the current value when it is
+// not one of them. `mixed` shows a disabled "Mixed" entry while the strips differ.
+export function DensitySelect({ id, testId, label, actions, value, mixed = false, disabled, onChange }) {
+  const standard = actions.densityChoices || [];
+  const current = Number(value);
+  const choices = !mixed && Number.isFinite(current) && current > 0 && !standard.includes(current)
+    ? [...standard, current].sort((a, b) => a - b)
+    : standard;
+  return (
+    <select id={id} className="lopt-input" data-testid={testId} aria-label={label} disabled={disabled}
+            value={mixed ? 'mixed' : String(current)} onChange={event => onChange(Number(event.target.value))}>
+      {mixed && <option value="mixed" disabled>Mixed</option>}
+      {choices.map(choice => <option key={choice} value={String(choice)}>{`${choice} per meter`}</option>)}
+    </select>
+  );
 }
 
 // The pin choices, the chip beside them, and the one select that sets the pin
@@ -84,7 +102,39 @@ function ColorField({ stripIds, stripById, pinOf, gpioColors, actions, disabled,
   );
 }
 
+// Only the settings that differ from the defaults, as one quiet line. Empty when all are default.
+function settingsLine(look) {
+  if (!look) return '';
+  const parts = [];
+  if (Math.abs(look.speed - 1) > 0.005) parts.push(`speed ${+look.speed.toFixed(2)}x`);
+  if (Math.abs(look.brightness - 1) > 0.005) parts.push(`brightness ${Math.round(look.brightness * 100)}%`);
+  if (look.hueShift) parts.push(`hue ${look.hueShift}`);
+  const line = parts.join(', ');
+  return line ? line[0].toUpperCase() + line.slice(1) : '';
+}
+
+// The pattern choices: every built-in pattern, then the custom swatches by name.
+function PatternOptions({ groupings }) {
+  return (
+    <>
+      {REAL_PATTERNS.map(pattern => <option key={pattern.id} value={pattern.id}>{pattern.label}</option>)}
+      {customSwatches(groupings).map(swatch => <option key={swatch.id} value={swatch.id}>{swatch.name}</option>)}
+    </>
+  );
+}
+
+// The settings line and the way into Swatch options, shared by layers and strips.
+function SwatchLine({ look, disabled, onEditSwatch }) {
+  return (
+    <span className="lopt-swatch-line">
+      <span className="lopt-swatch-settings" data-testid="lopt-swatch-settings">{settingsLine(look)}</span>
+      <button type="button" className="btn" data-testid="lopt-edit-swatch" disabled={disabled || !look} onClick={() => onEditSwatch?.(look.swatchId)}>Edit swatch...</button>
+    </span>
+  );
+}
+
 export function LayerOptions({
+  groupings, resolved, onEditSwatch,
   target, onClose, grouping, groupingId, update, stripById, pinOf, gpioColors, hidden, setHidden, actionsRef, renameStrip,
   layerPath, onDuplicated, wiringLocked = false,
 }) {
@@ -118,13 +168,9 @@ export function LayerOptions({
   const toggleShow = visible => setHidden(current => { const next = { ...current }; for (const id of ids) next[id] = !visible; return next; });
   const title = isLayer ? 'Layer options' : 'Strip options';
   const mirrors = isLayer && Boolean(layer.mirrorOf);
-  const look = isLayer ? layer.look : null;
+  const look = isLayer ? findLayer(resolved, layer.id)?.look || null : null;
 
-  const setPattern = patternId => {
-    if (!patternId) { update(current => setLayerLook(current, groupingId, layer.id, null)); return; }
-    update(current => setLayerLook(current, groupingId, layer.id, { ...(layer.look || DEFAULT_LOOK), patternId }));
-  };
-  const changeLook = change => { if (look) update(current => setLayerLook(current, groupingId, layer.id, { ...look, ...change })); };
+  const setPattern = swatchId => update(current => setLayerLook(current, groupingId, layer.id, swatchId || null));
   const duplicate = mirror => {
     update(current => {
       const made = duplicateLayer(current, groupingId, layer.id, { mirror });
@@ -136,7 +182,7 @@ export function LayerOptions({
   // A strip's own pattern. Inside a mirror layer (any depth) it cannot hold one: it shows the mirror's source.
   const stripRow = isLayer ? null : flattenGrouping(grouping).find(row => row.type === 'strip' && row.stripId === strip.id) || null;
   const stripInLayer = Boolean(stripRow?.parentId);
-  const stripLook = isLayer ? null : stripLookOf(grouping, strip.id);
+  const stripLook = isLayer ? null : stripLookOf(resolved, strip.id);
   let stripMirrorSource = null;
   if (stripInLayer) {
     let chain = [stripRow.parentId];
@@ -150,13 +196,10 @@ export function LayerOptions({
       for (let id = parentOf(grouping, next.id)?.id; id; id = parentOf(grouping, id)?.id) chain.push(id);
     }
   }
-  const setStripPattern = patternId => {
-    if (!patternId) { update(current => setStripLook(current, groupingId, strip.id, null)); return; }
-    update(current => setStripLook(current, groupingId, strip.id, { ...(stripLook || DEFAULT_LOOK), patternId }));
-  };
-  const changeStripLook = change => { if (stripLook) update(current => setStripLook(current, groupingId, strip.id, { ...stripLook, ...change })); };
+  const setStripPattern = swatchId => update(current => setStripLook(current, groupingId, strip.id, swatchId || null));
   const flip = isLayer ? null : actions.flipInfo?.(strip.id) || { flipped: false, reason: '' };
   const splitReason = isLayer ? '' : actions.splitReason?.(strip.id) || '';
+  const densityScope = isLayer ? '' : actions.densityScope?.(strip.id) || '';
   const split = () => {
     const made = actions.split?.(strip.id);
     if (!made) { setError(splitReason || 'This strip could not be split.'); refresh(); return; }
@@ -195,16 +238,14 @@ export function LayerOptions({
               </select>
 
               <label className="lopt-label" htmlFor="lopt-pattern">Pattern</label>
-              <select id="lopt-pattern" className="lopt-input" data-testid="lopt-pattern" value={look?.patternId || ''} disabled={mirrors}
+              <select id="lopt-pattern" className="lopt-input" data-testid="lopt-pattern" value={look?.swatchId || ''} disabled={mirrors}
                       onChange={event => setPattern(event.target.value)}>
                 <option value="">{grouping.layers.some(item => item.id === layer.id) ? "None, plays its first strip's pattern" : 'None, plays with its parent'}</option>
-                {REAL_PATTERNS.map(pattern => <option key={pattern.id} value={pattern.id}>{pattern.label}</option>)}
+                <PatternOptions groupings={groupings}/>
               </select>
 
               <span className="lopt-label">Look</span>
-              <div className="lopt-sliders">
-                <LookSliders prefix="lopt" look={look} disabled={!look || mirrors} testIds={false} onChange={changeLook}/>
-              </div>
+              <SwatchLine look={look} disabled={mirrors} onEditSwatch={onEditSwatch}/>
 
               <label className="lopt-label" htmlFor="lopt-effect">Effect on</label>
               <span className="lopt-check"><input id="lopt-effect" type="checkbox" data-testid="lopt-effect" checked={Boolean(look) && layer.lookOn !== false}
@@ -216,6 +257,14 @@ export function LayerOptions({
             <>
               <label className="lopt-label" htmlFor="lopt-pixels">Pixels</label>
               <PixelsField strip={strip} disabled={wiringLocked} onCommit={count => { setError(actions.setCount?.(strip.id, count) || ''); refresh(); }}/>
+
+              <label className="lopt-label" htmlFor="lopt-density">LEDs per meter</label>
+              <span className="lopt-density">
+                <DensitySelect id="lopt-density" testId="lopt-density" label="LEDs per meter" actions={actions}
+                  value={actions.densityOf?.(strip.id)} disabled={wiringLocked}
+                  onChange={value => { setError(actions.setDensity?.(strip.id, value) || ''); refresh(); }}/>
+                {densityScope && <span className="lopt-help" data-testid="lopt-density-scope">Shared by every part of {densityScope}.</span>}
+              </span>
 
               <label className="lopt-label" htmlFor="lopt-flip">Reverse direction</label>
               <span className="lopt-check">
@@ -229,16 +278,14 @@ export function LayerOptions({
               ) : (
                 <>
                   <label className="lopt-label" htmlFor="lopt-strip-pattern">Pattern</label>
-                  <select id="lopt-strip-pattern" className="lopt-input" data-testid="lopt-strip-pattern" value={stripLook?.patternId || ''}
+                  <select id="lopt-strip-pattern" className="lopt-input" data-testid="lopt-strip-pattern" value={stripLook?.swatchId || ''}
                           onChange={event => setStripPattern(event.target.value)}>
                     <option value="">{stripInLayer ? 'None, plays with its layer' : 'None, plays on its own'}</option>
-                    {REAL_PATTERNS.map(pattern => <option key={pattern.id} value={pattern.id}>{pattern.label}</option>)}
+                    <PatternOptions groupings={groupings}/>
                   </select>
 
                   <span className="lopt-label">Look</span>
-                  <div className="lopt-sliders">
-                    <LookSliders prefix="lopt" look={stripLook} disabled={!stripLook} testIds={false} onChange={changeStripLook}/>
-                  </div>
+                  <SwatchLine look={stripLook} onEditSwatch={onEditSwatch}/>
                 </>
               )}
             </>

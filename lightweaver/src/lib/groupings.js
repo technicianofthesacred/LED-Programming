@@ -6,11 +6,20 @@
 // is shown and played at a time (like layer comps over one set of layers).
 // The full contract is docs/layout-layers-design.md.
 //
-//   { version: 2, activeId: 'g1',
+//   { version: 3, activeId: 'g1',
+//     swatches: { fire: { patternId: 'fire', speed: 2, brightness: 1, hueShift: 0 },
+//                 s1: { patternId: 'fire', name: 'Slow fire', speed: 0.5, ... } },
 //     groupings: [{ id: 'g1', name: 'Whole tree', seeded: true,
-//       layers: [{ id: 'l1', name: 'Canopy', mirrorOf: null, look: null,
+//       layers: [{ id: 'l1', name: 'Canopy', mirrorOf: null, look: { swatchId: 'fire' },
 //                  children: [{ stripId: 'strip-3' }, { id: 'l2', ... }] }],
-//       stripLooks: { 'strip-3': { patternId, speed, brightness, hueShift } } }] }
+//       stripLooks: { 'strip-3': { swatchId: 's1' } } }] }
+//
+// PATTERNS ARE GLOBAL SWATCHES (like Illustrator). A pattern's speed, brightness
+// and hue belong to a SWATCH; a layer or strip only points at one (`{ swatchId }`).
+// Edit a swatch and every layer and strip using it changes; duplicate a swatch
+// to get an independent variant. Every pattern id is itself a built-in swatch;
+// `swatches[patternId]` exists only when its settings were changed. Custom
+// swatches (ids s1, s2, ...) are named variants of a pattern.
 //
 // Rules:
 // - A layer holds strips and other layers, to any depth. The order listed is
@@ -26,14 +35,32 @@
 //
 // Every function is pure and returns new objects.
 
-export const GROUPINGS_VERSION = 2;
+export const GROUPINGS_VERSION = 3;
 
 const text = value => (typeof value === 'string' ? value.trim() : '');
+
+const DEFAULT_SETTINGS = { speed: 1, brightness: 1, hueShift: 0 };
+const SETTING_KEYS = ['speed', 'brightness', 'hueShift'];
+const sameSettings = (a, b) => SETTING_KEYS.every(key => a[key] === b[key]);
+const settingsOf = source => ({
+  speed: Number.isFinite(source?.speed) ? source.speed : DEFAULT_SETTINGS.speed,
+  brightness: Number.isFinite(source?.brightness) ? source.brightness : DEFAULT_SETTINGS.brightness,
+  hueShift: Number.isFinite(source?.hueShift) ? source.hueShift : DEFAULT_SETTINGS.hueShift,
+});
+// Custom swatch ids look like s1, s2. A built-in id is any pattern id.
+const looksLikeCustomId = id => /^s\d+$/.test(id);
 
 function uniqueId(prefix, taken) {
   let n = taken.size + 1;
   while (taken.has(`${prefix}${n}`)) n += 1;
   return `${prefix}${n}`;
+}
+
+// Custom swatch ids count up from s1 whatever else the table holds.
+function freshSwatchId(swatches) {
+  let n = 1;
+  while (swatches[`s${n}`]) n += 1;
+  return `s${n}`;
 }
 
 // ---- refs: how the panel names a row without caring if it is a layer or a strip
@@ -181,11 +208,106 @@ export function mirrorChoices(grouping, layerId) {
 
 // ---- reading and cleaning a stored record
 
-function normalizeLook(look) {
-  const patternId = text(look?.patternId);
+// Reads a stored look as it may have been saved: version 3 `{ swatchId }`, or
+// the version 2 form with its settings inline (kept as-is until the whole
+// record is read, then moved onto swatches by `finishLooks`).
+function readLook(look) {
+  if (!look || typeof look !== 'object') return null;
+  const swatchId = text(look.swatchId);
+  if (swatchId) return { swatchId };
+  const patternId = text(look.patternId);
   if (!patternId) return null;
-  const number = (value, fallback) => (Number.isFinite(value) ? value : fallback);
-  return { patternId, speed: number(look.speed, 1), brightness: number(look.brightness, 1), hueShift: number(look.hueShift, 0) };
+  return { patternId, ...settingsOf(look) };
+}
+
+// The swatch table as stored. An entry whose patternId equals its own id is a
+// built-in override; any other entry is a custom swatch. Overrides equal to the
+// defaults carry no information and are dropped.
+function normalizeSwatches(raw) {
+  const out = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const [key, entry] of Object.entries(raw)) {
+    const id = text(key);
+    const patternId = text(entry?.patternId);
+    if (!id || !patternId || !entry || typeof entry !== 'object') continue;
+    const settings = settingsOf(entry);
+    if (patternId === id) {
+      if (!sameSettings(settings, DEFAULT_SETTINGS)) out[id] = { patternId, ...settings };
+    } else {
+      out[id] = { patternId, name: text(entry.name) || patternId, ...settings };
+    }
+  }
+  return out;
+}
+
+// Rebuilds every layer look with `change(look)` (null drops it, and a dropped
+// look takes its on/off flag with it).
+function mapLayerLooks(layers, change) {
+  return layers.map(layer => {
+    const look = layer.look ? change(layer.look) : null;
+    const next = { ...layer, look, children: layer.children.map(node => (isStrip(node) ? node : mapLayerLooks([node], change)[0])) };
+    if (!look) delete next.lookOn;
+    return next;
+  });
+}
+
+function mapGroupingLooks(grouping, change) {
+  const stripLooks = {};
+  for (const [stripId, look] of Object.entries(grouping.stripLooks || {})) {
+    const next = change(look);
+    if (next) stripLooks[stripId] = next;
+  }
+  return { ...grouping, layers: mapLayerLooks(grouping.layers, change), stripLooks };
+}
+
+// Once the whole record is read: move version 2 inline settings onto swatches so
+// every layer keeps playing exactly what it played, and drop looks that point
+// at a custom swatch that does not exist.
+// A pattern's default settings stay on the built-in swatch when any look uses
+// them (changing the built-in would change that look). Otherwise the first
+// different settings become the built-in's override; any further different
+// settings become custom swatches named "<pattern> 2", "<pattern> 3", ...
+function finishLooks(groupings, storedSwatches) {
+  const swatches = { ...storedSwatches };
+  const legacy = [];
+  const defaultUsed = new Set();
+  const visit = look => {
+    if (!look) return;
+    if (look.swatchId) { if (!swatches[look.swatchId]) defaultUsed.add(look.swatchId); return; }
+    legacy.push(look);
+    if (sameSettings(look, DEFAULT_SETTINGS)) defaultUsed.add(look.patternId);
+  };
+  for (const grouping of groupings) {
+    for (const layer of allLayers(grouping.layers)) visit(layer.look);
+    for (const look of Object.values(grouping.stripLooks)) visit(look);
+  }
+  const customNames = () => new Set(Object.values(swatches).filter(entry => entry.name).map(entry => entry.name));
+  const settle = look => {
+    const patternId = look.patternId;
+    const builtin = swatches[patternId]?.patternId === patternId ? swatches[patternId] : DEFAULT_SETTINGS;
+    if (sameSettings(look, builtin)) return patternId;
+    if (!swatches[patternId] && !defaultUsed.has(patternId)) {
+      swatches[patternId] = { patternId, ...settingsOf(look) };
+      return patternId;
+    }
+    const same = Object.entries(swatches).find(([key, entry]) => key !== patternId && entry.patternId === patternId && sameSettings(entry, look));
+    if (same) return same[0];
+    const taken = customNames();
+    let n = 2;
+    while (taken.has(`${patternId} ${n}`)) n += 1;
+    const id = freshSwatchId(swatches);
+    swatches[id] = { patternId, name: `${patternId} ${n}`, ...settingsOf(look) };
+    return id;
+  };
+  const settleAll = look => {
+    if (look.swatchId) {
+      // An id that looks custom but names nothing is a dead link.
+      return looksLikeCustomId(look.swatchId) && !swatches[look.swatchId] ? null : { swatchId: look.swatchId };
+    }
+    return { swatchId: settle(look) };
+  };
+  const finished = groupings.map(grouping => mapGroupingLooks(grouping, settleAll));
+  return { groupings: finished, swatches };
 }
 
 function normalizeLayer(raw, ctx) {
@@ -205,7 +327,7 @@ function normalizeLayer(raw, ctx) {
       if (layer) children.push(layer);
     }
   }
-  const look = normalizeLook(raw.look);
+  const look = readLook(raw.look);
   // `lookOn: false` keeps the layer's pattern but hands the layer back to its
   // parent, like hiding a layer effect. The key exists only when it is off.
   return { id, name: text(raw.name) || 'Layer', mirrorOf: text(raw.mirrorOf) || null, look, ...(look && raw.lookOn === false ? { lookOn: false } : {}), children };
@@ -231,7 +353,7 @@ function normalizeStripLooks(raw, live) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
   for (const [stripId, value] of Object.entries(raw)) {
     if (!stripId || (live && !live.has(stripId))) continue;
-    const look = normalizeLook(value);
+    const look = readLook(value);
     if (look) out[stripId] = look;
   }
   return out;
@@ -251,15 +373,16 @@ export function normalizeGroupings(value, strips = null) {
     const ctx = { live, layerIds, taken: new Set(), generateIds: false };
     groupings.push({
       id,
-      name: text(grouping.name) || `Grouping ${groupings.length + 1}`,
+      name: text(grouping.name) || (groupings.length ? `Arrangement ${groupings.length + 1}` : 'By GPIO'),
       seeded: grouping.seeded === true,
       layers: cleanMirrors(layersFromGrouping(grouping, ctx)),
       stripLooks: normalizeStripLooks(grouping.stripLooks, live),
     });
   }
-  if (!groupings.length) groupings.push({ id: 'g1', name: 'Grouping 1', seeded: false, layers: [], stripLooks: {} });
+  if (!groupings.length) groupings.push({ id: 'g1', name: 'By GPIO', seeded: false, layers: [], stripLooks: {} });
   const activeId = groupings.some(grouping => grouping.id === value?.activeId) ? value.activeId : groupings[0].id;
-  return { version: GROUPINGS_VERSION, activeId, groupings };
+  const finished = finishLooks(groupings, normalizeSwatches(value?.swatches));
+  return { version: GROUPINGS_VERSION, activeId, swatches: finished.swatches, groupings: finished.groupings };
 }
 
 export const activeGrouping = state => state.groupings.find(grouping => grouping.id === state.activeId) || state.groupings[0];
@@ -300,10 +423,23 @@ export function addGrouping(state, name = '') {
     activeId: id,
     groupings: [...state.groupings, {
       id,
-      name: text(name) || `Grouping ${state.groupings.length + 1}`,
+      name: text(name) || `Arrangement ${state.groupings.length + 1}`,
       seeded: source.seeded,
       layers: copied,
       stripLooks: Object.fromEntries(Object.entries(source.stripLooks || {}).map(([stripId, own]) => [stripId, { ...own }])),
+    }],
+  };
+}
+
+// A new arrangement with no layers and no strip looks, ready to be seeded. It
+// becomes the open one.
+export function addBlankGrouping(state, name = '') {
+  const id = uniqueId('g', new Set(state.groupings.map(grouping => grouping.id)));
+  return {
+    ...state,
+    activeId: id,
+    groupings: [...state.groupings, {
+      id, name: text(name) || `Arrangement ${state.groupings.length + 1}`, seeded: false, layers: [], stripLooks: {},
     }],
   };
 }
@@ -425,12 +561,137 @@ export function setLayerMirror(state, groupingId, layerId, sourceId) {
   });
 }
 
+// ---- swatches: a pattern's settings live here, once, for everyone who uses it
+
+// One swatch as the UI reads it, or null for a custom id that does not exist.
+// A built-in swatch IS a pattern id: its settings are the override when the
+// owner changed it, the defaults otherwise.
+export function swatchOf(state, swatchId) {
+  const id = text(swatchId);
+  if (!id) return null;
+  const entry = state?.swatches?.[id];
+  if (entry && entry.patternId !== id) {
+    const settings = settingsOf(entry);
+    return { id, patternId: entry.patternId, name: text(entry.name) || entry.patternId, ...settings, custom: true, changed: !sameSettings(settings, DEFAULT_SETTINGS) };
+  }
+  if (!entry && looksLikeCustomId(id)) return null;
+  return { id, patternId: id, name: '', ...settingsOf(entry), custom: false, changed: Boolean(entry) };
+}
+
+const customKeys = state => Object.keys(state?.swatches || {}).filter(key => state.swatches[key].patternId !== key)
+  .sort((a, b) => (Number(a.slice(1)) - Number(b.slice(1))) || a.localeCompare(b));
+
+export const customSwatches = state => customKeys(state).map(key => swatchOf(state, key));
+
+// Change a swatch's settings (and a custom swatch's name). Every layer and strip
+// pointing at it follows, in every grouping, because they hold only its id.
+// An override that comes back to the defaults is removed. Nothing to change, or
+// an unknown custom id, hands back the same state.
+export function updateSwatch(state, swatchId, patch = {}) {
+  const current = swatchOf(state, swatchId);
+  if (!current) return state;
+  const next = { ...settingsOf(current) };
+  for (const key of SETTING_KEYS) if (Number.isFinite(patch?.[key])) next[key] = patch[key];
+  const swatches = { ...(state.swatches || {}) };
+  if (current.custom) {
+    const name = text(patch?.name) || current.name;
+    if (name === current.name && sameSettings(next, current)) return state;
+    swatches[current.id] = { patternId: current.patternId, name, ...next };
+  } else {
+    if (sameSettings(next, current)) return state;
+    if (sameSettings(next, DEFAULT_SETTINGS)) delete swatches[current.id];
+    else swatches[current.id] = { patternId: current.id, ...next };
+  }
+  return { ...state, swatches };
+}
+
+// A new custom swatch starting from the source's current settings, so changing
+// it never touches the original's users. Default name: "<base> copy", then
+// "<base> copy 2", "copy 3" while taken.
+export function duplicateSwatch(state, swatchId, name = '') {
+  const source = swatchOf(state, swatchId);
+  if (!source) return { state, swatchId: null };
+  const swatches = { ...(state.swatches || {}) };
+  const id = freshSwatchId(swatches);
+  let label = text(name);
+  if (!label) {
+    const taken = new Set(customSwatches(state).map(entry => entry.name));
+    const base = source.custom ? source.name : source.patternId;
+    label = `${base} copy`;
+    for (let n = 2; taken.has(label); n += 1) label = `${base} copy ${n}`;
+  }
+  swatches[id] = { patternId: source.patternId, name: label, ...settingsOf(source) };
+  return { state: { ...state, swatches }, swatchId: id };
+}
+
+// How many layers and strips use a swatch, counted across every grouping.
+export function swatchUsage(state, swatchId) {
+  let layers = 0;
+  let strips = 0;
+  for (const grouping of state?.groupings || []) {
+    layers += allLayers(grouping.layers).filter(layer => layer.look?.swatchId === swatchId).length;
+    strips += Object.values(grouping.stripLooks || {}).filter(look => look?.swatchId === swatchId).length;
+  }
+  return { layers, strips };
+}
+
+// Remove a custom swatch: whoever used it falls back to its pattern's built-in
+// swatch. For a built-in, removing its override resets it to the defaults.
+export function removeSwatch(state, swatchId) {
+  const current = swatchOf(state, swatchId);
+  if (!current) return state;
+  const { [current.id]: _gone, ...swatches } = state.swatches || {};
+  if (!current.custom) return state.swatches?.[current.id] ? { ...state, swatches } : state;
+  const repoint = look => (look?.swatchId === current.id ? { swatchId: current.patternId } : look);
+  return { ...state, swatches, groupings: state.groupings.map(grouping => mapGroupingLooks(grouping, repoint)) };
+}
+
+// A look as a layer or strip stores it. Accepts null, a swatch id, `{ swatchId }`
+// or the old `{ patternId, speed?, brightness?, hueShift? }`; with the old shape
+// any setting that differs is applied to that swatch, so the old sliders become
+// global edits. Returns { state, look } (look null to clear), or null when the
+// input names no swatch.
+function coerceLook(state, look) {
+  if (look == null) return { state, look: null };
+  let id = '';
+  let patch = null;
+  if (typeof look === 'string') id = text(look);
+  else if (typeof look === 'object') {
+    if (text(look.swatchId)) id = text(look.swatchId);
+    else if (text(look.patternId)) {
+      id = text(look.patternId);
+      patch = Object.fromEntries(SETTING_KEYS.filter(key => Number.isFinite(look[key])).map(key => [key, look[key]]));
+    }
+  }
+  if (!swatchOf(state, id)) return null;
+  return { state: patch ? updateSwatch(state, id, patch) : state, look: { swatchId: id } };
+}
+
+// The swatch a stored look points at, with its current settings: the full look
+// the preview and the card compile read. Null when it names nothing.
+export function resolveLook(state, look) {
+  const id = typeof look === 'string' ? text(look) : text(look?.swatchId);
+  const swatch = id ? swatchOf(state, id) : null;
+  if (!swatch) return null;
+  return { swatchId: swatch.id, patternId: swatch.patternId, speed: swatch.speed, brightness: swatch.brightness, hueShift: swatch.hueShift };
+}
+
+// A copy of a grouping in which every layer look and strip look is resolved.
+export function resolveGrouping(state, grouping) {
+  if (!grouping) return grouping;
+  return mapGroupingLooks(grouping, look => resolveLook(state, look));
+}
+
+export const resolvedActiveGrouping = state => resolveGrouping(state, activeGrouping(state));
+
 export function setLayerLook(state, groupingId, layerId, look) {
-  const clean = look == null ? null : normalizeLook(look);
-  if (look != null && !clean) return state;
-  return withGrouping(state, groupingId, grouping => ({
-    ...grouping,
-    layers: updateLayer(grouping.layers, layerId, layer => ({ ...layer, look: clean, mirrorOf: clean ? null : layer.mirrorOf })),
+  const coerced = coerceLook(state, look);
+  const grouping = state.groupings.find(item => item.id === groupingId);
+  if (!coerced || !grouping || !findLayer(grouping, layerId)) return state;
+  const clean = coerced.look;
+  return withGrouping(coerced.state, groupingId, item => ({
+    ...item,
+    layers: updateLayer(item.layers, layerId, layer => ({ ...layer, look: clean, mirrorOf: clean ? null : layer.mirrorOf })),
   }));
 }
 
@@ -438,9 +699,10 @@ export function setLayerLook(state, groupingId, layerId, look) {
 // layer and for one in no layer. An invalid look hands back the same state.
 export function setStripLook(state, groupingId, stripId, look) {
   if (typeof stripId !== 'string' || !stripId) return state;
-  const clean = look == null ? null : normalizeLook(look);
-  if (look != null && !clean) return state;
-  return withGrouping(state, groupingId, grouping => {
+  const coerced = coerceLook(state, look);
+  if (!coerced || !hasGrouping(state, groupingId)) return state;
+  const clean = coerced.look;
+  return withGrouping(coerced.state, groupingId, grouping => {
     const current = grouping.stripLooks || {};
     if (!clean) {
       if (!current[stripId]) return grouping.stripLooks ? grouping : { ...grouping, stripLooks: {} };
@@ -452,6 +714,18 @@ export function setStripLook(state, groupingId, stripId, look) {
 }
 
 export const stripLookOf = (grouping, stripId) => grouping?.stripLooks?.[stripId] || null;
+
+// A look the preview and compile can read: it needs `patternId` and the three
+// settings. A resolved look has them all; one that only names its swatch is read
+// as that pattern with default settings (the swatch id of a built-in IS the
+// pattern id). Callers should pass `resolveGrouping` output; this only keeps an
+// unresolved one from breaking a player.
+export function lookWithPattern(look) {
+  if (!look) return null;
+  if (look.patternId) return look;
+  if (!look.swatchId) return null;
+  return { ...look, patternId: look.swatchId, ...settingsOf(look) };
+}
 
 // The layer's own pattern is in charge: it has one, and it is switched on.
 export const playsOwnLook = layer => Boolean(layer?.look) && layer.lookOn !== false;
@@ -603,7 +877,7 @@ export function groupingLines(grouping) {
       if (source) { mirrors.push({ layer, stripIds: stripIdsIn(layer), source, sourceStripIds: stripIdsIn(source) }); return; }
     } else {
       for (const node of layer.children) {
-        if (isStrip(node) && ownLook(node.stripId)) strips.push({ stripId: node.stripId, look: { ...ownLook(node.stripId) }, placed: true });
+        if (isStrip(node) && ownLook(node.stripId)) strips.push({ stripId: node.stripId, look: { ...lookWithPattern(ownLook(node.stripId)) }, placed: true });
       }
     }
     if (isRoot || playsOwnLook(layer)) players.push({ layer, stripIds: playerLine(layer) });
@@ -612,7 +886,7 @@ export function groupingLines(grouping) {
   for (const layer of grouping?.layers || []) walk(layer, true);
   const inLayers = placedStripIds(grouping?.layers || []);
   for (const stripId of Object.keys(stripLooks)) {
-    if (!inLayers.has(stripId)) strips.push({ stripId, look: { ...stripLooks[stripId] }, placed: false });
+    if (!inLayers.has(stripId)) strips.push({ stripId, look: { ...lookWithPattern(stripLooks[stripId]) }, placed: false });
   }
   return { players, mirrors, strips };
 }
@@ -628,7 +902,7 @@ export function compileGroupingMap(grouping, strips) {
   const lines = groupingLines(grouping);
   const players = lines.players.map(({ layer, stripIds }) => {
     const runs = runsOf(stripIds);
-    return { layerId: layer.id, name: layer.name, look: playsOwnLook(layer) ? { ...layer.look } : null, runs, length: total(runs) };
+    return { layerId: layer.id, name: layer.name, look: playsOwnLook(layer) ? { ...lookWithPattern(layer.look) } : null, runs, length: total(runs) };
   }).filter(player => player.length > 0);
   const mirrors = lines.mirrors.map(({ layer, stripIds, source, sourceStripIds }) => {
     const runs = runsOf(stripIds);
@@ -643,10 +917,11 @@ export function compileGroupingMap(grouping, strips) {
 
 // ---- saving in the project
 
-// A record that carries no choice: one grouping, no layers, no strip looks. Its
+// A record that carries no choice: one grouping, no layers, no strip looks, no swatch settings. Its
 // name and `seeded` flag do not count. Such a record is never stored in the
 // project, so a project that never used layers saves exactly as it did before.
 export function groupingsAreEmpty(state) {
+  if (Object.keys(state?.swatches || {}).length) return false;
   const list = state?.groupings;
   if (!Array.isArray(list) || list.length !== 1) return !Array.isArray(list) || list.length === 0;
   const [only] = list;

@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createDefaultProject, groupingsLayoutFields, migrateProject } from './projectModel.js';
-import { addLayer, groupingsAreEmpty, groupingsForProject, normalizeGroupings, setStripLook, stripRef } from './groupings.js';
+import { addLayer, groupingsAreEmpty, groupingsForProject, normalizeGroupings, remapGroupingsStripIds, setStripLook, stripRef, updateSwatch } from './groupings.js';
 import { createLayoutHistory, createLayoutState, makeLayoutSnapshot, applyLayoutSnapshot, undoLayout, redoLayout } from '../state/layoutReducer.js';
 
 const strip = (id, pixelCount = 4) => ({ id, name: id, pathData: `M0 0 L${pixelCount} 0`, pixelCount });
@@ -40,6 +40,17 @@ test('an empty record is dropped on load, whatever its name', () => {
   assert.equal(Object.hasOwn(loaded.layout, 'groupings'), false);
   const noise = migrateProject(savedProject({ groupings: 'nonsense' }));
   assert.equal(Object.hasOwn(noise.layout, 'groupings'), false);
+});
+
+test('a record whose only content is a swatch override is a choice and is kept', () => {
+  const strips = [strip('strip-1')];
+  const edited = updateSwatch(normalizeGroupings(null, strips), 'fire', { speed: 2 });
+  assert.equal(groupingsAreEmpty(edited), false);
+  assert.deepEqual(groupingsForProject(edited, strips).swatches, { fire: { patternId: 'fire', speed: 2, brightness: 1, hueShift: 0 } });
+  const loaded = migrateProject(savedProject({ strips, groupings: edited }));
+  assert.deepEqual(loaded.layout.groupings, edited);
+  // Putting the swatch back to its defaults leaves nothing to store again.
+  assert.equal(groupingsAreEmpty(updateSwatch(edited, 'fire', { speed: 1 })), true);
 });
 
 test('two groupings, or one with a layer or a strip look, count as a choice', () => {
@@ -88,7 +99,7 @@ test('renumbered strips keep their layers and strip looks', () => {
     version: 2,
     activeId: 'g1',
     groupings: [{
-      id: 'g1', name: 'Grouping 1', seeded: false,
+      id: 'g1', name: 'By GPIO', seeded: false,
       layers: [{ id: 'l1', name: 'Canopy', mirrorOf: null, look: null, children: [{ stripId: 'art-a' }, { id: 'l2', name: 'Inner', mirrorOf: null, look: null, children: [{ stripId: 'art-b' }] }] }],
       stripLooks: { 'art-b': look('ocean'), 'strip-4': look('fire') },
     }],
@@ -101,7 +112,9 @@ test('renumbered strips keep their layers and strip looks', () => {
   assert.equal(canopy.children[0].stripId, 'strip-5');
   assert.equal(canopy.children[1].children[0].stripId, 'strip-6');
   assert.deepEqual(Object.keys(grouping.stripLooks).sort(), ['strip-4', 'strip-6']);
-  assert.equal(grouping.stripLooks['strip-6'].patternId, 'ocean');
+  // The version 2 looks moved onto swatches (default settings: the built-in itself).
+  assert.equal(grouping.stripLooks['strip-6'].swatchId, 'ocean');
+  assert.equal(loaded.layout.groupings.version, 3);
 });
 
 test('groupings join the layout snapshot, so undo and redo step through them', () => {
@@ -118,4 +131,11 @@ test('groupings join the layout snapshot, so undo and redo step through them', (
   ({ history, state } = redoLayout(history, state));
   assert.deepEqual(state.groupings, record);
   assert.deepEqual(applyLayoutSnapshot(state, makeLayoutSnapshot(state)).groupings, record);
+});
+
+test('remapping strip ids carries the swatches through untouched', () => {
+  const record = { version: 3, activeId: 'g1', swatches: { s1: { patternId: 'fire', name: 'Slow', speed: 0.5, brightness: 1, hueShift: 0 } }, groupings: [{ id: 'g1', layers: [], stripLooks: { a: { swatchId: 's1' } } }] };
+  const mapped = remapGroupingsStripIds(record, new Map([['a', 'strip-1']]));
+  assert.deepEqual(mapped.swatches, record.swatches);
+  assert.deepEqual(Object.keys(mapped.groupings[0].stripLooks), ['strip-1']);
 });

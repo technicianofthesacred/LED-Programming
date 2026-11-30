@@ -123,3 +123,15 @@ the whole lookup table: position k is found by walking the runs.
 - `compileGroupingMap` gains `stripPlayers: [{ stripId, look, count }]`. A strip with a look and no layer is in both `unsorted` and `stripPlayers`.
 - The preview draws each such strip as its own `strip:<id>` segment with the look applied like a layer's, and mirror echoes can point into it.
 - Splitting a strip gives the new half the same look. A new grouping copies `stripLooks`.
+
+## Added: patterns are global swatches (record version 3)
+
+- A pattern's speed, brightness and hue belong to a SWATCH, like a global swatch in Illustrator. A layer or strip look is only `{ swatchId }`.
+- Record: `{ version: 3, activeId, swatches: { [id]: { patternId, name?, speed, brightness, hueShift } }, groupings }`. Defaults are speed 1, brightness 1, hue 0.
+- Built-in swatches are implicit: every pattern id is a swatch id. `swatches[patternId]` exists only while the owner has changed that built-in, and it is removed when the settings return to the defaults.
+- Custom swatches have ids `s1`, `s2`, ... and a name. Each is a named variant of one `patternId`.
+- The rule: edit a swatch and every layer and strip using it changes, in every grouping. Duplicate a swatch to make an independent variant, then point layers at the copy.
+- API: `swatchOf`, `customSwatches`, `updateSwatch`, `duplicateSwatch`, `removeSwatch` (users fall back to the built-in), `swatchUsage`, `resolveLook`, `resolveGrouping`, `resolvedActiveGrouping`.
+- `compileGroupingMap`, `groupingLines` and the preview read full values, so they are given a RESOLVED grouping. An unresolved look is read as its swatch id with default settings.
+- Version 2 records move over on load: default settings point at the built-in; the first different settings become its override; further different settings become custom swatches named "<pattern> 2", "<pattern> 3". A pattern whose defaults are also in use never gets an override, so no layer changes how it plays.
+- A look that names a custom swatch that does not exist is dropped. A record holding only a swatch override still counts as a choice and is saved.

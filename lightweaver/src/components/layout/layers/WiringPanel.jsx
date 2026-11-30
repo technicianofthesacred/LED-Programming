@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { schematicStripColor } from '../shared/gpioColors.js';
 import { usePointerDrag } from './usePointerDrag.js';
 import { wiringTints } from './layerTints.js';
+import { DensitySelect } from './LayerOptions.jsx';
 
 // The Wiring mode of the Layers panel: the physical truth, one group per GPIO
 // pin, strips in the order they are wired. Everything here is a fact about the
@@ -114,12 +115,71 @@ function PixelField({ strip, locked, onCommit, onStep }) {
                 }}/>;
 }
 
+// Double-click a GPIO header: set the LEDs per meter of every strip on that pin
+// at once. A strip that needs its own density gets it from its own options.
+function PinOptions({ pin, strips, actionsRef, locked, onClose, onApplied }) {
+  const dialogRef = useRef(null);
+  const [error, setError] = useState('');
+  const actions = actionsRef?.current || {};
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (dialog && !dialog.open) dialog.showModal();
+    return () => { if (dialog?.open) dialog.close(); };
+  }, []);
+  const densities = strips.map(strip => actions.densityOf?.(strip.id));
+  const mixed = new Set(densities).size > 1;
+  const pixels = strips.reduce((sum, strip) => sum + (Number(strip.pixelCount) || 0), 0);
+  const apply = value => {
+    const live = actionsRef?.current || {};
+    if (live.setDensityMany) { setError(live.setDensityMany(strips.map(strip => strip.id), value) || ''); onApplied(); return; }
+    let firstError = '';
+    const handled = new Set();
+    // A divided strip shares one density, so it is applied once. Those go first:
+    // they write the density table whole, which would undo a plain strip set before them.
+    const ordered = [...strips].sort((a, b) => (live.densityScope?.(a.id) ? 0 : 1) - (live.densityScope?.(b.id) ? 0 : 1));
+    for (const strip of ordered) {
+      const scope = live.densityScope?.(strip.id) || '';
+      if (scope) { if (handled.has(scope)) continue; handled.add(scope); }
+      const message = live.setDensity?.(strip.id, value);
+      if (message && !firstError) firstError = message;
+    }
+    setError(firstError);
+    onApplied();
+  };
+  return (
+    <dialog ref={dialogRef} className="lopt" data-testid="pin-options-dialog" aria-labelledby="pin-options-title"
+            onClose={onClose} onCancel={() => { /* Escape closes it; the close event follows. */ }}
+            onClick={event => { if (event.target === dialogRef.current) dialogRef.current.close(); }}>
+      <div className="lopt-card">
+        <h2 id="pin-options-title" className="lopt-title">GPIO {pin} options</h2>
+        <div className="lopt-grid">
+          <span className="lopt-label">On this GPIO</span>
+          <span data-testid="pin-options-summary">{strips.length === 1 ? '1 strip' : `${strips.length} strips`}, {pixels} pixels</span>
+
+          <label className="lopt-label" htmlFor="pin-density">LEDs per meter</label>
+          <span className="lopt-density">
+            <DensitySelect id="pin-density" testId="pin-density" label={`LEDs per meter for GPIO ${pin}`} actions={actions}
+              value={densities[0]} mixed={mixed} disabled={locked} onChange={apply}/>
+            <span className="lopt-help">Sets every strip on this GPIO. Double-click one strip to give it a different density.</span>
+          </span>
+        </div>
+        {locked && <p className="lopt-locked" data-testid="pin-options-locked">Wiring is locked. Unlock it to change this.</p>}
+        {error && <p className="lopt-error" role="alert">{error}</p>}
+        <div className="lopt-foot">
+          <button type="button" className="btn primary" data-testid="pin-options-done" onClick={() => dialogRef.current?.close()}>Done</button>
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
 export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSplit, onOpenOptions }) {
   const {
     strips, gpioColors, hidden, setHidden, selStripId, selectedStripIds, selectStrip, toggleStripSel, renameStrip,
   } = state;
   const panelRef = useRef(null);
   const [renaming, setRenaming] = useState(null); // strip id
+  const [pinOptions, setPinOptions] = useState(null); // pin number
   const [message, showMessage] = useTimedMessage();
   // The card actions read the project as it is now; after one runs, ask for a
   // fresh read now and again next frame, since the project state lands later.
@@ -203,7 +263,15 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
     return 'into';
   };
 
-  const stripRow = (strip, order) => {
+  // The density of every strip on a pin, as the card actions report it now.
+  const densityOf = id => actions.densityOf?.(id);
+  const closePinOptions = () => {
+    const pin = pinOptions;
+    setPinOptions(null);
+    window.requestAnimationFrame(() => panelRef.current?.querySelector(`[data-wire-pin-head="${pin}"]`)?.focus());
+  };
+
+  const stripRow = (strip, order, sameDensity = true) => {
     const pin = pinOf.get(strip.id);
     const selected = selectedIds.has(strip.id);
     const isHidden = Boolean(hidden?.[strip.id]);
@@ -239,6 +307,9 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
           ? <NameField value={strip.name} label={`New name for ${strip.name}`}
                        onCommit={name => renameStrip(strip.id, name)} onDone={() => setRenaming(null)}/>
           : <span className="lyr-name" onDoubleClick={event => { event.stopPropagation(); setRenaming(strip.id); }}>{strip.name}</span>}
+        {!sameDensity && densityOf(strip.id) > 0 && (
+          <span className="lyr-wire-dens" data-testid={`wire-density-${strip.id}`} title="LEDs per meter">{densityOf(strip.id)}/m</span>
+        )}
         <button type="button" className="lyr-icon lyr-wire-rev" data-no-drag tabIndex={-1} data-testid={`wire-reverse-${strip.id}`}
                 aria-label={`Reverse ${strip.name}`} aria-pressed={flip.flipped} disabled={reverseOff}
                 title={flip.reason || (locked ? 'Wiring is locked' : flip.flipped ? 'Reversed: fed from the far end. Press to undo.' : 'Reverse the direction of this strip')}
@@ -254,9 +325,13 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
     const ids = group.strips.map(strip => strip.id);
     const allHidden = ids.every(id => hidden?.[id]);
     const pixels = group.strips.reduce((sum, strip) => sum + (Number(strip.pixelCount) || 0), 0);
+    const densities = group.strips.map(strip => densityOf(strip.id));
+    const sameDensity = new Set(densities).size === 1;
     return (
       <div key={`pin-${pin}`} className="lyr-wire-group" role="group" aria-label={`GPIO ${pin}`}>
-        <div className="lyr-row lyr-wire-head" data-testid={`wire-pin-${pin}`} data-wire-pin-head={pin} data-drop={headMark(pin)}>
+        <div className="lyr-row lyr-wire-head" data-testid={`wire-pin-${pin}`} data-wire-pin-head={pin} data-drop={headMark(pin)}
+             tabIndex={-1} title={`GPIO ${pin}. Double-click for options.`}
+             onDoubleClick={event => { if (!event.target.closest('button, input, select')) setPinOptions(pin); }}>
           <button type="button" className="lyr-eye" data-no-drag tabIndex={-1} data-testid={`wire-pin-eye-${pin}`}
                   aria-label={`${allHidden ? 'Show' : 'Hide'} everything on GPIO ${pin}`} title={allHidden ? 'Show every strip on this pin' : 'Hide every strip on this pin'}
                   onClick={() => setHidden(current => { const next = { ...current }; for (const id of ids) next[id] = !allHidden; return next; })}>
@@ -264,9 +339,12 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
           </button>
           <span className="lyr-tab" style={{ background: schematicStripColor(group.strips[0], gpioColors) }} title={`GPIO ${pin}`} aria-hidden="true">{pin}</span>
           <span className="lyr-name lyr-layer-name">GPIO {pin}</span>
+          {sameDensity && densities[0] > 0 && (
+            <span className="lyr-wire-dens" data-testid={`wire-pin-density-${pin}`} title="LEDs per meter">{densities[0]}/m</span>
+          )}
           <span className="lyr-wire-total" title="Pixels on this pin" data-testid={`wire-pin-total-${pin}`}>{pixels}</span>
         </div>
-        {group.strips.map((strip, index) => stripRow(strip, index + 1))}
+        {group.strips.map((strip, index) => stripRow(strip, index + 1, sameDensity))}
       </div>
     );
   };
@@ -326,6 +404,13 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
           {locked ? 'Unlock wiring' : 'Lock wiring'}
         </button>
       </div>
+
+      {pinOptions != null && (() => {
+        const group = groups.find(item => item.output.pin === pinOptions);
+        return group
+          ? <PinOptions pin={pinOptions} strips={group.strips} actionsRef={actionsRef} locked={locked} onClose={closePinOptions} onApplied={refresh}/>
+          : null;
+      })()}
 
       {drag && <div className={`lyr-ghost${drag.allowed ? '' : ' is-blocked'}`} style={{ left: drag.x, top: drag.y }} aria-hidden="true">{drag.label}</div>}
     </section>

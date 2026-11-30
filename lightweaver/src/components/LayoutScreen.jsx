@@ -661,9 +661,38 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
     </div>
   );
 
+  // The side panel's width, dragged from its left edge like an Illustrator dock.
+  const [sideWidth, setSideWidth] = useState(() => {
+    try { const v = Number(window.localStorage.getItem('lw_layout_side_w')); return v >= 280 && v <= 720 ? v : 0; } catch { return 0; }
+  });
+  const saveSideWidth = value => {
+    setSideWidth(value);
+    try { value ? window.localStorage.setItem('lw_layout_side_w', String(value)) : window.localStorage.removeItem('lw_layout_side_w'); } catch { /* Kept for this visit. */ }
+  };
+  const startSideResize = event => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    const handle = event.currentTarget;
+    const right = handle.parentElement.getBoundingClientRect().right;
+    const limit = Math.max(280, Math.min(720, window.innerWidth - 360));
+    handle.setPointerCapture?.(event.pointerId);
+    let latest = 0;
+    const move = e => { latest = Math.round(Math.max(280, Math.min(limit, right - e.clientX))); setSideWidth(latest); };
+    const up = () => {
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', up);
+      handle.removeEventListener('pointercancel', up);
+      if (latest) saveSideWidth(latest);
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', up);
+    handle.addEventListener('pointercancel', up);
+  };
+
   return (
     <div className="screen">
-      <div className={`la mode-${mode}${installerSetup ? ' installer-setup' : ''}${inspectorCollapsed ? ' inspector-collapsed' : ''}${specsOpen ? ' specs-open' : ''}`}>
+      <div className={`la mode-${mode}${installerSetup ? ' installer-setup' : ''}${inspectorCollapsed ? ' inspector-collapsed' : ''}${specsOpen ? ' specs-open' : ''}`}
+           style={!phone && sideWidth ? { '--la-side-w': `${sideWidth}px` } : undefined}>
 
         <input ref={fileRef} type="file" accept=".svg" hidden onChange={handleFile}/>
 
@@ -774,6 +803,9 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
 
       {/* ── Right panel (mockup .side) ─────────────────────────────── */}
       <aside className={`side${inspectorCollapsed ? ' is-collapsed' : ''}`}>
+        {!phone && <div className="la-side-resize" data-testid="layout-side-resize" role="separator" aria-orientation="vertical"
+             aria-label="Resize the side panel" title="Drag to resize. Double-click to reset."
+             onPointerDown={startSideResize} onDoubleClick={() => saveSideWidth(0)}/>}
         {!phone && sideSwitch}
         {!phone && layersAvailable && detailsPressed && (
           <div className="pnl-bar la-details-bar" data-testid="layout-details-bar">

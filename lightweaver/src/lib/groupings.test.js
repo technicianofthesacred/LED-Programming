@@ -4,6 +4,7 @@ import {
   activeGrouping, addGrouping, addLayer, canMirror, canMoveNodes, compileGroupingMap, findLayer, flattenGrouping, groupingLines,
   insertStripAfter, layerRef, mirrorChoices, mirrorSource, moveNodes, normalizeGroupings, parentOf, parseRef, removeGrouping,
   removeLayer, renameLayer, seedGrouping, selectGrouping, setLayerLook, setLayerMirror, setStripLook, stripIdsIn, stripLookOf, stripRef, unsortedStripIds,
+  addBlankGrouping, customSwatches, duplicateLayer, duplicateSwatch, groupingsAreEmpty, removeSwatch, resolveGrouping, resolveLook, resolvedActiveGrouping, swatchOf, swatchUsage, updateSwatch,
 } from './groupings.js';
 import { applyGroupingToPreviewSegments } from './groupingPreview.js';
 
@@ -14,6 +15,11 @@ const grouping = state => activeGrouping(state);
 const pick = nodes => nodes.map(node => (node.stripId ? node.stripId : [node.name, pick(node.children)]));
 const shape = state => pick(grouping(state).layers);
 const look = patternId => ({ patternId, speed: 2, brightness: 0.5, hueShift: 10 });
+// What a layer stores after setLayerLook(look(x)), and what resolving it gives.
+const stored = patternId => ({ swatchId: patternId });
+const resolved = patternId => ({ swatchId: patternId, ...look(patternId) });
+// The active grouping with every look resolved: what compile and preview read.
+const rg = state => resolveGrouping(state, grouping(state));
 
 // Builds: Top[ a, Mid[ b, Deep[ c ] ] ], and d unsorted.
 function nested() {
@@ -34,7 +40,7 @@ test('refs round trip', () => {
 });
 
 test('normalize: always one grouping, no duplicate strips, no dead strips, empty layers kept', () => {
-  assert.deepEqual(fresh(), { version: 2, activeId: 'g1', groupings: [{ id: 'g1', name: 'Grouping 1', seeded: false, layers: [], stripLooks: {} }] });
+  assert.deepEqual(fresh(), { version: 3, activeId: 'g1', swatches: {}, groupings: [{ id: 'g1', name: 'By GPIO', seeded: false, layers: [], stripLooks: {} }] });
   const messy = normalizeGroupings({ activeId: 'nope', groupings: [{ id: 'g1', seeded: true, layers: [
     { id: 'l1', name: 'One', children: [{ stripId: 'a' }, { stripId: 'gone' }, { id: 'l2', name: 'Inner', children: [{ stripId: 'a' }, { stripId: 'b' }] }] },
     { id: 'l3', children: [{ stripId: 'b' }] },
@@ -62,9 +68,9 @@ test('normalize: looks are checked, numbers default', () => {
     { id: 'l2', look: { patternId: '  ', speed: 3 }, children: [] },
     { id: 'l3', look: { patternId: 'x', speed: NaN, brightness: 0.4, hueShift: 'a' }, children: [] },
   ] }] });
-  assert.deepEqual(grouping(state).layers.map(layer => layer.look), [
-    { patternId: 'fire', speed: 1, brightness: 1, hueShift: 0 }, null, { patternId: 'x', speed: 1, brightness: 0.4, hueShift: 0 },
-  ]);
+  // Version 2 settings move onto swatches: defaults stay the built-in, the rest become its override.
+  assert.deepEqual(grouping(state).layers.map(layer => layer.look), [{ swatchId: 'fire' }, null, { swatchId: 'x' }]);
+  assert.deepEqual(state.swatches, { x: { patternId: 'x', speed: 1, brightness: 0.4, hueShift: 0 } });
 });
 
 test('normalize: version 1 folders become root layers and the divider is ignored', () => {
@@ -72,7 +78,7 @@ test('normalize: version 1 folders become root layers and the divider is ignored
     { id: 'g1', name: 'Rings', folders: [{ id: 'f1', name: 'Centre', mirrorAt: 1, stripIds: ['c', 'a'] }, { id: 'f2', name: 'Edge', mirrorAt: null, stripIds: ['a', 'b'] }] },
     { id: 'g2', name: 'Other', folders: [{ id: 'f1', stripIds: ['d'] }] },
   ] }, strips);
-  assert.equal(state.version, 2);
+  assert.equal(state.version, 3);
   assert.deepEqual(state.groupings[0].layers.map(layer => [layer.name, layer.mirrorOf, layer.look]), [['Centre', null, null], ['Edge', null, null]]);
   assert.deepEqual(shape({ ...state, activeId: 'g1' }), [['Centre', ['c', 'a']], ['Edge', ['b']]]);
   const ids = state.groupings.flatMap(item => item.layers.map(layer => layer.id));
@@ -237,11 +243,11 @@ test('look and mirror exclude each other', () => {
   const a = addLayer(fresh(), 'g1', { name: 'A', refs: [stripRef('a')] });
   const b = addLayer(a.state, 'g1', { name: 'B', refs: [stripRef('b')] });
   let state = setLayerLook(b.state, 'g1', b.layerId, look('fire'));
-  assert.deepEqual(findLayer(grouping(state), b.layerId).look, look('fire'));
+  assert.deepEqual(findLayer(grouping(state), b.layerId).look, stored('fire'));
   state = setLayerMirror(state, 'g1', b.layerId, a.layerId);
   assert.deepEqual([findLayer(grouping(state), b.layerId).look, findLayer(grouping(state), b.layerId).mirrorOf], [null, a.layerId]);
   state = setLayerLook(state, 'g1', b.layerId, look('ocean'));
-  assert.deepEqual([findLayer(grouping(state), b.layerId).look.patternId, findLayer(grouping(state), b.layerId).mirrorOf], ['ocean', null]);
+  assert.deepEqual([findLayer(grouping(state), b.layerId).look.swatchId, findLayer(grouping(state), b.layerId).mirrorOf], ['ocean', null]);
   assert.equal(findLayer(grouping(setLayerLook(state, 'g1', b.layerId, null)), b.layerId).look, null);
   assert.equal(setLayerLook(state, 'g1', b.layerId, { patternId: '' }), state);
 });
@@ -271,7 +277,7 @@ test('addGrouping copies the tree with fresh ids and remapped mirror links; grou
   assert.equal(selectGrouping(edited, 'g1').activeId, 'g1');
   assert.equal(selectGrouping(edited, 'zzz'), edited);
   assert.equal(removeGrouping(removeGrouping(edited, 'g2'), 'g1').groupings.length, 1);
-  assert.equal(addGrouping(copy).groupings[2].name, 'Grouping 3');
+  assert.equal(addGrouping(copy).groupings[2].name, 'Arrangement 3');
 });
 
 test('insertStripAfter keeps the split half beside its strip, in every grouping that has it', () => {
@@ -322,14 +328,14 @@ test('compile: a root layer with a sublayer is one line through both', () => {
 test('compile: a sublayer with its own look is its own player and the parent line skips it', () => {
   const { state, top, mid, deep } = nested();
   const withLook = setLayerLook(state, 'g1', deep, look('fire'));
-  const map = compileGroupingMap(grouping(withLook), strips);
+  const map = compileGroupingMap(rg(withLook), strips);
   assert.deepEqual(map.players.map(player => [player.layerId, player.length, player.runs.map(run => run.stripId)]), [
     [top, 5, ['a', 'b']], [deep, 4, ['c']],
   ]);
-  assert.deepEqual(map.players[1].look, look('fire'));
+  assert.deepEqual(map.players[1].look, resolved('fire'));
   assert.equal(map.players[0].look, null);
   // A look on the middle layer takes both b and c with it.
-  const mid2 = compileGroupingMap(grouping(setLayerLook(state, 'g1', mid, look('ocean'))), strips);
+  const mid2 = compileGroupingMap(rg(setLayerLook(state, 'g1', mid, look('ocean'))), strips);
   assert.deepEqual(mid2.players.map(player => [player.layerId, player.runs.map(run => run.stripId)]), [[top, ['a']], [mid, ['b', 'c']]]);
 });
 
@@ -394,15 +400,15 @@ test('preview: a look overrides the pattern, speed, brightness, visual look and 
   const { state, layerId } = addLayer(fresh(), 'g1', { name: 'Lit', refs: [stripRef('a'), stripRef('b')] });
   const looked = setLayerLook(state, 'g1', layerId, look('ocean'));
   const palettes = [];
-  const out = applyGroupingToPreviewSegments(makeSegments(), grouping(looked), { paletteForPattern: patternId => { palettes.push(patternId); return ['teal']; } });
+  const out = applyGroupingToPreviewSegments(makeSegments(), rg(looked), { paletteForPattern: patternId => { palettes.push(patternId); return ['teal']; } });
   const player = out.find(segment => segment.layerId === layerId);
   assert.deepEqual([player.patternId, player.sourcePatternId, player.speed, player.brightness], ['ocean', 'ocean', 2, 0.5]);
   assert.deepEqual(player.visualLook, { glow: 1, patternId: 'ocean', speed: 2, brightness: 0.5, hueShift: 10 });
   assert.deepEqual(player.palette, ['teal']);
   assert.deepEqual(palettes, ['ocean']);
   // No palette function, or one with no answer: the template palette stays.
-  assert.deepEqual(applyGroupingToPreviewSegments(makeSegments(), grouping(looked)).find(segment => segment.layerId === layerId).palette, ['red']);
-  assert.deepEqual(applyGroupingToPreviewSegments(makeSegments(), grouping(looked), { paletteForPattern: () => null }).find(segment => segment.layerId === layerId).palette, ['red']);
+  assert.deepEqual(applyGroupingToPreviewSegments(makeSegments(), rg(looked)).find(segment => segment.layerId === layerId).palette, ['red']);
+  assert.deepEqual(applyGroupingToPreviewSegments(makeSegments(), rg(looked), { paletteForPattern: () => null }).find(segment => segment.layerId === layerId).palette, ['red']);
 });
 
 test('preview: a mirror layer echoes the segment that renders its source', () => {
@@ -434,7 +440,7 @@ test('preview: a mirror of a nested layer lands inside the bigger player, offset
 
   // When the source is its own player, the echo lands on that player's segment at its own index.
   const lit = setLayerLook(linked, 'g1', mid, look('fire'));
-  const split = applyGroupingToPreviewSegments(makeSegments(), grouping(lit));
+  const split = applyGroupingToPreviewSegments(makeSegments(), rg(lit));
   const midSegment = split.find(segment => segment.layerId === mid);
   assert.deepEqual(ids(split.find(segment => segment.layerId === top)), ['a2', 'a1', 'a0']);
   assert.equal(split.find(segment => segment.layerId === top).echo, undefined);
@@ -452,18 +458,18 @@ test('preview: a mirror pixel whose source is drawn by no segment is skipped', (
 });
 
 test('a layer effect can be switched off and on without losing it, and a layer duplicates as structure', async () => {
-  const { addLayer, setLayerLook, setLayerLookOn, duplicateLayer, compileGroupingMap, activeGrouping, normalizeGroupings, findLayer, playsOwnLook } = await import('./groupings.js');
+  const { addLayer, setLayerLook, setLayerLookOn, duplicateLayer, compileGroupingMap, activeGrouping, normalizeGroupings, findLayer, playsOwnLook, resolvedActiveGrouping } = await import('./groupings.js');
   const strips = [['a', 3], ['b', 2], ['c', 4]].map(([id, pixelCount]) => ({ id, pixelCount }));
   let state = normalizeGroupings(null, strips);
   const top = addLayer(state, 'g1', { name: 'Tree', refs: ['strip:a', 'strip:b'] });
   const inner = addLayer(top.state, 'g1', { parentId: top.layerId, name: 'Core', refs: ['strip:b'] });
   state = setLayerLook(inner.state, 'g1', inner.layerId, { patternId: 'fire', speed: 0.5 });
-  const lines = () => compileGroupingMap(activeGrouping(state), strips).players.map(player => [player.name, player.runs.map(run => run.stripId), player.look?.patternId ?? null]);
+  const lines = () => compileGroupingMap(resolvedActiveGrouping(state), strips).players.map(player => [player.name, player.runs.map(run => run.stripId), player.look?.patternId ?? null]);
   assert.deepEqual(lines(), [['Tree', ['a'], null], ['Core', ['b'], 'fire']]);
   // Off: the top layer plays it again; the pattern and its speed are still there.
   state = setLayerLookOn(state, 'g1', inner.layerId, false);
   assert.deepEqual(lines(), [['Tree', ['a', 'b'], null]]);
-  assert.equal(findLayer(activeGrouping(state), inner.layerId).look.speed, 0.5);
+  assert.equal(findLayer(resolvedActiveGrouping(state), inner.layerId).look.speed, 0.5);
   assert.equal(playsOwnLook(findLayer(activeGrouping(state), inner.layerId)), false);
   assert.equal(normalizeGroupings(state, strips).groupings[0].layers[0].children.find(node => node.id === inner.layerId).lookOn, false);
   state = setLayerLookOn(state, 'g1', inner.layerId, true);
@@ -473,7 +479,7 @@ test('a layer effect can be switched off and on without losing it, and a layer d
   const roots = activeGrouping(copy.state).layers;
   assert.deepEqual(roots.map(layer => layer.name), ['Tree', 'Tree copy']);
   assert.equal(roots[1].mirrorOf, top.layerId);
-  assert.deepEqual(roots[1].children.map(node => [node.name, node.look?.patternId, node.children.length]), [['Core', 'fire', 0]]);
+  assert.deepEqual(roots[1].children.map(node => [node.name, node.look?.swatchId, node.children.length]), [['Core', 'fire', 0]]);
   assert.notEqual(roots[1].children[0].id, inner.layerId);
   assert.deepEqual(normalizeGroupings(copy.state, strips), copy.state);
 });
@@ -484,7 +490,7 @@ test('normalize: stripLooks keeps valid looks, drops invalid and dead-strip entr
   const state = normalizeGroupings({ groupings: [{ id: 'g1', layers: [], stripLooks: {
     a: { patternId: 'fire' }, b: { patternId: '  ' }, gone: look('ocean'), c: 'nope',
   } }] }, strips);
-  assert.deepEqual(grouping(state).stripLooks, { a: { patternId: 'fire', speed: 1, brightness: 1, hueShift: 0 } });
+  assert.deepEqual(grouping(state).stripLooks, { a: { swatchId: 'fire' } });
   // Without a strip list nothing can be called dead.
   assert.deepEqual(Object.keys(grouping(normalizeGroupings({ groupings: [{ id: 'g1', stripLooks: { gone: look('x') } }] })).stripLooks), ['gone']);
   assert.deepEqual(grouping(normalizeGroupings({ groupings: [{ id: 'g1', stripLooks: [1, 2] }] }, strips)).stripLooks, {});
@@ -496,8 +502,8 @@ test('setStripLook sets, clears, refuses an invalid look; stripLookOf reads it',
   // Works for a strip in a layer and for one in no layer.
   let state = setStripLook(placed.state, 'g1', 'a', look('fire'));
   state = setStripLook(state, 'g1', 'd', look('ocean'));
-  assert.deepEqual(stripLookOf(grouping(state), 'a'), look('fire'));
-  assert.deepEqual(stripLookOf(grouping(state), 'd'), look('ocean'));
+  assert.deepEqual(stripLookOf(grouping(state), 'a'), stored('fire'));
+  assert.deepEqual(stripLookOf(grouping(state), 'd'), stored('ocean'));
   assert.equal(stripLookOf(grouping(state), 'b'), null);
   assert.equal(stripLookOf(null, 'a'), null);
   // The original state was not touched.
@@ -520,16 +526,16 @@ test('addGrouping copies stripLooks independently; insertStripAfter gives the ne
   assert.deepEqual(copy.groupings[1].stripLooks, copy.groupings[0].stripLooks);
   assert.notEqual(copy.groupings[1].stripLooks.b, copy.groupings[0].stripLooks.b);
   const edited = setStripLook(copy, 'g2', 'b', look('plasma'));
-  assert.equal(stripLookOf(edited.groupings[0], 'b').patternId, 'fire');
-  assert.equal(stripLookOf(edited.groupings[1], 'b').patternId, 'plasma');
+  assert.equal(stripLookOf(edited.groupings[0], 'b').swatchId, 'fire');
+  assert.equal(stripLookOf(edited.groupings[1], 'b').swatchId, 'plasma');
   // Split b: the new half beside it plays the same pattern, in every grouping that had one.
   const split = insertStripAfter(copy, 'b', 'b2');
-  assert.deepEqual(stripLookOf(split.groupings[0], 'b2'), look('fire'));
-  assert.deepEqual(stripLookOf(split.groupings[1], 'b2'), look('fire'));
+  assert.deepEqual(stripLookOf(split.groupings[0], 'b2'), stored('fire'));
+  assert.deepEqual(stripLookOf(split.groupings[1], 'b2'), stored('fire'));
   assert.notEqual(split.groupings[0].stripLooks.b2, split.groupings[0].stripLooks.b);
   // An unplaced strip with a look passes it on too, without joining a layer.
   const unplaced = insertStripAfter(copy, 'd', 'd2');
-  assert.deepEqual(stripLookOf(unplaced.groupings[0], 'd2'), look('ocean'));
+  assert.deepEqual(stripLookOf(unplaced.groupings[0], 'd2'), stored('ocean'));
   assert.deepEqual(pick(unplaced.groupings[0].layers), pick(copy.groupings[0].layers));
   // A strip with no look passes nothing.
   assert.equal(stripLookOf(insertStripAfter(copy, 'a', 'a2').groupings[0], 'a2'), null);
@@ -538,16 +544,16 @@ test('addGrouping copies stripLooks independently; insertStripAfter gives the ne
 test('compile: a strip with its own look leaves the layer line and becomes a strip player', () => {
   const layer = addLayer(fresh(), 'g1', { name: 'Row', refs: [stripRef('a'), stripRef('b'), stripRef('c')] });
   const state = setStripLook(layer.state, 'g1', 'b', look('fire'));
-  const map = compileGroupingMap(grouping(state), strips);
+  const map = compileGroupingMap(rg(state), strips);
   assert.deepEqual(map.players.map(player => [player.layerId, player.runs.map(run => run.stripId), player.length]), [[layer.layerId, ['a', 'c'], 7]]);
-  assert.deepEqual(map.stripPlayers, [{ stripId: 'b', look: look('fire'), count: 2 }]);
+  assert.deepEqual(map.stripPlayers, [{ stripId: 'b', look: resolved('fire'), count: 2 }]);
   assert.deepEqual(map.unsorted, ['d']);
   // The lines API says where it plays.
-  assert.deepEqual(groupingLines(grouping(state)).strips, [{ stripId: 'b', look: look('fire'), placed: true }]);
+  assert.deepEqual(groupingLines(rg(state)).strips, [{ stripId: 'b', look: resolved('fire'), placed: true }]);
   // No own looks: nothing changes.
   assert.deepEqual(compileGroupingMap(grouping(layer.state), strips).stripPlayers, []);
   // Zero pixels and unknown strips are skipped.
-  assert.deepEqual(compileGroupingMap(grouping(state), [{ id: 'a', pixelCount: 3 }, { id: 'b', pixelCount: 0 }]).stripPlayers, []);
+  assert.deepEqual(compileGroupingMap(rg(state), [{ id: 'a', pixelCount: 3 }, { id: 'b', pixelCount: 0 }]).stripPlayers, []);
 });
 
 test('compile: inside a mirror layer a strip look is ignored, and the source line still has every strip', () => {
@@ -555,7 +561,7 @@ test('compile: inside a mirror layer a strip look is ignored, and the source lin
   const wing = addLayer(core.state, 'g1', { name: 'Wing', refs: [stripRef('c'), stripRef('d')] });
   const linked = setLayerMirror(wing.state, 'g1', wing.layerId, core.layerId);
   const state = setStripLook(setStripLook(linked, 'g1', 'c', look('fire')), 'g1', 'b', look('ocean'));
-  const map = compileGroupingMap(grouping(state), strips);
+  const map = compileGroupingMap(rg(state), strips);
   // c is inside the mirror: not a strip player. b is inside the source: it plays its own look.
   assert.deepEqual(map.stripPlayers.map(entry => entry.stripId), ['b']);
   assert.deepEqual(map.mirrors[0].runs.map(run => run.stripId), ['c', 'd']);
@@ -566,18 +572,18 @@ test('compile: inside a mirror layer a strip look is ignored, and the source lin
 
 test('compile: a strip with a look and no layer is a strip player and still unsorted', () => {
   const state = setStripLook(fresh(), 'g1', 'd', look('ocean'));
-  const map = compileGroupingMap(grouping(state), strips);
-  assert.deepEqual(map.stripPlayers, [{ stripId: 'd', look: look('ocean'), count: 1 }]);
+  const map = compileGroupingMap(rg(state), strips);
+  assert.deepEqual(map.stripPlayers, [{ stripId: 'd', look: resolved('ocean'), count: 1 }]);
   assert.deepEqual(map.unsorted, ['a', 'b', 'c', 'd']);
   assert.deepEqual(map.players, []);
-  assert.deepEqual(groupingLines(grouping(state)).strips, [{ stripId: 'd', look: look('ocean'), placed: false }]);
+  assert.deepEqual(groupingLines(rg(state)).strips, [{ stripId: 'd', look: resolved('ocean'), placed: false }]);
 });
 
 test('preview: a placed strip with its own look gets its own segment and the layer skips it', () => {
   const layer = addLayer(fresh(), 'g1', { name: 'Row', refs: [stripRef('a'), stripRef('b'), stripRef('c')] });
   const state = setStripLook(layer.state, 'g1', 'b', look('ocean'));
   const palettes = [];
-  const out = applyGroupingToPreviewSegments(makeSegments(), grouping(state), { paletteForPattern: patternId => { palettes.push(patternId); return ['teal']; } });
+  const out = applyGroupingToPreviewSegments(makeSegments(), rg(state), { paletteForPattern: patternId => { palettes.push(patternId); return ['teal']; } });
   assert.deepEqual(out.map(segment => segment.id), ['sd', `layer:${layer.layerId}`, 'strip:b']);
   assert.deepEqual(ids(out[1]), ['a2', 'a1', 'a0', 'c0', 'c1', 'c2', 'c3']);
   const own = out[2];
@@ -629,4 +635,269 @@ test('preview: a mirror of a layer holding a strip with its own look echoes into
     { stripId: 'a', sourceLed: 0, ledIndex: 3 },
   ]);
   assert.deepEqual(out[1].echo, [{ stripId: 'd', sourceLed: 0, ledIndex: 1 }]);
+});
+
+// ---- patterns are global swatches (record version 3)
+
+const v2look = (patternId, speed = 1, brightness = 1, hueShift = 0) => ({ patternId, speed, brightness, hueShift });
+const v2record = layers => ({ version: 2, activeId: 'g1', groupings: [{ id: 'g1', layers, stripLooks: {} }] });
+const rawLayer = (id, patternLook, stripId) => ({ id, name: id, mirrorOf: null, look: patternLook, children: [{ stripId }] });
+
+// Two layers, a strip look and a second grouping, all on `fire` (as swatch ids).
+function sharedFire() {
+  const first = addLayer(fresh(), 'g1', { name: 'One', refs: [stripRef('a')] });
+  const second = addLayer(first.state, 'g1', { name: 'Two', refs: [stripRef('b')] });
+  let state = setLayerLook(second.state, 'g1', first.layerId, 'fire');
+  state = setLayerLook(state, 'g1', second.layerId, 'fire');
+  state = setStripLook(state, 'g1', 'd', 'fire');
+  state = selectGrouping(addGrouping(state, 'Other'), 'g1'); // g2 copies the looks; g1 stays the one in view
+  return { state, one: first.layerId, two: second.layerId };
+}
+
+test('migration: version 2 looks with default settings point at the built-in swatch and store nothing', () => {
+  const state = normalizeGroupings(v2record([rawLayer('l1', v2look('fire'), 'a'), rawLayer('l2', v2look('fire'), 'b')]), strips);
+  assert.equal(state.version, 3);
+  assert.deepEqual(state.swatches, {});
+  assert.deepEqual(grouping(state).layers.map(layer => layer.look), [{ swatchId: 'fire' }, { swatchId: 'fire' }]);
+});
+
+test('migration: the first non-default settings of a pattern become the built-in override', () => {
+  const state = normalizeGroupings(v2record([rawLayer('l1', v2look('fire', 2, 0.5, 10), 'a'), rawLayer('l2', v2look('fire', 2, 0.5, 10), 'b')]), strips);
+  assert.deepEqual(state.swatches, { fire: { patternId: 'fire', speed: 2, brightness: 0.5, hueShift: 10 } });
+  assert.deepEqual(grouping(state).layers.map(layer => layer.look), [{ swatchId: 'fire' }, { swatchId: 'fire' }]);
+  assert.deepEqual(rg(state).layers.map(layer => layer.look), [resolved('fire'), resolved('fire')]);
+});
+
+test('migration: a second different setting for the same pattern becomes a custom swatch and both layers keep their values', () => {
+  const state = normalizeGroupings(v2record([
+    rawLayer('l1', v2look('fire', 2, 0.5, 10), 'a'),
+    rawLayer('l2', v2look('fire', 0.5, 1, 0), 'b'),
+    rawLayer('l3', v2look('fire', 0.5, 1, 0), 'c'),
+  ]), strips);
+  assert.deepEqual(state.swatches.fire, { patternId: 'fire', speed: 2, brightness: 0.5, hueShift: 10 });
+  assert.deepEqual(state.swatches.s1, { patternId: 'fire', name: 'fire 2', speed: 0.5, brightness: 1, hueShift: 0 });
+  assert.deepEqual(grouping(state).layers.map(layer => layer.look.swatchId), ['fire', 's1', 's1']);
+  assert.deepEqual(rg(state).layers.map(layer => [layer.look.patternId, layer.look.speed, layer.look.brightness, layer.look.hueShift]), [
+    ['fire', 2, 0.5, 10], ['fire', 0.5, 1, 0], ['fire', 0.5, 1, 0],
+  ]);
+  // A third kind takes the next free name.
+  const third = normalizeGroupings(v2record([
+    rawLayer('l1', v2look('fire', 2), 'a'), rawLayer('l2', v2look('fire', 3), 'b'), rawLayer('l3', v2look('fire', 4), 'c'),
+  ]), strips);
+  assert.deepEqual(customSwatches(third).map(entry => entry.name), ['fire 2', 'fire 3']);
+});
+
+test('migration: default-looking layers keep playing the defaults when another layer uses non-default settings', () => {
+  // Making the built-in carry speed 2 would silently change the default layer.
+  const state = normalizeGroupings(v2record([rawLayer('l1', v2look('fire'), 'a'), rawLayer('l2', v2look('fire', 2), 'b')]), strips);
+  assert.deepEqual(rg(state).layers.map(layer => layer.look.speed), [1, 2]);
+  assert.equal(state.swatches.fire, undefined);
+});
+
+test('migration: strip looks join the same swatches as layer looks', () => {
+  const raw = v2record([rawLayer('l1', v2look('fire', 2), 'a')]);
+  raw.groupings[0].stripLooks = { b: v2look('fire', 2), c: v2look('fire', 3) };
+  const state = normalizeGroupings(raw, strips);
+  assert.deepEqual(grouping(state).stripLooks, { b: { swatchId: 'fire' }, c: { swatchId: 's1' } });
+  assert.deepEqual(rg(state).stripLooks.c.speed, 3);
+});
+
+test('normalize: a look naming a custom swatch that does not exist is dropped; empty swatch entries and extra keys are dropped', () => {
+  const state = normalizeGroupings({ version: 3, groupings: [{ id: 'g1', layers: [
+    { id: 'l1', look: { swatchId: 's7' }, lookOn: false, children: [] },
+    { id: 'l2', look: { swatchId: 's1', extra: 1 }, children: [] },
+  ], stripLooks: { a: { swatchId: 's9' }, b: { swatchId: 'plasma' } } }],
+  swatches: { s1: { patternId: 'fire', name: 'Slow', speed: 0.5, junk: true }, s2: { patternId: '  ' }, fire: { patternId: 'fire', speed: 1 } } }, strips);
+  assert.deepEqual(grouping(state).layers.map(layer => layer.look), [null, { swatchId: 's1' }]);
+  assert.equal('lookOn' in grouping(state).layers[0], false);
+  assert.deepEqual(grouping(state).stripLooks, { b: { swatchId: 'plasma' } });
+  assert.deepEqual(state.swatches, { s1: { patternId: 'fire', name: 'Slow', speed: 0.5, brightness: 1, hueShift: 0 } });
+  // The effect-off flag survives for a look that resolves.
+  const off = normalizeGroupings({ groupings: [{ id: 'g1', layers: [{ id: 'l1', look: { swatchId: 'fire' }, lookOn: false, children: [] }] }] });
+  assert.equal(grouping(off).layers[0].lookOn, false);
+});
+
+test('updateSwatch on a built-in changes every layer and strip using it, in every grouping', () => {
+  const { state, one } = sharedFire();
+  const edited = updateSwatch(state, 'fire', { speed: 3, hueShift: 40 });
+  for (const item of edited.groupings) {
+    const resolvedGrouping = resolveGrouping(edited, item);
+    assert.deepEqual(resolvedGrouping.stripLooks.d, { swatchId: 'fire', patternId: 'fire', speed: 3, brightness: 1, hueShift: 40 });
+    assert.deepEqual(resolvedGrouping.layers.map(layer => layer.look.speed), [3, 3]);
+  }
+  assert.equal(swatchOf(edited, 'fire').changed, true);
+  assert.deepEqual(swatchUsage(edited, 'fire'), { layers: 4, strips: 2 });
+  // Nothing stored on the users changed.
+  assert.deepEqual(findLayer(edited.groupings[0], one).look, { swatchId: 'fire' });
+  assert.deepEqual(edited.groupings[1].layers.map(layer => layer.look), [{ swatchId: 'fire' }, { swatchId: 'fire' }]);
+});
+
+test('updateSwatch: an override equal to the defaults disappears; no change and unknown custom ids return the same state', () => {
+  const edited = updateSwatch(fresh(), 'fire', { speed: 2 });
+  assert.deepEqual(edited.swatches, { fire: { patternId: 'fire', speed: 2, brightness: 1, hueShift: 0 } });
+  const back = updateSwatch(edited, 'fire', { speed: 1 });
+  assert.deepEqual(back.swatches, {});
+  assert.equal(updateSwatch(back, 'fire', { speed: 1 }), back);
+  assert.equal(updateSwatch(edited, 'fire', { speed: 2 }), edited);
+  assert.equal(updateSwatch(edited, 's4', { speed: 2 }), edited);
+  assert.equal(updateSwatch(edited, 'fire', { speed: 'fast', brightness: NaN }), edited);
+  // A built-in cannot be renamed; a custom swatch can.
+  assert.equal(updateSwatch(edited, 'fire', { name: 'Nope' }), edited);
+  const { state: withCopy, swatchId } = duplicateSwatch(edited, 'fire');
+  assert.equal(swatchOf(updateSwatch(withCopy, swatchId, { name: ' Embers ' }), swatchId).name, 'Embers');
+});
+
+test('duplicateSwatch: a named, independent copy', () => {
+  const { state, one } = sharedFire();
+  const tuned = updateSwatch(state, 'fire', { speed: 2 });
+  const first = duplicateSwatch(tuned, 'fire');
+  assert.equal(first.swatchId, 's1');
+  assert.deepEqual(swatchOf(first.state, 's1'), { id: 's1', patternId: 'fire', name: 'fire copy', speed: 2, brightness: 1, hueShift: 0, custom: true, changed: true });
+  const second = duplicateSwatch(first.state, 'fire');
+  assert.equal(swatchOf(second.state, second.swatchId).name, 'fire copy 2');
+  const third = duplicateSwatch(second.state, 's1');
+  assert.equal(swatchOf(third.state, third.swatchId).name, 'fire copy copy');
+  assert.equal(swatchOf(duplicateSwatch(third.state, 's1', '  Mine ').state, 's4').name, 'Mine');
+  assert.deepEqual(duplicateSwatch(tuned, 's9'), { state: tuned, swatchId: null });
+  // Editing the copy leaves every user of the original alone.
+  const point = setLayerLook(first.state, 'g1', one, first.swatchId);
+  const edited = updateSwatch(point, first.swatchId, { speed: 5, brightness: 0.2 });
+  assert.equal(findLayer(rg(edited), one).look.speed, 5);
+  assert.deepEqual(rg(edited).stripLooks.d, { swatchId: 'fire', patternId: 'fire', speed: 2, brightness: 1, hueShift: 0 });
+  assert.equal(swatchOf(edited, 'fire').speed, 2);
+  assert.deepEqual(customSwatches(second.state).map(entry => entry.id), ['s1', 's2']);
+});
+
+test('removeSwatch: a custom swatch repoints every user to its built-in; a built-in resets to defaults', () => {
+  const { state, one, two } = sharedFire();
+  const { state: withCopy, swatchId } = duplicateSwatch(updateSwatch(state, 'fire', { speed: 2 }), 'fire');
+  let point = setLayerLook(withCopy, 'g1', one, swatchId);
+  point = setStripLook(point, 'g2', 'd', swatchId);
+  assert.deepEqual(swatchUsage(point, swatchId), { layers: 1, strips: 1 });
+  const removed = removeSwatch(point, swatchId);
+  assert.equal(swatchOf(removed, swatchId), null);
+  assert.deepEqual(findLayer(removed.groupings[0], one).look, { swatchId: 'fire' });
+  assert.deepEqual(removed.groupings[1].stripLooks.d, { swatchId: 'fire' });
+  assert.deepEqual(swatchUsage(removed, swatchId), { layers: 0, strips: 0 });
+  assert.equal(findLayer(removed.groupings[0], two).look.swatchId, 'fire');
+  // Built-in: the override goes, users stay.
+  const reset = removeSwatch(removed, 'fire');
+  assert.deepEqual(reset.swatches, {});
+  assert.equal(removeSwatch(reset, 'fire'), reset);
+  assert.equal(removeSwatch(reset, 's9'), reset);
+  assert.equal(rg(reset).layers[0].look.speed, 1);
+});
+
+test('swatchUsage counts layers and strips across every grouping', () => {
+  const { state } = sharedFire();
+  assert.deepEqual(swatchUsage(state, 'fire'), { layers: 4, strips: 2 });
+  assert.deepEqual(swatchUsage(state, 'ocean'), { layers: 0, strips: 0 });
+});
+
+test('setLayerLook / setStripLook: old shape with settings becomes a global edit of that swatch', () => {
+  const { state, one } = sharedFire();
+  const next = setLayerLook(state, 'g1', one, { patternId: 'fire', speed: 4 });
+  assert.deepEqual(next.swatches, { fire: { patternId: 'fire', speed: 4, brightness: 1, hueShift: 0 } });
+  // Everyone using fire follows, including the strip look and the other grouping.
+  assert.equal(resolveGrouping(next, next.groupings[1]).stripLooks.d.speed, 4);
+  assert.equal(rg(next).layers[1].look.speed, 4);
+  // Only the settings that differ are applied; giving the current ones changes nothing else.
+  assert.deepEqual(setLayerLook(next, 'g1', one, { patternId: 'fire', speed: 4 }).swatches, next.swatches);
+  // Without settings it only points.
+  const plain = setStripLook(state, 'g1', 'a', { patternId: 'ocean' });
+  assert.deepEqual(plain.swatches, {});
+  assert.deepEqual(stripLookOf(grouping(plain), 'a'), { swatchId: 'ocean' });
+});
+
+test('setLayerLook / setStripLook accept null, a swatch id string and { swatchId }; unknown ids are refused', () => {
+  const { state, one } = sharedFire();
+  const { state: withCopy, swatchId } = duplicateSwatch(state, 'fire');
+  const byString = setLayerLook(withCopy, 'g1', one, swatchId);
+  assert.deepEqual(findLayer(grouping(byString), one).look, { swatchId });
+  const byObject = setStripLook(byString, 'g1', 'a', { swatchId });
+  assert.deepEqual(stripLookOf(grouping(byObject), 'a'), { swatchId });
+  assert.equal(findLayer(grouping(setLayerLook(byObject, 'g1', one, null)), one).look, null);
+  assert.equal(stripLookOf(grouping(setStripLook(byObject, 'g1', 'a', null)), 'a'), null);
+  assert.equal(setLayerLook(withCopy, 'g1', one, 's9'), withCopy);
+  assert.equal(setLayerLook(withCopy, 'g1', one, { swatchId: 's9' }), withCopy);
+  assert.equal(setStripLook(withCopy, 'g1', 'a', ''), withCopy);
+  assert.equal(setLayerLook(withCopy, 'g1', 'nope', 'fire'), withCopy);
+  assert.equal(setLayerLook(withCopy, 'zzz', one, 'fire'), withCopy);
+});
+
+test('resolveLook and resolvedActiveGrouping give full values; a look that does not resolve is dropped', () => {
+  const { state, one } = sharedFire();
+  const tuned = updateSwatch(state, 'fire', { brightness: 0.4 });
+  assert.deepEqual(resolveLook(tuned, { swatchId: 'fire' }), { swatchId: 'fire', patternId: 'fire', speed: 1, brightness: 0.4, hueShift: 0 });
+  assert.deepEqual(resolveLook(tuned, 'fire'), resolveLook(tuned, { swatchId: 'fire' }));
+  assert.equal(resolveLook(tuned, null), null);
+  assert.equal(resolveLook(tuned, { swatchId: 's3' }), null);
+  assert.equal(findLayer(resolvedActiveGrouping(tuned), one).look.brightness, 0.4);
+  // The stored grouping is untouched.
+  assert.deepEqual(findLayer(grouping(tuned), one).look, { swatchId: 'fire' });
+  const dead = { ...tuned, groupings: [{ ...tuned.groupings[0], layers: [{ ...tuned.groupings[0].layers[0], look: { swatchId: 's3' }, lookOn: false }], stripLooks: { d: { swatchId: 's3' } } }] };
+  const out = resolveGrouping(dead, dead.groupings[0]);
+  assert.equal(out.layers[0].look, null);
+  assert.equal('lookOn' in out.layers[0], false);
+  assert.deepEqual(out.stripLooks, {});
+});
+
+test('compile and lines tolerate an unresolved look: it counts as a look and its pattern is the swatch id', () => {
+  const layer = addLayer(fresh(), 'g1', { name: 'Row', refs: [stripRef('a'), stripRef('b')] });
+  const state = setStripLook(setLayerLook(layer.state, 'g1', layer.layerId, 'fire'), 'g1', 'b', 'ocean');
+  const map = compileGroupingMap(grouping(state), strips);
+  assert.deepEqual(map.players[0].look, { swatchId: 'fire', patternId: 'fire', speed: 1, brightness: 1, hueShift: 0 });
+  assert.deepEqual(map.players[0].runs.map(run => run.stripId), ['a']);
+  assert.deepEqual(map.stripPlayers.map(entry => [entry.stripId, entry.look.patternId]), [['b', 'ocean']]);
+});
+
+test('preview: a layer pointing at a custom swatch renders with that swatch\'s pattern, speed and brightness', () => {
+  const layer = addLayer(fresh(), 'g1', { name: 'Lit', refs: [stripRef('a'), stripRef('b')] });
+  let state = duplicateSwatch(updateSwatch(layer.state, 'ocean', { speed: 9 }), 'ocean', 'Slow ocean');
+  const id = state.swatchId;
+  state = updateSwatch(state.state, id, { speed: 0.25, brightness: 0.3 });
+  state = setLayerLook(state, 'g1', layer.layerId, id);
+  const asked = [];
+  const out = applyGroupingToPreviewSegments(makeSegments(), resolvedActiveGrouping(state), { paletteForPattern: patternId => { asked.push(patternId); return ['teal']; } });
+  const player = out.find(segment => segment.layerId === layer.layerId);
+  assert.deepEqual([player.patternId, player.sourcePatternId, player.speed, player.brightness], ['ocean', 'ocean', 0.25, 0.3]);
+  assert.deepEqual(player.palette, ['teal']);
+  assert.deepEqual(asked, ['ocean']);
+  assert.deepEqual(player.visualLook, { glow: 1, patternId: 'ocean', speed: 0.25, brightness: 0.3, hueShift: 0 });
+  // The built-in it was copied from is unchanged.
+  assert.equal(swatchOf(state, 'ocean').speed, 9);
+});
+
+test('groupingsAreEmpty is false when only a swatch override exists', () => {
+  assert.equal(groupingsAreEmpty(fresh()), true);
+  assert.equal(groupingsAreEmpty(updateSwatch(fresh(), 'fire', { speed: 2 })), false);
+  assert.equal(groupingsAreEmpty(duplicateSwatch(fresh(), 'fire').state), false);
+});
+
+test('the record normalises to itself, and duplicating a layer or grouping copies swatch pointers', () => {
+  const { state, one } = sharedFire();
+  const tuned = duplicateSwatch(updateSwatch(state, 'fire', { speed: 2 }), 'fire').state;
+  assert.deepEqual(normalizeGroupings(tuned, strips), tuned);
+  const copy = duplicateLayer(setLayerLook(tuned, 'g1', one, 's1'), 'g1', one);
+  const copied = grouping(copy.state).layers.find(layer => layer.id === copy.layerId);
+  assert.deepEqual(copied.look, { swatchId: 's1' });
+  assert.deepEqual(swatchUsage(copy.state, 's1'), { layers: 2, strips: 0 });
+});
+
+test('addBlankGrouping adds an empty arrangement, makes it active and leaves the others alone', () => {
+  const state = addLayer(fresh(), 'g1', { name: 'Top', refs: [stripRef('a')] }).state;
+  const blank = addBlankGrouping(state, '  By GPIO 2 ');
+  assert.equal(blank.groupings.length, 2);
+  assert.equal(blank.activeId, blank.groupings[1].id);
+  assert.deepEqual(blank.groupings[1], { id: blank.groupings[1].id, name: 'By GPIO 2', seeded: false, layers: [], stripLooks: {} });
+  assert.equal(blank.groupings[0], state.groupings[0]);
+  assert.equal(addBlankGrouping(blank).groupings[2].name, 'Arrangement 3');
+});
+
+test('addBlankGrouping can be seeded once, as one new arrangement', () => {
+  const blank = addBlankGrouping(fresh(), 'By GPIO');
+  const seeded = seedGrouping(blank, blank.activeId, [{ name: 'GPIO 1', stripIds: ['a', 'b'] }, { name: 'GPIO 2', stripIds: ['c'] }]);
+  assert.deepEqual(pick(grouping(seeded).layers), [['GPIO 1', ['a', 'b']], ['GPIO 2', ['c']]]);
+  assert.equal(grouping(seeded).seeded, true);
+  assert.equal(seeded.groupings[0].layers.length, 0);
 });

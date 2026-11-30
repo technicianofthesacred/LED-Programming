@@ -30,6 +30,7 @@ import { LookDesignerTouch, useLookDesignerClock } from './LookDesignerTouch.jsx
 import { SvgJumperLines, SvgWirePorts } from './SvgLayerWiringOverlay.jsx';
 import { useLookDesigner } from './lookDesignerStore.js';
 import { frameByStrip } from '../../../lib/lookEngine/index.js';
+import { LedStyleStrip, readLedStyle } from './LedStyles.jsx';
 import './symmetry-offer.css';
 import '../symmetry-by-eye.css';
 
@@ -184,6 +185,8 @@ export function LayoutCanvas({
     firstLedPicker, onFirstLedPick,
     kaleidoscopeEditor, onKaleidoscopeLedPick, onKaleidoscopeSelectPoint,
   } = wire;
+  // A trial switch between three ways of drawing the pixels (LedStyles.jsx).
+  const [ledStyle] = useState(readLedStyle);
   function restingColor(stripId, ledIndex) {
     if (stripTints instanceof Map && stripTints.has(stripId)) return stripTints.get(stripId);
     const routes = gpioColors.stripColors.get(stripId);
@@ -917,7 +920,7 @@ export function LayoutCanvas({
             {/* ── LED dots — dim hardware at rest, bright only when pattern is lit ── */}
             {showLedDots && strips.filter(s => !hidden[s.id]).map(s => (
               effectiveGlowMode === 'dots' ? (
-                <g key={s.id + '-dots'} style={{ pointerEvents: firstLedPicker?.stripId === s.id || kaleidoscopeEditor?.stripId === s.id ? 'all' : 'none' }}>
+                <g key={s.id + '-dots'} opacity={ledStyle ? 0 : undefined} style={{ pointerEvents: firstLedPicker?.stripId === s.id || kaleidoscopeEditor?.stripId === s.id ? 'all' : 'none' }}>
                   {s.pixels.map((px, i) => {
                     const ledFrame = layoutPatternFrame.get(s.id)?.leds?.[i];
                     const selected = selectedStripIdSet.has(s.id);
@@ -954,7 +957,7 @@ export function LayoutCanvas({
                   })}
                 </g>
               ) : (
-                <g key={s.id + '-dots'}>
+                <g key={s.id + '-dots'} opacity={ledStyle ? 0 : undefined}>
                 <g filter="url(#lw-led-bloom)" style={{ pointerEvents: firstLedPicker?.stripId === s.id || kaleidoscopeEditor?.stripId === s.id ? 'all' : 'none' }}>
                   {s.pixels.map((px, i) => {
                     const ledFrame = layoutPatternFrame.get(s.id)?.leds?.[i];
@@ -995,6 +998,16 @@ export function LayoutCanvas({
                 </g>}
                 </g>
               )
+            ))}
+
+            {ledStyle && showLedDots && strips.filter(s => !hidden[s.id]).map(s => (
+              <LedStyleStrip key={s.id + '-style'} style={ledStyle} pixels={s.pixels} scale={annotationScale}
+                             tint={restingColor(s.id, 0)} selected={selectedStripIdSet.has(s.id)}
+                             colours={s.pixels.map((_, i) => {
+                               if (!effectiveShowLight) return null;
+                               const css = ledCssColor(layoutPatternFrame.get(s.id)?.leds?.[i], '');
+                               return css || null;
+                             })}/>
             ))}
 
             {/* A separate layer keeps the selection visible through bloom and changing LED colors. */}
