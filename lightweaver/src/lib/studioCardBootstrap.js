@@ -6,6 +6,7 @@ import {
   readStoredCardHost,
 } from './cardConnection.js';
 import { normalizeCardIdentity, readPersistedCardIdentity, persistCardIdentity } from './cardIdentity.js';
+import { readFirmwareUpdateSession } from './cardFirmwareUpdater.js';
 import {
   bootstrapCardLink,
   getCardLinkState,
@@ -60,14 +61,6 @@ function persistAuthority(persistIdentity, expectedCard, authority) {
 // to the LAN. That probe only reports the card as found; the owner's explicit
 // Connect action performs the pairing. Public HTTPS cannot probe, and we never
 // sweep the subnet.
-function readPreservingUpdateSession() {
-  try {
-    return typeof sessionStorage === 'undefined' ? null : sessionStorage.getItem('lw_firmware_update_session_v1');
-  } catch {
-    return null;
-  }
-}
-
 export async function bootstrapStudioCardConnection({
   bootstrapLink = bootstrapCardLink,
   probeTransport = probeCardTransport,
@@ -83,7 +76,7 @@ export async function bootstrapStudioCardConnection({
   canPushDirect = canPushDirectlyToCard,
   unpairedHosts = CARD_HOST_FALLBACKS,
   locationHash = typeof window === 'undefined' ? '' : window.location.hash,
-  readUpdateSession = readPreservingUpdateSession,
+  readUpdateSession = readFirmwareUpdateSession,
 } = {}) {
   const bridgeState = await bootstrapLink();
   if (isConnected(bridgeState) || bridgeState?.handoffCorrelation) return bridgeState;

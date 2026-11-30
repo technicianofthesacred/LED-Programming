@@ -1,11 +1,15 @@
 import { cardReportsNoTouch } from './cardNeedsTouch.js';
+import { readPersistedCardIdentity } from './cardIdentity.js';
 export const FIRMWARE_UPDATE_CHUNK_BYTES = 32 * 1024;
 export const FIRMWARE_UPDATE_SESSION_KEY = 'lw_firmware_update_session_v1';
+export const USB_FIRMWARE_RECOVERY_PREFIX = 'lw_usb_firmware_recovery_v1:';
 
 const CARD_ID = /^lw-[A-Za-z0-9][A-Za-z0-9._:-]{0,60}$/;
 const BUILD_ID = /^[a-f0-9]{40}$/;
 const SHA256 = /^[a-f0-9]{64}$/;
-const USB_WIFI_ATTEMPT_ID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+const FIRMWARE_VERSION = /^\d+\.\d+\.\d+(?:[-+][A-Za-z0-9.+-]+)?$/;
+const usbRecoveryLocks = new WeakMap();
 
 function text(value, max = 128) {
   return typeof value === 'string' ? value.trim().slice(0, max) : '';
@@ -20,6 +24,11 @@ function exactProjectHead(value) {
 
 function browserSessionStorage() {
   try { return globalThis.window?.sessionStorage || null; }
+  catch { return null; }
+}
+
+function browserRecoveryStorage() {
+  try { return globalThis.window?.localStorage || null; }
   catch { return null; }
 }
 
@@ -103,7 +112,7 @@ function base64url(bytes) {
 
 function safeUsbWifiAttempt(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)
-    || !USB_WIFI_ATTEMPT_ID.test(value.id || '')
+    || !UUID.test(value.id || '')
     || typeof value.bootId !== 'string' || !value.bootId.trim()
     || value.bootId !== value.bootId.trim() || value.bootId.length > 96
     || (value.generation !== null
@@ -113,6 +122,7 @@ function safeUsbWifiAttempt(value) {
 
 function safeSession(value) {
   const usb = value?.mode === 'usb';
+  const usbRecoveryId = usb ? value?.usbRecoveryId : undefined;
   const expectedProjectHead = exactProjectHead(value?.expectedProjectHead);
   const session = {
     version: 1,
@@ -128,6 +138,10 @@ function safeSession(value) {
     acknowledgedBytes: Number(value?.acknowledgedBytes || 0),
   };
   if (session.version !== 1 || !CARD_ID.test(session.cardId)
+    || (usbRecoveryId !== undefined && (typeof usbRecoveryId !== 'string' || !UUID.test(usbRecoveryId)
+      || !FIRMWARE_VERSION.test(session.targetFirmwareVersion)
+      || !/^[A-Za-z0-9._:-]*$/.test(session.previousBootId)
+      || (session.expectedProjectFingerprint && !/^[a-f0-9]{16,64}$/.test(session.expectedProjectFingerprint))))
     || (!usb && !session.previousBootId)
     || session.expectedProjectHead === null || !BUILD_ID.test(session.targetBuildId)
     || !Number.isSafeInteger(session.targetBuildNumber) || session.targetBuildNumber < 1
@@ -135,12 +149,82 @@ function safeSession(value) {
     || !Number.isSafeInteger(session.acknowledgedBytes) || session.acknowledgedBytes < 0) return null;
   const usbWifiAttempt = usb ? safeUsbWifiAttempt(value?.usbWifiAttempt) : null;
   return Object.freeze({ ...(usb ? { mode: 'usb' } : {}), ...session,
+    ...(usbRecoveryId ? { usbRecoveryId } : {}),
     ...(usbWifiAttempt ? { usbWifiAttempt } : {}) });
 }
 
-export function readFirmwareUpdateSession({ storage = browserSessionStorage() } = {}) {
-  try { return safeSession(JSON.parse(storage?.getItem?.(FIRMWARE_UPDATE_SESSION_KEY) || 'null')); }
+function readStoredSession(storage, key = FIRMWARE_UPDATE_SESSION_KEY) {
+  try { return safeSession(JSON.parse(storage?.getItem?.(key) || 'null')); }
   catch { return null; }
+}
+
+function usbRecoveryCardPrefix(cardId = '') {
+  return USB_FIRMWARE_RECOVERY_PREFIX + (cardId ? `${encodeURIComponent(cardId)}:` : '');
+}
+
+function usbRecoveryKey(session) {
+  return usbRecoveryCardPrefix(session.cardId) + session.usbRecoveryId;
+}
+
+function usbRecoveryKeys(storage, cardId = '') {
+  const prefix = usbRecoveryCardPrefix(cardId);
+  const keys = [];
+  for (let index = 0; index < (storage?.length || 0); index += 1) {
+    const key = storage.key(index);
+    if (key?.startsWith(prefix)) keys.push(key);
+  }
+  return keys;
+}
+
+function readUsbRecovery(storage, key) {
+  const saved = readStoredSession(storage, key);
+  if (!saved?.usbRecoveryId || usbRecoveryKey(saved) !== key || saved.phase !== 'verification-unknown') return null;
+  const { usbWifiAttempt: _discarded, ...marker } = saved;
+  return Object.freeze(marker);
+}
+
+// This record is a warning and readback correlation only. A tab's richer USB
+// or Wi-Fi session stays in session storage and cannot outlive its marker.
+export function readFirmwareUpdateSession({
+  storage = browserSessionStorage(),
+  recoveryStorage = browserRecoveryStorage(),
+  rememberedCardId = readPersistedCardIdentity()?.id || '',
+} = {}) {
+  const tab = readStoredSession(storage);
+  if (tab && !tab.usbRecoveryId) return tab;
+  if (tab?.usbRecoveryId && (!rememberedCardId || rememberedCardId === tab.cardId)
+    && sameRecoveryIdentity(tab, readUsbRecovery(recoveryStorage, usbRecoveryKey(tab)))) return tab;
+  try {
+    const keys = usbRecoveryKeys(recoveryStorage, rememberedCardId);
+    return keys.length === 1 ? readUsbRecovery(recoveryStorage, keys[0]) : null;
+  } catch { return null; }
+}
+
+export function hasPendingUsbFirmwareRecovery(cardId, recoveryStorage = browserRecoveryStorage()) {
+  if (!CARD_ID.test(cardId || '')) return false;
+  try { return usbRecoveryKeys(recoveryStorage, cardId).length > 0; }
+  catch { return true; }
+}
+
+export function subscribeToUsbFirmwareRecovery(listener) {
+  const notify = event => {
+    if (event.key === null || event.key?.startsWith(USB_FIRMWARE_RECOVERY_PREFIX)) listener();
+  };
+  globalThis.window?.addEventListener('storage', notify);
+  return () => globalThis.window?.removeEventListener('storage', notify);
+}
+
+export async function withUsbFirmwareRecoveryLock(cardId, work, { locks = globalThis.navigator?.locks } = {}) {
+  if (!CARD_ID.test(cardId || '') || typeof work !== 'function') throw new Error('An exact USB card is required.');
+  if (typeof locks?.request !== 'function') {
+    throw new Error('This browser cannot coordinate USB recovery across tabs. Use an up-to-date Chrome or Edge window in the same browser profile, then retry.');
+  }
+  return locks.request(`lightweaver-usb-firmware:${cardId}`, { ifAvailable: true }, async lock => {
+    if (!lock) throw new Error('Another Studio tab is working with this USB card. Wait for it to finish, then check the running firmware again.');
+    usbRecoveryLocks.set(lock, cardId);
+    try { return await work(lock); }
+    finally { usbRecoveryLocks.delete(lock); }
+  });
 }
 
 export function clearFirmwareUpdateSession({ storage = browserSessionStorage() } = {}) {
@@ -150,6 +234,7 @@ export function clearFirmwareUpdateSession({ storage = browserSessionStorage() }
 
 const RECOVERY_IDENTITY_FIELDS = Object.freeze([
   'mode',
+  'usbRecoveryId',
   'cardId',
   'previousBootId',
   'targetFirmwareVersion',
@@ -160,12 +245,27 @@ const RECOVERY_IDENTITY_FIELDS = Object.freeze([
   'expectedProjectFingerprint',
 ]);
 
-export function clearFirmwareUpdateSessionIfMatches(expected, { storage = browserSessionStorage() } = {}) {
+function sameRecoveryIdentity(left, right) {
+  return Boolean(left && right) && RECOVERY_IDENTITY_FIELDS.every(field => left[field] === right[field]);
+}
+
+export function clearFirmwareUpdateSessionIfMatches(expected, {
+  storage = browserSessionStorage(),
+  recoveryStorage = browserRecoveryStorage(),
+  lock,
+} = {}) {
   const safeExpected = safeSession(expected);
-  const current = readFirmwareUpdateSession({ storage });
-  if (!safeExpected || !current
-    || RECOVERY_IDENTITY_FIELDS.some(field => current[field] !== safeExpected[field])) return false;
-  return clearFirmwareUpdateSession({ storage });
+  if (!safeExpected) return false;
+  if (!safeExpected.usbRecoveryId) {
+    return sameRecoveryIdentity(safeExpected, readStoredSession(storage)) && clearFirmwareUpdateSession({ storage });
+  }
+  if (usbRecoveryLocks.get(lock) !== safeExpected.cardId) return false;
+  const key = usbRecoveryKey(safeExpected);
+  if (!sameRecoveryIdentity(safeExpected, readUsbRecovery(recoveryStorage, key))) return false;
+  try { recoveryStorage.removeItem(key); }
+  catch { return false; }
+  if (sameRecoveryIdentity(safeExpected, readStoredSession(storage))) clearFirmwareUpdateSession({ storage });
+  return true;
 }
 
 function persistSession(session, storage) {
@@ -175,12 +275,47 @@ function persistSession(session, storage) {
   return safe;
 }
 
-export function saveFirmwareUpdateSession(value, { storage = browserSessionStorage() } = {}) {
+export function beginUsbFirmwareUpdateSession(value, {
+  storage = browserSessionStorage(),
+  recoveryStorage = browserRecoveryStorage(),
+  lock,
+} = {}) {
+  const usbRecoveryId = globalThis.crypto?.randomUUID?.();
+  const pending = safeSession({
+    ...value, mode: 'usb', phase: 'sending', acknowledgedBytes: 0,
+    usbWifiAttempt: undefined, usbRecoveryId,
+  });
+  if (!usbRecoveryId || !pending || !storage || !recoveryStorage) {
+    throw new Error('Studio could not save USB update recovery in this browser. No firmware was written.');
+  }
+  if (usbRecoveryLocks.get(lock) !== pending.cardId) throw new Error('Studio could not lock this exact USB card for the update.');
+  if (hasPendingUsbFirmwareRecovery(pending.cardId, recoveryStorage)) {
+    throw new Error('An earlier USB transfer for this card still needs verification. No firmware was written.');
+  }
+  const key = usbRecoveryKey(pending);
+  try {
+    // Keep the marker immutable. Only a new explicit start can create one, and
+    // only exact terminal readback clears this unique key.
+    recoveryStorage.setItem(key, JSON.stringify({ ...pending, phase: 'verification-unknown' }));
+    return persistSession(pending, storage);
+  } catch {
+    try { recoveryStorage.removeItem(key); } catch { /* no firmware write has started */ }
+    throw new Error('Studio could not save USB update recovery in this browser. No firmware was written.');
+  }
+}
+
+export function saveFirmwareUpdateSession(value, {
+  storage = browserSessionStorage(),
+  recoveryStorage = browserRecoveryStorage(),
+} = {}) {
+  const next = safeSession(value);
+  if (next?.usbRecoveryId && !sameRecoveryIdentity(next, readUsbRecovery(recoveryStorage, usbRecoveryKey(next)))) {
+    throw new Error('The saved USB transfer was already resolved or changed. Recheck this card before continuing.');
+  }
   if (value?.usbWifiAttempt != null) {
-    const next = safeSession(value);
-    const current = readFirmwareUpdateSession({ storage });
+    const current = readFirmwareUpdateSession({ storage, recoveryStorage });
     if (!next?.usbWifiAttempt || !current || next.mode !== 'usb' || current.mode !== 'usb'
-      || RECOVERY_IDENTITY_FIELDS.some(field => current[field] !== next[field])) {
+      || !sameRecoveryIdentity(current, next)) {
       throw new Error('USB Wi-Fi attempt must belong to the same firmware update session.');
     }
   }
@@ -225,7 +360,7 @@ export function correlateFirmwareUpdateRecovery(rawSession, updateStatus = {}, r
     return { ok: false, terminal: false, phase: '', reason: 'project-changed' };
   }
   const reportedPhase = text(updateStatus.phase, 32);
-  const uncertainUsb = session.mode === 'usb' && ['sending', 'verification-unknown'].includes(session.phase);
+  const exactUsbBuildNumber = session.mode === 'usb' && (session.usbRecoveryId || ['sending', 'verification-unknown'].includes(session.phase));
   const runningTarget = text(readiness.firmwareVersion, 48) === session.targetFirmwareVersion
     && text(readiness.buildId, 40).toLowerCase() === session.targetBuildId;
   // The card keeps its rollback record in memory that survives every restart
@@ -246,7 +381,7 @@ export function correlateFirmwareUpdateRecovery(rawSession, updateStatus = {}, r
         : Number.isSafeInteger(Number(readiness.buildNumber)) ? Number(readiness.buildNumber) : null,
     };
   }
-  if (!runningTarget || (uncertainUsb && readiness.buildNumber !== session.targetBuildNumber)) {
+  if (!runningTarget || (exactUsbBuildNumber && readiness.buildNumber !== session.targetBuildNumber)) {
     return { ok: false, terminal: false, phase, reason: 'target-mismatch' };
   }
   if (phase === 'probation') return { ok: false, terminal: false, phase, reason: '' };
@@ -281,6 +416,37 @@ export function correlateFirmwareUpdateRecovery(rawSession, updateStatus = {}, r
     return { ok: false, terminal: false, phase, reason: 'update-capability-missing' };
   }
   return { ok: true, terminal: true, phase, reason: '' };
+}
+
+// A failed transfer can leave a different build running. That build is never
+// evidence of update success. It can only be acknowledged after an exact
+// readback proves the same card and preserved project on a healthy boot.
+export function correlateKeptUsbFirmware(rawSession, updateStatus = {}, readiness = {}) {
+  const session = safeSession(rawSession);
+  if (!session?.usbRecoveryId || !readiness) return null;
+  const reportedUpdate = updateStatus || {};
+  // This only identifies what is running now. The original transfer's
+  // verdict still requires a different boot when its prior boot was known.
+  const result = correlateFirmwareUpdateRecovery({ ...session, previousBootId: '' }, reportedUpdate, readiness);
+  if (result.reason !== 'target-mismatch' && result.phase !== 'rolled-back') return null;
+  const runningBuild = typeof readiness.buildId === 'string' ? readiness.buildId.toLowerCase() : '';
+  const runningVersion = readiness.firmwareVersion;
+  const runningNumber = readiness.buildNumber;
+  const quiet = !reportedUpdate.phase || ['idle', 'valid', 'rolled-back'].includes(reportedUpdate.phase);
+  const ready = readiness.runtimePhase === 'ready' && readiness.knownGoodProject === true
+    && readiness.commandReady === true && readiness.outputReady === true && readiness.playbackReady === true
+    && readiness.provisionalSetup !== true;
+  const blank = readiness.runtimePhase === 'factory' && readiness.knownGoodProject === false
+    && !readiness.projectId && !readiness.projectFingerprint && !session.expectedProjectHead && !session.expectedProjectFingerprint;
+  if (!quiet || (!ready && !blank) || !BUILD_ID.test(runningBuild) || runningBuild === session.targetBuildId
+    || typeof runningVersion !== 'string' || runningVersion.length > 48 || !FIRMWARE_VERSION.test(runningVersion)
+    || !Number.isSafeInteger(runningNumber) || runningNumber < 1) return null;
+  return {
+    cardId: session.cardId, firmwareVersion: runningVersion, buildId: runningBuild,
+    buildNumber: runningNumber, bootId: readiness.bootId,
+    projectId: readiness.projectId || '', projectRevision: readiness.projectRevision ?? null,
+    projectHead: readiness.projectHead || '', projectFingerprint: readiness.projectFingerprint || '',
+  };
 }
 
 export async function readFirmwareUpdateStatus(authority) {
@@ -427,7 +593,7 @@ export function createCardFirmwareUpdater({
       } finally { stopWatching(); }
     },
     reconnect(status) {
-      const result = correlateFirmwareUpdateReconnect(readFirmwareUpdateSession({ storage }), status);
+      const result = correlateFirmwareUpdateReconnect(readStoredSession(storage), status);
       if (result.ok) { phase = 'reconnected'; session(phase); stopWatching(); }
       return result;
     },

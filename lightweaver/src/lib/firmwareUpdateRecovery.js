@@ -1,8 +1,19 @@
-import { correlateFirmwareUpdateRecovery } from './cardFirmwareUpdater.js';
+import { correlateFirmwareUpdateRecovery, correlateKeptUsbFirmware } from './cardFirmwareUpdater.js';
 import { isLocalCardHost, normalizeCardHost } from './cardConnection.js';
 
 const TERMINAL_BLOCKERS = new Set(['wrong-card', 'target-mismatch', 'project-changed']);
 const DEADLINE_REACHED = Symbol('deadline-reached');
+
+// Pairing is necessary before automatic bridge readback. The same lifecycle
+// must still hold after the fresh status request and when its result is used.
+export function pairedUsbRecoveryBridgeLifecycle(bridge, { host, cardId, pairedCardId } = {}) {
+  return cardId && pairedCardId === cardId && bridge?.card?.id === cardId
+    && bridge.open && bridge.connected && bridge.verified && isLocalCardHost(host)
+    && isLocalCardHost(bridge.host)
+    && normalizeCardHost(bridge.host) === normalizeCardHost(host)
+    && Number.isSafeInteger(bridge.lifecycle) && bridge.lifecycle >= 0
+    ? bridge.lifecycle : null;
+}
 
 function validRecoveryEnvelope(session) {
   const rawTargetFirmwareVersion = typeof session?.targetFirmwareVersion === 'string'
@@ -80,6 +91,7 @@ export async function recoverFirmwareUpdate({
   hosts = [],
   connect,
   readSnapshot,
+  allowUsbAcknowledgement = false,
   wait = defaultWait,
   now = () => Date.now(),
   timeoutMs = 45_000,
@@ -129,6 +141,20 @@ export async function recoverFirmwareUpdate({
         snapshot.readiness,
       );
       if (correlation.ok) return { state: 'reconnected', correlation, snapshot };
+      if (allowUsbAcknowledgement && session.usbRecoveryId) {
+        if (correlation.reason === 'boot-unchanged') {
+          // The same boot cannot prove the transfer. Its fresh project
+          // evidence still tells the owner why it cannot be acknowledged.
+          const current = correlateFirmwareUpdateRecovery(
+            { ...session, previousBootId: '' }, snapshot.updateStatus || {}, snapshot.readiness,
+          );
+          if (current.reason === 'project-changed') {
+            return { state: 'blocked', reason: current.reason, correlation: current };
+          }
+        }
+        const alternate = correlateKeptUsbFirmware(session, snapshot.updateStatus, snapshot.readiness);
+        if (alternate) return { state: 'alternate', alternate, snapshot };
+      }
       if (correlation.phase === 'rolled-back') return { state: 'rolled-back', correlation, snapshot };
       if (TERMINAL_BLOCKERS.has(correlation.reason)) {
         return { state: 'blocked', reason: correlation.reason, correlation };
