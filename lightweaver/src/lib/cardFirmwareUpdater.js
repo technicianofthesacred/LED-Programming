@@ -425,7 +425,9 @@ export function correlateKeptUsbFirmware(rawSession, updateStatus = {}, readines
   const session = safeSession(rawSession);
   if (!session?.usbRecoveryId || !readiness) return null;
   const reportedUpdate = updateStatus || {};
-  const result = correlateFirmwareUpdateRecovery(session, reportedUpdate, readiness);
+  // This only identifies what is running now. The original transfer's
+  // verdict still requires a different boot when its prior boot was known.
+  const result = correlateFirmwareUpdateRecovery({ ...session, previousBootId: '' }, reportedUpdate, readiness);
   if (result.reason !== 'target-mismatch' && result.phase !== 'rolled-back') return null;
   const runningBuild = typeof readiness.buildId === 'string' ? readiness.buildId.toLowerCase() : '';
   const runningVersion = readiness.firmwareVersion;

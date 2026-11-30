@@ -674,7 +674,7 @@ test('a live USB sender owns the marker until its lock ends', async () => {
   assert.equal(await clearTestUsbRecovery(pending, options, locks), true);
 });
 
-test('a different running build must be a fresh healthy boot of the exact card and preserved project', async () => {
+test('explicit acknowledgement can retain an exact healthy previous boot without proving the transfer', async () => {
   const session = await beginTestUsbRecovery(usbRecoveryInput(), { storage: memoryStorage(), recoveryStorage: memoryStorage() });
   const status = {
     cardId: CARD_ID, bootId: 'boot-new', firmwareVersion: '1.1.9', buildId: '9'.repeat(40), buildNumber: 1286,
@@ -682,8 +682,15 @@ test('a different running build must be a fresh healthy boot of the exact card a
     knownGoodProject: true, commandReady: true, outputReady: true, playbackReady: true,
   };
   assert.match(correlateKeptUsbFirmware(session, { phase: 'idle' }, status).buildId, /^9+$/);
+  const unchangedBoot = { ...status, bootId: OLD_BOOT };
+  assert.match(correlateKeptUsbFirmware(session, { phase: 'idle' }, unchangedBoot)?.buildId || '', /^9+$/);
+  assert.equal(correlateFirmwareUpdateRecovery(session, { phase: 'idle' }, unchangedBoot).reason, 'boot-unchanged');
+  assert.equal(correlateFirmwareUpdateRecovery(session, { phase: 'idle' }, {
+    ...unchangedBoot, firmwareVersion: session.targetFirmwareVersion,
+    buildId: session.targetBuildId, buildNumber: session.targetBuildNumber,
+  }).reason, 'boot-unchanged');
   for (const mismatch of [
-    { cardId: 'lw-other-card' }, { bootId: OLD_BOOT }, { projectFingerprint: 'f'.repeat(64) },
+    { cardId: 'lw-other-card' }, { bootId: '' }, { projectFingerprint: 'f'.repeat(64) },
     { outputReady: false }, { buildId: TARGET_BUILD, firmwareVersion: session.targetFirmwareVersion },
   ]) assert.equal(correlateKeptUsbFirmware(session, { phase: 'idle' }, { ...status, ...mismatch }), null);
   assert.equal(correlateKeptUsbFirmware(session, { phase: 'probation' }, status), null);

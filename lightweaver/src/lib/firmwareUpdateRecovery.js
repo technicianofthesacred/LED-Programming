@@ -1,4 +1,4 @@
-import { correlateFirmwareUpdateRecovery } from './cardFirmwareUpdater.js';
+import { correlateFirmwareUpdateRecovery, correlateKeptUsbFirmware } from './cardFirmwareUpdater.js';
 import { isLocalCardHost, normalizeCardHost } from './cardConnection.js';
 
 const TERMINAL_BLOCKERS = new Set(['wrong-card', 'target-mismatch', 'project-changed']);
@@ -80,6 +80,7 @@ export async function recoverFirmwareUpdate({
   hosts = [],
   connect,
   readSnapshot,
+  allowUsbAcknowledgement = false,
   wait = defaultWait,
   now = () => Date.now(),
   timeoutMs = 45_000,
@@ -129,6 +130,10 @@ export async function recoverFirmwareUpdate({
         snapshot.readiness,
       );
       if (correlation.ok) return { state: 'reconnected', correlation, snapshot };
+      if (allowUsbAcknowledgement) {
+        const alternate = correlateKeptUsbFirmware(session, snapshot.updateStatus, snapshot.readiness);
+        if (alternate) return { state: 'alternate', alternate, snapshot };
+      }
       if (correlation.phase === 'rolled-back') return { state: 'rolled-back', correlation, snapshot };
       if (TERMINAL_BLOCKERS.has(correlation.reason)) {
         return { state: 'blocked', reason: correlation.reason, correlation };

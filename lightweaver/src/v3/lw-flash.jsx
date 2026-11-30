@@ -72,7 +72,6 @@ import {
   beginUsbFirmwareUpdateSession,
   clearFirmwareUpdateSessionIfMatches,
   correlateFirmwareUpdateRecovery,
-  correlateKeptUsbFirmware,
   createCardFirmwareUpdater,
   hasPendingUsbFirmwareRecovery,
   readFirmwareUpdateSession,
@@ -855,6 +854,7 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
             session,
             hosts,
             timeoutMs: 10_000,
+            allowUsbAcknowledgement: Boolean(session.usbRecoveryId),
             connect: () => {}, // The user gesture above opens the bridge once; retries only read status.
             readSnapshot: async host => {
               if (networkCheckRef.current !== check) return null;
@@ -865,7 +865,7 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
             },
           });
           if (networkCheckRef.current !== check) return;
-          const alternate = lastSnapshot && correlateKeptUsbFirmware(session, lastSnapshot.updateStatus, lastSnapshot.readiness);
+          const { alternate } = result;
           if (keepRunning && (!alternate || Object.keys(expectedAlternate).some(key => expectedAlternate[key] !== alternate[key]))) {
             setError('The last running firmware or project readback changed. Check this card again before keeping its current firmware.');
             return;
@@ -877,7 +877,7 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
               setError('The remembered card or saved recovery changed while Studio was checking. Review the active card before trying again.');
               return;
             }
-            const snapshot = keepRunning ? lastSnapshot : result.snapshot;
+            const { snapshot } = result;
             const { readiness: status, host, transport } = snapshot;
             persistCardIdentity({
               ...remembered, id: session.cardId, firmwareVersion: status.firmwareVersion,

@@ -55,6 +55,7 @@ test('a retired USB target needs exclusive, fresh evidence before keeping differ
     ...cardState('installed-match'), projectFingerprint: fingerprint, firmwareVersion: '1.1.8',
     buildId: '8'.repeat(40), buildNumber: 1286,
   }, { cardId });
+  const originalBootId = card.state.bootId;
   await card.install(page);
   await page.goto(overview, { waitUntil: 'domcontentloaded' });
   await page.evaluate(async ({ cardId, host, fingerprint, oldBoot }) => {
@@ -74,7 +75,7 @@ test('a retired USB target needs exclusive, fresh evidence before keeping differ
         });
       }).catch(reject);
     });
-  }, { cardId, host, fingerprint, oldBoot: card.state.bootId });
+  }, { cardId, host, fingerprint, oldBoot: originalBootId });
 
   const reopened = await context.newPage();
   await card.install(reopened);
@@ -93,11 +94,10 @@ test('a retired USB target needs exclusive, fresh evidence before keeping differ
   await expect(panel.getByRole('alert')).toContainText('Another Studio tab');
   await expect(keep).toHaveCount(0);
   await page.evaluate(() => (window as any).__endSimulatedUsbWrite());
-  await check.click();
-  await expect(panel.getByRole('alert')).toContainText('reports its pre-transfer boot', { timeout: 15_000 });
-  await expect(keep).toHaveCount(0);
-
-  card.reboot();
+  await expect.poll(() => page.evaluate(async cardId => {
+    const { held } = await navigator.locks.query();
+    return held.some(lock => lock.name === `lightweaver-usb-firmware:${cardId}`);
+  }, cardId)).toBe(false);
   card.state.projectFingerprint = 'b'.repeat(64);
   await check.click();
   await expect(panel.getByRole('alert')).toContainText('different saved project');
@@ -116,9 +116,12 @@ test('a retired USB target needs exclusive, fresh evidence before keeping differ
   card.state.projectFingerprint = fingerprint;
   await check.click();
   await expect(keep).toBeVisible();
+  const readsBeforeConfirm = card.requests.filter(request => request.path === '/api/status').length;
   await keep.click();
   await expect(panel).toContainText('Kept running firmware. The original USB transfer remains unverified.');
   expect(await reopened.evaluate(async () => (await import('/src/lib/cardFirmwareUpdater.js')).readFirmwareUpdateSession())).toBeNull();
   await expect.poll(() => page.evaluate(async () => (await import('/src/lib/cardFirmwareUpdater.js')).readFirmwareUpdateSession())).toBeNull();
+  expect(card.requests.filter(request => request.path === '/api/status').length).toBeGreaterThan(readsBeforeConfirm);
+  expect(card.state.bootId).toBe(originalBootId);
   expect(card.requests.filter(request => !['GET', 'OPTIONS'].includes(request.method))).toEqual([]);
 });
