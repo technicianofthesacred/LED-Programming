@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import './layout/layout-workspace.css';
 import { TbIcon } from './layout/shared/InspectorPrimitives.jsx';
-import { svgPt, sampleStripPixels } from '../lib/layoutGeometry.js';
-import { createPrimitiveStripDefinition } from '../lib/layoutPrimitives.js';
-import { scaleStripGeometry } from '../lib/stripScale.js';
+import { svgPt, sampleStripPixels, clampLedCount } from '../lib/layoutGeometry.js';
+import { planStarterShapes, distributeLedCounts } from '../lib/primitiveStarters.js';
+import { visibleRectFromView } from '../lib/primitiveFit.js';
 import { LayoutCanvas } from './layout/canvas/LayoutCanvas.jsx';
 import { LayersPanel, LayersLockIcon } from './layout/layers/LayersPanel.jsx';
 import { useGroupings } from './layout/hooks/useGroupings.js';
@@ -483,24 +483,26 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
   const starterGhostVisible = state.starterLayoutActive && mode === 'draw' && !drawMode && !state.pendingDraw;
   const starterGhost = useMemo(() => {
     if (!starterGhostVisible || !starterPreview || starterPreview.shape === 'free') return null;
-    const definition = createPrimitiveStripDefinition({
-      type: starterPreview.shape,
-      viewBox,
-      pixelCount: starterPreview.ledCount,
-    });
-    const count = definition.pixelCount;
+    const count = clampLedCount(starterPreview.ledCount);
     const reelDensity = Number.isFinite(starterPreview.density) && starterPreview.density > 0
       ? starterPreview.density
       : state.density;
     const physicalLength = Number.isFinite(starterPreview.lengthM) && starterPreview.lengthM > 0
       ? starterPreview.lengthM
       : count / reelDensity;
-    const targetLength = physicalLength * 1000 * state.pxPerMm;
-    const sized = definition.svgLength > 0 && Number.isFinite(targetLength)
-      ? scaleStripGeometry(definition, targetLength / definition.svgLength)
-      : definition;
-    return { pathData: sized.pathData, pixels: sampleStripPixels(sized.pathData, count) };
-  }, [starterGhostVisible, starterPreview, viewBox, state.density, state.pxPerMm]);
+    // Same plan the Create button uses, so pressing it causes no visual jump.
+    const plan = planStarterShapes({
+      type: starterPreview.shape,
+      visible: visibleRectFromView(viewBox, { zoom: state.zoom, panX: state.panX, panY: state.panY }),
+      lengthM: physicalLength,
+      pxPerMm: state.pxPerMm,
+    });
+    const counts = distributeLedCounts(count, plan.strips.map(planned => planned.svgLength));
+    return {
+      pathData: plan.strips.map(planned => planned.pathData).join(' '),
+      pixels: plan.strips.flatMap((planned, index) => sampleStripPixels(planned.pathData, counts[index])),
+    };
+  }, [starterGhostVisible, starterPreview, viewBox, state.density, state.pxPerMm, state.zoom, state.panX, state.panY]);
 
   const starterStripsSuppressed = state.starterLayoutActive && mode === 'draw';
   // Anything that needs the inspector's own controls shows Details while it lasts.
@@ -820,12 +822,12 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
               {TbIcon.grid}LEDs
             </button>
           </div>
-          {!phone && !installerSetup && <div className="la-toolbar-end la-install-actions">
+          {!phone && !installerSetup && <WireHoverDescription className="la-toolbar-end la-install-actions">
             <button type="button" className="btn la-icon-btn" data-testid="layout-tab-details" aria-pressed={detailsPressed}
                     aria-label="Advanced" title="Advanced: drawing settings, artwork layers, divide, first light, reflection points, symmetry and placed looks"
                     onClick={openDetails}>{Icon.details}</button>
             {renderSideActions(true)}
-          </div>}
+          </WireHoverDescription>}
         </div>
 
         {/* ── Canvas (SVG stage + overlays) ─────────────────────────── */}

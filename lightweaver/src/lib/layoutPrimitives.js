@@ -1,7 +1,12 @@
+import { buildStarterStrips } from './primitiveStarters.js';
+
 export const STARTER_PRIMITIVES = Object.freeze([
   { key: 'line', label: 'Line' },
   { key: 'circle', label: 'Circle' },
   { key: 'square', label: 'Square' },
+  { key: 'rings', label: 'Rings' },
+  { key: 'spiral', label: 'Spiral' },
+  { key: 'grid', label: 'Grid' },
   { key: 'free', label: 'Free draw' },
 ]);
 
@@ -17,8 +22,37 @@ function parseViewBox(viewBox = '0 0 640 400') {
   };
 }
 
-const n = value => Number(value.toFixed(3));
+// A strip definition from one planned starter strip (see planStarterShapes).
+export function starterStripDefinition(planned, {
+  id = 'strip-1',
+  pixelCount = DEFAULT_STARTER_PIXEL_COUNT,
+  color = 'oklch(78% 0.14 40)',
+} = {}) {
+  return {
+    id,
+    sourceLayerId: null,
+    sourcePathId: null,
+    name: planned.name,
+    pathData: planned.pathData,
+    svgLength: planned.svgLength,
+    closed: planned.closed,
+    pixelCount: Math.max(1, Math.round(Number(pixelCount) || DEFAULT_STARTER_PIXEL_COUNT)),
+    color,
+    x: 0,
+    y: 0,
+    emit: planned.emit,
+    angle: 0,
+    reversed: false,
+    speed: 1,
+    brightness: 1,
+    hueShift: 0,
+    patternId: null,
+  };
+}
 
+// Single-strip starters at the artwork's own default size. New shapes on the
+// canvas are sized to the view instead (planStarterShapes); this stays for
+// callers that only know a view box.
 export function createPrimitiveStripDefinition({
   type,
   viewBox = '0 0 640 400',
@@ -30,50 +64,8 @@ export function createPrimitiveStripDefinition({
   const cx = vb.x + vb.w / 2;
   const cy = vb.y + vb.h / 2;
   const shortSide = Math.min(vb.w, vb.h);
-  let pathData;
-  let svgLength;
-  let closed = false;
-  let name;
-
-  if (type === 'circle') {
-    const radius = shortSide * 0.27;
-    pathData = `M ${n(cx - radius)} ${n(cy)} A ${n(radius)} ${n(radius)} 0 1 0 ${n(cx + radius)} ${n(cy)} A ${n(radius)} ${n(radius)} 0 1 0 ${n(cx - radius)} ${n(cy)} Z`;
-    svgLength = Math.PI * 2 * radius;
-    closed = true;
-    name = 'Circle';
-  } else if (type === 'square') {
-    const side = shortSide * 0.54;
-    const left = cx - side / 2;
-    const top = cy - side / 2;
-    pathData = `M ${n(left)} ${n(top)} H ${n(left + side)} V ${n(top + side)} H ${n(left)} Z`;
-    svgLength = side * 4;
-    closed = true;
-    name = 'Square';
-  } else {
-    const halfWidth = vb.w * 0.3;
-    pathData = `M ${n(cx - halfWidth)} ${n(cy)} L ${n(cx + halfWidth)} ${n(cy)}`;
-    svgLength = halfWidth * 2;
-    name = 'Line';
-  }
-
-  return {
-    id,
-    sourceLayerId: null,
-    sourcePathId: null,
-    name,
-    pathData,
-    svgLength,
-    closed,
-    pixelCount: Math.max(1, Math.round(Number(pixelCount) || DEFAULT_STARTER_PIXEL_COUNT)),
-    color,
-    x: 0,
-    y: 0,
-    emit: closed ? 'omni' : 'dir',
-    angle: 0,
-    reversed: false,
-    speed: 1,
-    brightness: 1,
-    hueShift: 0,
-    patternId: null,
-  };
+  const extent = type === 'circle' || type === 'square' ? shortSide * 0.54 : vb.w * 0.6;
+  const [planned] = buildStarterStrips(type === 'circle' || type === 'square' ? type : 'line',
+    { cx, cy, w: extent, h: extent });
+  return starterStripDefinition(planned, { id, pixelCount, color });
 }

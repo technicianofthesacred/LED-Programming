@@ -241,3 +241,36 @@ test.describe('a finger picks rows up by holding', () => {
     await expect(page.getByTestId('layer-menu')).toBeVisible();
   });
 });
+
+test('a new rings starter lands inside what the canvas shows, as three strips', async ({ page }) => {
+  await page.goto('/#screen=layout', { waitUntil: 'domcontentloaded' });
+  await page.evaluate(() => localStorage.clear());
+  await page.reload({ waitUntil: 'domcontentloaded' });
+
+  await page.getByTestId('layout-add-strip').click();
+  const picker = page.getByTestId('layout-primitive-picker');
+  await picker.getByRole('button', { name: 'Rings', exact: true }).click();
+  await picker.getByRole('button', { name: 'Create rings' }).click();
+
+  const paths = page.locator('path[data-strip-path]');
+  await expect(paths).toHaveCount(3);
+  const fit = await page.evaluate(() => {
+    const list = Array.from(document.querySelectorAll('path[data-strip-path]'));
+    const canvas = list[0].ownerSVGElement!.getBoundingClientRect();
+    return list.map(element => {
+      const box = element.getBoundingClientRect();
+      return {
+        left: box.left - canvas.left,
+        top: box.top - canvas.top,
+        right: canvas.right - box.right,
+        bottom: canvas.bottom - box.bottom,
+      };
+    });
+  });
+  for (const edge of fit) {
+    expect(edge.left).toBeGreaterThanOrEqual(0);
+    expect(edge.top).toBeGreaterThanOrEqual(0);
+    expect(edge.right).toBeGreaterThanOrEqual(0);
+    expect(edge.bottom).toBeGreaterThanOrEqual(0);
+  }
+});
