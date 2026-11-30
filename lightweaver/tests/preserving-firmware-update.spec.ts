@@ -774,7 +774,11 @@ test('[usb-lan-recovery] Setup verifies an interrupted USB transfer over the car
   await page.getByRole('button', { name: 'Find connected card', exact: true }).click();
   await expect.poll(() => releases, { timeout: 5000 }).toBe(1);
   await expect(panel).toContainText('Not verified after USB transfer');
-  await networkCheck.click();
+  const openCardPage = page.context().pages().find(tab => tab.url().startsWith(`http://${host}/`));
+  expect(openCardPage).toBeDefined();
+  await openCardPage!.close();
+  const [reopenedCardPage] = await Promise.all([page.waitForEvent('popup'), networkCheck.click()]);
+  await expect(reopenedCardPage).toHaveURL(url => url.protocol === 'http:' && url.hostname === host);
   await expect(panel).toContainText(`Reconnected to Card ${CARD_ID} on firmware ${release.firmwareVersion} · Build ${release.buildNumber}`);
   expect(await page.evaluate(() => sessionStorage.getItem('lw_firmware_update_session_v1'))).toBeNull();
   expect(await page.evaluate(() => (window as any).__usbRecoverySerialOpens)).toBe(0);
