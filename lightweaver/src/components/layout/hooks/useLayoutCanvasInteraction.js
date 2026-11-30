@@ -710,7 +710,10 @@ export function useLayoutCanvasInteraction(ctx, deps) {
   const { projectId } = useProject();
   const [groupingState] = useGroupings(projectId, strips);
   const renderSegments = useMemo(
-    () => applyGroupingToPreviewSegments(previewSegments, activeGrouping(groupingState)),
+    () => applyGroupingToPreviewSegments(previewSegments, activeGrouping(groupingState), {
+      paletteForPattern: patternId => REAL_PATTERN_BY_ID.get(patternId)?.pal,
+      resolvePatternId: resolvePreviewPatternId,
+    }),
     [previewSegments, groupingState],
   );
   const frameStrips = useMemo(() => normalizeProjectRenderStrips(

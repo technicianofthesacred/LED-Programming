@@ -2,14 +2,17 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import './layers-panel.css';
 import { useProject } from '../../../state/ProjectContext.jsx';
 import {
-  activeGrouping, addGrouping, addLayer, canMoveNodes, findLayer, flattenGrouping, insertStripAfter, layerRef,
-  mirrorChoices, moveNodes, removeGrouping, removeLayer, renameGrouping, renameLayer, seedGrouping, selectGrouping,
-  setLayerMirror, stripIdsIn, stripRef, unsortedStripIds,
+  activeGrouping, addGrouping, addLayer, canMoveNodes, findLayer, flattenGrouping, layerRef,
+  duplicateLayer, moveNodes, playsOwnLook, removeGrouping, removeLayer, renameGrouping, renameLayer, seedGrouping,
+  selectGrouping, stripIdsIn, stripRef, unsortedStripIds,
 } from '../../../lib/groupings.js';
+import { REAL_PATTERN_BY_ID } from '../../../v3/v3-data.js';
 import { svgLayerStripId } from '../../../lib/svgLayerWiring.js';
 import { schematicStripColor } from '../shared/gpioColors.js';
 import { useGroupings } from '../hooks/useGroupings.js';
 import { usePointerDrag } from './usePointerDrag.js';
+import { PatternPanel, patternGradient } from './PatternPanel.jsx';
+import { LayerOptions } from './LayerOptions.jsx';
 
 // The Layers panel, laid out like Illustrator's.
 //
@@ -18,21 +21,22 @@ import { usePointerDrag } from './usePointerDrag.js';
 // - The order listed is the order it plays: a layer plays as one line through
 //   everything inside it, top to bottom.
 // - Mirror is a link: a layer can show what another layer shows. Choose the
-//   source in the line that opens under the layer.
+//   source in the options dialog.
 // - Strips are the physical truth (pin colour, pixel count, flip, split). Those
-//   are the same in every grouping and go through the strip's own handlers.
+//   are the same in every grouping. Rows show only the pin tab, the name and the
+//   pixel count; every other action lives in the options dialog (double-click).
 // - The switch at the top picks which grouping is shown and played.
 
 const Icon = {
   chevron: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg>,
   flip: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 5.5h10m-2.5-2.5 2.5 2.5-2.5 2.5M13.5 10.5h-10m2.5-2.5-2.5 2.5 2.5 2.5"/></svg>,
-  split: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h4.5M9.5 8H14M9.5 3.5l-3 9"/></svg>,
   mirror: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v12M5.500 5 2.500 8l3 3zM10.500 5l3 3-3 3z"/></svg>,
   plus: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>,
   pencil: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m10 3.500 2.500 2.500L6 12.500l-3 .500.500-3zM9 4.500 11.500 7"/></svg>,
   eye: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.500 8S4 3.500 8 3.500 14.500 8 14.500 8 12 12.500 8 12.500 1.500 8 1.500 8z"/><circle cx="8" cy="8" r="2"/></svg>,
   eyeOff: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.500 8S4 3.500 8 3.500c.9 0 1.700.2 2.400.5M14.500 8s-2.500 4.500-6.500 4.500c-.9 0-1.700-.2-2.400-.5M2.500 2.500l11 11"/></svg>,
   trash: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.500 4.500h11M6 4.500V3h4v1.500M4 4.500l.6 8.500h6.800l.6-8.500M6.500 7v4M9.500 7v4"/></svg>,
+  duplicate: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.500 5.500h7v8h-7zM3.500 10.500v-8h7"/></svg>,
   sublayer: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2.500v7h3.500M6.500 9.500 5 8m1.500 1.500L5 11M9 7.500h4.500v5H9z"/></svg>,
 };
 
@@ -54,27 +58,6 @@ function NameField({ value, label, onCommit, onDone }) {
       event.stopPropagation();
       if (event.key === 'Enter') { event.preventDefault(); finish(true); }
       if (event.key === 'Escape') { event.preventDefault(); finish(false); }
-    }}/>;
-}
-
-function CountField({ strip, onCommit }) {
-  const [draft, setDraft] = useState(null);
-  useEffect(() => setDraft(null), [strip.id, strip.pixelCount]);
-  const commit = () => {
-    const count = Number(draft);
-    setDraft(null);
-    if (draft !== null && Number.isSafeInteger(count) && count >= 1 && count !== strip.pixelCount) onCommit(count);
-  };
-  return <input className="lyr-count" type="number" min="1" inputMode="numeric" value={draft ?? strip.pixelCount}
-    aria-label={`${strip.name} pixels`} title="Pixels on this strip"
-    onFocus={event => event.target.select()}
-    onChange={event => setDraft(event.target.value)}
-    onBlur={commit}
-    onClick={event => event.stopPropagation()}
-    onKeyDown={event => {
-      event.stopPropagation();
-      if (event.key === 'Enter') event.currentTarget.blur();
-      if (event.key === 'Escape') { setDraft(null); event.currentTarget.blur(); }
     }}/>;
 }
 
@@ -117,8 +100,7 @@ export function LayersPanel({ state, actionsRef }) {
 
   const [layerSel, setLayerSel] = useState(() => new Set());
   const [renaming, setRenaming] = useState(null); // { kind: 'strip' | 'layer' | 'grouping', id }
-  const [mirrorOpen, setMirrorOpen] = useState(() => new Set());
-  const [message, setMessage] = useState('');
+  const [optionsTarget, setOptionsTarget] = useState(null); // { kind: 'layer' | 'strip', id }
   const key = closedKey(projectId, grouping.id);
   const [closedStore, setClosedStore] = useState(() => ({ key, set: readClosed(key) }));
   const closed = closedStore.key === key ? closedStore.set : readClosed(key);
@@ -154,15 +136,6 @@ export function LayersPanel({ state, actionsRef }) {
   const rowRef = row => (row.type === 'layer' ? layerRef(row.layer.id) : stripRef(row.stripId));
   const orderedRefs = useMemo(() => [...rows.map(rowRef), ...unsorted.map(strip => stripRef(strip.id))], [rows, unsorted]);
 
-  // Position numbers inside a layer that mirrors another, in the accent colour.
-  const mirrorOrder = useMemo(() => {
-    const map = new Map();
-    for (const row of rows) {
-      if (row.type !== 'layer' || !row.layer.mirrorOf) continue;
-      stripIdsIn(row.layer).forEach((id, index) => map.set(id, index + 1));
-    }
-    return map;
-  }, [rows]);
   const layerPath = layerId => {
     const names = [];
     for (let id = layerId; id; id = info.get(layerRef(id))?.parentId) names.unshift(findLayer(grouping, id)?.name || '');
@@ -287,13 +260,6 @@ export function LayersPanel({ state, actionsRef }) {
     update(current => moveNodes(current, grouping.id, [ref], { parentId: node.parentId, beforeRef }));
   };
 
-  const splitStrip = stripId => {
-    const made = actions().split?.(stripId);
-    if (!made) { setMessage(actions().splitReason?.(stripId) || 'This strip could not be split.'); return; }
-    setMessage('');
-    update(current => insertStripAfter(current, stripId, made));
-  };
-
   // Selecting a layer selects its strips on the canvas too.
   const selectLayer = (layerId, additive) => {
     const next = additive ? new Set(liveLayerSel) : new Set();
@@ -379,6 +345,23 @@ export function LayersPanel({ state, actionsRef }) {
     };
   };
 
+  // Double-click anywhere on a row but its name opens the options dialog.
+  const openOptionsFromRow = (kind, id) => event => {
+    if (event.target.closest?.('button, input, select, textarea, [data-no-drag]')) return;
+    setOptionsTarget({ kind, id });
+  };
+  const closeOptions = () => {
+    setOptionsTarget(current => {
+      if (current) focusAfterRef.current = current.kind === 'layer' ? layerRef(current.id) : stripRef(current.id);
+      return null;
+    });
+  };
+
+  const rowTitle = name => `${name}. Double-click for options.`;
+  const pixelCell = (id, count, selected) => (
+    <span className={`lyr-pixels${selected ? ' is-selected' : ''}`} data-testid={`layer-pixels-${id}`}>{count}</span>
+  );
+
   const stripRow = (strip, depth) => {
     const ref = stripRef(strip.id);
     const selected = stripIsSelected(strip.id);
@@ -386,16 +369,15 @@ export function LayersPanel({ state, actionsRef }) {
     const flip = actions().flipInfo?.(strip.id) || { flipped: false, reason: '' };
     const pin = pinOf.get(strip.id);
     const isRenaming = renaming?.kind === 'strip' && renaming.id === strip.id;
-    const order = mirrorOrder.get(strip.id);
-    const splitReason = actions().splitReason?.(strip.id);
     const pick = event => {
       if (suppressClickRef.current) return;
       selectStripRow(strip.id, event.shiftKey || event.metaKey || event.ctrlKey);
     };
     return (
       <div key={ref} {...rowProps(ref, depth, strip.name, selected, isHidden)}
-           data-testid={`layer-strip-${strip.id}`} aria-keyshortcuts="F2 Alt+ArrowUp Alt+ArrowDown"
-           onClick={pick}
+           title={rowTitle(strip.name)}
+           data-testid={`layer-strip-${strip.id}`} aria-keyshortcuts="F2 Enter Alt+ArrowUp Alt+ArrowDown"
+           onClick={pick} onDoubleClick={openOptionsFromRow('strip', strip.id)}
            onKeyDown={event => {
              if (event.target !== event.currentTarget) return;
              if (event.key === 'F2') { event.preventDefault(); setRenaming({ kind: 'strip', id: strip.id }); }
@@ -403,35 +385,27 @@ export function LayersPanel({ state, actionsRef }) {
              else if (event.altKey && event.key === 'ArrowDown') { event.preventDefault(); nudge(ref, 1); }
              else if (event.key === 'ArrowUp') { event.preventDefault(); focusSibling(event, -1); }
              else if (event.key === 'ArrowDown') { event.preventDefault(); focusSibling(event, 1); }
-             else if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); pick(event); }
+             else if (event.key === ' ') { event.preventDefault(); pick(event); }
+             else if (event.key === 'Enter') { event.preventDefault(); setOptionsTarget({ kind: 'strip', id: strip.id }); }
            }}>
         <button type="button" className="lyr-eye" data-no-drag data-testid={`layer-eye-${strip.id}`}
                 aria-label={`${isHidden ? 'Show' : 'Hide'} ${strip.name}`} title={isHidden ? 'Show this strip' : 'Hide this strip'}
                 onClick={event => { event.stopPropagation(); setHidden(current => ({ ...current, [strip.id]: !current[strip.id] })); }}>
           {isHidden ? Icon.eyeOff : Icon.eye}
         </button>
-        <span className="lyr-bar" style={{ background: schematicStripColor(strip, gpioColors) }} aria-hidden="true"/>
+        {pin == null
+          ? <span className="lyr-tab is-mix" title="Not on an output yet" aria-hidden="true">-</span>
+          : <span className="lyr-tab" style={{ background: schematicStripColor(strip, gpioColors) }} title={`GPIO ${pin}`} aria-hidden="true">{pin}</span>}
         <span className="lyr-indent" aria-hidden="true"/>
         <span className="lyr-arrow-gap" aria-hidden="true"/>
+        <span className="lyr-thumb" aria-hidden="true"/>
         {isRenaming
           ? <NameField value={strip.name} label={`New name for ${strip.name}`}
                        onCommit={name => renameStrip(strip.id, name)} onDone={() => setRenaming(null)}/>
-          : <span className="lyr-name" title={`${strip.name}. Drag to move. Double-click to rename.`}
-                  onDoubleClick={() => setRenaming({ kind: 'strip', id: strip.id })}>{strip.name}</span>}
-        <span className="lyr-right">
-          {order != null && <span className="lyr-order" title="Position in the mirrored line">{order}</span>}
-          <span className="lyr-pin" title={pin == null ? 'Not on an output yet' : `GPIO ${pin}`}>{pin ?? '–'}</span>
-          <CountField strip={strip} onCommit={count => setMessage(actions().setCount?.(strip.id, count) || '')}/>
-          <button type="button" className="lyr-icon" data-no-drag aria-pressed={flip.flipped} disabled={Boolean(flip.reason)}
-                  aria-label={`Flip ${strip.name}`} data-testid={`layer-flip-${strip.id}`}
-                  title={flip.reason || (flip.flipped ? 'Flipped: fed from the far end. Press to flip back.' : 'Flip: feed this strip from its other end')}
-                  onClick={event => { event.stopPropagation(); actions().flip?.(strip.id); }}>{Icon.flip}</button>
-          <button type="button" className="lyr-icon" data-no-drag aria-label={`Split ${strip.name} in two`}
-                  data-testid={`layer-split-${strip.id}`}
-                  title={splitReason || 'Split in two: makes a second strip from the far half'}
-                  disabled={Boolean(splitReason)}
-                  onClick={event => { event.stopPropagation(); splitStrip(strip.id); }}>{Icon.split}</button>
-        </span>
+          : <span className="lyr-name"
+                  onDoubleClick={event => { event.stopPropagation(); setRenaming({ kind: 'strip', id: strip.id }); }}>{strip.name}</span>}
+        {flip.flipped && <span className="lyr-mark" title="Reversed: fed from the far end">{Icon.flip}</span>}
+        {pixelCell(strip.id, strip.pixelCount, selected)}
       </div>
     );
   };
@@ -445,7 +419,7 @@ export function LayersPanel({ state, actionsRef }) {
     const allHidden = ids.length > 0 && ids.every(id => hidden?.[id]);
     const pins = new Set(ids.map(id => pinOf.get(id)));
     const firstStrip = stripById.get(ids[0]);
-    const barColor = !ids.length ? 'var(--border)' : pins.size === 1 && pinOf.has(ids[0]) && firstStrip ? schematicStripColor(firstStrip, gpioColors) : 'var(--text-lo)';
+    const onePin = ids.length > 0 && pins.size === 1 && pinOf.has(ids[0]) && firstStrip;
     const pixels = ids.reduce((sum, id) => sum + (Number(stripById.get(id)?.pixelCount) || 0), 0);
     const source = layer.mirrorOf ? findLayer(grouping, layer.mirrorOf) : null;
     const isRenaming = renaming?.kind === 'layer' && renaming.id === layer.id;
@@ -453,12 +427,14 @@ export function LayersPanel({ state, actionsRef }) {
       if (suppressClickRef.current) return;
       selectLayer(layer.id, event.shiftKey || event.metaKey || event.ctrlKey);
     };
-    const choices = mirrorOpen.has(layer.id) ? mirrorChoices(grouping, layer.id) : [];
+    const hasOwnLook = Boolean(layer.look) && !layer.mirrorOf;
+    const pattern = hasOwnLook ? REAL_PATTERN_BY_ID.get(layer.look.patternId) : null;
     return (
       <div key={ref} className="lyr-node">
         <div {...rowProps(ref, depth, layer.name, selected, allHidden, open)}
-             data-testid={`layer-row-${layer.id}`} aria-keyshortcuts="F2 Delete Alt+ArrowUp Alt+ArrowDown"
-             onClick={pick}
+             title={rowTitle(layer.name)}
+             data-testid={`layer-row-${layer.id}`} aria-keyshortcuts="F2 Enter Delete Alt+ArrowUp Alt+ArrowDown"
+             onClick={pick} onDoubleClick={openOptionsFromRow('layer', layer.id)}
              onKeyDown={event => {
                if (event.target !== event.currentTarget) return;
                if (event.key === 'F2') { event.preventDefault(); setRenaming({ kind: 'layer', id: layer.id }); }
@@ -469,7 +445,8 @@ export function LayersPanel({ state, actionsRef }) {
                else if (event.key === 'ArrowDown') { event.preventDefault(); focusSibling(event, 1); }
                else if (event.key === 'ArrowRight' && !open) { event.preventDefault(); toggleOpen(layer.id); }
                else if (event.key === 'ArrowLeft' && open) { event.preventDefault(); toggleOpen(layer.id); }
-               else if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); pick(event); }
+               else if (event.key === ' ') { event.preventDefault(); pick(event); }
+               else if (event.key === 'Enter') { event.preventDefault(); setOptionsTarget({ kind: 'layer', id: layer.id }); }
              }}>
           <button type="button" className="lyr-eye" data-no-drag data-testid={`layer-eye-${layer.id}`}
                   aria-label={`${allHidden ? 'Show' : 'Hide'} ${layer.name}`} title={allHidden ? 'Show everything in this layer' : 'Hide everything in this layer'}
@@ -479,46 +456,70 @@ export function LayersPanel({ state, actionsRef }) {
                   }}>
             {allHidden ? Icon.eyeOff : Icon.eye}
           </button>
-          <span className="lyr-bar" style={{ background: barColor }} aria-hidden="true"/>
+          {!ids.length
+            ? <span className="lyr-tab is-empty" title="No strips yet" aria-hidden="true"/>
+            : onePin
+              ? <span className="lyr-tab" style={{ background: schematicStripColor(firstStrip, gpioColors) }} title={`GPIO ${pinOf.get(ids[0])}`} aria-hidden="true">{pinOf.get(ids[0])}</span>
+              : <span className="lyr-tab is-mix" title="Strips on several GPIOs" aria-hidden="true">mix</span>}
           <span className="lyr-indent" aria-hidden="true"/>
           <button type="button" className="lyr-arrow" data-no-drag data-testid={`layer-arrow-${layer.id}`} tabIndex={-1}
                   aria-label={`${open ? 'Close' : 'Open'} ${layer.name}`} title={open ? 'Close this layer' : 'Open this layer'}
                   onClick={event => { event.stopPropagation(); toggleOpen(layer.id); }}>{Icon.chevron}</button>
+          <span className="lyr-thumb" data-testid={hasOwnLook ? `layer-look-${layer.id}` : undefined} aria-hidden="true"
+                title={pattern?.label || undefined}
+                style={pattern ? { background: patternGradient(pattern), opacity: playsOwnLook(layer) ? 1 : 0.35 } : undefined}/>
           {isRenaming
             ? <NameField value={layer.name} label={`New name for ${layer.name}`}
                          onCommit={name => update(current => renameLayer(current, grouping.id, layer.id, name))} onDone={() => setRenaming(null)}/>
-            : <span className="lyr-name lyr-layer-name" title={`${layer.name}: plays top to bottom as one line. Drag to move. Double-click to rename.`}
-                    onDoubleClick={() => setRenaming({ kind: 'layer', id: layer.id })}>{layer.name}</span>}
-          <span className="lyr-right">
-            {source && <span className="lyr-mirrors" title={`Shows what ${source.name} shows`}>mirrors {source.name}</span>}
-            <span className="lyr-total" title="Pixels in this layer">{pixels} px</span>
-            <button type="button" className="lyr-mirror" data-no-drag aria-pressed={Boolean(layer.mirrorOf)} aria-expanded={mirrorOpen.has(layer.id)}
-                    data-testid={`layer-mirror-${layer.id}`}
-                    title={layer.mirrorOf ? 'This layer mirrors another. Press to change or remove it.' : 'Mirror: show what another layer shows'}
-                    onClick={event => {
-                      event.stopPropagation();
-                      setMirrorOpen(current => { const next = new Set(current); if (next.has(layer.id)) next.delete(layer.id); else next.add(layer.id); return next; });
-                    }}>
-              {Icon.mirror}<span>Mirror</span>
-            </button>
-          </span>
+            : <span className="lyr-name lyr-layer-name"
+                    onDoubleClick={event => { event.stopPropagation(); setRenaming({ kind: 'layer', id: layer.id }); }}>{layer.name}</span>}
+          {source && <span className="lyr-mark lyr-mark-mirror" title={`Mirrors ${source.name}`}>{Icon.mirror}<span>{source.name}</span></span>}
+          {pixelCell(layer.id, pixels, selected)}
         </div>
-        {mirrorOpen.has(layer.id) && (
-          <div className="lyr-mirror-line" data-layer-inert>
-            <label htmlFor={`lyr-mirror-select-${layer.id}`}>Mirrors</label>
-            <select id={`lyr-mirror-select-${layer.id}`} data-testid={`layer-mirror-select-${layer.id}`} value={layer.mirrorOf || ''}
-                    onChange={event => update(current => setLayerMirror(current, grouping.id, layer.id, event.target.value || null))}>
-              <option value="">None</option>
-              {choices.map(choice => <option key={choice.id} value={choice.id}>{layerPath(choice.id)}</option>)}
-            </select>
-          </div>
-        )}
       </div>
     );
   };
 
   const hasLayers = grouping.layers.length > 0;
   const onlyOneLayer = liveLayerSel.length === 1;
+  const layerCount = rows.filter(row => row.type === 'layer').length;
+
+  // What the Pattern panel edits: one selected layer. A lone strip points the
+  // owner at its layer instead, since patterns go on layers.
+  const loneStripIds = [...selectedIds].filter(id => stripById.has(id) && stripIsSelected(id));
+  let patternTarget = { kind: 'none' };
+  let mirrorName = '';
+  if (liveLayerSel.length === 1 && loneStripIds.length === 0) {
+    const layer = findLayer(grouping, liveLayerSel[0]);
+    if (layer) {
+      const parentId = info.get(layerRef(layer.id))?.parentId;
+      patternTarget = { kind: 'layer', layer, path: layerPath(layer.id), parentName: parentId ? findLayer(grouping, parentId)?.name || '' : '' };
+      mirrorName = layer.mirrorOf ? findLayer(grouping, layer.mirrorOf)?.name || '' : '';
+    }
+  } else if (liveLayerSel.length === 0 && loneStripIds.length === 1) {
+    const strip = stripById.get(loneStripIds[0]);
+    const node = info.get(stripRef(strip.id));
+    const owner = node && !node.unsorted && node.parentId ? findLayer(grouping, node.parentId) : null;
+    patternTarget = owner
+      ? { kind: 'strip-in-layer', stripName: strip.name, layerId: owner.id, layerName: owner.name }
+      : { kind: 'loose-strip', stripId: strip.id, stripName: strip.name };
+  }
+  const selectNewLayer = layerId => { setLayerSel(new Set([layerId])); selectStrips?.([]); };
+  const wrapStrip = stripId => {
+    update(current => {
+      const made = addLayer(current, grouping.id, { refs: [stripRef(stripId)] });
+      if (made.layerId) selectNewLayer(made.layerId);
+      return made.state;
+    });
+  };
+  const duplicateSelected = () => {
+    if (liveLayerSel.length !== 1) return;
+    update(current => {
+      const made = duplicateLayer(current, grouping.id, liveLayerSel[0], { mirror: false });
+      if (made.layerId) selectNewLayer(made.layerId);
+      return made.state;
+    });
+  };
 
   return (
     <section ref={panelRef} className={`lyr${drag ? ' is-dragging' : ''}`} data-testid="layers-panel" aria-label="Layers">
@@ -549,10 +550,12 @@ export function LayersPanel({ state, actionsRef }) {
         </button>}
       </div>
 
-      {message && <p className="lyr-message" role="alert">{message}</p>}
+      <PatternPanel grouping={grouping} groupingId={grouping.id} target={patternTarget} mirrorName={mirrorName} update={update}
+                    onSelectLayer={layerId => selectLayer(layerId, false)} onWrapStrip={wrapStrip}/>
 
       <div className="lyr-scroll">
-        {hasLayers && <div className="lyr-tree" role="tree" aria-label="Layers" aria-multiselectable="true">
+        {hasLayers && <div className="lyr-tree" role="tree" aria-label="Layers" aria-multiselectable="true"
+                                title="Order listed is the order it plays.">
           {visible.map(row => (row.type === 'layer' ? layerRow(row, row.depth) : (() => {
             const strip = stripById.get(row.stripId);
             return strip ? stripRow(strip, row.depth) : null;
@@ -582,18 +585,25 @@ export function LayersPanel({ state, actionsRef }) {
       </div>
 
       <div className="lyr-foot">
-        <button type="button" className="btn" data-layer-new data-testid="layer-new"
-                data-drop={drag?.allowed && drag.drop?.kind === 'new' || undefined} onClick={newLayer}>
-          {Icon.plus}New layer
-        </button>
-        <button type="button" className="btn" data-testid="layer-new-sublayer" disabled={!onlyOneLayer}
-                title={onlyOneLayer ? 'Add a layer inside the selected layer' : 'Select one layer to add a sublayer inside it'}
-                onClick={newSublayer}>{Icon.sublayer}New sublayer</button>
+        <span className="lyr-foot-count">{layerCount === 1 ? '1 layer' : `${layerCount} layers`}</span>
+        <button type="button" className="lyr-icon" data-layer-new data-testid="layer-new" aria-label="New layer" title="New layer"
+                data-drop={drag?.allowed && drag.drop?.kind === 'new' || undefined} onClick={newLayer}>{Icon.plus}</button>
+        <button type="button" className="lyr-icon" data-testid="layer-new-sublayer" disabled={!onlyOneLayer}
+                aria-label="New sublayer" title="New sublayer inside the selected layer"
+                onClick={newSublayer}>{Icon.sublayer}</button>
+        <button type="button" className="lyr-icon" data-testid="layer-duplicate" disabled={!onlyOneLayer}
+                aria-label="Duplicate selected layer" title="Duplicate the selected layer (structure and patterns, not strips)"
+                onClick={duplicateSelected}>{Icon.duplicate}</button>
         <button type="button" className="lyr-icon lyr-trash" data-testid="layer-delete" disabled={!liveLayerSel.length}
-                aria-label="Delete selected layers" title={liveLayerSel.length ? 'Delete the selected layers. Their strips stay, outside any layer.' : 'Select a layer to delete it'}
+                aria-label="Delete selected layers" title="Delete the selected layers. Their strips go back to Not in a layer."
                 onClick={() => deleteLayers(liveLayerSel)}>{Icon.trash}</button>
-        <span className="lyr-foot-hint">Order listed is the order it plays.</span>
       </div>
+
+      {optionsTarget && (
+        <LayerOptions target={optionsTarget} onClose={closeOptions} grouping={grouping} groupingId={grouping.id} update={update}
+                      stripById={stripById} pinOf={pinOf} gpioColors={gpioColors} hidden={hidden} setHidden={setHidden}
+                      actionsRef={actionsRef} renameStrip={renameStrip} layerPath={layerPath} onDuplicated={selectNewLayer}/>
+      )}
 
       {drag && <div className={`lyr-ghost${drag.allowed ? '' : ' is-blocked'}`} style={{ left: drag.x, top: drag.y }} aria-hidden="true">
         {drag.label}{drag.ids.length > 1 ? ` +${drag.ids.length - 1}` : ''}

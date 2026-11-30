@@ -20,7 +20,7 @@ function playLine(segment) {
 
 const pixelKey = pixel => `${pixel.stripId}:${pixel.sourceLed}`;
 
-export function applyGroupingToPreviewSegments(segments, grouping, { paletteForPattern = null } = {}) {
+export function applyGroupingToPreviewSegments(segments, grouping, { paletteForPattern = null, resolvePatternId = null } = {}) {
   const { players, mirrors } = groupingLines(grouping || { layers: [] });
   const placed = new Set();
   for (const layer of grouping?.layers || []) collectStrips(layer, placed);
@@ -60,7 +60,8 @@ export function applyGroupingToPreviewSegments(segments, grouping, { paletteForP
       echo: undefined,
     };
     if (look) {
-      segment.patternId = look.patternId;
+      // The card's pattern ids are not always the preview engine's; ask which to draw.
+      segment.patternId = (typeof resolvePatternId === 'function' && resolvePatternId(look.patternId)) || look.patternId;
       segment.sourcePatternId = look.patternId;
       segment.speed = look.speed;
       segment.brightness = look.brightness;

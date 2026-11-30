@@ -257,14 +257,21 @@ export function LayoutCanvas({
   const selectedBloomRadius = Math.max(vbScale * 3.1, annotationScale * 4.5);
   const selectedLedOutlines = useMemo(() => {
     if (!showLedDots || !selectedStripIdSet.size) return [];
-    const radius = selectedDotRadius + annotationScale * 1.1;
-    const arc = `a ${radius} ${radius} 0 1 0 ${radius * 2} 0 a ${radius} ${radius} 0 1 0 ${-radius * 2} 0 Z`;
+    const widest = selectedDotRadius + annotationScale * 1.1;
     return strips
       .filter(strip => selectedStripIdSet.has(strip.id) && !hidden[strip.id] && strip.pixels.length > 0)
-      .map(strip => ({
-        id: strip.id,
-        path: strip.pixels.map(pixel => `M ${pixel.x - radius} ${pixel.y} ${arc}`).join(' '),
-      }));
+      .map(strip => {
+        // Each ring stays inside its own pixel's share of the strip, so
+        // neighbours never touch and every pixel can be counted.
+        const [first, second] = strip.pixels;
+        const pitch = second ? Math.hypot(second.x - first.x, second.y - first.y) : Infinity;
+        const radius = Math.max(annotationScale * 2.6, Math.min(widest, pitch * 0.36));
+        const arc = `a ${radius} ${radius} 0 1 0 ${radius * 2} 0 a ${radius} ${radius} 0 1 0 ${-radius * 2} 0 Z`;
+        return {
+          id: strip.id,
+          path: strip.pixels.map(pixel => `M ${pixel.x - radius} ${pixel.y} ${arc}`).join(' '),
+        };
+      });
   }, [showLedDots, selectedStripIdSet, selectedDotRadius, annotationScale, strips, hidden]);
   // The path is the drag/select target behind the LED dots. Keep its corridor
   // usable in screen pixels when the camera is zoomed far out; artwork geometry
@@ -936,7 +943,7 @@ export function LayoutCanvas({
                          else onKaleidoscopeLedPick(s.id, i);
                        }}>
                       <circle cx={px.x} cy={px.y}
-                              r={selected ? selectedBloomRadius : Math.max(vbScale * 2.2, annotationScale * 4)}
+                              r={Math.max(vbScale * 2.2, annotationScale * 4)}
                               fill={ledColor}
                               opacity={Math.max(coreOpacity * (effectiveGlowMode === 'outward' ? 0.58 : 0.74), restOpacity)}/>
                       {(firstLedPicker?.stripId === s.id || (kaleidoscopeEditor?.stripId === s.id && kaleidoscopeEditor.mode === 'pick')) && <circle cx={px.x} cy={px.y} r={vbScale * 20}
@@ -962,8 +969,9 @@ export function LayoutCanvas({
             {selectedLedOutlines.map(({ id, path }) => (
               <g key={id} className="lw-selected-leds" data-testid={`selected-leds-${id}`}
                  fill="none" pointerEvents="none" aria-hidden="true">
-                <path d={path} stroke="var(--bg-canvas)" strokeWidth={annotationScale * 3.2}/>
-                <path d={path} stroke="var(--text-hi)" strokeWidth={annotationScale * 1.6}/>
+                <path d={path} stroke="var(--bg-canvas)" strokeWidth={annotationScale * 2.8}/>
+                {/* The selection colour used everywhere else on this canvas, not white. */}
+                <path d={path} stroke="var(--accent-hi)" strokeWidth={annotationScale * 1.3}/>
               </g>
             ))}
 
@@ -1172,8 +1180,8 @@ export function LayoutCanvas({
                   <g className="lw-strip-dot" data-testid={place ? `flow-mark-${s.id}` : `strip-dot-${s.id}`}
                      data-flow-position={place ? place.position : undefined}
                      transform={`translate(${dot.x} ${dot.y}) scale(${annotationScale})`}>
-                    <circle r="7.5" fill="oklch(0.18 0.02 220 / 0.88)" stroke={tint} strokeWidth={s.id === selStripId ? 1.6 : 1}/>
-                    <text textAnchor="middle" dominantBaseline="central" fontSize="9.5" fontFamily="var(--font-mono, monospace)"
+                    <circle r="9" fill="oklch(0.18 0.02 220 / 0.92)" stroke={tint} strokeWidth={s.id === selStripId ? 1.6 : 1}/>
+                    <text textAnchor="middle" dominantBaseline="central" fontSize="12" fontWeight="600" fontFamily="var(--font-mono, monospace)"
                           fill={tint} style={{ userSelect: 'none' }}>{number}</text>
                   </g>
                 </g>

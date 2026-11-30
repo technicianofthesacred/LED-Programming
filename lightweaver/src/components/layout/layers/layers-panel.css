@@ -8,7 +8,7 @@
 
 /* Layout · Layers panel, laid out like Illustrator's. Flat full-width rows,
    one line each. The only colour is the pin's own schematic colour, carried by
-   the 3px bar at each row's left edge, the same one the strip has on canvas. */
+   the GPIO tab at each row's left edge, the same one the strip has on canvas. */
 
 .lyr { position: relative; display: flex; flex-direction: column; min-height: 0; flex: 1; color: var(--text-hi); font-size: 12.5px; }
 .lyr.is-dragging { user-select: none; }
@@ -38,17 +38,15 @@
 .lyr-grouping-remove:hover { color: var(--text-hi); }
 .lyr-groupings .lyr-name-field { width: 120px; flex: none; }
 
-.lyr-grouping:focus-visible, .lyr-grouping-remove:focus-visible, .lyr-icon:focus-visible, .lyr-mirror:focus-visible,
-.lyr-eye:focus-visible, .lyr-arrow:focus-visible, .lyr-row:focus-visible, .lyr-foot .btn:focus-visible,
-.lyr-help .btn:focus-visible, .lyr-mirror-line select:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: -2px; }
-.lyr-grouping:focus-visible, .lyr-icon:focus-visible, .lyr-mirror:focus-visible, .lyr-grouping-remove:focus-visible { outline-offset: 1px; }
-
-.lyr-message { margin: 0; padding: 6px 10px; border-bottom: 1px solid var(--border-hair); color: color-mix(in oklch, var(--danger) 70%, var(--text-hi)); font-size: 11.5px; }
+.lyr-grouping:focus-visible, .lyr-grouping-remove:focus-visible, .lyr-icon:focus-visible,
+.lyr-eye:focus-visible, .lyr-arrow:focus-visible, .lyr-row:focus-visible,
+.lyr-help .btn:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: -2px; }
+.lyr-grouping:focus-visible, .lyr-icon:focus-visible, .lyr-grouping-remove:focus-visible { outline-offset: 1px; }
 
 /* The side column scrolls as one; the grouping bar and footer stay in reach. */
 .lyr-scroll { flex: 1; min-height: 0; padding: 0; }
 
-/* A row: eye, colour bar, indent, arrow, name, then what the row carries. */
+/* A row: eye, GPIO tab, indent, arrow, thumbnail, name, markers, pixel count. */
 .lyr-row {
   position: relative;
   display: flex;
@@ -58,6 +56,8 @@
   padding: 0 6px 0 0;
   border-bottom: 1px solid var(--border-hair);
   cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
 }
 .lyr-row:hover { background: var(--bg-elev); }
 .lyr-row.is-selected { background: var(--bg-sel); box-shadow: inset 0 0 0 1px var(--accent-line); }
@@ -67,7 +67,24 @@
 .lyr-eye { display: inline-grid; place-items: center; flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 3px; background: transparent; color: var(--text-mid); }
 .lyr-eye:hover { background: var(--bg-elev-2); color: var(--text-hi); }
 .lyr-row.is-hidden .lyr-eye { color: var(--text-lo); }
-.lyr-bar { flex: none; align-self: stretch; width: 3px; margin: 0 3px 0 2px; background: var(--border); }
+
+/* The GPIO tab: the pin's own colour, the pin number inside it. */
+.lyr-tab {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  align-self: stretch;
+  width: 26px;
+  margin: 0 3px 0 2px;
+  background: var(--border);
+  color: var(--lw-on-live, var(--bg-app));
+  font: 600 11px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.lyr-tab.is-mix { background: var(--bg-elev-2); color: var(--text-mid); }
+.lyr-tab.is-empty { background: var(--bg-elev); }
+
 .lyr-indent { flex: none; width: calc(var(--depth, 0) * 14px); }
 .lyr-arrow, .lyr-arrow-gap { flex: none; width: 16px; height: 16px; }
 .lyr-arrow { display: inline-grid; place-items: center; padding: 0; border: 0; border-radius: 3px; background: transparent; color: var(--text-lo); }
@@ -75,51 +92,29 @@
 .lyr-arrow svg { width: 12px; height: 12px; transition: transform 0.12s ease-out; }
 .lyr-row[aria-expanded="true"] .lyr-arrow svg { transform: rotate(90deg); }
 
-.lyr-name { flex: 1 1 auto; min-width: 0; padding: 4px 4px; overflow: hidden; color: inherit; text-overflow: ellipsis; white-space: nowrap; }
+/* Like Illustrator's layer thumbnail: a layer's own pattern, or an empty box. */
+.lyr-thumb { flex: none; width: 16px; height: 12px; margin: 0 4px 0 2px; border: 1px solid var(--border-soft); }
+
+.lyr-name { flex: 0 1 auto; min-width: 48px; padding: 4px 4px; overflow: hidden; color: inherit; text-overflow: ellipsis; white-space: nowrap; }
 .lyr-layer-name { font-weight: 600; }
-.lyr-name-field { flex: 1; min-width: 0; height: 22px; padding: 0 5px; border: 1px solid var(--accent-hi); border-radius: 3px; background: var(--bg-canvas); color: var(--text-hi); font: inherit; caret-color: var(--accent-hi); }
+.lyr-name-field { flex: 1; min-width: 0; height: 22px; padding: 0 5px; border: 1px solid var(--accent-hi); border-radius: 3px; background: var(--bg-canvas); color: var(--text-hi); font: inherit; caret-color: var(--accent-hi); user-select: text; -webkit-user-select: text; }
 .lyr-name-field:focus { outline: none; }
-.lyr-name-field::selection, .lyr-count::selection { background: var(--accent-soft); }
+.lyr-name-field::selection { background: var(--accent-soft); }
 
-.lyr-right { display: inline-flex; align-items: center; flex: none; gap: 3px; margin-left: auto; }
-.lyr-pin, .lyr-total, .lyr-order { color: var(--text-lo); font: 10.5px var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.lyr-pin { min-width: 18px; text-align: right; color: var(--text-mid); }
-.lyr-order { min-width: 14px; text-align: right; color: var(--accent-hi); }
-.lyr-mirrors { max-width: 90px; overflow: hidden; color: var(--text-mid); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
-.lyr-total { min-width: 40px; margin-right: 4px; text-align: right; }
+/* Small muted markers straight after the name. */
+.lyr-mark { display: inline-flex; align-items: center; flex: 0 1 auto; gap: 3px; min-width: 0; color: var(--text-lo); font-size: 11px; white-space: nowrap; }
+.lyr-mark svg { width: 12px; height: 12px; }
+.lyr-mark-mirror { flex-shrink: 100; }
+.lyr-mark-mirror span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
-.lyr-count {
-  width: 46px;
-  min-width: 0;
-  height: 22px;
-  padding: 0 5px;
-  border: 1px solid var(--border);
-  border-radius: 3px;
-  background: var(--bg-canvas);
-  color: var(--text-hi);
-  font: 11px var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-  cursor: text;
-  appearance: textfield;
-  -moz-appearance: textfield;
-}
-.lyr-count::-webkit-outer-spin-button, .lyr-count::-webkit-inner-spin-button { appearance: none; margin: 0; }
-.lyr-count:hover { border-color: var(--text-lo); }
-.lyr-count:focus { outline: none; border-color: var(--accent-hi); }
+/* The only thing on the right: the pixel count, in a fixed column. */
+.lyr-pixels { flex: none; width: 44px; margin-left: auto; color: var(--text-mid); font: 12px var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.lyr-pixels.is-selected { color: var(--text-hi); }
 
 .lyr-icon { display: inline-grid; place-items: center; flex: none; width: 24px; height: 24px; padding: 0; border: 1px solid transparent; border-radius: 4px; background: transparent; color: var(--text-lo); }
 .lyr-icon:hover:not(:disabled) { background: var(--bg-elev-2); color: var(--text-hi); }
 .lyr-icon[aria-pressed="true"] { border-color: var(--accent-hi); background: var(--accent-soft); color: var(--text-hi); }
 .lyr-icon:disabled { opacity: 0.35; }
-
-.lyr-mirror { display: inline-flex; align-items: center; gap: 4px; min-height: 22px; padding: 0 7px 0 5px; border: 1px solid var(--border-soft); border-radius: 4px; background: transparent; color: var(--text-mid); font-size: 11.5px; }
-.lyr-mirror:hover { border-color: var(--border); color: var(--text-hi); }
-.lyr-mirror[aria-pressed="true"] { border-color: var(--accent-hi); background: var(--accent-soft); color: var(--text-hi); }
-
-/* Mirror is a link: its source is chosen in one line under the layer. */
-.lyr-mirror-line { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 0 8px 0 36px; border-bottom: 1px solid var(--border-hair); background: var(--bg-elev); color: var(--text-mid); font-size: 11.5px; }
-.lyr-mirror-line select { flex: 1; min-width: 0; max-width: 260px; height: 22px; padding: 0 4px; border: 1px solid var(--border); border-radius: 3px; background: var(--bg-canvas); color: var(--text-hi); font: inherit; }
 
 /* Where a drop will land: a line at the right indent, or a dashed outline for "into". */
 .lyr-row[data-drop="before"]::before,
@@ -147,11 +142,11 @@
 .lyr-tail { min-height: 16px; }
 .lyr-tail[data-drop] { box-shadow: inset 0 2px 0 var(--accent-hi); }
 
-.lyr-foot { position: sticky; bottom: 0; z-index: 3; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 7px 10px; border-top: 1px solid var(--border-hair); background: var(--bg-panel); }
-.lyr-foot .btn { display: inline-flex; align-items: center; gap: 4px; min-height: 26px; padding: 2px 9px; font-size: 12px; }
-.lyr-foot .btn[data-drop] { border-color: var(--accent-hi); border-style: dashed; background: var(--bg-sel); }
-.lyr-foot .btn:disabled { opacity: 0.4; }
-.lyr-foot-hint { flex-basis: 100%; color: var(--text-lo); font-size: 11.5px; }
+/* Illustrator's bottom bar: the layer count on the left, four icon buttons on the right. */
+.lyr-foot { position: sticky; bottom: 0; z-index: 3; display: flex; align-items: center; gap: 2px; height: 30px; padding: 0 6px 0 10px; border-top: 1px solid var(--border-hair); background: var(--bg-panel); }
+.lyr-foot-count { flex: 1; min-width: 0; color: var(--text-lo); font-size: 11.5px; white-space: nowrap; }
+.lyr-foot .lyr-icon[data-drop] { border-color: var(--accent-hi); border-style: dashed; background: var(--bg-sel); color: var(--text-hi); }
+.lyr-foot .lyr-icon:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
 
 .lyr-ghost {
   position: fixed;
@@ -175,19 +170,126 @@
 
 @media (pointer: coarse), (max-width: 600px) {
   .lyr-row { min-height: 40px; }
-  .lyr-eye, .lyr-icon { width: 36px; height: 36px; }
+  .lyr-eye { width: 36px; height: 36px; }
+  .lyr-icon { width: 36px; height: 36px; }
+  .lyr-foot { height: auto; min-height: 40px; }
+  .lyr-tab { width: 30px; }
   .lyr-arrow { width: 28px; height: 28px; }
   .lyr-arrow-gap { width: 28px; }
-  .lyr-grouping, .lyr-mirror, .lyr-foot .btn { min-height: 36px; }
-  .lyr-count { height: 32px; }
-  .lyr-mirror-line { min-height: 40px; }
-  .lyr-mirror-line select { height: 32px; }
+  .lyr-grouping { min-height: 36px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .lyr-arrow svg { transition: none; }
 }
 
-/* The layer's name comes first; the mirror note gives way before the name does. */
-.lyr-row .lyr-name { flex: 1 0 auto; max-width: 100%; min-width: 64px; }
-.lyr-mirrors { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Layout · Pattern panel, laid out like Illustrator's Color panel. Flat, one
+   block with hairlines between its parts. The only colour is the patterns' own. */
+.ptn { flex: none; border-bottom: 1px solid var(--border-hair); background: var(--bg-panel); color: var(--text-hi); font-size: 12px; }
+.ptn-tabs { display: flex; align-items: center; gap: 6px; min-height: 26px; padding: 0 8px 0 4px; border-bottom: 1px solid var(--border-hair); }
+.ptn.is-collapsed .ptn-tabs { border-bottom: 0; }
+.ptn-fold { display: inline-grid; place-items: center; flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 3px; background: transparent; color: var(--text-lo); }
+.ptn-fold:hover { background: var(--bg-elev-2); color: var(--text-hi); }
+.ptn-fold svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.12s ease-out; }
+.ptn-fold[aria-expanded="true"] svg { transform: rotate(90deg); }
+.ptn-tab { flex: none; padding: 3px 0; border-bottom: 2px solid var(--accent-hi); font-weight: 600; }
+.ptn-target { flex: 1; min-width: 0; overflow: hidden; color: var(--text-mid); text-overflow: ellipsis; white-space: nowrap; }
+
+.ptn-recent { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-bottom: 1px solid var(--border-hair); }
+.ptn-recent-label { flex: none; color: var(--text-lo); font-size: 11px; }
+.ptn-recent-row { display: flex; flex-wrap: wrap; gap: 2px; min-width: 0; }
+
+.ptn-swatches { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 2px; max-height: calc(3 * 20px + 2 * 2px + 12px); padding: 6px 8px; overflow-y: auto; border-bottom: 1px solid var(--border-hair); }
+.ptn-swatch { flex: none; width: 20px; height: 20px; padding: 0; border: 1px solid var(--border-soft); border-radius: 2px; }
+.ptn-swatch:hover:not(:disabled) { border-color: var(--text-hi); }
+.ptn-swatch[aria-pressed="true"] { border-color: var(--text-hi); outline: 2px solid var(--accent-hi); outline-offset: 0; }
+.ptn-swatch:disabled { opacity: 0.4; }
+.ptn-swatch:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
+
+.ptn-name { margin: 0; padding: 5px 8px; border-bottom: 1px solid var(--border-hair); color: var(--text-mid); font-size: 12px; overflow-wrap: anywhere; }
+.ptn-note { display: grid; justify-items: start; gap: 6px; padding: 6px 8px; border-bottom: 1px solid var(--border-hair); color: var(--text-mid); }
+.ptn-note p { margin: 0; }
+.ptn-note .btn { min-height: 24px; padding: 2px 9px; font-size: 12px; }
+.ptn-note .btn:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
+
+.ptn-preview { height: 26px; margin: 6px 8px; overflow: hidden; border: 1px solid var(--border-soft); border-radius: 3px; background: var(--bg-canvas); }
+.ptn-preview-fill { width: 100%; height: 100%; background-size: 200% 100%; animation: ptn-scroll linear infinite; }
+@keyframes ptn-scroll { from { background-position: 0 0; } to { background-position: 100% 0; } }
+
+.ptn-sliders { display: grid; gap: 2px; padding: 2px 8px 6px; border-bottom: 1px solid var(--border-hair); }
+.ptn-slider, .lopt-slider { display: grid; grid-template-columns: 68px 1fr 48px; align-items: center; gap: 8px; min-height: 22px; }
+.ptn-slider-label, .lopt-slider-label { color: var(--text-mid); }
+.ptn-slider input[type="range"], .lopt-slider input[type="range"] { width: 100%; min-width: 0; margin: 0; accent-color: var(--accent-hi); }
+.ptn-slider input[type="range"]:focus-visible, .lopt-slider input[type="range"]:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
+.ptn-slider input:disabled, .lopt-slider input:disabled { opacity: 0.4; }
+.ptn-slider-value, .lopt-slider-value { color: var(--text-hi); font: 11px var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; }
+
+.ptn-apply { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 8px; border-bottom: 1px solid var(--border-hair); color: var(--text-mid); }
+.ptn-apply-text { min-width: 0; overflow-wrap: anywhere; }
+.ptn-seg { display: inline-flex; flex: none; border: 1px solid var(--border-soft); border-radius: 4px; overflow: hidden; }
+.ptn-seg button { min-height: 22px; padding: 0 9px; border: 0; background: transparent; color: var(--text-mid); font-size: 12px; }
+.ptn-seg button + button { border-left: 1px solid var(--border-soft); }
+.ptn-seg button:hover { color: var(--text-hi); }
+.ptn-seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--text-hi); }
+.ptn-seg button:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: -2px; }
+
+.ptn-effect { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 8px; }
+.ptn-toggle { min-height: 22px; padding: 0 9px; border: 1px solid var(--border-soft); border-radius: 4px; background: transparent; color: var(--text-mid); font-size: 12px; }
+.ptn-toggle:hover:not(:disabled) { border-color: var(--border); color: var(--text-hi); }
+.ptn-toggle[aria-pressed="true"] { border-color: var(--accent-hi); background: var(--accent-soft); color: var(--text-hi); }
+.ptn-clear { min-height: 22px; padding: 0 4px; border: 0; background: transparent; color: var(--text-lo); font-size: 12px; text-decoration: underline; text-underline-offset: 2px; }
+.ptn-clear:hover:not(:disabled) { color: var(--text-hi); }
+.ptn-toggle:disabled, .ptn-clear:disabled { opacity: 0.4; }
+.ptn-toggle:focus-visible, .ptn-clear:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
+
+@media (pointer: coarse), (max-width: 600px) {
+  .ptn-tabs { min-height: 40px; }
+  .ptn-fold { width: 36px; height: 36px; }
+  .ptn-swatch { width: 28px; height: 28px; }
+  .ptn-swatches { max-height: calc(3 * 28px + 2 * 2px + 12px); }
+  .ptn-slider, .lopt-slider { min-height: 36px; }
+  .ptn-seg button, .ptn-toggle, .ptn-clear, .ptn-note .btn { min-height: 36px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ptn-preview-fill { animation: none; }
+  .ptn-fold svg { transition: none; }
+}
+
+/* Layout · Layer Options dialog, laid out like Illustrator's: labels on the
+   left, controls on the right, one Done button. */
+.lopt { inset: 0; margin: auto; width: min(320px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); padding: 0; overflow-y: auto; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-panel); color: var(--text-hi); font-size: 12px; box-shadow: 0 6px 16px oklch(0.05 0.005 60 / 0.45); }
+.lopt::backdrop { background: color-mix(in oklch, var(--bg-canvas) 70%, transparent); }
+.lopt-card { display: grid; }
+.lopt-title { margin: 0; padding: 9px 12px; border-bottom: 1px solid var(--border-hair); font-size: 12.5px; font-weight: 600; }
+.lopt-grid { display: grid; grid-template-columns: 84px 1fr; align-items: center; gap: 6px 8px; padding: 10px 12px; }
+.lopt-label { color: var(--text-mid); }
+.lopt-input { width: 100%; min-width: 0; height: 24px; padding: 0 6px; border: 1px solid var(--border); border-radius: 3px; background: var(--bg-canvas); color: var(--text-hi); font: inherit; }
+.lopt-input:hover:not(:disabled) { border-color: var(--text-lo); }
+.lopt-input:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
+.lopt-input:disabled { opacity: 0.45; }
+.lopt-number { font: 11px var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; appearance: textfield; -moz-appearance: textfield; }
+.lopt-number::-webkit-outer-spin-button, .lopt-number::-webkit-inner-spin-button { appearance: none; margin: 0; }
+.lopt-color { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.lopt-chip { flex: none; width: 14px; height: 14px; border: 1px solid var(--border-soft); border-radius: 2px; }
+.lopt-check { display: flex; align-items: center; gap: 8px; min-height: 24px; }
+.lopt-check input { margin: 0; accent-color: var(--accent-hi); }
+.lopt-check input:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
+.lopt-hint { color: var(--text-lo); font-size: 11.5px; }
+.lopt-sliders { display: grid; gap: 2px; min-width: 0; }
+.lopt-sliders .lopt-slider { grid-template-columns: 62px 1fr 40px; }
+.lopt-section { padding: 8px 12px; border-top: 1px solid var(--border-hair); }
+.lopt-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+.lopt-buttons .btn, .lopt-foot .btn { min-height: 24px; padding: 2px 9px; font-size: 12px; }
+.lopt-buttons .btn:focus-visible, .lopt-foot .btn:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
+.lopt-help { margin: 6px 0 0; color: var(--text-lo); font-size: 11.5px; }
+.lopt-error { margin: 0; padding: 6px 12px; border-top: 1px solid var(--border-hair); color: color-mix(in oklch, var(--danger) 70%, var(--text-hi)); font-size: 11.5px; }
+.lopt-foot { display: flex; justify-content: flex-end; padding: 8px 12px; border-top: 1px solid var(--border-hair); }
+
+@media (pointer: coarse), (max-width: 600px) {
+  .lopt-input { height: 36px; }
+  .lopt-check { min-height: 36px; }
+  .lopt-check input { width: 20px; height: 20px; }
+  .lopt-buttons .btn, .lopt-foot .btn { min-height: 36px; }
+}
