@@ -6,6 +6,7 @@ import {
   compileGroupingMap, duplicateLayer, moveNodes, playsOwnLook, releaseNodes, removeGrouping, removeLayer, renameGrouping, renameLayer, seedGrouping,
   resolveGrouping, selectGrouping, setLayerLook, setLayerLookOn, setStripLook, stripIdsIn, stripLookOf, stripRef, swatchOf, unsortedStripIds,
 } from '../../../lib/groupings.js';
+import { mirrorNeedsFlip } from '../../../lib/mirrorDirection.js';
 import { REAL_PATTERN_BY_ID } from '../../../v3/v3-data.js';
 import { svgLayerStripId } from '../../../lib/svgLayerWiring.js';
 import { schematicStripColor } from '../shared/gpioColors.js';
@@ -1121,7 +1122,8 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
                     onDoubleClick={event => { event.stopPropagation(); startRename(ref); }}>{layer.name}</span>}
           {/* Marks, not buttons: a click in the middle of a row must select that row. */}
           {source && <span className="lyr-mark lyr-mark-mirror" data-testid={`layer-mirror-mark-${layer.id}`}
-                           title={`Mirrors ${source.name}. To unlink, select this layer and press Mirror.`}>{Icon.mirror}<span>{source.name}</span></span>}
+                           data-flip={layer.mirrorFlip ? 'true' : undefined}
+                           title={`Mirrors ${source.name}${layer.mirrorFlip ? ', reversed' : ''}. To unlink, select this layer and press Mirror.`}>{Icon.mirror}<span>{source.name}</span></span>}
           {copies.length > 0 && <span className="lyr-mark lyr-mark-mirror is-source" data-testid={`layer-mirrored-by-${layer.id}`}
                            title={`Mirrored by ${copies.map(copy => copy.name).join(', ')}`}>{Icon.mirror}<span>{copies.map(copy => copy.name).join(', ')}</span></span>}
           {pixelCell(layer.id, pixels, selected, layerRef(layer.id))}
@@ -1132,6 +1134,17 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
 
   // The Mirror button: with two layers selected, the lower one mirrors the
   // upper one. With one mirroring layer selected, it removes the link.
+  // Linking two layers sets the direction too: a reflection runs outward (or
+  // inward) on both sides, so a copy that would run the same way is flipped.
+  // Read from the state being changed, so it is one undo step with the link.
+  const mirrorFlipIn = (state, copyId, sourceId) => {
+    const open = activeGrouping(state);
+    const copy = findLayer(open, copyId);
+    const source = findLayer(open, sourceId);
+    if (!copy || !source) return false;
+    const line = layer => stripIdsIn(layer).flatMap(id => stripById.get(id)?.pixels || []);
+    return mirrorNeedsFlip(line(source), line(copy));
+  };
   const mirrorAction = (() => {
     const picked = rows.filter(row => row.type === 'layer' && liveLayerSel.includes(row.layer.id)).map(row => row.layer);
     if (picked.length === 1 && picked[0].mirrorOf) return { kind: 'remove', copy: picked[0] };
@@ -1225,7 +1238,7 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
           <LayerOptions groupings={groupings} resolved={resolved} onEditSwatch={editSwatchFromOptions}
                         target={optionsTarget} onClose={closeOptions} grouping={grouping} groupingId={grouping.id} update={update}
                         stripById={stripById} pinOf={pinOf} gpioColors={gpioColors} hidden={hidden} setHidden={setHidden} wiringLocked={wiringLocked}
-                        actionsRef={actionsRef} renameStrip={renameStrip} layerPath={layerPath} onDuplicated={selectNewLayer}/>
+                        actionsRef={actionsRef} renameStrip={renameStrip} layerPath={layerPath} onDuplicated={selectNewLayer} mirrorFlipIn={mirrorFlipIn}/>
         )}
         {editingSwatch && (
           <SwatchOptions groupings={groupings} update={update} swatchId={editingSwatch} onSwitch={setEditingSwatch} onClose={closeSwatchOptions}/>
@@ -1378,7 +1391,9 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
                 title={mirrorAction?.kind === 'link' ? `Make ${mirrorAction.copy.name} mirror ${mirrorAction.source.name}: it will show the same thing, top to bottom`
                   : mirrorAction?.kind === 'remove' ? `${mirrorAction.copy.name} mirrors another layer. Press to remove the link.`
                   : 'Mirror: select two layers. The lower one will show what the upper one shows.'}
-                onClick={() => update(current => setLayerMirror(current, grouping.id, mirrorAction.copy.id, mirrorAction.kind === 'link' ? mirrorAction.source.id : null))}>
+                onClick={() => update(current => (mirrorAction.kind === 'link'
+                  ? setLayerMirror(current, grouping.id, mirrorAction.copy.id, mirrorAction.source.id, { flip: mirrorFlipIn(current, mirrorAction.copy.id, mirrorAction.source.id) })
+                  : setLayerMirror(current, grouping.id, mirrorAction.copy.id, null)))}>
           {Icon.mirror}<span>Mirror</span>
         </button>
         <button type="button" className="lyr-icon" data-testid="layer-duplicate" disabled={!onlyOneLayer}
@@ -1393,7 +1408,7 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
         <LayerOptions groupings={groupings} resolved={resolved} onEditSwatch={editSwatchFromOptions}
                         target={optionsTarget} onClose={closeOptions} grouping={grouping} groupingId={grouping.id} update={update}
                       stripById={stripById} pinOf={pinOf} gpioColors={gpioColors} hidden={hidden} setHidden={setHidden} wiringLocked={wiringLocked}
-                      actionsRef={actionsRef} renameStrip={renameStrip} layerPath={layerPath} onDuplicated={selectNewLayer}/>
+                      actionsRef={actionsRef} renameStrip={renameStrip} layerPath={layerPath} onDuplicated={selectNewLayer} mirrorFlipIn={mirrorFlipIn}/>
       )}
       {editingSwatch && (
         <SwatchOptions groupings={groupings} update={update} swatchId={editingSwatch} onSwitch={setEditingSwatch} onClose={closeSwatchOptions}/>

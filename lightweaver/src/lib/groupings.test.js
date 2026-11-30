@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   activeGrouping, addGrouping, addLayer, canMirror, canMoveNodes, compileGroupingMap, findLayer, flattenGrouping, groupingLines,
   insertStripAfter, layerRef, mirrorChoices, mirrorSource, moveNodes, normalizeGroupings, releaseNodes, parentOf, parseRef, removeGrouping,
-  removeLayer, renameLayer, seedGrouping, selectGrouping, setLayerLook, setLayerMirror, setStripLook, stripIdsIn, stripLookOf, stripRef, unsortedStripIds,
+  removeLayer, renameLayer, seedGrouping, selectGrouping, setLayerLook, setLayerMirror, setLayerMirrorFlip, setStripLook, stripIdsIn, stripLookOf, stripRef, unsortedStripIds,
   addBlankGrouping, customSwatches, duplicateLayer, duplicateSwatch, groupingsAreEmpty, removeSwatch, resolveGrouping, resolveLook, resolvedActiveGrouping, swatchOf, swatchUsage, updateSwatch,
 } from './groupings.js';
 import { applyGroupingToPreviewSegments } from './groupingPreview.js';
@@ -348,6 +348,7 @@ test('compile: a mirror layer is left out of its parent line and carries sourceR
   assert.deepEqual(map.mirrors, [{
     layerId: side.layerId, name: 'Wing', ofLayerId: mid, runs: [{ stripId: 'd', count: 1 }], length: 1,
     sourceRuns: [{ stripId: 'b', count: 2 }, { stripId: 'c', count: 4 }], sourceLength: 6,
+    flip: false,
   }]);
   assert.deepEqual(map.unsorted, []);
   // Zero-pixel and unknown strips are skipped, and empty lines vanish.
@@ -925,4 +926,104 @@ test('releaseNodes: rows from different parents each land after their own parent
   const { state } = nested();
   const out = releaseNodes(state, 'g1', [stripRef('b'), stripRef('c')]);
   assert.deepEqual(shape(out), [['Top', ['a', ['Mid', [['Deep', []], 'c']], 'b']]]);
+});
+
+// ---- mirror direction
+
+function twoLayers() {
+  const a = addLayer(fresh(), 'g1', { name: 'Left', refs: [stripRef('a')] });
+  const b = addLayer(a.state, 'g1', { name: 'Right', refs: [stripRef('c')] });
+  return { state: b.state, left: a.layerId, right: b.layerId };
+}
+
+test('mirrorFlip: the key exists only when true, only on a mirror layer', () => {
+  const { state, left, right } = twoLayers();
+  assert.equal('mirrorFlip' in findLayer(grouping(state), right), false);
+  const plain = setLayerMirror(state, 'g1', right, left);
+  assert.equal('mirrorFlip' in findLayer(grouping(plain), right), false);
+  const flipped = setLayerMirror(state, 'g1', right, left, { flip: true });
+  assert.equal(findLayer(grouping(flipped), right).mirrorFlip, true);
+  assert.equal('mirrorFlip' in findLayer(grouping(flipped), left), false);
+  // A flag on a layer with no valid mirror is dropped on read.
+  const raw = JSON.parse(JSON.stringify(flipped));
+  raw.groupings[0].layers.find(layer => layer.id === left).mirrorFlip = true;
+  const read = normalizeGroupings(raw, strips);
+  assert.equal('mirrorFlip' in findLayer(grouping(read), left), false);
+  assert.equal(findLayer(grouping(read), right).mirrorFlip, true);
+  raw.groupings[0].layers.find(layer => layer.id === right).mirrorOf = 'l99';
+  assert.equal('mirrorFlip' in findLayer(grouping(normalizeGroupings(raw, strips)), right), false);
+});
+
+test('setLayerMirror: flip option sets, clears, and clearing the mirror clears the flag', () => {
+  const { state, left, right } = twoLayers();
+  const flipped = setLayerMirror(state, 'g1', right, left, { flip: true });
+  assert.equal(findLayer(grouping(flipped), right).mirrorFlip, true);
+  const back = setLayerMirror(flipped, 'g1', right, left, { flip: false });
+  assert.equal('mirrorFlip' in findLayer(grouping(back), right), false);
+  assert.equal(findLayer(grouping(back), right).mirrorOf, left);
+  const kept = setLayerMirror(flipped, 'g1', right, left);
+  assert.equal('mirrorFlip' in findLayer(grouping(kept), right), false, 'a call without options means no flip');
+  const cleared = setLayerMirror(flipped, 'g1', right, null);
+  const layer = findLayer(grouping(cleared), right);
+  assert.deepEqual([layer.mirrorOf, 'mirrorFlip' in layer], [null, false]);
+  // Giving the layer its own look also ends the mirror and the flag.
+  const looked = setLayerLook(flipped, 'g1', right, look('fire'));
+  assert.equal('mirrorFlip' in findLayer(grouping(looked), right), false);
+});
+
+test('setLayerMirrorFlip: identity when unchanged or not a mirror', () => {
+  const { state, left, right } = twoLayers();
+  assert.equal(setLayerMirrorFlip(state, 'g1', right, true), state, 'not a mirror');
+  const linked = setLayerMirror(state, 'g1', right, left);
+  assert.equal(setLayerMirrorFlip(linked, 'g1', right, false), linked);
+  assert.equal(setLayerMirrorFlip(linked, 'g1', 'l99', true), linked);
+  const on = setLayerMirrorFlip(linked, 'g1', right, true);
+  assert.equal(findLayer(grouping(on), right).mirrorFlip, true);
+  assert.equal(setLayerMirrorFlip(on, 'g1', right, true), on);
+  const off = setLayerMirrorFlip(on, 'g1', right, false);
+  assert.equal('mirrorFlip' in findLayer(grouping(off), right), false);
+});
+
+test('mirrorFlip: removing the source drops it; duplicateLayer passes it through', () => {
+  const { state, left, right } = twoLayers();
+  const flipped = setLayerMirror(state, 'g1', right, left, { flip: true });
+  const gone = removeLayer(flipped, 'g1', left);
+  const layer = findLayer(grouping(gone), right);
+  assert.deepEqual([layer.mirrorOf, 'mirrorFlip' in layer], [null, false]);
+  const dup = duplicateLayer(state, 'g1', left, { mirror: true, flip: true });
+  assert.equal(findLayer(grouping(dup.state), dup.layerId).mirrorFlip, true);
+  const plain = duplicateLayer(state, 'g1', left, { mirror: true });
+  assert.equal('mirrorFlip' in findLayer(grouping(plain.state), plain.layerId), false);
+  // Duplicating a flipped mirror makes a plain copy, not a flipped mirror.
+  const again = duplicateLayer(flipped, 'g1', right);
+  assert.equal('mirrorFlip' in findLayer(grouping(again.state), again.layerId), false);
+});
+
+test('compileGroupingMap: mirrors carry flip; an arrangement copy keeps it', () => {
+  const { state, left, right } = twoLayers();
+  const flipped = setLayerMirror(state, 'g1', right, left, { flip: true });
+  assert.equal(compileGroupingMap(grouping(flipped), strips).mirrors[0].flip, true);
+  assert.equal(compileGroupingMap(grouping(setLayerMirror(state, 'g1', right, left)), strips).mirrors[0].flip, false);
+  assert.equal(groupingLines(grouping(flipped)).mirrors[0].flip, true);
+  const copied = addGrouping(flipped, 'Copy');
+  const layers = grouping(copied).layers;
+  assert.equal(layers.find(layer => layer.name === 'Right').mirrorFlip, true);
+  assert.equal(compileGroupingMap(grouping(copied), strips).mirrors[0].flip, true);
+});
+
+test('preview: a flipped mirror echoes the source from its other end', () => {
+  const four = [{ id: 's', pixelCount: 4 }, { id: 't', pixelCount: 4 }];
+  const segs = () => ['s', 't'].map(id => ({
+    id: `seg-${id}`, pixels: [0, 1, 2, 3].map(sourceLed => ({ stripId: id, sourceLed, index: sourceLed })),
+  }));
+  const base = normalizeGroupings(null, four);
+  const src = addLayer(base, 'g1', { name: 'Src', refs: [stripRef('s')] });
+  const dst = addLayer(src.state, 'g1', { name: 'Dst', refs: [stripRef('t')] });
+  const echoes = flip => {
+    const state = setLayerMirror(dst.state, 'g1', dst.layerId, src.layerId, { flip });
+    const out = applyGroupingToPreviewSegments(segs(), grouping(state));
+    return out.find(segment => segment.layerId === src.layerId).echo.map(entry => [entry.sourceLed, entry.ledIndex]);
+  };
+  assert.deepEqual(echoes(false), [[0, 0], [1, 1], [2, 2], [3, 3]]);
+  assert.deepEqual(echoes(true), [[0, 3], [1, 2], [2, 1], [3, 0]]);
 });

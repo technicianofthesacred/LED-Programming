@@ -242,10 +242,10 @@ export function arrangementCardZones({ groupings, zones = [], compiled, capabili
       label: String(entry.layer.name || 'Layer'),
       ...(entry.ranges.length > 1 ? { continuous: true } : {}),
       mirrorOf: sourceId,
-      mirrorFlip: false,
+      mirrorFlip: entry.flip === true,
       ranges: entry.ranges,
     });
-    plan.set(id, { fromZoneId: from?.id || '', ownLook: false, mirrorOf: sourceId });
+    plan.set(id, { fromZoneId: from?.id || '', ownLook: false, mirrorOf: sourceId, mirrorFlip: entry.flip === true });
   }
 
   const result = [...played, ...kept, ...mirrorZones, ...lineZones];
@@ -280,7 +280,7 @@ export function arrangementCardZones({ groupings, zones = [], compiled, capabili
         const entry = byId.get(step.fromZoneId);
         const fields = !step.ownLook && entry ? lookFieldsOf(entry) : lookFieldsOf(zone);
         const mirror = step.mirrorOf
-          ? { mirrorOf: step.mirrorOf, mirrorFlip: false }
+          ? { mirrorOf: step.mirrorOf, mirrorFlip: step.mirrorFlip === true }
           : step.kept && entry?.mirrorOf && intactIds.has(entry.mirrorOf)
             ? { mirrorOf: entry.mirrorOf, mirrorFlip: entry.mirrorFlip === true }
             : {};

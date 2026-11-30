@@ -129,6 +129,22 @@ test('a mirror of a one-part layer names that zone and stretches to its own leng
   assert.ok(config.zones.indexOf(right) > config.zones.indexOf(left));
 });
 
+test('a reversed mirror reaches the card as mirrorFlip, on the zone and on every look', () => {
+  const p = piece({ a: 6, b: 6 });
+  const state = arrange(p.strips, s => {
+    let next = add(s, { name: 'Left wing', refs: [ref('a')] });
+    next = add(next, { name: 'Right wing', refs: [ref('b')] });
+    return setLayerMirror(next, gid(next), layerId(next, 'Right wing'), layerId(next, 'Left wing'), { flip: true });
+  });
+  const config = cardFor(p, state).config;
+  const right = config.zones.find(zone => zone.label === 'Right wing');
+  assert.equal(right.mirrorFlip, true);
+  for (const look of config.looks || []) {
+    const entry = (look.zones || []).find(zone => zone.id === right.id);
+    if (entry) assert.equal(entry.mirrorFlip, true, `look ${look.id} keeps the flip`);
+  }
+});
+
 test('a mirror of a layer drawn in several parts reads a source-only line', () => {
   const p = piece({ a: 4, b: 3, c: 5, d: 7 });
   const state = arrange(p.strips, s => {
