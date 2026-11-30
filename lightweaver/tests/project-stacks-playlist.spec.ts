@@ -152,7 +152,7 @@ test('project stacks have their own picker, exact details, and ordered multi-add
   await expect(first.getByRole('link', { name: 'Edit look' })).toHaveAttribute('href', /editStack=stack-1/);
   await first.getByRole('link', { name: 'Edit look' }).click();
   await expect(page).toHaveURL(/screen=pattern/);
-  await expect(page.getByTestId('look-save-preset')).toHaveText('Save changes');
+  await expect(page.getByTestId('look-save-preset')).toHaveText('Update look in project');
   await expect(page.getByTestId('look-name')).toHaveValue('Stack 1');
 });
 
