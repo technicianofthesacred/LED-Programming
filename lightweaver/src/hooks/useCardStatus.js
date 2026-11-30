@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
   CARD_HOST_CHANGED_EVENT,
   CARD_CONNECTION_MISS_LIMIT,
@@ -7,17 +7,21 @@ import {
   reduceCardConnectionState,
 } from '../lib/cardConnection.js';
 import { readPersistedCardIdentity } from '../lib/cardIdentity.js';
+import { getCardLinkState, isCardLinkUserDisconnected, subscribeCardLink } from '../lib/cardLink.js';
 import { lanProbesHeld } from '../lib/usbInspection.js';
 
 export function useCardStatus({
-  enabled = true,
+  enabled: allowDirect = true,
   intervalMs = 5000,
   reconnectIntervalMs = 2500,
   timeoutMs = 12000,
   missLimit = CARD_CONNECTION_MISS_LIMIT,
 } = {}) {
+  const paused = useSyncExternalStore(subscribeCardLink, isCardLinkUserDisconnected, () => false);
+  const enabled = allowDirect && !paused;
   const requestGeneration = useRef(0);
-  const contextKey = () => `${readStoredCardHost()}:${readPersistedCardIdentity()?.id || ''}`;
+  const connectFlight = useRef(0);
+  const contextKey = () => `${getCardLinkState().disconnectGeneration}:${readStoredCardHost()}:${readPersistedCardIdentity()?.id || ''}`;
   const [state, setState] = useState({
     checking: Boolean(enabled),
     connected: false,
@@ -34,7 +38,7 @@ export function useCardStatus({
   });
 
   const refresh = useCallback(async () => {
-    if (!enabled) return { connected: false, host: readStoredCardHost(), error: new Error('direct card access disabled') };
+    if (!enabled || isCardLinkUserDisconnected()) return { connected: false, host: readStoredCardHost(), error: new Error('direct card access disabled') };
     if (lanProbesHeld()) return { connected: false, host: readStoredCardHost(), error: new Error('LAN probes held') };
     setState(prev => ({ ...prev, checking: true, error: null }));
     const generation = ++requestGeneration.current;
@@ -51,19 +55,25 @@ export function useCardStatus({
   }, [enabled, missLimit, timeoutMs]);
 
   const connect = useCallback(async (preferredHost = '') => {
-    if (!enabled) return { connected: false, host: readStoredCardHost(), error: new Error('direct card access disabled') };
+    if (!allowDirect || isCardLinkUserDisconnected()) return { connected: false, host: readStoredCardHost(), error: new Error('direct card access disabled') };
     setState(prev => ({ ...prev, checking: true, reconnecting: true, error: null }));
     const generation = ++requestGeneration.current;
-    const result = await discoverCardStatus({
-      preferredHost: preferredHost || readStoredCardHost(),
-      expectedCard: readPersistedCardIdentity(),
-      timeoutMs: Math.max(timeoutMs, 12000),
-      persist: true,
-    });
-    if (generation !== requestGeneration.current) return { ...result, superseded: true };
-    setState(prev => reduceCardConnectionState(prev, { ...result, allowAdopt: false }, { now: Date.now(), missLimit }));
-    return result;
-  }, [enabled, missLimit, timeoutMs]);
+    const context = contextKey();
+    connectFlight.current = generation;
+    try {
+      const result = await discoverCardStatus({
+        preferredHost: preferredHost || readStoredCardHost(),
+        expectedCard: readPersistedCardIdentity(),
+        timeoutMs: Math.max(timeoutMs, 12000),
+        persist: false,
+      });
+      if (generation !== requestGeneration.current || context !== contextKey()) return { ...result, superseded: true };
+      setState(prev => reduceCardConnectionState(prev, { ...result, allowAdopt: false }, { now: Date.now(), missLimit }));
+      return result;
+    } finally {
+      if (connectFlight.current === generation) connectFlight.current = 0;
+    }
+  }, [allowDirect, missLimit, timeoutMs]);
 
   useEffect(() => {
     if (!enabled) {
@@ -82,7 +92,7 @@ export function useCardStatus({
     let running = false;
 
     const guardedRefresh = async () => {
-      if (!active || running || lanProbesHeld()) return;
+      if (!active || running || connectFlight.current || lanProbesHeld() || isCardLinkUserDisconnected()) return;
       running = true;
       try {
         const generation = ++requestGeneration.current;
@@ -139,5 +149,9 @@ export function useCardStatus({
     };
   }, [enabled, intervalMs, missLimit, reconnectIntervalMs, timeoutMs]);
 
-  return { ...state, refresh, connect };
+  return {
+    ...state,
+    ...(paused ? { connected: false, checking: false, reconnecting: false, status: null, detectedStatus: null } : {}),
+    refresh, connect,
+  };
 }

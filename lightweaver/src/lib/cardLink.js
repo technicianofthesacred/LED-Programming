@@ -65,6 +65,7 @@ export const REVALIDATE_TIMEOUT_MULTIPLIER = 3;
 // Set once a bridge session succeeds; on the next app load we try one re-ping
 // before showing the one-click "Connect to card" affordance.
 export const CARD_LINK_BRIDGE_ACTIVE_KEY = 'lw_card_bridge_was_active';
+const CARD_LINK_USER_DISCONNECTED_KEY = 'lw_card_link_user_disconnected';
 
 export const CARD_LINK_STATES = ['disconnected', 'connecting', 'reconnecting', 'reconnecting-bridge', 'revalidating', 'connected-bridge', 'connected-direct'];
 
@@ -94,6 +95,7 @@ export function initialCardLinkState(host = '') {
     requiresStableRevalidation: false,
     revalidationGeneration: 0,
     operationGeneration: 1,
+    disconnectGeneration: 0,
     handoffCorrelation: null,
     handoffFlowId: '',
     handoffEnvelopeCount: 0,
@@ -382,8 +384,18 @@ function plannedRestartActive(prev, event) {
 export function reduceCardLink(prev = initialCardLinkState(), event = {}, {
   missLimit = CARD_LINK_PING_MISS_LIMIT,
 } = {}) {
+  if (isCardLinkUserDisconnected(prev)) {
+    return event.type === 'user-reconnect' ? { ...prev, reason: 'never-connected' } : prev;
+  }
   const host = event.host || prev.host;
   switch (event.type) {
+    case 'user-disconnect':
+      return clearedLiveEvidence(prev, {
+        state: 'disconnected', reason: 'disconnected-by-user', transport: '',
+        card: null, discoveredCard: null, bridgeLifecycle: null, bridgeWindowMayRemain: false,
+        expectedCard: event.expectedCard || prev.expectedCard,
+        missedPings: 0, disconnectGeneration: (prev.disconnectGeneration || 0) + 1,
+      }, { clearValidatedBoot: true, requireStable: false });
     case 'card-restart-planned': {
       if (!prev.card?.id && !prev.expectedCard?.id) return prev;
       if (!['connected-direct', 'connected-bridge', 'revalidating', 'reconnecting', 'reconnecting-bridge'].includes(prev.state)) return prev;
@@ -915,6 +927,7 @@ export { isCardTransportConnected };
 // Plain, friendly copy for the footer — the audience is a visual artist.
 export function cardLinkReasonText(reason = '') {
   switch (reason) {
+    case 'disconnected-by-user': return 'Disconnected in Studio. Connect to use this card again.';
     case 'card-page-closed': return 'The card page was closed.';
     case 'card-stopped-answering': return 'The card stopped answering.';
     case 'bridge-missing': return 'The card page is not open.';
@@ -1202,6 +1215,7 @@ export function createCardLink({
     if (next === state) return state;
     const prev = state;
     state = next;
+    if (event.type === 'user-disconnect') visibilityEpoch += 1;
     // Every state change in the link passes through here, so this is the one
     // place a record of them can be complete. Best-effort by construction and
     // it never throws — see cardLinkJournal.js.
@@ -1684,7 +1698,13 @@ export function getSharedCardLink() {
   if (sharedLink) return sharedLink;
   sharedLink = createCardLink({ host: browserWindow() ? readStoredCardHost() : '' });
   const win = browserWindow();
+  try {
+    if (win?.sessionStorage?.getItem(CARD_LINK_USER_DISCONNECTED_KEY) === '1') {
+      sharedLink.dispatch({ type: 'user-disconnect', expectedCard: readPersistedCardIdentity() });
+    }
+  } catch { /* A browser can block storage. The in-memory hold still applies. */ }
   win?.addEventListener?.(CARD_BRIDGE_CHANGED_EVENT, (event) => {
+    if (isCardLinkUserDisconnected(sharedLink.getState())) return;
     const detail = event?.detail || {};
     if (detail.handoffCorrelation) {
       const current = sharedLink.getState();
@@ -1791,6 +1811,23 @@ export function getCardLinkState() {
   return getSharedCardLink().getState();
 }
 
+export function isCardLinkUserDisconnected(state = getCardLinkState()) {
+  return state?.reason === 'disconnected-by-user';
+}
+
+export function disconnectCardLink() {
+  const link = getSharedCardLink();
+  try { browserWindow()?.sessionStorage?.setItem(CARD_LINK_USER_DISCONNECTED_KEY, '1'); } catch { /* In-memory hold still applies. */ }
+  return link.dispatch({ type: 'user-disconnect' });
+}
+
+export function resumeCardLink() {
+  const link = getSharedCardLink();
+  if (!isCardLinkUserDisconnected(link.getState())) return link.getState();
+  try { browserWindow()?.sessionStorage?.removeItem(CARD_LINK_USER_DISCONNECTED_KEY); } catch { /* In-memory reconnect still applies. */ }
+  return link.dispatch({ type: 'user-reconnect' });
+}
+
 /**
  * A save was accepted and the card is restarting on purpose. Until it answers
  * under a new boot id (or `waitMs` passes) Studio reads its silence as the
@@ -1852,6 +1889,7 @@ export function reportDirectCardStatus({
   allowAdopt = false,
 } = {}) {
   const link = getSharedCardLink();
+  if (isCardLinkUserDisconnected(link.getState())) return;
   if (connected) {
     const identity = card?.id ? card : normalizeCardIdentity(status || card || {}, host);
     const acknowledgedAt = new Date().toISOString();
@@ -2058,19 +2096,24 @@ export function cardLinkBootstrapFailureReason(error) {
 
 export async function bootstrapCardLink() {
   const link = getSharedCardLink();
+  const start = link.getState();
   // A commissioning handoff has its own exact card and can intentionally
   // differ from the remembered pairing. Leave its correlated verification
   // with the handoff, including when it starts during a startup read.
-  const handoffOwnsLink = () => link.getState().handoffCorrelation || getCardBridgeState().handoffCorrelation;
-  if (handoffOwnsLink()) return link.getState();
+  const startupSuperseded = () => {
+    const current = link.getState();
+    return isCardLinkUserDisconnected(current) || current.disconnectGeneration !== start.disconnectGeneration
+      || current.handoffCorrelation || getCardBridgeState().handoffCorrelation;
+  };
+  if (startupSuperseded()) return link.getState();
   const hasOpenerBridge = bootstrapCardBridgeFromOpener();
   if (!hasOpenerBridge && !readBridgeWasActive() && !isCardBridgeLaunch()) return link.getState();
   link.dispatch({ type: 'connecting', via: 'bridge', host: getCardBridgeState().host });
   try {
     await sendCardBridgeRequest('ping', {}, { timeoutMs: CARD_LINK_PING_TIMEOUT_MS });
-    if (handoffOwnsLink()) return link.getState();
+    if (startupSuperseded()) return link.getState();
     const card = await verifyCardBridgeIdentity(getCardBridgeState().host);
-    if (handoffOwnsLink()) return link.getState();
+    if (startupSuperseded()) return link.getState();
     const acknowledgedAt = new Date().toISOString();
     const expectedCard = readPersistedCardIdentity() || null;
     const comparison = expectedCard?.id ? compareCardIdentity(expectedCard, card) : { ok: true };
@@ -2079,7 +2122,7 @@ export async function bootstrapCardLink() {
     const readiness = comparison.ok
       ? await fetchBridgeCardReadiness(getCardBridgeState().host)
       : null;
-    if (handoffOwnsLink()) return link.getState();
+    if (startupSuperseded()) return link.getState();
     const blank = classifiedCardBlank(readiness, card.id);
     link.dispatch({
       type: 'card-verified', via: 'bridge', host: getCardBridgeState().host,
@@ -2087,7 +2130,7 @@ export async function bootstrapCardLink() {
       bridgeLifecycle: getCardBridgeState().lifecycle,
     });
   } catch (error) {
-    if (handoffOwnsLink()) return link.getState();
+    if (startupSuperseded()) return link.getState();
     // The remembered bridge is gone — forget it, so future app loads do not
     // pay this failing re-ping on every startup. A successful bridge
     // establishment sets the flag again (see dispatch's connected-bridge arm).
@@ -2104,7 +2147,8 @@ export async function bootstrapCardLink() {
 // click — that is fine) and waits for its ready handshake, which arrives via
 // the CARD_BRIDGE_CHANGED_EVENT wiring above.
 export function connectCardLink(rawHost = '', { background = false } = {}) {
-  if (background) return existingCardBridgeWindow(rawHost);
+  if (background) return isCardLinkUserDisconnected() ? null : existingCardBridgeWindow(rawHost);
+  resumeCardLink();
   const link = getSharedCardLink();
   const opened = openCardBridge(rawHost);
   if (!opened) {

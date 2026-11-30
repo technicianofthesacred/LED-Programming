@@ -648,6 +648,13 @@ test('explicit disconnect keeps the bridge live until the exact card acknowledge
   });
   assert.deepEqual(await release, { released: true, reason: 'disconnected' });
   assert.equal(getCardBridgeState().open, false);
+
+  emitMessage({
+    origin: 'http://192.168.50.37', source: tab,
+    data: { app: 'LightweaverCardBridge', type: 'ready', version: 6, host: '192.168.50.37' },
+  });
+  assert.equal(getCardBridgeState().open, false, 'a late ready cannot revive the released page');
+  assert.equal(openCardBridge('192.168.50.37'), tab, 'an explicit connect can navigate the same window again');
 });
 
 test('timed-out explicit disconnect preserves the recoverable bridge target', async () => {

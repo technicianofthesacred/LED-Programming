@@ -99,6 +99,27 @@ test('concurrent consumers share one exact-card transport acquisition', async ()
   assert.equal(left.revoked, false);
 });
 
+test('an exact transport reply from before disconnect cannot reclaim authority after reconnect', async () => {
+  const status = readyStatus();
+  const link = linkFor(status);
+  const original = link.getState();
+  let finishOldRead;
+  const oldRead = new Promise(resolve => { finishOldRead = resolve; });
+  const options = { host: original.host, expectedCardId: status.cardId, link };
+  const pending = connectCardTransport({ ...options, fetchImpl: () => oldRead });
+
+  link.replace({ ...original, state: 'disconnected', reason: 'disconnected-by-user', disconnectGeneration: 1 });
+  const paused = await connectCardTransport({ ...options, fetchImpl: () => assert.fail('disconnected Studio probed the card') });
+  assert.equal(paused.reason, 'connection-superseded');
+  link.replace({ ...link.getState(), reason: 'never-connected' });
+  const current = await connectCardTransport({ ...options, fetchImpl: async () => response(status) });
+  assert.equal(current.connected, true);
+
+  finishOldRead(response(status));
+  assert.equal((await pending).reason, 'connection-superseded');
+  assert.equal(getActiveCardTransportAuthority(original.host), current);
+});
+
 test('identified firmware that predates exact boot identity is an actionable incompatibility', async () => {
   const result = await connectCardTransport({
     host: '192.168.18.70', expectedCardId: 'lw-card-a',
