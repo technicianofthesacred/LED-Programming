@@ -21,6 +21,7 @@ import {
   layoutViewBox,
   fitViewToBounds,
   fitViewToContent,
+  artworkContentBounds,
   stripContentBounds,
   pathIntersectsRect,
 } from '../../../lib/layoutGeometry.js';
@@ -290,29 +291,12 @@ export function useLayoutCanvasInteraction(ctx, deps) {
 
   useLayoutEffect(() => {
     if (!fitRequest) return;
-    // No artwork: the 640x400 artboard is just empty space, so frame the
-    // strips themselves. Bounds come from the strips' pixel coordinates,
-    // not getBBox() — the SVG subtree also carries arrows/markers/empty-
-    // state chrome that would inflate a measured fit. With artwork, keep
-    // the artboard in frame since LED positions are relative to the art.
-    if (!svgText) {
-      const contentBounds = stripContentBounds(strips);
-      if (contentBounds) {
-        const fit = fitViewToContent(viewBox, contentBounds);
-        setZoom(fit.zoom);
-        setPanX(fit.panX);
-        setPanY(fit.panY);
-        return;
-      }
-    }
-    // Artwork present, or nothing measurable: original artboard-union fit.
-    let bounds = null;
-    try {
-      bounds = svgRef.current?.getBBox?.() || null;
-    } catch {
-      bounds = null;
-    }
-    const fit = fitViewToBounds(viewBox, bounds);
+    // Keep the artboard in frame when there is artwork. Otherwise frame the
+    // strip pixels alone, with the artboard as a fallback for an empty project.
+    const bounds = svgText
+      ? artworkContentBounds(artworkRef.current, svgRef.current?.querySelectorAll('path[data-strip-path]') || [], strips)
+      : stripContentBounds(strips);
+    const fit = !svgText && bounds ? fitViewToContent(viewBox, bounds) : fitViewToBounds(viewBox, bounds);
     setZoom(fit.zoom);
     setPanX(fit.panX);
     setPanY(fit.panY);

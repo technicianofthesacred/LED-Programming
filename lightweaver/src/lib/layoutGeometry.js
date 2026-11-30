@@ -528,6 +528,36 @@ export function stripContentBounds(strips) {
   return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
 }
 
+// Measure the artwork and strip geometry without screen-sized labels or LED
+// dots. Those overlays move or scale with the camera, so fitting their bounds
+// would make the result depend on the zoom before the fit.
+export function artworkContentBounds(artwork, stripPaths, strips) {
+  const stripById = new Map(strips.map(strip => [strip.id, strip]));
+  let bounds = stripContentBounds(strips);
+  const include = (element, offsetX = 0, offsetY = 0) => {
+    let box;
+    try { box = element?.getBBox?.(); } catch { return; }
+    if (!box) return;
+    const x = box.x + offsetX;
+    const y = box.y + offsetY;
+    if (!bounds) {
+      bounds = { x, y, width: box.width, height: box.height };
+      return;
+    }
+    const left = Math.min(bounds.x, x);
+    const top = Math.min(bounds.y, y);
+    const right = Math.max(bounds.x + bounds.width, x + box.width);
+    const bottom = Math.max(bounds.y + bounds.height, y + box.height);
+    bounds = { x: left, y: top, width: right - left, height: bottom - top };
+  };
+  include(artwork);
+  for (const path of stripPaths) {
+    const strip = stripById.get(path.getAttribute('data-strip-path'));
+    if (strip) include(path, strip.x || 0, strip.y || 0);
+  }
+  return bounds;
+}
+
 export const STRIP_COLORS = [
   'oklch(80% 0.130 72)',  'oklch(78% 0.140 40)',  'oklch(74% 0.075 168)',
   'oklch(80% 0.110 95)',  'oklch(78% 0.150 30)',  'oklch(72% 0.090 200)',
