@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Patterns sample artwork</title>
+  <style>
+    body { margin: 0; display: grid; place-items: center; min-height: 100vh; background: #1c1a17; color: #ece8e1; font: 15px/1.5 system-ui, sans-serif; }
+    main { max-width: 34rem; padding: 24px; }
+    a { display: block; margin: 10px 0; padding: 14px 16px; border: 1px solid #4a453d; border-radius: 6px; color: inherit; text-decoration: none; }
+    a:hover, a:focus-visible { border-color: #c98a3c; outline: none; }
+    small { display: block; color: #a39c90; }
+  </style>
+</head>
+<body>
+  <!-- Local dev helper only. Loads a sample artwork into this dev server's
+       own browser storage and opens Patterns. It talks to no card. -->
+  <main>
+    <h1>Open a sample artwork in Patterns</h1>
+    <a href="?piece=tree">Tree of Life<small>Four groups of four sections</small></a>
+    <a href="?piece=lotus">Lotus Field<small>Twenty groups, 39 sections</small></a>
+    <p><small>This replaces the project open in this local preview only (this address and port). Your real projects are not touched.</small></p>
+  </main>
+  <script type="module">
+    import { PATTERNS_FIXTURES } from './patternsFixtures.mjs';
+    const piece = new URLSearchParams(location.search).get('piece');
+    if (PATTERNS_FIXTURES[piece]) {
+      localStorage.setItem('lw_autosave_v3', JSON.stringify(PATTERNS_FIXTURES[piece]()));
+      location.replace('/#screen=pattern');
+    }
+  </script>
+</body>
+</html>

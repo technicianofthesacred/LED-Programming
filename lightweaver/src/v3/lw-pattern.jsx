@@ -149,8 +149,11 @@ import {
   sectionMetaCopy,
   sidesHintCopy,
 } from '../lib/mirrorSectionCopy.js';
+import { groupSectionRows, sectionRegisterScale } from '../lib/sectionHierarchy.js';
+import { LookArtwork } from '../components/patterns/LookArtwork.jsx';
 import './patterns-workspace.css';
 import '../styles/project-stacks.css';
+import './patterns-studio.css';
 
 // Opening a saved look writes its section looks onto the patch board. A side is
 // not a patch, so its look is written through the symmetry, the way the look
@@ -512,6 +515,8 @@ function writeSectionDisplayOrder(projectId, ids) {
       sidesMirrored,
       setSidesMirrored,
       sectionTargets: projectSectionTargets,
+      sectionFamilies,
+      layoutLayerGroups,
       deriveProjectSectionTargets,
       setPatchBoard,
       standaloneController,
@@ -915,6 +920,15 @@ function writeSectionDisplayOrder(projectId, ids) {
     // bridge not fresh) is about something else and must stay visible.
     const gateRaisedWhileUnreadyRef = useRef(false);
     const blockPatternCardEffect = useCallback((access = patternAccessRef.current) => {
+      // Designing with no card at all is not a refused tap: there is nothing
+      // to recover and nothing was meant to be sent. The preview stays in
+      // Studio and says so. Every refusal for a card Studio knows is unchanged.
+      const link = getCardLinkState();
+      const knownCard = link?.expectedCard || link?.card || readPersistedCardIdentity() || null;
+      if (access !== 'ready' && !String(knownCard?.id || knownCard?.cardId || '').trim()) {
+        invalidatePendingPreview();
+        return;
+      }
       gateRaisedWhileUnreadyRef.current = access !== 'ready';
       invalidatePendingPreview();
       // A card that is not ready because a save just restarted it on purpose
@@ -1316,6 +1330,13 @@ function writeSectionDisplayOrder(projectId, ids) {
           - (positions.get(b.id) ?? (savedOrder.length + natural.get(b.id)));
       });
     }, [presentationRows, previewTargetKey, sectionDisplayOrder, projectId]);
+    // The piece's real hierarchy: a divided strip's connected sections sit
+    // together under its name. Display only; every write still keys off the
+    // section's own id.
+    const sectionGroups = useMemo(() => groupSectionRows({
+      rows: displayedSectionRows, targets: sectionTargets, sectionFamilies, layerGroups: layoutLayerGroups,
+    }), [displayedSectionRows, sectionTargets, sectionFamilies, layoutLayerGroups]);
+    const sectionScale = sectionRegisterScale(sectionGroups);
     const sectionListRef = useRef(null);
     const sectionDragRef = useRef(null);
     const [sectionDropTarget, setSectionDropTarget] = useState('');
@@ -2819,6 +2840,36 @@ function writeSectionDisplayOrder(projectId, ids) {
       setCopyDestinations([]);
       setLookSaveState('Copied to selected sections. Save look to keep these changes.');
     };
+    // The selected section's group, when it belongs to a divided strip.
+    const selectedGroup = selectedTarget?.kind === 'section'
+      ? sectionGroups.find(group => group.kind === 'family' && group.rows.length > 1 && group.rows.some(row => row.id === selectedTarget.id)) || null
+      : null;
+    // Same write as "Copy settings to sections" with the group's other
+    // sections as the destinations, so it shares that action's undo.
+    const useLookOnGroup = () => {
+      if (!selectedGroup || selectedTarget?.kind !== 'section') return;
+      const shared = normalizeSectionVisualLook(look);
+      const destinations = selectedGroup.rows.map(row => row.id).filter(id => id !== selectedTarget.id);
+      setCopyUndo(draftLooks);
+      setDraftLooks(previous => ({ ...previous, ...Object.fromEntries(destinations.map(id => [id, { ...shared }])) }));
+      setLookSaveState(`Copied to the rest of ${selectedGroup.label}. Save look to keep these changes.`);
+    };
+    // One section takes its settings from a saved look; every other section
+    // keeps what it has. It edits the open look's working copy exactly as a
+    // pattern tap does, so nothing is saved until the owner saves the look.
+    const canUseSavedLookOnSection = saved => selectedTarget?.kind === 'section' && !handoffInvalid
+      && !editingColorJourney && !saved.projectOnly && !(saved.patternLabRecipe?.layers?.length > 0);
+    const useSavedLookOnSection = (saved) => {
+      if (!canUseSavedLookOnSection(saved)) return;
+      const target = selectedTarget;
+      const source = findSavedSectionLook(saved, target) || saved.defaultLook;
+      if (!source) return;
+      // Same send path as a pattern tap: previews in Studio when no card is
+      // ready, instead of raising a refused-tap notice.
+      const applied = updatePreviewLook(normalizeSectionVisualLook(source), { push: false, target });
+      if (applied) scheduleBrowseLivePreview(applied, target);
+      if (applied) setLookSaveState(`${targetLabel(target)} now uses its part of ${saved.label}. The other sections kept theirs.`);
+    };
     const openLookInLab = () => {
       if (editingProjectOnly) {
         const result = writePatternLabEditHandoff(projectId, editingSavedLook);
@@ -3455,14 +3506,56 @@ function writeSectionDisplayOrder(projectId, ids) {
                 </div>
     );
 
+    const pieceNotices = (
+      <>
+                {/* Reserved ground above the Design target card: this used to
+                    float over `.pm-target` (see the removed effect above) and
+                    hide Pixels driven and the Save look row underneath it.
+                    Content and single action are unchanged; it now pushes the
+                    card down instead of covering it. */}
+                {staleCardConflict &&
+                  <div className="pattern-gate-inline lw-field" data-testid="stale-card-conflict" role="status">
+                    <p className="pattern-gate-inline-title">This card was changed from another window.</p>
+                    <div className="lw-setup-banner-actions">
+                      <button type="button" className="btn primary" onClick={() => { setStaleCardConflict(false); void openCardProject({ keepCopy: true }); }}>Open the card&rsquo;s version</button>
+                      <button type="button" className="btn" onClick={() => { saveAnywayRef.current = true; setStaleCardConflict(false); savePreviewToCard(); }}>Save mine anyway</button>
+                    </div>
+                  </div>
+                }
+                {lookLoss &&
+                  <div className="lw-setup-banner" role="alert" data-testid="look-loss-guard">
+                    <p>{status}</p>
+                    <p className="hh">The card holds: {lookLoss.cardIds.join(', ')}. This save would send: {lookLoss.sentIds.join(', ') || 'no looks'}.</p>
+                    <div className="lw-setup-banner-actions">
+                      <button type="button" className="btn primary" data-testid="look-loss-keep" onClick={() => void keepCardLooks()}>Keep the card&rsquo;s looks</button>
+                      <button type="button" className="btn" data-testid="look-loss-replace" onClick={() => { allowLookRemovalRef.current = true; setLookLoss(null); savePreviewToCard(); }}>Replace anyway</button>
+                    </div>
+                  </div>
+                }
+                {lookKeepOutcome && !lookLoss &&
+                  <div className="lw-setup-banner" role={lookKeepOutcome.kind === 'err' ? 'alert' : 'status'} data-testid="look-loss-kept">
+                    <p>{lookKeepOutcome.text}</p>
+                  </div>
+                }
+                {patternCardGate &&
+                  <div className="pattern-gate-inline lw-field" data-testid="pattern-gate-notice" role="alert" aria-live="assertive">
+                    <p className="pattern-gate-inline-title">That tap was not sent to the card.</p>
+                    <p className="pattern-gate-inline-body">{status || patternGateMessage(patternCardGate)}</p>
+                    {patternCardGate !== 'restarting' && <button type="button" className="btn primary" onClick={runPatternGateAction}>{patternGateActionLabel}</button>}
+                  </div>
+                }
+      </>
+    );
+
     return (
       <div className="screen">
         <div className="screen-scroll" ref={workspaceScrollRef}>
-          <div className="pm pm-workspace">
+          <div className="pm pm-workspace pm-studio" data-section-scale={sectionScale} data-library={libraryTab}>
             <span className="sr-only" role="status">{sectionFixFeedback?.projectId === projectId ? sectionFixFeedback.message : ''}</span>
             {/* hero */}
             <header className="pm-hero">
               <div className="pm-title">
+                <strong className="pm-artwork-name" data-testid="patterns-artwork-name" title={projectName || undefined}>{projectName || 'Untitled piece'}</strong>
                 <h1 tabIndex={-1}>Patterns &amp; Looks</h1>
                 {/* F18: while the pattern-gate notice is up, it already
                     carries this exact verdict as its own alert with the
@@ -3581,15 +3674,20 @@ function writeSectionDisplayOrder(projectId, ids) {
                 </div>}
             </header>
 
+            <nav className="pm-jump" aria-label="Jump to part of Patterns">
+              {[['Artwork', '.pm-preview-pane'], ['Sections', '.pm-section-register'], ['Library', '.pm-browse'], ['Tune', '.pm-instrument']].map(([label, selector]) => (
+                <button key={label} type="button" onClick={() => workspaceScrollRef.current?.querySelector(selector)?.scrollIntoView({ block: 'start' })}>{label}</button>
+              ))}
+            </nav>
             <div className="pm-grid">
               {/* MAIN */}
               <section className="pm-main">
+                <div className="pm-piece-col">
                 {editingSavedLook && (expandedStackId !== activeLookId || libraryTab !== 'stacks')
                   && !stackInstallBlockerIds?.includes(activeLookId) && renderSectionFix(editingSavedLook, { source: 'assignments', showName: true, testId: 'stack-assignment-section-fix', focusAfterUpdate: () => () => previewPaneRef.current?.querySelector('button')?.focus({ preventScroll: true }) })}
                 {sectionFixResult('assignments', activeLookId)}
                 {/* design target */}
                 <div className="pm-target">
-                   <div className="sec-h"><span className="t">Sections</span><span className="m">{sectionCount} on this piece</span><span className="line" /></div>
                 <div className="card pm-pane pm-preview-pane" ref={previewPaneRef}>
                   <div className="pm-preview-controls" aria-label="Pattern preview controls">
                     <div className="pm-preview-meta" data-testid="pattern-preview-meta" title={`${previewTargetName} · ${selectedDisplayLabel}`}>
@@ -3693,6 +3791,7 @@ function writeSectionDisplayOrder(projectId, ids) {
                 </div>
 
                   <div className={`pm-section-register${sectionCount >= 9 ? ' is-dense' : ''}`}>
+                   <div className="sec-h pm-section-head"><span className="t">Sections</span><span className="m">{sectionCount} on this piece{sectionGroups.some(group => group.kind === 'family') ? ` · ${sectionGroups.length} groups` : ''}</span><span className="line" /></div>
                    {showSides && <>
                      <div className="sec-h"><span className="t">{SIDES_HEADING}</span><span className="line" /></div>
                      <div className="geo-seg" data-testid="pattern-sides" role="group" aria-label={SIDES_HEADING} style={{ gridTemplateColumns: 'repeat(2, 1fr)' }}>
@@ -3712,17 +3811,20 @@ function writeSectionDisplayOrder(projectId, ids) {
                    </>}
                    <span className="sr-only" id="pattern-section-order-help">Drag to reorder, or use the Up and Down keys. Display order only.</span>
                    <div className="pm-section-list" data-testid="pattern-section-list" aria-label="Pattern target sections" ref={sectionListRef}>
-                     {displayedSectionRows.map((row, index) => {
+                     {(() => { const renderSectionEntry = (row, index, group = null) => {
                        const target = sectionTargets.find(item => item.id === row.id);
                        const sidesMeta = showSides ? sectionMetaCopy({ target, symmetry: layoutSymmetry, strips, ledCount: row.pixelCount }) : null;
                        const rowLabel = showSides ? sectionLabelCopy({ target, symmetry: layoutSymmetry }) || row.label : row.label;
+                       const shortLabel = group?.kind === 'family' && row.shortLabel && rowLabel === row.label && rowLabel.endsWith(row.shortLabel) ? row.shortLabel : rowLabel;
+                       const labelPrefix = rowLabel.slice(0, rowLabel.length - shortLabel.length);
                        const selected = !handoffInvalid && row.id === selectedTarget?.id;
                        const canReorder = row.id !== ALL_SECTIONS_TARGET_ID;
                        const palette = REAL_PATTERN_BY_ID.get(row.patternId)?.pal || customPatternById.get(row.patternId)?.pal;
                        const paletteFill = palette?.length > 1 ? `linear-gradient(90deg, ${palette.join(', ')})` : palette?.[0];
                        return <div
                          key={row.id}
-                         className={`pm-section-entry${selected ? ' on' : ''}${patternDropTargetId === row.id ? ' is-pattern-drop-target' : ''}`}
+                         className={`pm-section-entry${selected ? ' on' : ''}${patternDropTargetId === row.id ? ' is-pattern-drop-target' : ''}${paletteFill ? ' has-fill' : ''}`}
+                         style={paletteFill ? { '--pm-fill': paletteFill } : undefined}
                          data-section-order-id={canReorder ? row.id : undefined}
                          data-drop-target={sectionDropTarget === row.id || undefined}
                          onDragOver={event => {
@@ -3749,7 +3851,7 @@ function writeSectionDisplayOrder(projectId, ids) {
                          aria-pressed={selected}
                          onClick={() => chooseSectionLook(target)}
                        >
-                         <span className="pm-section-identity"><strong>{rowLabel}</strong><small data-testid={sidesMeta ? `section-meta-${row.id}` : undefined}>{sidesMeta || (row.id === ALL_SECTIONS_TARGET_ID ? `${row.pixelCount} LEDs` : `${row.routeLabel || 'Output not mapped'} · ${row.pixelCount} LEDs`)}</small></span>
+                         <span className="pm-section-identity"><strong title={rowLabel}>{labelPrefix && <span className="sr-only">{labelPrefix}</span>}{shortLabel}</strong><small data-testid={sidesMeta ? `section-meta-${row.id}` : undefined}>{sidesMeta || (row.id === ALL_SECTIONS_TARGET_ID ? `${row.pixelCount} LEDs` : `${row.routeLabel || 'Output not mapped'} · ${row.pixelCount} LEDs`)}</small></span>
                          <span className="pm-section-look">
                            {paletteFill && <span className="pm-section-palette" data-pattern-id={row.patternId} style={{ background: paletteFill }} title={`${row.lookLabel} palette`} aria-hidden="true" />}
                            <span className="pm-section-pattern-name" data-testid={`section-pattern-${row.id}`}>{row.lookLabel || 'Choose pattern'}</span>
@@ -3777,7 +3879,18 @@ function writeSectionDisplayOrder(projectId, ids) {
                            <span aria-hidden="true">{index + (displayedSectionRows[0]?.id === ALL_SECTIONS_TARGET_ID ? 0 : 1)}</span>
                          </button>
                        )}</div>;
-                     })}
+                     };
+                     const positions = new Map(displayedSectionRows.map((row, index) => [row.id, index]));
+                     const allRow = displayedSectionRows.find(row => row.id === ALL_SECTIONS_TARGET_ID);
+                     return <>
+                       {allRow && renderSectionEntry(allRow, positions.get(allRow.id))}
+                       {sectionGroups.map(group => (
+                         <div key={group.id} className="pm-section-group" data-group-kind={group.kind} data-group-size={group.rows.length} role="group" aria-label={group.label}>
+                           {group.kind === 'family' && <span className="pm-section-group-label" title={`${group.label} · ${group.rows.length} sections`}><b>{group.label}</b><small>{group.rows.length}</small></span>}
+                           <div className="pm-section-group-cells">{group.rows.map(row => renderSectionEntry(row, positions.get(row.id), group))}</div>
+                         </div>
+                       ))}
+                     </>; })()}
                    </div>
                   {selectedTarget?.kind === 'section' && !isSideTarget(selectedTarget, layoutSymmetry) && sectionGpioLabels.get(selectedTarget.id)?.includes(' · ') &&
                     <p className="pm-section-help" data-testid="section-spans-gpios">
@@ -3789,6 +3902,17 @@ function writeSectionDisplayOrder(projectId, ids) {
                     </p>}
                   </div>
                   <div className="pm-section-footer">
+                    {selectedTarget?.kind === 'section' && !handoffInvalid && (() => {
+                      const row = displayedSectionRows.find(item => item.id === selectedTarget.id);
+                      const group = sectionGroups.find(item => item.rows.some(entry => entry.id === selectedTarget.id));
+                      if (!row) return null;
+                      return <p className="pm-section-detail" data-testid="selected-section-detail">
+                        <strong>{group?.kind === 'family' ? `${group.label} / ${group.rows.find(entry => entry.id === row.id)?.shortLabel || row.label}` : targetLabel(selectedTarget)}</strong>
+                        <span>{row.lookLabel || 'No pattern'}</span>
+                        <span>{row.routeLabel || 'Output not mapped'}</span>
+                        <span>{row.pixelCount} LEDs</span>
+                      </p>;
+                    })()}
                     {cardHoldsLine && <span className="pm-cardholds" data-testid="card-holds" title={cardHoldsLine}>{cardHoldsLine}</span>}
                     <button
                       type="button"
@@ -3799,6 +3923,7 @@ function writeSectionDisplayOrder(projectId, ids) {
                       data-testid={layoutReturnStrip ? 'return-to-layout-section' : sectionCount <= 1 ? 'divide-in-layout' : 'edit-section-layout'}
                       onClick={openSectionLayout}
                     >{layoutReturnStrip ? 'Back to Layout' : sectionCount <= 1 ? 'Divide in Layout' : 'Edit layout'}</button>
+                    {selectedGroup && <button type="button" className="wordlink" data-testid="use-on-group" onClick={useLookOnGroup}>Copy to rest of {selectedGroup.label}</button>}
                     {showCopyToSections && <button type="button" className="wordlink" data-testid="stack-copy-open" onClick={() => { setCopyToSectionsOpen(true); setCopyDestinations([]); }}>Copy settings to sections…</button>}
                   </div>
                   {copyToSectionsOpen && <div className="project-stack-copy" data-testid="stack-copy-panel">
@@ -3810,7 +3935,10 @@ function writeSectionDisplayOrder(projectId, ids) {
                     <button type="button" className="btn" onClick={() => setCopyToSectionsOpen(false)}>Cancel</button>
                   </div>}
                 </div>
+                <div className="pm-notices">{pieceNotices}</div>
+                </div>
 
+                <div className="pm-library-col">
                 {expandedStackId !== null && libraryTab === 'stacks' && (
                   <div className="project-stack-inline-editor" id="stack-editor" ref={stackEditorRef}>
                     {stackSavePanel}
@@ -3839,6 +3967,13 @@ function writeSectionDisplayOrder(projectId, ids) {
                           <button type="button" className="project-stack-name-button project-stack-card-head" aria-label={`Select ${saved.label}`} aria-pressed={saved.id === activeLookId} onClick={() => selectSavedStack(saved, summary.review.needsReview)}>
                             <strong>{saved.label}</strong>
                           </button>
+                          <div className="project-stack-art" aria-hidden="true">
+                            <LookArtwork segments={patternPreviewSegments} viewBox={viewBox} colorsForTarget={id => {
+                              const section = summary.sections.find(item => item.id === id);
+                              if (!section || ['off', 'blackout'].includes(section.patternId) || Number(section.look?.brightness) === 0) return null;
+                              return REAL_PATTERN_BY_ID.get(section.patternId)?.pal || adaptPattern(section.patternId)?.pal || null;
+                            }} />
+                          </div>
                           <div className="project-stack-thumbnails" aria-label={`${saved.label} section colors`}>{summary.sections.map(section => {
                             const off = ['off', 'blackout'].includes(section.patternId) || Number(section.look?.brightness) === 0;
                             const palette = REAL_PATTERN_BY_ID.get(section.patternId)?.pal || adaptPattern(section.patternId)?.pal || ['#8398aa'];
@@ -3849,6 +3984,7 @@ function writeSectionDisplayOrder(projectId, ids) {
                           <div className="project-stack-card-actions">
                             <button type="button" className="btn" disabled={!compatibility.ok || summary.review.needsReview} aria-label={`Preview ${saved.label}`} onClick={() => selectSavedStack(saved, summary.review.needsReview, 'preview')}>Preview</button>
                             <button type="button" className="btn" aria-label={`Edit ${saved.label}`} aria-expanded={expandedStackId === saved.id} aria-controls="stack-editor" onClick={() => selectSavedStack(saved, summary.review.needsReview, 'edit')}>Edit</button>
+                            {selectedTarget?.kind === 'section' && <button type="button" className="btn project-stack-use-section" data-testid="stack-use-on-section" disabled={!compatibility.ok || summary.review.needsReview || !canUseSavedLookOnSection(saved)} aria-label={`Use ${saved.label} on ${targetLabel(selectedTarget)} only`} title={`${targetLabel(selectedTarget)} takes its settings from this look. Other sections keep theirs.`} onClick={() => useSavedLookOnSection(saved)}>Use on {targetLabel(selectedTarget)}</button>}
                             {useCount ? <span className="project-stack-in-playlist" role="status" aria-label="In playlist">Playlist</span> : <button type="button" className="btn" disabled={!compatibility.ok || summary.review.needsReview} aria-label={`Add ${saved.label} to playlist`} onClick={() => setSavedLookInPlaylist(saved, true)}>Playlist</button>}
                           </div>
                           {!compatibility.ok && <div className="project-stack-card-warning">{compatibility.reason}</div>}
@@ -3987,57 +4123,26 @@ function writeSectionDisplayOrder(projectId, ids) {
                       );
                     })}
                     {!filtered.length && <p style={{ color: "var(--text-faint)", fontSize: 13, gridColumn: "1 / -1", padding: 20 }}>No chip patterns match this search.</p>}
+                    {/* The sentinel lives inside the scrolling grid, so reaching
+                        the end of the patterns is what brings it into view. Left
+                        outside, it sat permanently on screen under the grid and
+                        scrolling never loaded more. */}
+                    {filtered.length > visibleCount &&
+                      <div className="pm-showmore" ref={patternSentinelRef} data-testid="patterns-sentinel">
+                        <button type="button" className="btn ghost-sm" data-testid="patterns-show-more" onClick={() => setVisibleCount((c) => c + PATTERN_PAGE)}>
+                          Show {Math.min(PATTERN_PAGE, filtered.length - visibleCount)} more
+                        </button>
+                        <button type="button" className="pm-showall" data-testid="patterns-show-all" onClick={() => setVisibleCount(filtered.length)}>
+                          Show all {filtered.length}
+                        </button>
+                      </div>
+                    }
                   </div>
-                  {filtered.length > visibleCount &&
-                    <div className="pm-showmore" ref={patternSentinelRef} data-testid="patterns-sentinel">
-                      <button type="button" className="btn ghost-sm" data-testid="patterns-show-more" onClick={() => setVisibleCount((c) => c + PATTERN_PAGE)}>
-                        Show {Math.min(PATTERN_PAGE, filtered.length - visibleCount)} more
-                      </button>
-                      <button type="button" className="pm-showall" data-testid="patterns-show-all" onClick={() => setVisibleCount(filtered.length)}>
-                        Show all {filtered.length}
-                      </button>
-                    </div>
-                  }
                   </div>}
                   <div role="tabpanel" id={stackLibraryPanelId('lighting-library', libraryTab === 'stacks' ? 'patterns' : 'stacks')} hidden />
                 </div>
 
-                {/* Reserved ground above the Design target card: this used to
-                    float over `.pm-target` (see the removed effect above) and
-                    hide Pixels driven and the Save look row underneath it.
-                    Content and single action are unchanged; it now pushes the
-                    card down instead of covering it. */}
-                {staleCardConflict &&
-                  <div className="pattern-gate-inline lw-field" data-testid="stale-card-conflict" role="status">
-                    <p className="pattern-gate-inline-title">This card was changed from another window.</p>
-                    <div className="lw-setup-banner-actions">
-                      <button type="button" className="btn primary" onClick={() => { setStaleCardConflict(false); void openCardProject({ keepCopy: true }); }}>Open the card&rsquo;s version</button>
-                      <button type="button" className="btn" onClick={() => { saveAnywayRef.current = true; setStaleCardConflict(false); savePreviewToCard(); }}>Save mine anyway</button>
-                    </div>
-                  </div>
-                }
-                {lookLoss &&
-                  <div className="lw-setup-banner" role="alert" data-testid="look-loss-guard">
-                    <p>{status}</p>
-                    <p className="hh">The card holds: {lookLoss.cardIds.join(', ')}. This save would send: {lookLoss.sentIds.join(', ') || 'no looks'}.</p>
-                    <div className="lw-setup-banner-actions">
-                      <button type="button" className="btn primary" data-testid="look-loss-keep" onClick={() => void keepCardLooks()}>Keep the card&rsquo;s looks</button>
-                      <button type="button" className="btn" data-testid="look-loss-replace" onClick={() => { allowLookRemovalRef.current = true; setLookLoss(null); savePreviewToCard(); }}>Replace anyway</button>
-                    </div>
-                  </div>
-                }
-                {lookKeepOutcome && !lookLoss &&
-                  <div className="lw-setup-banner" role={lookKeepOutcome.kind === 'err' ? 'alert' : 'status'} data-testid="look-loss-kept">
-                    <p>{lookKeepOutcome.text}</p>
-                  </div>
-                }
-                {patternCardGate &&
-                  <div className="pattern-gate-inline lw-field" data-testid="pattern-gate-notice" role="alert" aria-live="assertive">
-                    <p className="pattern-gate-inline-title">That tap was not sent to the card.</p>
-                    <p className="pattern-gate-inline-body">{status || patternGateMessage(patternCardGate)}</p>
-                    {patternCardGate !== 'restarting' && <button type="button" className="btn primary" onClick={runPatternGateAction}>{patternGateActionLabel}</button>}
-                  </div>
-                }
+                </div>
 
               </section>
 
