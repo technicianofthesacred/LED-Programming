@@ -106,11 +106,23 @@ for (const [source, name] of [[firmwareInfo, '/api/firmware-info'], [runtimeStat
     `${name} must report capabilities.symmetrySides`);
 }
 assert.match(read('src/LightweaverZoneSymmetry.h'), /constexpr uint8_t LW_SYMMETRY_SIDES_VERSION = 1;/);
+for (const [source, name] of [[firmwareInfo, '/api/firmware-info'], [runtimeStatus, '/api/status']]) {
+  assert.match(source, /doc\["capabilities"\]\["layerArrangements"\] = LW_LAYER_ARRANGEMENTS_VERSION;/,
+    `${name} must report capabilities.layerArrangements`);
+}
+
+// Layer arrangements: a source-only zone is parsed, never drawn, never
+// mirrors, and reads back.
+assert.match(applyJson, /zoneJson\["sourceOnly"\] \| false\) zone\.symmetryFlags \|= LW_ZONE_FLAG_SOURCE_ONLY/);
+assert.match(strictSymmetry, /sourceOnly must be a boolean/);
+assert.match(renderCurrent, /if \(lwZoneSourceOnly\(runtimeConfig\.zones\[i\]\)\) continue;[\s\S]*renderZone\(runtimeConfig\.zones\[i\], i, now, speedScale\)/,
+  'a source-only zone draws nothing of its own');
 
 // Readback: installed symmetry round-trips, and only when set.
 const zonesJson = slice(main, 'String runtimeZonesJson() {', '\n}');
 assert.match(zonesJson, /if \(z\.symmetryFlags & LW_ZONE_FLAG_CONTINUOUS\) obj\["continuous"\] = true;/);
 assert.match(zonesJson, /obj\["mirrorOf"\] = runtimeConfig\.zones\[z\.mirrorSource\]\.id;/);
+assert.match(zonesJson, /if \(lwZoneSourceOnly\(z\)\) obj\["sourceOnly"\] = true;/);
 assert.match(web, /z\["mirrorOf"\] = cfg\.zones\[lookZone\.mirrorSource\]\.id;/);
 
 console.log('zone symmetry contract tests passed');

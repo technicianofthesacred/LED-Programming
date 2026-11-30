@@ -29,6 +29,7 @@ struct TestRange {
 struct TestZone {
   TestRange ranges[6];
   uint8_t rangeCount;
+  uint8_t symmetryFlags = 0;
 };
 
 static int checks = 0;
@@ -215,6 +216,38 @@ static bool validationRules() {
   return true;
 }
 
+// Layer arrangements: a mirror reads a source-only zone whose ranges name a
+// layer's whole line, though two other zones draw it (12 + 8 pixels). The
+// mirror (10 pixels, on another output) reads the line first with first.
+static bool sourceOnlyLineFeedsMirror() {
+  CRGB leds[40] = {};
+  const TestZone zones[4] = {
+      {{{0, 12}}, 1},                        // player: the layer's own strips
+      {{{20, 8}}, 1},                        // a sublayer with its own pattern
+      {{{30, 10}}, 1},                       // the mirror layer
+      {{{0, 12}, {20, 8}}, 2, LW_ZONE_FLAG_SOURCE_ONLY}};  // the whole source line
+  for (uint16_t i = 0; i < 12; i++) leds[i] = marker(i);
+  for (uint16_t i = 0; i < 8; i++) leds[20 + i] = marker(12 + i);
+  CHECK(lwCopyMirroredZone(leds, 40, zones[3].ranges, zones[3].rangeCount,
+                           zones[2].ranges, zones[2].rangeCount, false) == 10);
+  for (uint16_t k = 0; k < 10; k++) {
+    CHECK(leds[30 + k] == marker(lwMirrorSourceIndex(k, 10, 20, false)));
+  }
+  CHECK(leds[30] == marker(0));
+  CHECK(leds[39] == marker(19));
+
+  uint8_t bad = 0;
+  uint8_t valid[4] = {LW_ZONE_NO_MIRROR, LW_ZONE_NO_MIRROR, 3, LW_ZONE_NO_MIRROR};
+  CHECK(lwValidateZoneMirrors(zones, 4, valid, bad) == LwZoneMirrorError::None);
+  uint8_t sourceOnlyMirrors[4] = {LW_ZONE_NO_MIRROR, LW_ZONE_NO_MIRROR, LW_ZONE_NO_MIRROR, 0};
+  CHECK(lwValidateZoneMirrors(zones, 4, sourceOnlyMirrors, bad) ==
+        LwZoneMirrorError::SourceOnlyMirrors);
+  CHECK(bad == 3);
+  CHECK(lwZoneSourceOnly(zones[3]));
+  CHECK(!lwZoneSourceOnly(zones[0]));
+  return true;
+}
+
 // Native procedural effects are rendered independently before the final GPIO
 // copy. Cover both one selected part and each of the four in the same output.
 static bool dividedOutputPlaybackDirections() {
@@ -269,7 +302,8 @@ static bool dividedOutputPlaybackDirections() {
 int main() {
   const bool ok = continuousIndexingSpansTwoRanges() && mirrorIndexMath() &&
                   mirrorCopyEqualLengths() && mirrorCopyStretches24To30() &&
-                  mirrorCopySkipsUnusableRanges() && validationRules() && dividedOutputPlaybackDirections();
+                  mirrorCopySkipsUnusableRanges() && validationRules() && sourceOnlyLineFeedsMirror() &&
+                  dividedOutputPlaybackDirections();
   if (!ok) return 1;
   std::printf("zone symmetry host tests: %d checks passed\n", checks);
   return 0;

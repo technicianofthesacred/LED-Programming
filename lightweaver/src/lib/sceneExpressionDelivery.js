@@ -103,6 +103,7 @@ function prepare(project, {
     strips: layout.strips || [],
     groups: layout.layerGroups || [],
     symmetry: layout.symmetry || null,
+    groupings: layout.groupings || null,
   });
 
   let kind = 'controller';

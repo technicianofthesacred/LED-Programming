@@ -203,6 +203,9 @@ function normalizeEvidenceCapabilities(value) {
     ...(Object.hasOwn(value, 'symmetrySides')
       ? { symmetrySides: Number.isFinite(Number(value.symmetrySides)) && Number(value.symmetrySides) >= 1 ? 1 : 0 }
       : {}),
+    ...(Object.hasOwn(value, 'layerArrangements')
+      ? { layerArrangements: Number.isFinite(Number(value.layerArrangements)) && Number(value.layerArrangements) >= 1 ? 1 : 0 }
+      : {}),
     ...(Object.hasOwn(value, 'warmFade')
       ? { warmFade: Number.isFinite(Number(value.warmFade)) && Number(value.warmFade) >= 1 ? 1 : 0 }
       : {}),
