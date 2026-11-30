@@ -25,6 +25,7 @@ import {
 import { createDefaultCircleLayout, isDefaultCircleLayout } from './defaultCircleLayout.js';
 import { makeDefaultWiring, migrateWiring, normalizeWiring } from './wiringModel.js';
 import { isClosedPathData } from './pathClosure.js';
+import { groupingsForProject, remapGroupingsStripIds } from './groupings.js';
 import {
   deriveLegacyPatternCycleIds,
   derivePlaylistLookIds,
@@ -80,6 +81,13 @@ export function symmetryLayoutFields(symmetry = null, symmetryOfferDismissed = f
     ...(symmetry ? { symmetry } : {}),
     ...(symmetryOfferDismissed === true ? { symmetryOfferDismissed: true } : {}),
   };
+}
+
+// Layer groupings (lib/groupings.js) follow the same rule: `layout.groupings`
+// is written only when the record carries a choice (a layer or a strip look),
+// so a project that never used layers saves, and hashes, exactly as before.
+export function groupingsLayoutFields(groupings = null) {
+  return groupings ? { groupings } : {};
 }
 
 // `pattern.sidesMirrored` defaults to true and is written only when false.
@@ -435,6 +443,11 @@ export function migrateStripIdNamespace(project) {
     layout.mirrorSets = remapMirrorSetStripIds(layout.mirrorSets, oldToNew);
   }
 
+  // Layer groupings hold strip ids in their layers and per-strip looks.
+  if (layout.groupings && typeof layout.groupings === 'object') {
+    layout.groupings = remapGroupingsStripIds(layout.groupings, oldToNew);
+  }
+
   // 4. `hidden` is a shared namespace: a legacy strip and its source layer/path
   //    shared one key. Copy the flag onto the new strip key while KEEPING the old
   //    one so the artwork keeps its hidden state (editCounts stays with the layer
@@ -498,6 +511,11 @@ function alignChainToStripOrder(project) {
   else delete layout.symmetry;
   if (layout.symmetryOfferDismissed === true) layout.symmetryOfferDismissed = true;
   else delete layout.symmetryOfferDismissed;
+  // Layer groupings: normalised against the live strips (an unknown strip is
+  // dropped), and the key is absent unless the record carries a choice.
+  const groupings = groupingsForProject(layout.groupings, layout.strips);
+  if (groupings) layout.groupings = groupings;
+  else delete layout.groupings;
   const extantStripIds = new Set(layout.strips.map(strip => String(strip.id || '')));
   layout.projectWarnings = [
     ...(Array.isArray(layout.projectWarnings)

@@ -235,6 +235,7 @@ export function DrawModePanel({
   addChooserOpen,
   setAddChooserOpen,
   onCloseShapes,
+  wiringActionsRef,
   onChangePattern,
   cardHost,
 }) {
@@ -883,7 +884,7 @@ export function DrawModePanel({
     const unavailable = unavailabilityForPin(selectedPin);
     if (unavailable) {
       setGpioError(`${formatGpio(selectedPin)} · ${unavailable}`);
-      return;
+      return `${formatGpio(selectedPin)} · ${unavailable}`;
     }
     const result = updateWiring(draft => {
       // A direct Draw-mode assignment is an intentional edit to the physical
@@ -906,13 +907,13 @@ export function DrawModePanel({
         maxOutputs: wiringCard.maxOutputs,
       });
     }, { changeKind: 'gpio' });
-    if (result.ok) {
-      setGpioError('');
-    } else {
-      setGpioError(wiring.locked
-        ? 'Unlock wiring in Test & Install before changing GPIO.'
-        : result.errors?.[0]?.message || 'That GPIO assignment could not be changed.');
-    }
+    // The message is also handed back, for callers outside this panel (the
+    // Sections board's wiring view) that have to show a refusal themselves.
+    const message = result.ok ? '' : (wiring.locked
+      ? 'Unlock wiring in Test & Install before changing GPIO.'
+      : result.errors?.[0]?.message || 'That GPIO assignment could not be changed.');
+    setGpioError(message);
+    return message;
   };
 
   const assignFamilyGpio = (family, pin) => {
@@ -1002,6 +1003,69 @@ export function DrawModePanel({
     const outputsLeft = wiring.outputs.filter(output => output.runIds.some(runId => !memberRuns.has(runId))).length;
     const pins = new Set(family.memberIds.map(id => outputForStrip(id)?.pin));
     return choicesForOutputs(pins.size === 1 ? [...pins][0] : null, outputsLeft < wiringCard.maxOutputs);
+  };
+  // The Sections board's wiring view moves strips between outputs and along the
+  // wire with these same handlers, so a drag there and a select here cannot
+  // disagree about what is allowed.
+  if (wiringActionsRef) wiringActionsRef.current = {
+    assignStripGpio, moveStripsInGpioOrder, gpioChoicesForStrip, outputForStrip, pinPlace,
+    // Per-strip edits for the Layers panel: the same handlers the strip's own
+    // settings use, so a count, flip or split there obeys every existing rule.
+    setCount: (stripId, count) => {
+      if (connectedFamilyForStrip(sectionFamilies, stripId)) {
+        const result = correctConnectedSectionCount(stripId, count);
+        setConnectedError(result.ok ? '' : result.error);
+        return result.ok ? '' : result.error;
+      }
+      setStripLedCount(stripId, count);
+      return '';
+    },
+    flipInfo: stripId => {
+      const run = stripRuns.get(stripId);
+      if (!run) return { flipped: false, reason: 'Not on an output yet' };
+      const reason = splitStripIds.has(stripId) ? 'Split across runs: set direction per run in Specs'
+        : run.directionPolicy === 'fixed' ? 'This run has a fixed direction' : '';
+      return { flipped: run.physicalDirection === 'source-reverse', reason };
+    },
+    flip: stripId => { const run = stripRuns.get(stripId); if (run) toggleRunDirection(run); },
+    // A part of a divided strip splits inside its strip (the family keeps every
+    // LED); a strip on its own is cut in two. Either way the new strip's id comes back.
+    split: stripId => {
+      if (!connectedFamilyForStrip(sectionFamilies, stripId)) return state.splitStripInTwo?.(stripId) ?? null;
+      const result = addConnectedSplit(stripId);
+      setConnectedError(result.ok ? '' : result.error);
+      if (!result.ok) return null;
+      return result.stripId || null;
+    },
+    splitReason: stripId => wiring.locked ? 'Wiring is verified. Unlock it in Specs first'
+      : (stripById.get(stripId)?.pixelCount || 0) < 2 ? 'Needs at least 2 LEDs' : '',
+    // LEDs per metre, with the same handlers the strip's own density buttons use.
+    // A part of a divided strip shares one density with the whole divided strip.
+    densityChoices: DENSITY_OPTIONS,
+    densityOf: stripId => stripDensity(stripId),
+    densityScope: stripId => connectedFamilyForStrip(sectionFamilies, stripId)?.parentName || '',
+    setDensity: (stripId, value) => {
+      const family = connectedFamilyForStrip(sectionFamilies, stripId);
+      if (family) {
+        const result = setConnectedFamilyDensity(family.id, Number(value));
+        setConnectedError(result.ok ? '' : result.error);
+        return result.ok ? '' : result.error;
+      }
+      setStripPhysical(stripId, { ledsPerM: Number(value) });
+      return '';
+    },
+    // A whole GPIO at once: every divided strip in one write, then the plain strips.
+    setDensityMany: (stripIds, value) => {
+      const familyIds = [...new Set(stripIds.map(id => connectedFamilyForStrip(sectionFamilies, id)?.id).filter(Boolean))];
+      let message = '';
+      if (familyIds.length) {
+        const result = setConnectedFamilyDensity(familyIds, Number(value));
+        setConnectedError(result.ok ? '' : result.error);
+        if (!result.ok) message = result.error;
+      }
+      stripIds.filter(id => !connectedFamilyForStrip(sectionFamilies, id)).forEach(id => setStripPhysical(id, { ledsPerM: Number(value) }));
+      return message;
+    },
   };
   const newStripChoices = choicesForOutputs(addGpio, wiring.outputs.length < wiringCard.maxOutputs);
   const newStripPin = (newStripChoices.find(choice => choice.pin === addGpio && !choice.reason)

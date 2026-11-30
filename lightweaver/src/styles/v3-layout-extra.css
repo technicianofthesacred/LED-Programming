@@ -905,3 +905,11 @@
   grid-template-columns: 36px minmax(0, 1fr) 36px auto;
 }
 .la-kaleidoscope-stepper > .la-reflection-remove { white-space: nowrap; }
+
+/* The side panel can be dragged wider or narrower from its left edge. */
+@media (min-width: 901px) {
+  .la:not(.specs-open) { grid-template-columns: minmax(0, 1fr) var(--la-side-w, 320px); }
+}
+.la .side { position: relative; }
+.la-side-resize { position: absolute; top: 0; bottom: 0; left: -3px; z-index: 5; width: 7px; cursor: col-resize; touch-action: none; }
+.la-side-resize:hover, .la-side-resize:active { background: var(--accent-line); }

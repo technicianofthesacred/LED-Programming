@@ -1,0 +1,575 @@
+/* Layout · Layers panel (see below) and the Layout side tabs. */
+
+/* Layout side column: a switch (Wiring | Arrange, plus Details on a phone) at the
+   top, and the Details, Specs and Save to card icon buttons at the right end of the toolbar. */
+
+/* Layout · Layers panel, laid out like Illustrator's. Flat full-width rows,
+   one line each. The only colour is the pin's own schematic colour, carried by
+   the GPIO tab at each row's left edge, the same one the strip has on canvas. */
+
+.lyr { position: relative; display: flex; flex-direction: column; min-height: 0; flex: 1; color: var(--text-hi); font-size: 12.5px; }
+.lyr.is-dragging { user-select: none; }
+.lyr.is-dragging, .lyr.is-dragging * { cursor: grabbing; }
+.lyr svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+/* The mode switch lives outside the panel now, so the arrangements bar sticks to the top. */
+.lyr { --lyr-mode-h: 0px; }
+
+/* Wiring | Arrange (| Details on a phone): a full-width switch above everything. */
+.la-side-switch { position: sticky; top: 0; z-index: 4; display: flex; flex: none; box-sizing: border-box; height: 26px; border-bottom: 1px solid var(--border-hair); background: var(--bg-canvas); }
+.la-side-switch button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; flex: 1 1 33.333%; min-width: 0; height: 100%; padding: 0 6px; border: 0; border-radius: 0; background: transparent; color: var(--text-mid); font-size: 12px; font-weight: 500; }
+.la-side-switch button + button { border-left: 1px solid var(--border-soft); }
+.la-side-switch button:hover { color: var(--text-hi); }
+.la-side-switch button[aria-pressed="true"] { background: var(--bg-elev-2); color: var(--text-hi); }
+.la-side-switch button:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: -2px; }
+.la-side-switch button.la-side-switch-hidden { position: absolute; flex: none; width: 1px; height: 1px; min-width: 0; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; pointer-events: none; }
+.lyr-mode-lock { display: inline-grid; place-items: center; flex: none; color: var(--text-lo); }
+.lyr-mode-lock svg { width: 12px; height: 12px; }
+
+/* The nav row has nothing left to show on desktop once Specs and Save to card
+   have moved to the toolbar. */
+.la .la-mode-nav.la-nav-empty { display: none; }
+
+/* Specs, Save to card and the info button, at the right end of the toolbar. */
+.la .la-workspace-toolbar .la-toolbar-end { flex: none; margin-inline-start: 8px; padding-inline-start: 8px; border-left: 1px solid var(--border-soft); }
+.la .la-workspace-toolbar .la-toolbar-end > .btn { height: 30px; min-height: 30px; padding-block: 0; font-family: var(--font-ui); white-space: nowrap; }
+/* Details, Specs and Save to card are 30px icon buttons; the words live in aria-label and title. */
+.la .la-workspace-toolbar .la-toolbar-end > .btn.la-icon-btn { position: relative; display: inline-grid; place-items: center; flex: none; box-sizing: border-box; width: 30px; min-width: 30px; padding: 0; }
+.la .la-icon-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.la .la-icon-btn[aria-pressed="true"] { background: var(--bg-elev-2); color: var(--text-hi); }
+.la .la-icon-btn .la-specs-attention { position: absolute; top: 4px; right: 4px; margin: 0; }
+.la .la-icon-btn:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
+@media (pointer: coarse) {
+  .la .la-workspace-toolbar .la-toolbar-end > .btn.la-icon-btn { width: 40px; min-width: 40px; height: 40px; min-height: 40px; }
+}
+
+/* The bar over the inspector on desktop: a way back to Wiring or Arrange. */
+.la-details-bar { padding-left: 10px; border-top: 0; }
+.la-details-back { margin-left: auto; padding: 2px 4px; border: 0; border-radius: 3px; background: transparent; color: var(--accent-hi); font-size: 12px; text-decoration: underline; text-underline-offset: 2px; }
+.la-details-back:hover { color: var(--text-hi); }
+.la-details-back:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
+.la .la-workspace-toolbar .la-toolbar-end > .btn.primary { border-radius: 3px; color: var(--accent-hi); background: transparent; border-color: var(--accent-line); box-shadow: none; }
+.la .la-workspace-toolbar .la-toolbar-end > .btn.primary:hover { background: var(--bg-sel); }
+.la .la-workspace-toolbar .la-toolbar-end .la-change-help > summary { min-height: 30px; height: 30px; }
+
+/* Arrangement tabs: one 26px row under the Layers title bar. Never scrolls sideways:
+   tabs shrink to 64px, then the last ones move into the overflow menu. */
+.arr-wrap { position: relative; flex: none; }
+.arr-tabs { display: flex; box-sizing: border-box; height: 26px; overflow: hidden; background: var(--bg-elev); }
+.arr-strip { display: flex; flex: 1 1 auto; min-width: 0; overflow: hidden; }
+.arr-tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 0 1 auto;
+  box-sizing: border-box;
+  min-width: 64px;
+  max-width: 170px;
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-bottom: 1px solid var(--border-hair);
+  border-right: 1px solid var(--border-hair);
+  border-radius: 0;
+  background: var(--bg-elev);
+  color: var(--text-lo);
+  font-size: 12px;
+  font-weight: 500;
+}
+.arr-tab-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.arr-tab:hover { color: var(--text-hi); }
+.arr-tab.is-open { border-top: 2px solid var(--accent-hi); border-bottom-color: var(--bg-panel); background: var(--bg-panel); color: var(--text-hi); }
+.arr-tab:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: -2px; }
+.arr-tab-edit { padding: 0 3px; width: 130px; }
+.arr-tab-edit .lyr-name-field { width: 100%; height: 20px; }
+.arr-fixed { display: flex; flex: none; align-items: center; border-bottom: 1px solid var(--border-hair); }
+.arr-btn { display: inline-grid; place-items: center; flex: none; box-sizing: border-box; width: 26px; height: 25px; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--text-lo); font-size: 12px; font-variant-numeric: tabular-nums; }
+.arr-btn:hover, .arr-btn[aria-expanded="true"] { background: var(--bg-elev-2); color: var(--text-hi); }
+.arr-btn:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: -2px; }
+.arr-overflow { width: 30px; }
+.arr-menu { position: absolute; top: 100%; right: 0; z-index: 20; display: flex; flex-direction: column; min-width: 150px; max-width: 100%; padding: 2px 0; border: 1px solid var(--border); background: var(--bg-elev-2); }
+.arr-item { display: block; box-sizing: border-box; width: 100%; min-height: 26px; padding: 0 10px; overflow: hidden; border: 0; border-radius: 0; background: transparent; color: var(--text-hi); font-size: 12px; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.arr-item:hover, .arr-item:focus-visible { background: var(--bg-sel); outline: none; }
+.arr-item[aria-disabled="true"] { color: var(--text-lo); cursor: default; }
+.arr-item[aria-disabled="true"]:hover { background: transparent; }
+
+.lyr-icon:focus-visible,
+.lyr-eye:focus-visible, .lyr-arrow:focus-visible, .lyr-row:focus-visible,
+.lyr-help .btn:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: -2px; }
+.lyr-icon:focus-visible { outline-offset: 1px; }
+
+/* The side column scrolls as one; the grouping bar and footer stay in reach. */
+.lyr-scroll { flex: 1; min-height: 0; padding: 0; }
+
+/* A row: eye, GPIO tab, indent, arrow, thumbnail, name, markers, pixel count. */
+.lyr-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 26px;
+  padding: 0 6px 0 0;
+  border-bottom: 1px solid var(--border-hair);
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.lyr-row:hover { background: var(--bg-elev); }
+.lyr-row.is-selected { background: var(--bg-sel); box-shadow: inset 0 0 0 1px var(--accent-line); }
+.lyr-row.is-lifted { opacity: 0.35; }
+.lyr-row.is-hidden .lyr-name { color: var(--text-lo); }
+
+/* Illustrator's layer colour bar: the colour its strips wear on the artwork. */
+.lyr-colorbar { flex: none; align-self: stretch; width: 3px; margin-right: 2px; }
+
+.lyr-eye { display: inline-grid; place-items: center; flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 3px; background: transparent; color: var(--text-mid); }
+.lyr-eye:hover { background: var(--bg-elev-2); color: var(--text-hi); }
+.lyr-row.is-hidden .lyr-eye { color: var(--text-lo); }
+
+/* The GPIO tab: the pin's own colour, the pin number inside it. */
+.lyr-tab {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  align-self: stretch;
+  width: 26px;
+  margin: 0 3px 0 2px;
+  background: var(--border);
+  color: var(--lw-on-live, var(--bg-app));
+  font: 600 11px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.lyr-tab.is-mix { background: var(--bg-elev-2); color: var(--text-mid); }
+.lyr-tab.is-empty { background: var(--bg-elev); }
+
+.lyr-indent { flex: none; width: calc(var(--depth, 0) * 14px); }
+.lyr-arrow, .lyr-arrow-gap { flex: none; width: 16px; height: 16px; }
+.lyr-arrow { display: inline-grid; place-items: center; padding: 0; border: 0; border-radius: 3px; background: transparent; color: var(--text-lo); }
+.lyr-arrow:hover { color: var(--text-hi); }
+.lyr-arrow svg { width: 12px; height: 12px; transition: transform 0.12s ease-out; }
+.lyr-row[aria-expanded="true"] .lyr-arrow svg { transform: rotate(90deg); }
+
+/* Like Illustrator's layer thumbnail: a layer's own pattern, or an empty box. */
+.lyr-thumb { flex: none; width: 16px; height: 12px; margin: 0 4px 0 2px; border: 1px solid var(--border-soft); }
+
+.lyr-name { flex: 0 1 auto; min-width: 48px; padding: 4px 4px; overflow: hidden; color: inherit; text-overflow: ellipsis; white-space: nowrap; }
+.lyr-layer-name { font-weight: 600; }
+.lyr-name-field { flex: 1; min-width: 0; height: 22px; padding: 0 5px; border: 1px solid var(--accent-hi); border-radius: 3px; background: var(--bg-canvas); color: var(--text-hi); font: inherit; caret-color: var(--accent-hi); user-select: text; -webkit-user-select: text; }
+.lyr-name-field:focus { outline: none; }
+.lyr-name-field::selection { background: var(--accent-soft); }
+
+/* Small muted markers straight after the name. */
+.lyr-mark { display: inline-flex; align-items: center; flex: 0 1 auto; gap: 3px; min-width: 0; color: var(--text-lo); font-size: 11px; white-space: nowrap; }
+.lyr-mark svg { width: 12px; height: 12px; }
+.lyr-mark-mirror { flex-shrink: 100; }
+.lyr-mark-mirror span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* On the right: the pixel count in a fixed column, then the pattern swatch last. */
+.lyr-pixels { flex: none; width: 34px; margin-left: auto; color: var(--text-mid); font: 12px var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.lyr-pixels.is-selected { color: var(--text-hi); }
+
+.lyr-icon { display: inline-grid; place-items: center; flex: none; width: 24px; height: 24px; padding: 0; border: 1px solid transparent; border-radius: 4px; background: transparent; color: var(--text-lo); }
+.lyr-icon:hover:not(:disabled) { background: var(--bg-elev-2); color: var(--text-hi); }
+.lyr-icon[aria-pressed="true"] { border-color: var(--accent-hi); background: var(--accent-soft); color: var(--text-hi); }
+.lyr-icon:disabled { opacity: 0.35; }
+
+/* Where a drop will land: a line at the right indent, or a dashed outline for "into". */
+.lyr-row[data-drop="before"]::before,
+.lyr-row[data-drop="after"]::after {
+  content: '';
+  position: absolute;
+  left: calc(27px + var(--drop-depth, 0) * 14px);
+  right: 0;
+  height: 2px;
+  background: var(--accent-hi);
+  pointer-events: none;
+  z-index: 2;
+}
+.lyr-row[data-drop="before"]::before { top: -1px; }
+.lyr-row[data-drop="after"]::after { bottom: -1px; }
+.lyr-row[data-drop="into"] { outline: 1px dashed var(--accent-hi); outline-offset: -1px; background: var(--bg-sel); }
+
+.lyr-section-head { display: flex; align-items: center; min-height: 26px; padding: 0 8px; border-bottom: 1px solid var(--border-hair); color: var(--text-lo); font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
+.lyr-unsorted[data-drop] { outline: 1px dashed var(--accent-hi); outline-offset: -1px; }
+.lyr-unsorted-empty { min-height: 28px; }
+.lyr-unsorted-empty span { display: none; }
+.lyr-unsorted-empty[data-drop] { display: flex; align-items: center; padding: 0 10px; color: var(--text-hi); font-size: 12px; }
+.lyr-unsorted-empty[data-drop] span { display: inline; }
+.lyr-help { display: grid; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--border-hair); color: var(--text-mid); font-size: 11.5px; }
+.lyr-help p { margin: 0; }
+.lyr-help div { display: flex; flex-wrap: wrap; gap: 6px; }
+.lyr-help .btn { min-height: 26px; padding: 2px 9px; font-size: 12px; }
+.lyr-tail { min-height: 16px; }
+.lyr-tail[data-drop] { box-shadow: inset 0 2px 0 var(--accent-hi); }
+
+/* Illustrator's bottom bar: the layer count on the left, four icon buttons on the right. */
+.lyr-foot { position: sticky; bottom: 0; z-index: 3; display: flex; align-items: center; gap: 2px; height: 30px; padding: 0 6px 0 10px; border-top: 1px solid var(--border-hair); background: var(--bg-panel); }
+.lyr-foot-count { display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0; color: var(--text-lo); font-size: 11.5px; white-space: nowrap; }
+.lyr-foot-leds { flex: none; width: 64px; height: 22px; padding: 0 5px; border: 1px solid var(--border); border-radius: 3px; background: var(--bg-canvas); color: var(--text-hi); font: 12px var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; appearance: textfield; -moz-appearance: textfield; }
+.lyr-foot-leds::-webkit-outer-spin-button, .lyr-foot-leds::-webkit-inner-spin-button { appearance: none; margin: 0; }
+.lyr-foot-leds:hover { border-color: var(--text-lo); }
+.lyr-foot-leds:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
+.lyr-foot-error { margin: 0; padding: 4px 10px; border-top: 1px solid var(--border-hair); background: var(--bg-panel); color: color-mix(in oklch, var(--danger) 70%, var(--text-hi)); font-size: 11.5px; }
+.lyr-foot .lyr-icon[data-drop] { border-color: var(--accent-hi); border-style: dashed; background: var(--bg-sel); color: var(--text-hi); }
+.lyr-foot .lyr-icon:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
+
+.lyr-ghost {
+  position: fixed;
+  z-index: 80;
+  max-width: 220px;
+  padding: 4px 9px;
+  overflow: hidden;
+  transform: translate(12px, 14px);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--bg-elev-2);
+  box-shadow: 0 6px 16px oklch(0.05 0.005 60 / 0.45);
+  color: var(--text-hi);
+  font-size: 12px;
+  font-weight: 550;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.lyr-ghost.is-blocked { color: var(--text-lo); border-style: dashed; }
+
+@media (pointer: coarse), (max-width: 600px) {
+  .lyr-row { min-height: 40px; }
+  .lyr-eye { width: 36px; height: 36px; }
+  .lyr-icon { width: 36px; height: 36px; }
+  .lyr-foot { height: auto; min-height: 40px; }
+  .lyr-tab { width: 30px; }
+  .lyr-arrow { width: 28px; height: 28px; }
+  .lyr-arrow-gap { width: 28px; }
+  .arr-tabs, .arr-tab { height: 36px; }
+  .arr-btn { height: 35px; }
+  .arr-btn { width: 36px; }
+  .arr-overflow { width: 40px; }
+  .arr-item { min-height: 36px; }
+  .la-side-switch { height: 36px; }
+}
+
+/* On a phone the sheet handle row stays above the switch. */
+@media (max-width: 600px) {
+  .la-side-switch { top: 37px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lyr-arrow svg { transition: none; }
+}
+
+
+/* Layout · Pattern panel, laid out like Illustrator's Color panel. Flat, one
+   block with hairlines between its parts. The only colour is the patterns' own. */
+.ptn { flex: none; border-bottom: 1px solid var(--border-hair); background: var(--bg-panel); color: var(--text-hi); font-size: 12px; }
+/* The title bar of a panel, like an Illustrator panel tab. Double-click folds it. */
+.pnl-bar { display: flex; align-items: center; gap: 6px; flex: none; width: 100%; height: 26px; padding: 0 8px 0 4px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border-hair); background: var(--bg-elev); cursor: default; user-select: none; -webkit-user-select: none; }
+.pnl-fold { display: inline-grid; place-items: center; flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 3px; background: transparent; color: var(--text-lo); }
+.pnl-fold:hover { background: var(--bg-elev-2); color: var(--text-hi); }
+.pnl-fold:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
+.pnl-fold svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.12s ease-out; }
+.pnl-fold[aria-expanded="true"] svg { transform: rotate(90deg); }
+.pnl-title { flex: none; color: var(--text-hi); font-size: 12px; font-weight: 600; }
+.pnl-sub { flex: 1; min-width: 0; overflow: hidden; color: var(--text-mid); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The recent swatches sit first in the swatch box. The last of them carries a
+   hairline on its right edge, so the grid has no gap or hole to fill. */
+.ptn-recent { display: contents; }
+.ptn-swatch.is-recent-last::after { content: ''; position: absolute; top: 0; bottom: 0; right: -2px; width: 1px; background: var(--border); pointer-events: none; }
+
+.ptn-swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(30px, 1fr)); grid-auto-rows: min-content; align-content: start; gap: 3px; max-height: calc(var(--ptn-swatch-h, 66px) + 12px); padding: 6px 8px; overflow-y: auto; border-bottom: 1px solid var(--border-hair); scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+.ptn-swatches::-webkit-scrollbar { width: 8px; }
+.ptn-swatches::-webkit-scrollbar-track { background: transparent; }
+.ptn-swatches::-webkit-scrollbar-thumb { border-radius: 4px; background: var(--border); }
+.ptn-swatch { position: relative; box-sizing: border-box; width: 100%; aspect-ratio: 2 / 1; min-width: 0; padding: 0; border: 1px solid var(--border-soft); border-radius: 2px; }
+.ptn-swatch-none { display: inline-grid; place-items: center; border: 1px dashed var(--border); background: transparent; }
+.ptn-swatch-none svg { width: 100%; height: 100%; fill: none; stroke: var(--text-lo); stroke-width: 1; }
+.ptn-swatch:hover:not(:disabled) { border-color: var(--text-hi); }
+.ptn-swatch-none[aria-pressed="true"] { border-style: solid; }
+.ptn-swatch[aria-pressed="true"] { border-color: var(--text-hi); outline: 2px solid var(--accent-hi); outline-offset: 0; }
+.ptn-swatch:disabled { opacity: 0.4; }
+.ptn-swatch:not(:disabled) { cursor: grab; user-select: none; -webkit-user-select: none; }
+.ptn-swatch[data-dragging] { opacity: 0.4; }
+.ptn-swatch:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
+
+.ptn-preview { position: relative; height: 26px; margin: 6px 8px; overflow: hidden; border: 1px solid var(--border-soft); border-radius: 3px; background: var(--bg-canvas); }
+/* The pattern's name sits on the bar itself, on a small plate so it reads over any gradient. */
+.ptn-name { position: absolute; left: 4px; top: 50%; z-index: 1; max-width: calc(100% - 8px); padding: 1px 6px; overflow: hidden; transform: translateY(-50%); border-radius: 3px; background: color-mix(in oklch, var(--bg-canvas) 78%, transparent); color: var(--text-hi); font-size: 11.5px; font-weight: 600; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
+.ptn-name:empty { display: none; }
+
+/* The drag handle between the Pattern panel and the Layers title bar. */
+.ptn-resize { position: relative; flex: none; height: 6px; cursor: row-resize; touch-action: none; }
+.ptn-resize::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 1px; transform: translateY(-50%); background: var(--border); }
+.ptn-resize:hover::after, .ptn-resize[data-active]::after { height: 2px; background: var(--accent-hi); }
+.ptn-resize:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: -2px; }
+.ptn-preview-fill { width: 100%; height: 100%; background-size: 200% 100%; animation: ptn-scroll linear infinite; }
+@keyframes ptn-scroll { from { background-position: 0 0; } to { background-position: 100% 0; } }
+
+.ptn-sliders { display: grid; gap: 0; padding: 2px 8px 4px; border-bottom: 1px solid var(--border-hair); }
+.ptn-slider, .lopt-slider { display: grid; grid-template-columns: 68px 1fr 48px; align-items: center; gap: 8px; height: 22px; min-height: 22px; }
+.ptn-slider-label, .lopt-slider-label { color: var(--text-mid); }
+.ptn-slider input[type="range"], .lopt-slider input[type="range"] { width: 100%; min-width: 0; margin: 0; accent-color: var(--accent-hi); }
+.ptn-slider input[type="range"]:focus-visible, .lopt-slider input[type="range"]:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
+.ptn-slider input:disabled, .lopt-slider input:disabled { opacity: 0.4; }
+.ptn-slider-value, .lopt-slider-value { color: var(--text-hi); font: 11px var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; }
+
+.ptn-apply { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 8px; border-bottom: 1px solid var(--border-hair); color: var(--text-mid); }
+.ptn-apply-text { min-width: 0; overflow-wrap: anywhere; }
+.ptn-seg { display: inline-flex; flex: none; border: 1px solid var(--border-soft); border-radius: 4px; overflow: hidden; }
+.ptn-seg button { min-height: 22px; padding: 0 9px; border: 0; background: transparent; color: var(--text-mid); font-size: 12px; }
+.ptn-seg button + button { border-left: 1px solid var(--border-soft); }
+.ptn-seg button:hover { color: var(--text-hi); }
+.ptn-seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--text-hi); }
+.ptn-seg button:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: -2px; }
+
+@media (pointer: coarse), (max-width: 600px) {
+  .pnl-bar { height: 36px; }
+  .ptn-resize { height: 14px; }
+  .ptn-slider, .lopt-slider { height: auto; }
+  .pnl-fold { width: 36px; height: 36px; }
+  .ptn-slider, .lopt-slider { min-height: 36px; }
+  .ptn-seg button { min-height: 36px; }
+  .lyr-foot-leds { height: 32px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ptn-preview-fill { animation: none; }
+  .pnl-fold svg { transition: none; }
+}
+
+/* Layout · Layer Options dialog, laid out like Illustrator's: labels on the
+   left, controls on the right, one Done button. */
+.lopt { inset: 0; margin: auto; width: min(320px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); padding: 0; overflow-y: auto; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-panel); color: var(--text-hi); font-size: 12px; box-shadow: 0 6px 16px oklch(0.05 0.005 60 / 0.45); }
+.lopt::backdrop { background: color-mix(in oklch, var(--bg-canvas) 70%, transparent); }
+.lopt-card { display: grid; }
+.lopt-title { margin: 0; padding: 9px 12px; border-bottom: 1px solid var(--border-hair); font-size: 12.5px; font-weight: 600; }
+.lopt-grid { display: grid; grid-template-columns: 84px 1fr; align-items: center; gap: 6px 8px; padding: 10px 12px; }
+.lopt-label { color: var(--text-mid); }
+.lopt-input { width: 100%; min-width: 0; height: 24px; padding: 0 6px; border: 1px solid var(--border); border-radius: 3px; background: var(--bg-canvas); color: var(--text-hi); font: inherit; }
+.lopt-input:hover:not(:disabled) { border-color: var(--text-lo); }
+.lopt-input:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
+.lopt-input:disabled { opacity: 0.45; }
+.lopt-number { font: 11px var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; appearance: textfield; -moz-appearance: textfield; }
+.lopt-number::-webkit-outer-spin-button, .lopt-number::-webkit-inner-spin-button { appearance: none; margin: 0; }
+.lopt-color { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.lopt-chip { flex: none; width: 14px; height: 14px; border: 1px solid var(--border-soft); border-radius: 2px; }
+.lopt-check { display: flex; align-items: center; gap: 8px; min-height: 24px; }
+.lopt-check input { margin: 0; accent-color: var(--accent-hi); }
+.lopt-check input:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
+.lopt-locked { margin: 0; padding: 0 12px 8px; color: var(--text-lo); font-size: 11.5px; }
+.lopt-hint { color: var(--text-lo); font-size: 11.5px; }
+.lopt-sliders { display: grid; gap: 2px; min-width: 0; }
+.lopt-sliders .lopt-slider { grid-template-columns: 62px 1fr 40px; }
+.lopt-section { padding: 8px 12px; border-top: 1px solid var(--border-hair); }
+.lopt-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+.lopt-buttons .btn, .lopt-foot .btn { min-height: 24px; padding: 2px 9px; font-size: 12px; }
+.lopt-buttons .btn:focus-visible, .lopt-foot .btn:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
+.lopt-note { grid-column: 1 / -1; margin: 0; color: var(--text-lo); font-size: 11.5px; }
+.lopt-help { margin: 6px 0 0; color: var(--text-lo); font-size: 11.5px; }
+.lopt-error { margin: 0; padding: 6px 12px; border-top: 1px solid var(--border-hair); color: color-mix(in oklch, var(--danger) 70%, var(--text-hi)); font-size: 11.5px; }
+.lopt-foot { display: flex; justify-content: flex-end; padding: 8px 12px; border-top: 1px solid var(--border-hair); }
+
+@media (pointer: coarse), (max-width: 600px) {
+  .lopt-input { height: 36px; }
+  .lopt-check { min-height: 36px; }
+  .lopt-check input { width: 20px; height: 20px; }
+  .lopt-buttons .btn, .lopt-foot .btn { min-height: 36px; }
+}
+
+/* The last thing in a row: a swatch of the pattern playing there. Full
+   strength on the row that owns the pattern, quieter where it is inherited. */
+.lyr-fx { flex: none; width: 22px; height: 22px; margin-left: 5px; border: 1px solid var(--border-soft); border-radius: 2px; opacity: 0.5; }
+.lyr-fx.is-own { opacity: 1; border-color: var(--text-lo); }
+.lyr-fx.is-empty { opacity: 1; border-style: dashed; }
+
+/* Mirror, in the bottom bar: the one footer button with a word on it, because it needs explaining. */
+.lyr-mirror-btn { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px 0 6px; border: 1px solid var(--border-soft); border-radius: 4px; background: transparent; color: var(--text-hi); font-size: 12px; }
+.lyr-mirror-btn:hover:not(:disabled) { border-color: var(--border); background: var(--bg-elev-2); }
+.lyr-mirror-btn:disabled { color: var(--text-lo); opacity: 0.6; }
+.lyr-mirror-btn[aria-pressed="true"] { border-color: var(--accent-hi); background: var(--accent-soft); }
+.lyr-mirror-btn:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
+@media (pointer: coarse), (max-width: 600px) { .lyr-mirror-btn { height: 36px; } }
+
+/* A mirror link is marked at both ends in the accent colour; selecting one end outlines the other. */
+.lyr-mark-mirror { padding: 1px 4px; border-radius: 3px; background: var(--accent-soft); color: var(--text-hi); }
+.lyr-mark-mirror svg { stroke: var(--accent-hi); }
+.lyr-row[data-mirror-partner]:not(.is-selected) { box-shadow: inset 0 0 0 1px var(--accent-line); background: color-mix(in oklch, var(--accent) 8%, transparent); }
+
+/* Wiring mode: one group per GPIO pin, strips in wire order. Rows reuse the
+   Layers row look; the pixel count is a field that reads as text until pointed at. */
+.lyr-wiring { min-height: 0; }
+.pnl-bar-plain { padding-left: 10px; border-top: 0; }
+.lyr-wire-group { display: block; }
+.lyr-wire-head { cursor: default; }
+.lyr-wire-row.is-locked { cursor: default; }
+.lyr-wire-n { flex: none; min-width: 12px; color: var(--text-lo); font: 11px var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; }
+.lyr-wire-n + .lyr-name, .lyr-wire-n + .lyr-name-field { margin-left: 3px; }
+.lyr-wire-rev { margin-left: auto; width: 22px; height: 22px; }
+.lyr-wire-px, .lyr-wire-total {
+  flex: none;
+  box-sizing: border-box;
+  width: 44px;
+  height: 22px;
+  color: var(--text-mid);
+  font: 12px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.lyr-wire-px { padding: 0 4px; border: 1px solid transparent; border-radius: 3px; background: transparent; appearance: textfield; -moz-appearance: textfield; user-select: text; -webkit-user-select: text; cursor: text; }
+.lyr-wire-px::-webkit-outer-spin-button, .lyr-wire-px::-webkit-inner-spin-button { appearance: none; margin: 0; }
+.lyr-wire-px:hover:not(:read-only) { border-color: var(--border); }
+.lyr-wire-px:focus { border-color: var(--accent-hi); background: var(--bg-canvas); color: var(--text-hi); outline: none; }
+.lyr-wire-px:read-only { cursor: default; }
+.lyr-row.is-selected .lyr-wire-px { color: var(--text-hi); }
+.lyr-wire-total { display: inline-flex; align-items: center; justify-content: flex-end; padding: 0 5px; margin-left: auto; line-height: 22px; }
+.lyr-wire-head .lyr-wire-total { color: var(--text-hi); }
+/* Shown only while a strip is dragged. It floats over the list, just above the footer, so no row moves. */
+.lyr-wire-free { position: absolute; left: 0; right: 0; bottom: 100%; z-index: 4; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 6px 10px; border-top: 1px solid var(--border-hair); background: var(--bg-panel); }
+.lyr-wire-free-label { flex: none; margin-right: 2px; color: var(--text-lo); font-size: 11px; }
+.lyr-wire-chip { display: inline-grid; place-items: center; box-sizing: border-box; height: 24px; min-width: 28px; padding: 0 6px; border: 1px dashed var(--border); border-radius: 3px; color: var(--text-mid); font: 11px var(--font-mono); font-variant-numeric: tabular-nums; user-select: none; -webkit-user-select: none; }
+.lyr-wire-chip[data-drop] { border-style: solid; border-color: var(--accent-hi); background: var(--bg-sel); color: var(--text-hi); }
+.lyr-lock-btn { margin-left: auto; }
+.lyr-wire-px:focus-visible { outline: none; }
+
+@media (pointer: coarse), (max-width: 600px) {
+  .lyr-wire-px { height: 32px; }
+  .lyr-wire-chip { height: 36px; min-width: 36px; }
+  .lyr-lock-btn { height: 36px; }
+}
+
+/* Dragging a pattern swatch onto a row. The ghost follows the pointer, the row
+   under it takes a tint of the pattern, and a mirror's other side is outlined. */
+.ptn-ghost { position: fixed; z-index: 90; display: grid; justify-items: start; gap: 3px; pointer-events: none; }
+.ptn-ghost-chip { width: 30px; height: 30px; box-sizing: border-box; border: 1px solid var(--text-hi); border-radius: 2px; background-size: 200% 100%; box-shadow: 0 6px 16px oklch(0.05 0.005 60 / 0.45); animation: ptn-scroll 3s linear infinite; }
+.ptn-ghost-name { max-width: 160px; padding: 1px 5px; overflow: hidden; border-radius: 3px; background: color-mix(in oklch, var(--bg-canvas) 78%, transparent); color: var(--text-hi); font-size: 11px; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+
+.lyr-row[data-pattern-drop], .lyr-row[data-pattern-landed] { isolation: isolate; }
+.lyr-row[data-pattern-drop]::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--ptn-drop); opacity: 0.28; pointer-events: none; }
+.lyr-row[data-pattern-drop], .lyr-row[data-pattern-drop-also] { box-shadow: inset 0 0 0 1px var(--accent-hi); }
+
+/* The landing: the row's square pops, and the pattern sweeps across the row and away to the right.
+   Two copies of each animation (a, b) so a second landing inside the first one restarts it. */
+.lyr-row[data-pattern-landed]::after { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--landed); opacity: 0.5; clip-path: inset(0 0 0 100%); pointer-events: none; }
+.lyr-row[data-pattern-landed="a"]::after { animation: ptn-wipe-a 480ms ease-out both; }
+.lyr-row[data-pattern-landed="b"]::after { animation: ptn-wipe-b 480ms ease-out both; }
+.lyr-row[data-pattern-landed="a"] .lyr-fx { animation: ptn-pop-a 420ms cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+.lyr-row[data-pattern-landed="b"] .lyr-fx { animation: ptn-pop-b 420ms cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+@keyframes ptn-wipe-a { from { clip-path: inset(0 0 0 0); } to { clip-path: inset(0 0 0 100%); } }
+@keyframes ptn-wipe-b { from { clip-path: inset(0 0 0 0); } to { clip-path: inset(0 0 0 100%); } }
+@keyframes ptn-pop-a { from { transform: scale(1.9); } to { transform: scale(1); } }
+@keyframes ptn-pop-b { from { transform: scale(1.9); } to { transform: scale(1); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .ptn-ghost-chip { animation: none; }
+  .lyr-row[data-pattern-landed]::after { display: none; animation: none; }
+  .lyr-row[data-pattern-landed] .lyr-fx { animation: none; }
+}
+
+/* A pattern swatch held over a strip on the canvas: a soft halo along every strip that would change. */
+.lw-pattern-drop-halo { stroke: var(--accent-hi); opacity: 0.55; pointer-events: none; }
+
+/* A pattern that just landed: a bright run along the strip from its first LED to its last. */
+.lw-pattern-landed {
+  stroke: var(--text-hi);
+  stroke-dasharray: 0.22 1;
+  stroke-dashoffset: 0.22;
+  pointer-events: none;
+  animation: lw-pattern-run 620ms cubic-bezier(0.22, 1, 0.36, 1) both, lw-pattern-fade 620ms linear both;
+}
+@keyframes lw-pattern-run { from { stroke-dashoffset: 0.22; } to { stroke-dashoffset: -1; } }
+@keyframes lw-pattern-fade { 0%, 66% { opacity: 1; } 100% { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .lw-pattern-landed { display: none; animation: none; }
+}
+
+/* LEDs per meter: the quiet label in Wiring, and the select with its help line in the options dialogs. */
+.lyr-wire-dens { flex: none; margin-left: auto; color: var(--text-lo); font: 11px var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lyr-wire-dens + .lyr-wire-rev, .lyr-wire-dens + .lyr-wire-total { margin-left: 4px; }
+.lopt-density { display: grid; gap: 0; min-width: 0; }
+
+/* Tighter rows with Illustrator's hairline columns: eye | GPIO | name ... pixels, pattern | target. */
+.lyr { background: var(--bg-panel); }
+.lyr-row { min-height: 23px; padding-right: 0; gap: 0; }
+.lyr-row .lyr-eye { align-self: stretch; width: 24px; height: auto; border-right: 1px solid var(--border-hair); border-radius: 0; }
+.lyr-row .lyr-tab { margin: 0 4px 0 0; }
+.lyr-row .lyr-colorbar { margin-right: 0; }
+.lyr-arrow-gap { width: 2px; }
+.lyr-row .lyr-name { padding: 2px 4px 2px 2px; }
+.lyr-row .lyr-fx { width: 18px; height: 18px; margin: 0 4px 0 5px; }
+.lyr-target { display: inline-grid; place-items: center; flex: none; align-self: stretch; width: 22px; border-left: 1px solid var(--border-hair); cursor: pointer; }
+.lyr-target i { width: 9px; height: 9px; border: 1px solid var(--text-mid); border-radius: 50%; }
+.lyr-target:hover i { border-color: var(--text-hi); }
+.lyr-target.is-on i { border-color: var(--text-hi); box-shadow: 0 0 0 2px var(--bg-sel), 0 0 0 3px var(--text-hi); }
+@media (pointer: coarse) { .lyr-row { min-height: 36px; } }
+
+/* Global swatches. A custom swatch carries a small corner mark; a built-in whose settings changed carries a dot. */
+.ptn-mark { position: absolute; top: 0; left: 0; width: 0; height: 0; border-top: 6px solid var(--text-hi); border-right: 6px solid transparent; pointer-events: none; }
+.ptn-dot { position: absolute; right: 2px; bottom: 2px; width: 4px; height: 4px; border-radius: 50%; background: var(--text-hi); pointer-events: none; }
+
+/* Swatch options, and the settings line in Layer options. */
+.lopt-static { color: var(--text-hi); }
+.lopt-preview { grid-column: 2; margin: 0; }
+.lopt-help-first { margin-top: 0; margin-bottom: 8px; }
+.lopt-swatch-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.lopt-swatch-settings { min-width: 0; color: var(--text-lo); font-size: 11.5px; overflow-wrap: anywhere; }
+.lopt-swatch-line .btn { flex: none; min-height: 24px; padding: 2px 9px; font-size: 12px; }
+.lopt-swatch-line .btn:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
+
+/* The gradient and its sliders inside Layer and Strip options. */
+.lopt-swatch-editor { display: grid; gap: 6px; min-width: 0; }
+.lopt-swatch-editor .lopt-help { margin: 0; }
+.lopt-link { padding: 0; border: 0; background: none; color: var(--accent-hi); font: inherit; text-decoration: underline; cursor: pointer; }
+.lopt-link:disabled { color: var(--text-lo); cursor: default; }
+.lopt-swatch-editor .lopt-preview { grid-column: auto; }
+.lopt-swatch-choice { display: flex; align-items: center; gap: 8px; }
+.lopt-swatch-mode { flex: 1; min-width: 0; color: var(--text-mid); }
+.lopt-swatch-choice .btn { flex: 1; }
+.lopt-swatch-choice .btn[aria-pressed="true"] { border-color: var(--accent-hi); color: var(--text-hi); background: var(--bg-sel); }
+.lopt-swatch-editor { grid-template-columns: minmax(0, 1fr); }
+.lopt-swatch-choice { min-width: 0; }
+.lopt-swatch-choice .btn { flex: 1 1 0; min-width: 0; padding-left: 6px; padding-right: 6px; white-space: nowrap; }
+
+/* Illustrator's gestures: the tree scrolls inside itself; the Pattern/Layers divider; the lock column; the right-click menu. */
+.lyr-scroll { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+
+/* One divider between the Pattern panel and the Layers title bar. Drag it, or double-click to reset. */
+.ptn-resize { height: 5px; }
+.ptn-resize::after { display: none; }
+.ptn-resize:hover, .ptn-resize[data-active] { background: var(--accent-line); }
+.ptn-swatches[data-rows="0"] { display: none; }
+
+/* The lock column, after the eye: shown when locked or when the row is pointed at. */
+.lyr-row .lyr-lock { display: inline-grid; place-items: center; flex: none; align-self: stretch; box-sizing: border-box; width: 20px; padding: 0; border: 0; border-right: 1px solid var(--border-hair); border-radius: 0; background: transparent; color: var(--text-lo); }
+.lyr-row .lyr-lock:hover { background: var(--bg-elev-2); color: var(--text-hi); }
+.lyr-row .lyr-lock svg { width: 12px; height: 12px; opacity: 0; }
+.lyr-row:hover .lyr-lock svg, .lyr-row .lyr-lock.is-locked svg { opacity: 1; }
+.lyr-row .lyr-lock.is-locked { color: var(--text-hi); }
+.lyr-row .lyr-lock.is-inherited svg { opacity: 0.5; }
+.lyr-row .lyr-lock[aria-disabled="true"] { cursor: default; }
+.lyr-lock:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: -2px; }
+.lyr-row.is-locked { cursor: default; }
+.lyr-row.is-locked .lyr-name, .lyr-row.is-locked .lyr-pixels { color: var(--text-lo); }
+
+/* The right-click menu: the arrangement menu, set down at the pointer. */
+.arr-menu.lyr-ctx { position: fixed; right: auto; z-index: 70; max-width: none; }
+
+/* Option/Alt while dragging layers: the badge says they are copied, not moved. */
+.lyr-ghost-plus { display: inline-grid; place-items: center; width: 12px; height: 12px; margin-left: 6px; border: 1px solid var(--accent-hi); border-radius: 50%; color: var(--accent-hi); font-size: 11px; line-height: 1; }
+
+/* More than a card plays at once. */
+.lyr-parts.is-over { color: color-mix(in oklch, var(--danger) 70%, var(--text-hi)); }
+
+@media (pointer: coarse), (max-width: 600px) {
+  .lyr-row .lyr-lock { width: 36px; }
+}
+
+/* Recently used: one fixed line of its own above the swatches. */
+.ptn-recent-row { display: flex; align-items: center; gap: 3px; height: 24px; padding: 4px 8px 0; overflow: hidden; }
+.ptn-recent-label { flex: none; width: 44px; color: var(--text-lo); font-size: 11px; }
+.ptn-recent-row .ptn-swatch { flex: none; width: 32px; }
+/* The X on an arrangement tab. It asks before deleting. */
+.arr-tab-x { flex: none; display: inline-grid; place-items: center; width: 14px; height: 14px; margin-left: 4px; border-radius: 2px; color: var(--text-lo); font-size: 13px; line-height: 1; visibility: hidden; }
+.arr-tab.is-open .arr-tab-x, .arr-tab:hover .arr-tab-x { visibility: visible; }
+.arr-tab-x:hover { background: var(--bg-elev-2); color: var(--text-hi); }

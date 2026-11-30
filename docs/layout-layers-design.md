@@ -1,0 +1,137 @@
+# Layout layers: the model and the panels
+
+Adrian's design, 30 Nov 2026. This is the contract for the Studio Layers panel,
+the Studio preview, and later the card. Code: `lightweaver/src/lib/groupings.js`.
+
+## What the owner sees
+
+Layout's right side works like Adobe Illustrator: a **Layers** panel with real
+nesting, and above it a **Pattern** panel whose swatches are patterns.
+
+- **Strips are the physical truth.** Each layer of the imported vector file is
+  on its own GPIO, and each GPIO has its own colour. A strip has a pixel count,
+  a flip (the wiring runs the other way) and can be split in two. These are
+  facts about the strip. They are the same in every grouping and are NOT stored
+  in the model below.
+- **Layers hold strips and other layers**, to any depth, like Illustrator. A
+  layer opens and closes with its arrow, hides with its eye, and can be
+  selected, renamed, dragged anywhere, and deleted.
+- **The order listed is the order it plays.** A layer plays as one line through
+  everything inside it, top to bottom, sublayers included.
+- **A piece has several groupings** (like Photoshop layer comps). One is shown
+  and played at a time. Each has a name the owner types.
+- **Mirror is a link.** A layer can be set to mirror another layer. It then
+  shows what that layer shows, top to bottom.
+- **Any layer can take its own pattern.** A layer with no pattern of its own
+  plays as part of its parent.
+- All arranging happens in Studio. The card only plays what it is given.
+
+## The record
+
+```js
+{ version: 2, activeId: 'g1',
+  groupings: [{ id: 'g1', name: 'Whole tree', seeded: true,
+    layers: [Layer] }] }
+
+Layer = { id: 'l1', name: 'Canopy',
+          mirrorOf: null | 'l3',          // another layer's id in this grouping
+          look: null | { patternId, speed, brightness, hueShift },
+          children: [Layer | StripRef] }
+StripRef = { stripId: 'strip-4' }
+```
+
+- The root of a grouping holds layers only. A strip is always inside a layer or
+  it is **unsorted**: every project strip that appears nowhere in the grouping.
+  Unsorted strips play on their own, exactly as they do without groupings, and
+  are listed in wire order. They are not stored.
+- A strip appears at most once in a grouping. Layer ids are unique across the
+  whole record.
+- `seeded` records that the grouping was once filled from the artwork, so
+  emptying it by hand does not refill it.
+- Which layers are open in the panel is not part of the record.
+- Hidden is not part of the record: the eye uses Layout's existing per-strip
+  hidden flag.
+
+## How it plays
+
+1. **Players.** Walk each root layer. A root layer is a player. A nested layer
+   is a player if it has its own `look`. A layer that mirrors another is never
+   a player.
+2. **A player's line** is every strip inside it, depth first in listed order,
+   skipping strips that belong to a nested player or to a nested mirror layer.
+   The pattern runs along the line from its first pixel to its last, crossing
+   from one strip into the next.
+3. **A player's pattern** is its `look`. A root layer with no look plays the
+   pattern its first strip already has.
+4. **A mirror layer's line** is every strip inside it, depth first. Position
+   `k` of that line shows what position `mirrorSource(k, length, sourceLength)`
+   of the source layer's line shows, where the source layer's line is every
+   strip inside the source, depth first: first with first, last with last, in
+   step between. `mirrorSource(k, n, m) = round(k * (m - 1) / (n - 1))`, and 0
+   when either length is 1.
+5. **Mirror rules.** The source must be in the same grouping, must not be the
+   layer itself, an ancestor or a descendant of it, and must not be (or be
+   inside) a mirror layer. A link that breaks these is dropped on read.
+6. **An empty player or mirror** plays nothing.
+
+## The compiled map (what a card would be given)
+
+`compileGroupingMap(grouping, strips)` returns:
+
+```js
+{ groupingId,
+  players: [{ layerId, name, look, runs: [{ stripId, count }], length }],
+  mirrors: [{ layerId, name, ofLayerId, runs, length, sourceRuns, sourceLength }],
+  unsorted: [stripId] }
+```
+
+`runs` is the line as strips with their pixel counts, in play order. That is
+the whole lookup table: position k is found by walking the runs.
+
+## Not in this build
+
+- Saving groupings in the project file and sending them to the card. Today the
+  record is kept in the browser beside the project
+  (`components/layout/hooks/useGroupings.js`). Moving it changes that file only.
+- The Mapper way of playing (patterns by pixel position on the artwork). It
+  stays as it is and gets its own build.
+
+## Added 30 Nov 2026, after the first review
+
+- **Effect on/off.** A layer keeps its `look` but can carry `lookOn: false`
+  (the key exists only when off). Off, the layer is not a player: its parent
+  plays it again. On brings its own pattern back, settings intact. Like hiding
+  a layer effect in Photoshop. `setLayerLookOn`, `playsOwnLook`.
+- **Duplicate layer.** `duplicateLayer(state, gid, layerId, { mirror })` copies
+  a layer's structure (sublayers, names, patterns) right after it, with no
+  strips, because a strip is a real piece of LED and sits in one layer only.
+  With `mirror`, the copy mirrors the original. Duplicating a whole stack with
+  its strips is a new grouping (`addGrouping`).
+- **Layer Options** (double-click a row, not its name): name, colour (the GPIO),
+  show, mirrors, pattern with speed, brightness and hue; for a strip also
+  pixels, flip and split. A pattern change applies to this layer only unless
+  the owner picks "All N" layers using that pattern.
+
+## Added: a strip can take its own pattern
+
+- A grouping also holds `stripLooks: { [stripId]: look }`, always present (empty when none). It works for a strip in a layer and for one in no layer.
+- `setStripLook(state, gid, stripId, look | null)` sets or clears; an invalid look returns the same state. `stripLookOf(grouping, stripId)` reads it.
+- A strip inside a layer with its own look is its own player. It is left out of every enclosing player's line, like a nested layer with its own look.
+- Inside a mirror layer (directly or deeper) a strip's own look is ignored: the mirror shows its source.
+- A mirror's source line is unchanged: every strip inside the source, so the mirror copies whatever those pixels show, including a strip playing its own look.
+- `groupingLines` gains `strips: [{ stripId, look, placed }]`; `placed` is false for a strip in `stripLooks` that sits in no layer.
+- `compileGroupingMap` gains `stripPlayers: [{ stripId, look, count }]`. A strip with a look and no layer is in both `unsorted` and `stripPlayers`.
+- The preview draws each such strip as its own `strip:<id>` segment with the look applied like a layer's, and mirror echoes can point into it.
+- Splitting a strip gives the new half the same look. A new grouping copies `stripLooks`.
+
+## Added: patterns are global swatches (record version 3)
+
+- A pattern's speed, brightness and hue belong to a SWATCH, like a global swatch in Illustrator. A layer or strip look is only `{ swatchId }`.
+- Record: `{ version: 3, activeId, swatches: { [id]: { patternId, name?, speed, brightness, hueShift } }, groupings }`. Defaults are speed 1, brightness 1, hue 0.
+- Built-in swatches are implicit: every pattern id is a swatch id. `swatches[patternId]` exists only while the owner has changed that built-in, and it is removed when the settings return to the defaults.
+- Custom swatches have ids `s1`, `s2`, ... and a name. Each is a named variant of one `patternId`.
+- The rule: edit a swatch and every layer and strip using it changes, in every grouping. Duplicate a swatch to make an independent variant, then point layers at the copy.
+- API: `swatchOf`, `customSwatches`, `updateSwatch`, `duplicateSwatch`, `removeSwatch` (users fall back to the built-in), `swatchUsage`, `resolveLook`, `resolveGrouping`, `resolvedActiveGrouping`.
+- `compileGroupingMap`, `groupingLines` and the preview read full values, so they are given a RESOLVED grouping. An unresolved look is read as its swatch id with default settings.
+- Version 2 records move over on load: default settings point at the built-in; the first different settings become its override; further different settings become custom swatches named "<pattern> 2", "<pattern> 3". A pattern whose defaults are also in use never gets an override, so no layer changes how it plays.
+- A look that names a custom swatch that does not exist is dropped. A record holding only a swatch override still counts as a choice and is saved.
