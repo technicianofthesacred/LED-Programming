@@ -69,12 +69,17 @@ import {
 import { openInChrome } from '../lib/openInChrome.js';
 import { loadVerifiedFirmwareUpdateRelease } from '../lib/firmwareUpdateRelease.js';
 import {
+  beginUsbFirmwareUpdateSession,
   clearFirmwareUpdateSessionIfMatches,
   correlateFirmwareUpdateRecovery,
+  correlateKeptUsbFirmware,
   createCardFirmwareUpdater,
+  hasPendingUsbFirmwareRecovery,
   readFirmwareUpdateSession,
   readFirmwareUpdateStatus,
   saveFirmwareUpdateSession,
+  subscribeToUsbFirmwareRecovery,
+  withUsbFirmwareRecoveryLock,
 } from '../lib/cardFirmwareUpdater.js';
 import { recoverFirmwareUpdate } from '../lib/firmwareUpdateRecovery.js';
 import { cardReturnDestination, clearCardReturnIntent } from '../lib/cardReturnIntent.js';
@@ -510,14 +515,22 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
   const UPDATE_PHASE_LABELS = Object.freeze({
     idle: '', confirming: '', preflight: 'Preparing card', sending: 'Sending signed update',
     verifying: 'Verifying update', restarting: 'Restarting card', reconnected: 'Reconnected',
-    probation: 'Checking card health', valid: 'Update valid',
+    probation: 'Checking card health', valid: 'Update valid', 'kept-running': 'Kept running firmware',
   });
 
   const LAN_RECOVERY_BLOCKERS = Object.freeze({
     'wrong-card': 'A different card answered. Check the address for this exact card.',
     'target-mismatch': 'The card is running a different firmware build than the saved USB transfer expected.',
     'project-changed': 'The card reported a different saved project than the USB transfer expected.',
+    'boot-unchanged': 'The card still reports its pre-transfer boot. Use Find connected card to inspect and release this exact card over USB, then check the network again.',
   });
+  const finishVerifiedFirmwareUpdate = async session => {
+    if (!session.usbRecoveryId) {
+      clearFirmwareUpdateSessionIfMatches(session);
+      return true;
+    }
+    return withUsbFirmwareRecoveryLock(session.cardId, lock => clearFirmwareUpdateSessionIfMatches(session, { lock }));
+  };
 
   function PreservingUpdatePanel({
     mode,
@@ -526,6 +539,7 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
     cardLifecycle,
     readiness,
     release,
+    recoveryOnly = false,
     releaseStatus,
     onRetryRelease,
     loaderRef,
@@ -551,7 +565,11 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
   }) {
     const [confirming, setConfirming] = useState(false);
     const [usbConfirmed, setUsbConfirmed] = useState(false);
-    const [phase, setPhase] = useState('idle');
+    const [phase, setPhase] = useState(() => {
+      const session = readFirmwareUpdateSession();
+      return !recoveryOnly && session?.usbRecoveryId && session.cardId === card.id
+        && ['restarting', 'pending-reboot', 'probation', 'valid'].includes(session.phase) ? 'restarting' : 'idle';
+    });
     const updateInFlightRef = useRef(false);
     const [acknowledgedBytes, setAcknowledgedBytes] = useState(0);
     const [error, setError] = useState('');
@@ -566,8 +584,10 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
     const [recoveryBlocker, setRecoveryBlocker] = useState('');
     const [rollback, setRollback] = useState(null);
     const [observedUpdateStatus, setObservedUpdateStatus] = useState(null);
+    const [alternateFirmware, setAlternateFirmware] = useState(null);
+    const [keptFirmware, setKeptFirmware] = useState(null);
     const rolledBackRef = useRef(false);
-    const target = release?.manifest;
+    const target = recoveryOnly ? card : release?.manifest;
     const discoveredUsbCard = mode === 'usb' && usbJoinedHost && cardLink?.host === usbJoinedHost
       ? cardLink.discoveredCard : null;
     const discoveredUsbCardMatches = discoveredUsbCard?.id === card.id
@@ -580,10 +600,12 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
       && savedUsbSession.targetBuildId === target.buildId
       && savedUsbSession.targetFirmwareVersion === target.firmwareVersion
       && savedUsbSession.targetBuildNumber === target.buildNumber;
-    const canResumeUsbWifi = canWebSerialInstall && matchingUsbSession
+    const canResumeUsbWifi = canWebSerialInstall && !recoveryOnly && matchingUsbSession
       && ['sending', 'verification-unknown', 'restarting', 'pending-reboot', 'probation', 'valid'].includes(savedUsbSession.phase);
     const usbResultUnknown = matchingUsbSession
-      && ['sending', 'verification-unknown'].includes(savedUsbSession.phase);
+      && (recoveryOnly || ['sending', 'verification-unknown'].includes(savedUsbSession.phase)
+        || (savedUsbSession.usbRecoveryId && phase === 'idle'));
+    const usbRecoveryBlocksStart = !usbResultUnknown && hasPendingUsbFirmwareRecovery(card.id);
     useEffect(() => () => { networkCheckRef.current = null; }, []);
     const softwareGrantAvailable = mode === 'wifi'
       && cardSupportsSoftwareFirmwareUpdateGrant(readiness);
@@ -637,7 +659,8 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
     const phaseLabel = mode === 'usb' && phase === 'verifying'
       ? 'Upload complete · checking the saved update'
       : UPDATE_PHASE_LABELS[phase] || '';
-    const installedLabel = usbResultUnknown ? 'Not verified after USB transfer' : phase === 'reconnected' && target
+    const installedLabel = keptFirmware ? `${keptFirmware.firmwareVersion} · ${formatFirmwareBuildLabel(keptFirmware)}`
+      : usbResultUnknown ? 'Not verified after USB transfer' : phase === 'reconnected' && target
       ? `${target.firmwareVersion} · ${formatFirmwareBuildLabel(target)}` : card.recovering
       ? 'Checking restarted card…'
       : `${card.firmwareVersion || 'unknown'} · ${formatFirmwareBuildLabel(card)}`;
@@ -668,7 +691,7 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
         onFirmwareRecoveryState({ phase });
       } else if (['restarting', 'probation'].includes(phase)) {
         onFirmwareRecoveryState({ phase });
-      } else if (phase !== 'reconnected' && error) {
+      } else if (phase !== 'reconnected' && phase !== 'kept-running' && error) {
         onFirmwareRecoveryState({ phase: 'blocked', reason: recoveryBlocker || error });
       } else {
         onFirmwareRecoveryState(null);
@@ -682,6 +705,9 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
       if (!session || session.cardId !== card.id
         || session.targetBuildId !== target.buildId
         || session.targetFirmwareVersion !== target.firmwareVersion) return;
+      // The managed post-write poll or an explicit LAN check settles shared
+      // recovery. A pre-existing link snapshot may predate USB ownership.
+      if (session.usbRecoveryId) return;
       const updateStatus = readiness?.firmwareUpdate || observedUpdateStatus || {};
       const result = correlateFirmwareUpdateRecovery(session, updateStatus, readiness || {});
       if (result.phase === 'rolled-back') {
@@ -748,20 +774,23 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
         readSnapshot: async host => {
           const authority = authorities.get(host) || getActiveCardTransportAuthority(host);
           if (!authority) throw new Error('card-unreachable');
-          const freshReadiness = await authority.revalidate();
-          let updateStatus = {};
-          try { updateStatus = await readFirmwareUpdateStatus(authority); } catch { /* runtime-known-good fallback remains valid */ }
-          return { readiness: freshReadiness, updateStatus };
+          const read = async () => {
+            const freshReadiness = await authority.revalidate();
+            let updateStatus = {};
+            try { updateStatus = await readFirmwareUpdateStatus(authority); } catch { /* runtime-known-good fallback remains valid */ }
+            return { readiness: freshReadiness, updateStatus };
+          };
+          return session.usbRecoveryId ? withUsbFirmwareRecoveryLock(session.cardId, read) : read();
         },
         onState: state => {
           if (active && recoveryAttempt === recoveryAttemptRef.current
             && !usbCheckBusyRef.current && state.state === 'reconnecting') setPhase('restarting');
         },
-      }).then(result => {
+      }).then(async result => {
         if (!active || recoveryAttempt !== recoveryAttemptRef.current || usbCheckBusyRef.current) return;
         if (result.state === 'reconnected') {
+          if (!await finishVerifiedFirmwareUpdate(session) || !active) return;
           onFirmwareRecoveryState?.({ phase: 'reconnected', session, ...result.snapshot });
-          clearFirmwareUpdateSessionIfMatches(session);
           setObservedUpdateStatus(result.snapshot?.updateStatus || null);
           setPhase('reconnected');
           setError('');
@@ -794,10 +823,12 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
       return () => { active = false; };
     }, [card.id, onFirmwareRecoveryState, phase, readiness?.host, reconnectHost, target, recoveryAttemptVersion]);
 
-    const checkRunningFirmwareOnNetwork = async () => {
+    const checkRunningFirmwareOnNetwork = async (keepRunning = false) => {
       if (!usbResultUnknown || networkCheckRef.current || usbCheckBusyRef.current) return;
+      const expectedAlternate = keepRunning ? alternateFirmware : null;
+      if (keepRunning && !expectedAlternate) return;
       const session = savedUsbSession;
-      if (session.ticketSha256 !== release.ticketSha256) {
+      if (!recoveryOnly && session.ticketSha256 !== release.ticketSha256) {
         setError('The saved USB transfer no longer matches the signed firmware release.');
         return;
       }
@@ -812,50 +843,72 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
       setError('');
       setRecoveryBlocker('');
       setUsbCheckNote('');
+      setAlternateFirmware(null);
       try {
         const currentBridge = getCardBridgeState();
         const reusableBridge = currentBridge.connected && currentBridge.verified && currentBridge.host === preferredHost;
         const bridge = !canPushDirectlyToCard() && ((reusableBridge && onReconnectCard?.(preferredHost, { background: true }))
           || onReconnectCard?.(preferredHost));
-        const result = await recoverFirmwareUpdate({
-          session,
-          hosts,
-          timeoutMs: 10_000,
-          connect: () => {}, // The user gesture above opens the bridge once; retries only read status.
-          readSnapshot: async host => {
-            if (networkCheckRef.current !== check) return null;
-            const transport = bridge && host === preferredHost ? 'bridge' : 'direct';
-            const status = await readCardStatusEnvelope({ host, transport, timeoutMs: 1500 });
-            return { readiness: status, updateStatus: status.firmwareUpdate, host, transport };
-          },
-        });
-        if (networkCheckRef.current !== check) return;
-        if (result.state === 'reconnected') {
-          const remembered = readPersistedCardIdentity();
-          if ((remembered?.id && remembered.id !== session.cardId)
-            || (readFirmwareUpdateSession() && !clearFirmwareUpdateSessionIfMatches(session))) {
-            setError('The remembered card or saved recovery changed while Studio was checking. Review the active card before trying again.');
+        const verify = async lock => {
+          let lastSnapshot;
+          const result = await recoverFirmwareUpdate({
+            session,
+            hosts,
+            timeoutMs: 10_000,
+            connect: () => {}, // The user gesture above opens the bridge once; retries only read status.
+            readSnapshot: async host => {
+              if (networkCheckRef.current !== check) return null;
+              const transport = bridge && host === preferredHost ? 'bridge' : 'direct';
+              const status = await readCardStatusEnvelope({ host, transport, timeoutMs: 1500 });
+              lastSnapshot = { readiness: status, updateStatus: status.firmwareUpdate, host, transport };
+              return lastSnapshot;
+            },
+          });
+          if (networkCheckRef.current !== check) return;
+          const alternate = lastSnapshot && correlateKeptUsbFirmware(session, lastSnapshot.updateStatus, lastSnapshot.readiness);
+          if (keepRunning && (!alternate || Object.keys(expectedAlternate).some(key => expectedAlternate[key] !== alternate[key]))) {
+            setError('The last running firmware or project readback changed. Check this card again before keeping its current firmware.');
             return;
           }
-          const { readiness: status, host, transport } = result.snapshot;
-          persistCardIdentity({
-            ...remembered, id: session.cardId, firmwareVersion: status.firmwareVersion,
-            buildId: status.buildId, buildNumber: status.buildNumber,
-          });
-          reportCardStatusEnvelope({ host, transport, status });
-          onFirmwareRecoveryState?.({ phase: 'reconnected', session, ...result.snapshot });
-          setPhase('reconnected');
-          return;
-        }
-        if (result.state === 'rolled-back') {
-          rolledBackRef.current = true;
-          setRollback({ restoredBuildNumber: result.correlation.restoredBuildNumber, reason: result.correlation.reason });
-          setPhase('rolled-back');
-          return;
-        }
-        setRecoveryBlocker(result.state === 'blocked' ? result.reason : '');
-        setError(LAN_RECOVERY_BLOCKERS[result.reason]
-          || 'Studio could not verify the saved USB transfer over the local network. Keep the card powered and try the network check again, or check over USB.');
+          if (result.state === 'reconnected' || keepRunning) {
+            const remembered = readPersistedCardIdentity();
+            if ((remembered?.id && remembered.id !== session.cardId)
+              || ((session.usbRecoveryId || readFirmwareUpdateSession()) && !clearFirmwareUpdateSessionIfMatches(session, { lock }))) {
+              setError('The remembered card or saved recovery changed while Studio was checking. Review the active card before trying again.');
+              return;
+            }
+            const snapshot = keepRunning ? lastSnapshot : result.snapshot;
+            const { readiness: status, host, transport } = snapshot;
+            persistCardIdentity({
+              ...remembered, id: session.cardId, firmwareVersion: status.firmwareVersion,
+              buildId: status.buildId, buildNumber: status.buildNumber,
+            });
+            reportCardStatusEnvelope({ host, transport, status });
+            onFirmwareRecoveryState?.(keepRunning ? { phase: 'reconnected' } : { phase: 'reconnected', session, ...snapshot });
+            if (keepRunning) setKeptFirmware(alternate);
+            setPhase(keepRunning ? 'kept-running' : 'reconnected');
+            return;
+          }
+          if (alternate) {
+            setAlternateFirmware(alternate);
+            setError('The card is running a different firmware build than the saved USB transfer expected.');
+            return;
+          }
+          if (result.state === 'rolled-back') {
+            rolledBackRef.current = true;
+            setRollback({ restoredBuildNumber: result.correlation.restoredBuildNumber, reason: result.correlation.reason });
+            setPhase('rolled-back');
+            return;
+          }
+          const reason = result.state === 'timeout' && lastSnapshot
+            ? correlateFirmwareUpdateRecovery(session, lastSnapshot.updateStatus || {}, lastSnapshot.readiness).reason
+            : result.reason;
+          setRecoveryBlocker(result.state === 'blocked' ? result.reason : '');
+          setError(LAN_RECOVERY_BLOCKERS[reason]
+            || 'Studio could not verify the saved USB transfer over the local network. Keep the card powered and try the network check again.');
+        };
+        if (session.usbRecoveryId) await withUsbFirmwareRecoveryLock(session.cardId, verify);
+        else await verify();
       } catch (cause) {
         if (networkCheckRef.current === check) {
           setError(cause?.message || 'Studio could not check the running firmware over the local network.');
@@ -869,11 +922,12 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
     };
 
     const start = async () => {
-      if (updateInFlightRef.current || phase !== 'idle') return;
+      if (updateInFlightRef.current || phase !== 'idle' || recoveryOnly) return;
       if (mode === 'wifi' && alreadyOnPublishedFirmware) return;
       if (mode === 'usb' && !usbInspectionReady) return;
       if (!release || (mode === 'wifi' ? !softwareGrantReady : !usbConfirmed)) return;
-      if (mode === 'usb' && ['sending', 'verification-unknown'].includes(readFirmwareUpdateSession()?.phase)) {
+      if (hasPendingUsbFirmwareRecovery(card.id)
+        || (mode === 'usb' && ['sending', 'verification-unknown'].includes(readFirmwareUpdateSession()?.phase))) {
         setConfirming(false);
         setError('The previous USB update result is unknown. Check the exact running firmware before another update.');
         return;
@@ -943,45 +997,44 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
             throw new Error('USB inspection was interrupted. Select this exact USB card again before updating. Nothing was written.');
           }
           selectedPort = transportRef.current?.device || null;
-          const usbSession = {
-            mode: 'usb',
-            cardId: card.id,
-            previousBootId: readiness?.cardId === card.id ? readiness.bootId || '' : '',
-            expectedProjectHead: readiness?.cardId === card.id ? readiness.projectHead || '' : '',
-            expectedProjectFingerprint: readiness?.cardId === card.id ? readiness.projectFingerprint || '' : '',
-            targetFirmwareVersion: target.firmwareVersion,
-            targetBuildId: target.buildId,
-            targetBuildNumber: target.buildNumber,
-            ticketSha256: release.ticketSha256,
-            phase: 'sending',
-            acknowledgedBytes: 0,
-          };
-          onFirmwareSession?.(saveFirmwareUpdateSession(usbSession));
-          const runBootstrap = testBootstrap || runPreservingUsbBootstrap;
-          await runBootstrap({
-            loader: loaderRef.current,
-            transport: transportRef.current,
-            evidence: {
-              ...card,
-              chipName: card.chipName,
-              flashBytes: card.flashBytes,
-              source: card.source,
-              installedAppOffset: 0x10000,
-            },
-            release,
-            writeApplication: writeApplicationWithoutReset,
-            resetIntoApp: resetEspIntoApp,
-            disconnect: disconnectESP,
-            onProgress: event => {
-              setPhase(event.phase === 'updating' ? 'sending' : event.phase);
-              setAcknowledgedBytes(Math.round((event.progress || 0) * release.imageBytes.byteLength));
-            },
+          await withUsbFirmwareRecoveryLock(card.id, async lock => {
+            const started = beginUsbFirmwareUpdateSession({
+              cardId: card.id,
+              previousBootId: readiness?.cardId === card.id ? readiness.bootId || '' : '',
+              expectedProjectHead: readiness?.cardId === card.id ? readiness.projectHead || '' : '',
+              expectedProjectFingerprint: readiness?.cardId === card.id ? readiness.projectFingerprint || '' : '',
+              targetFirmwareVersion: target.firmwareVersion,
+              targetBuildId: target.buildId,
+              targetBuildNumber: target.buildNumber,
+              ticketSha256: release.ticketSha256,
+            }, { lock });
+            onFirmwareSession?.(started);
+            const runBootstrap = testBootstrap || runPreservingUsbBootstrap;
+            await runBootstrap({
+              loader: loaderRef.current,
+              transport: transportRef.current,
+              evidence: {
+                ...card,
+                chipName: card.chipName,
+                flashBytes: card.flashBytes,
+                source: card.source,
+                installedAppOffset: 0x10000,
+              },
+              release,
+              writeApplication: writeApplicationWithoutReset,
+              resetIntoApp: resetEspIntoApp,
+              disconnect: disconnectESP,
+              onProgress: event => {
+                setPhase(event.phase === 'updating' ? 'sending' : event.phase);
+                setAcknowledgedBytes(Math.round((event.progress || 0) * release.imageBytes.byteLength));
+              },
+            });
+            onFirmwareSession?.(saveFirmwareUpdateSession({
+              ...started,
+              phase: 'restarting',
+              acknowledgedBytes: release.imageBytes.byteLength,
+            }));
           });
-          onFirmwareSession?.(saveFirmwareUpdateSession({
-            ...usbSession,
-            phase: 'restarting',
-            acknowledgedBytes: release.imageBytes.byteLength,
-          }));
           loaderRef.current = null;
           transportRef.current = null;
           onUsbReleased?.();
@@ -1080,22 +1133,28 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
                 <p role={error ? 'alert' : 'status'}>{error && error !== USB_RESULT_UNKNOWN_MESSAGE
                   ? error
                   : 'Reconnect this exact card to check its running firmware before another update.'}</p>
-                {phase !== 'rolled-back' && <button className="btn" type="button" disabled={networkCheckBusy || usbCheckBusy || usbInspectionBusy} onClick={checkRunningFirmwareOnNetwork}>
+                {phase !== 'rolled-back' && <button className="btn" type="button" disabled={networkCheckBusy || usbCheckBusy || usbInspectionBusy} onClick={() => checkRunningFirmwareOnNetwork()}>
                   {networkCheckBusy ? 'Checking card over the local network…' : 'Check running firmware over local network'}
                 </button>}
+                {alternateFirmware && (
+                  <>
+                    <p>The card is running {alternateFirmware.firmwareVersion} · {formatFirmwareBuildLabel(alternateFirmware)}. The previous transfer is still unverified.</p>
+                    <button className="btn" type="button" onClick={() => checkRunningFirmwareOnNetwork(true)} disabled={networkCheckBusy || usbCheckBusy || usbInspectionBusy}>Keep running firmware</button>
+                  </>
+                )}
                 {resumeUsbAction}
               </div> : installedLabel}
             </dd>
-            <dt>New</dt>
+            <dt>{recoveryOnly ? 'USB transfer target' : 'New'}</dt>
             <dd className="preserving-release-fact">
-              <span>{releaseStatus?.state === 'error' ? 'Update unavailable' : targetLabel}</span>
-              <div className={`preserving-release-status ${releaseStatus?.state || 'loading'}`} role="status" data-testid="preserving-release-status">
+              <span>{!recoveryOnly && releaseStatus?.state === 'error' ? 'Update unavailable' : targetLabel}</span>
+              {!recoveryOnly && <div className={`preserving-release-status ${releaseStatus?.state || 'loading'}`} role="status" data-testid="preserving-release-status">
                 {release && 'Verified official update'}
                 {releaseStatus?.state === 'error' && <>
                   <span>Signed preserving update could not be verified. {releaseStatus.error}</span>
                   <button className="btn" type="button" onClick={onRetryRelease}>Retry official firmware</button>
                 </>}
-              </div>
+              </div>}
             </dd>
           </dl>
           {readiness?.projectHead && <details className="preserving-update-details">
@@ -1103,7 +1162,10 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
             <p>Project head: {readiness.projectHead}</p>
           </details>}
         </div>
-        {!usbResultUnknown && !showConfirm && phase === 'idle' && (
+        {usbRecoveryBlocksStart && phase === 'idle' && (
+          <p className="preserving-update-notice" role="status">An earlier USB transfer for this card still needs verification before another update can start.</p>
+        )}
+        {!recoveryOnly && !usbResultUnknown && !usbRecoveryBlocksStart && !showConfirm && phase === 'idle' && (
           <div className="preserving-update-choice">
             {mode === 'usb' && !usbInspectionReady ? (
               <p className="preserving-update-notice" role={usbInspectionError ? 'alert' : 'status'} data-testid="preserving-usb-inspection-required">
@@ -1146,7 +1208,7 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
             </details>}
           </div>
         )}
-        {!usbResultUnknown && showConfirm && phase === 'idle' && (
+        {!recoveryOnly && !usbResultUnknown && !usbRecoveryBlocksStart && showConfirm && phase === 'idle' && (
           <div className="install-confirm-action">
             {mode === 'wifi' ? (
               <>
@@ -1196,6 +1258,7 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
           <div className="install-release ready" role="status">
             <strong>{phaseLabel}</strong>
             {phase === 'reconnected' && <span> to Card {card.id} on firmware {targetLabel}</span>}
+            {phase === 'kept-running' && <span>. The original USB transfer remains unverified.</span>}
           </div>
         ) : null}
         {!usbResultUnknown && resumeUsbAction}
@@ -1252,7 +1315,7 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
             <strong>Update rolled back.</strong> The card restored Build {rollback.restoredBuildNumber || 'unknown'}. Reason: {rollback.reason}.
           </div>
         )}
-        {onFactoryReset && !usbCheckBusy && !networkCheckBusy && !confirming && ['idle', 'reconnected', 'rolled-back'].includes(phase) && (
+        {onFactoryReset && !recoveryOnly && !usbCheckBusy && !networkCheckBusy && !confirming && ['idle', 'reconnected', 'rolled-back'].includes(phase) && (
           <button type="button" className="btn" onClick={onFactoryReset}>Factory reset and reinstall</button>
         )}
       </section>
@@ -1437,10 +1500,15 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
     // completed panel must stay mounted long enough to report the correlated
     // card and firmware instead of falling back to the destructive installer.
     const [recoverySession, setRecoverySession] = useState(readFirmwareUpdateSession);
+    useEffect(() => subscribeToUsbFirmwareRecovery(() => setRecoverySession(readFirmwareUpdateSession())), []);
     const recoveryTarget = updateReleaseState.state === 'ready' ? updateReleaseState.release.manifest : null;
-    const recoveryCard = recoverySession && recoveryTarget
+    const publishedRecoveryMatches = recoverySession && recoveryTarget
       && recoverySession.targetBuildId === recoveryTarget.buildId
       && recoverySession.targetFirmwareVersion === recoveryTarget.firmwareVersion
+      && recoverySession.targetBuildNumber === recoveryTarget.buildNumber
+      && (!recoverySession.usbRecoveryId || recoverySession.ticketSha256 === updateReleaseState.release.ticketSha256);
+    const recoveryOnly = Boolean(recoverySession?.usbRecoveryId && !publishedRecoveryMatches);
+    const recoveryCard = recoverySession && (recoveryOnly || publishedRecoveryMatches)
       ? normalizeFirmwareUpdateCard({
           cardId: recoverySession.cardId,
           firmwareVersion: recoverySession.targetFirmwareVersion,
@@ -1453,7 +1521,7 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
         })
       : null;
     const uncertainUsbRecovery = recoveryCard && recoverySession.mode === 'usb'
-      && ['sending', 'verification-unknown'].includes(recoverySession.phase);
+      && (recoveryOnly || ['sending', 'verification-unknown'].includes(recoverySession.phase));
     const preservingMode = factoryReset ? '' : preservingFixture?.mode
       || (uncertainUsbRecovery ? 'usb'
         : preferUsbUpdate && (connectedUpdateCard || usbUpdateCard || selectedUsbUpdateCard) ? 'usb'
@@ -2693,6 +2761,7 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
               cardLifecycle={cardLifecycle}
               readiness={updateReadiness}
               release={updateReleaseState.state === 'ready' ? updateReleaseState.release : null}
+              recoveryOnly={recoveryOnly}
               releaseStatus={updateReleaseState}
               onRetryRelease={() => setReleaseAttempt(attempt => attempt + 1)}
               loaderRef={loaderRef}

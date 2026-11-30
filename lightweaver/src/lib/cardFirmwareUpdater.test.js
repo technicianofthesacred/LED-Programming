@@ -4,13 +4,18 @@ import test from 'node:test';
 import {
   FIRMWARE_UPDATE_CHUNK_BYTES,
   FIRMWARE_UPDATE_SESSION_KEY,
+  USB_FIRMWARE_RECOVERY_PREFIX,
+  beginUsbFirmwareUpdateSession,
   clearFirmwareUpdateSessionIfMatches,
   correlateFirmwareUpdateRecovery,
   correlateFirmwareUpdateReconnect,
+  correlateKeptUsbFirmware,
   createCardFirmwareUpdater,
+  hasPendingUsbFirmwareRecovery,
   readFirmwareUpdateSession,
   readFirmwareUpdateStatus,
   saveFirmwareUpdateSession,
+  withUsbFirmwareRecoveryLock,
 } from './cardFirmwareUpdater.js';
 
 const CARD_ID = 'lw-b0fe81f61b44';
@@ -19,6 +24,47 @@ const OLD_HEAD = 'a'.repeat(64);
 const OLD_FINGERPRINT = 'b'.repeat(64);
 const TARGET_BUILD = 'c'.repeat(40);
 const TICKET_DIGEST = 'd'.repeat(64);
+
+function memoryStorage() {
+  const values = new Map();
+  return {
+    get length() { return values.size; },
+    key: index => [...values.keys()][index] || null,
+    getItem: key => values.get(key) || null,
+    setItem: (key, value) => values.set(key, value),
+    removeItem: key => values.delete(key),
+  };
+}
+
+function usbRecoveryInput(overrides = {}) {
+  return {
+    cardId: CARD_ID, previousBootId: OLD_BOOT, expectedProjectHead: OLD_HEAD,
+    expectedProjectFingerprint: OLD_FINGERPRINT, targetFirmwareVersion: '1.2.0',
+    targetBuildId: TARGET_BUILD, targetBuildNumber: 1300, ticketSha256: TICKET_DIGEST,
+    ...overrides,
+  };
+}
+
+function memoryLocks() {
+  const held = new Set();
+  return {
+    async request(key, options, work) {
+      assert.equal(options.ifAvailable, true);
+      if (held.has(key)) return work(null);
+      held.add(key);
+      try { return await work({ name: key }); }
+      finally { held.delete(key); }
+    },
+  };
+}
+
+function beginTestUsbRecovery(input, options, locks = memoryLocks()) {
+  return withUsbFirmwareRecoveryLock(input.cardId, lock => beginUsbFirmwareUpdateSession(input, { ...options, lock }), { locks });
+}
+
+function clearTestUsbRecovery(session, options, locks = memoryLocks()) {
+  return withUsbFirmwareRecoveryLock(session.cardId, lock => clearFirmwareUpdateSessionIfMatches(session, { ...options, lock }), { locks });
+}
 
 function release(byteLength = FIRMWARE_UPDATE_CHUNK_BYTES + 7) {
   return {
@@ -528,6 +574,119 @@ test('an uncertain USB transfer needs the exact running build number, boot, and 
   }
   assert.equal(correlateFirmwareUpdateRecovery(session, idle, { ...runtime, bootId: OLD_BOOT }).reason, 'boot-unchanged');
   assert.equal(correlateFirmwareUpdateRecovery(session, idle, { ...runtime, projectFingerprint: 'f'.repeat(64) }).reason, 'project-changed');
+});
+
+test('a new tab reads only the USB warning, while Wi-Fi and provisioning authority remain tab-local', async () => {
+  const recoveryStorage = memoryStorage();
+  const storage = memoryStorage();
+  const started = await beginTestUsbRecovery(usbRecoveryInput({
+    capability: 'owner-secret', grantPayload: 'one-shot-grant', leaseId: 'lease-secret',
+    ssid: 'Gallery', password: 'wifi-secret',
+  }), { storage, recoveryStorage });
+  const afterUsb = saveFirmwareUpdateSession({
+    ...started, phase: 'restarting', acknowledgedBytes: 130,
+    usbWifiAttempt: { id: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee', bootId: 'boot-new', generation: 1 },
+  }, { storage, recoveryStorage });
+  assert.deepEqual(readFirmwareUpdateSession({ storage, recoveryStorage }), afterUsb);
+
+  const reopened = memoryStorage();
+  const pending = readFirmwareUpdateSession({ storage: reopened, recoveryStorage, rememberedCardId: CARD_ID });
+  assert.equal(pending.usbRecoveryId, started.usbRecoveryId);
+  assert.equal(pending.phase, 'verification-unknown');
+  assert.equal(pending.acknowledgedBytes, 0);
+  assert.equal(pending.usbWifiAttempt, undefined);
+  assert.equal(reopened.getItem(FIRMWARE_UPDATE_SESSION_KEY), null);
+  assert.match(recoveryStorage.key(0), new RegExp(`^${USB_FIRMWARE_RECOVERY_PREFIX}`));
+  assert.doesNotMatch(recoveryStorage.getItem(recoveryStorage.key(0)), /secret|grant|lease|ssid|password|usbWifiAttempt/i);
+
+  saveFirmwareUpdateSession({ ...usbRecoveryInput(), phase: 'restarting' }, { storage: reopened, recoveryStorage });
+  assert.equal(readFirmwareUpdateSession({ storage: reopened, recoveryStorage }).mode, undefined);
+  assert.equal(recoveryStorage.length, 1);
+  assert.equal(readFirmwareUpdateSession({ storage: memoryStorage(), recoveryStorage, rememberedCardId: CARD_ID }).mode, 'usb');
+});
+
+test('a resolved USB marker cannot be revived, replace a newer target, or clear another card', async () => {
+  const recoveryStorage = memoryStorage();
+  const originalTab = memoryStorage();
+  const otherTab = memoryStorage();
+  const exactTab = { storage: otherTab, recoveryStorage, rememberedCardId: CARD_ID };
+  const first = await beginTestUsbRecovery(usbRecoveryInput(), { storage: originalTab, recoveryStorage });
+  const other = await beginTestUsbRecovery(usbRecoveryInput({ cardId: 'lw-other-card' }), {
+    storage: memoryStorage(), recoveryStorage,
+  });
+  assert.equal(readFirmwareUpdateSession(exactTab).usbRecoveryId, first.usbRecoveryId);
+  assert.equal(readFirmwareUpdateSession({ ...exactTab, rememberedCardId: other.cardId }).usbRecoveryId, other.usbRecoveryId);
+  assert.equal(readFirmwareUpdateSession({
+    ...exactTab, storage: originalTab, rememberedCardId: other.cardId,
+  }).usbRecoveryId, other.usbRecoveryId);
+  assert.equal(readFirmwareUpdateSession({ ...exactTab, rememberedCardId: 'lw-another-card' }), null);
+  assert.equal(await clearTestUsbRecovery({ ...first, cardId: other.cardId }, exactTab), false);
+  assert.equal(await clearTestUsbRecovery({ ...first, ticketSha256: 'f'.repeat(64) }, exactTab), false);
+  assert.equal(await clearTestUsbRecovery(first, exactTab), true);
+  assert.equal(readFirmwareUpdateSession({ ...exactTab, storage: originalTab }), null);
+  assert.throws(() => saveFirmwareUpdateSession({ ...first, phase: 'verification-unknown' }, {
+    storage: originalTab, recoveryStorage,
+  }), /already resolved or changed/i);
+
+  const newer = await beginTestUsbRecovery(usbRecoveryInput({ targetBuildNumber: 1301 }), exactTab);
+  assert.equal(await clearTestUsbRecovery(first, exactTab), false);
+  assert.equal(readFirmwareUpdateSession(exactTab).usbRecoveryId, newer.usbRecoveryId);
+  assert.equal(hasPendingUsbFirmwareRecovery(other.cardId, recoveryStorage), true);
+  await assert.rejects(beginTestUsbRecovery(usbRecoveryInput(), exactTab), /still needs verification/i);
+});
+
+test('conflicting recovery markers cannot select an arbitrary target or permit a new USB transfer', async () => {
+  const recoveryStorage = memoryStorage();
+  const concurrentStorage = memoryStorage();
+  const options = { storage: memoryStorage(), recoveryStorage, rememberedCardId: CARD_ID };
+  await beginTestUsbRecovery(usbRecoveryInput(), options);
+  await beginTestUsbRecovery(usbRecoveryInput({ targetBuildNumber: 1301 }), {
+    storage: memoryStorage(), recoveryStorage: concurrentStorage,
+  });
+  recoveryStorage.setItem(concurrentStorage.key(0), concurrentStorage.getItem(concurrentStorage.key(0)));
+  assert.equal(readFirmwareUpdateSession({ ...options, storage: memoryStorage() }), null);
+  assert.equal(hasPendingUsbFirmwareRecovery(CARD_ID, recoveryStorage), true);
+  await assert.rejects(beginTestUsbRecovery(usbRecoveryInput(), options), /still needs verification/i);
+});
+
+test('a live USB sender owns the marker until its lock ends', async () => {
+  const locks = memoryLocks();
+  const recoveryStorage = memoryStorage();
+  const options = { storage: memoryStorage(), recoveryStorage };
+  let ready;
+  let release;
+  let writerLock;
+  const started = new Promise(resolve => { ready = resolve; });
+  const hold = new Promise(resolve => { release = resolve; });
+  const sending = withUsbFirmwareRecoveryLock(CARD_ID, async lock => {
+    writerLock = lock;
+    ready(beginUsbFirmwareUpdateSession(usbRecoveryInput(), { ...options, lock }));
+    await hold;
+  }, { locks });
+  const pending = await started;
+  assert.equal(clearFirmwareUpdateSessionIfMatches(pending, options), false);
+  await assert.rejects(clearTestUsbRecovery(pending, options, locks), /another Studio tab/i);
+  await assert.rejects(withUsbFirmwareRecoveryLock(CARD_ID, () => assert.fail('missing ownership'), { locks: {} }), /cannot coordinate/i);
+  assert.equal(hasPendingUsbFirmwareRecovery(CARD_ID, recoveryStorage), true);
+  release();
+  await sending;
+  assert.equal(clearFirmwareUpdateSessionIfMatches(pending, { ...options, lock: writerLock }), false);
+  assert.equal(await clearTestUsbRecovery(pending, options, locks), true);
+});
+
+test('a different running build must be a fresh healthy boot of the exact card and preserved project', async () => {
+  const session = await beginTestUsbRecovery(usbRecoveryInput(), { storage: memoryStorage(), recoveryStorage: memoryStorage() });
+  const status = {
+    cardId: CARD_ID, bootId: 'boot-new', firmwareVersion: '1.1.9', buildId: '9'.repeat(40), buildNumber: 1286,
+    projectHead: OLD_HEAD, projectFingerprint: OLD_FINGERPRINT, runtimePhase: 'ready',
+    knownGoodProject: true, commandReady: true, outputReady: true, playbackReady: true,
+  };
+  assert.match(correlateKeptUsbFirmware(session, { phase: 'idle' }, status).buildId, /^9+$/);
+  for (const mismatch of [
+    { cardId: 'lw-other-card' }, { bootId: OLD_BOOT }, { projectFingerprint: 'f'.repeat(64) },
+    { outputReady: false }, { buildId: TARGET_BUILD, firmwareVersion: session.targetFirmwareVersion },
+  ]) assert.equal(correlateKeptUsbFirmware(session, { phase: 'idle' }, { ...status, ...mismatch }), null);
+  assert.equal(correlateKeptUsbFirmware(session, { phase: 'probation' }, status), null);
 });
 
 test('a card refusal surfaces the reason the card actually sent, not a generic message', async () => {

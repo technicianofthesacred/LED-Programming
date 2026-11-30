@@ -128,6 +128,7 @@ import {
   clearFirmwareUpdateSessionIfMatches,
   correlateFirmwareUpdateRecovery,
   readFirmwareUpdateSession,
+  subscribeToUsbFirmwareRecovery,
 } from '../lib/cardFirmwareUpdater.js';
 import { persistCardIdentity, readPersistedCardIdentity } from '../lib/cardIdentity.js';
 import {
@@ -747,6 +748,13 @@ function studioInstallationFingerprint(project) {
     : cardProjectFingerprint(project);
 }
 
+function firmwareRecoveryStateFromSession(session) {
+  if (!session) return null;
+  if (session.phase === 'rolled-back') return { phase: 'rolled-back' };
+  if (['preflight', 'sending', 'verifying'].includes(session.phase)) return { phase: session.phase };
+  return { phase: 'restarting' };
+}
+
 function Shell({ offlineUpdateController = null }) {
   const [bridgeBooting, setBridgeBooting] = useState(() => isBridgeCallbackLocation());
   const [bridgeResult, setBridgeResult] = useState(readStoredBridgeResult);
@@ -1223,13 +1231,11 @@ function Shell({ offlineUpdateController = null }) {
   const directCardControl = typeof window === 'undefined' ? false : canPushDirectlyToCard(window.location.protocol);
   const cardStatus = useCardStatus({ enabled: directCardControl });
   const cardLink = useSyncExternalStore(subscribeCardLink, getCardLinkState, getCardLinkState);
-  const [firmwareRecoveryState, setFirmwareRecoveryState] = useState(() => {
+  const [firmwareRecoveryState, setFirmwareRecoveryState] = useState(() => firmwareRecoveryStateFromSession(readFirmwareUpdateSession()));
+  useEffect(() => subscribeToUsbFirmwareRecovery(() => {
     const session = readFirmwareUpdateSession();
-    if (!session) return null;
-    if (session.phase === 'rolled-back') return { phase: 'rolled-back' };
-    if (['preflight', 'sending', 'verifying'].includes(session.phase)) return { phase: session.phase };
-    return { phase: 'restarting' };
-  });
+    if (!session || session.mode === 'usb') setFirmwareRecoveryState(firmwareRecoveryStateFromSession(session));
+  }), []);
   const [lastUpdateVerification, setLastUpdateVerification] = useState(null);
   const retainFirmwareRecoveryState = useCallback(next => {
     if (!next) return;
@@ -1253,7 +1259,7 @@ function Shell({ offlineUpdateController = null }) {
   useEffect(() => {
     const session = readFirmwareUpdateSession();
     const readiness = cardLink.readiness;
-    if (!session || !readiness?.cardId) return;
+    if (!session || session.usbRecoveryId || !readiness?.cardId) return;
     const correlation = correlateFirmwareUpdateRecovery(
       session,
       readiness.firmwareUpdate || {},
