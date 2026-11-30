@@ -3,7 +3,6 @@ import { readFile } from 'node:fs/promises';
 import { createCardSimulator } from './harness/cardSimulator';
 import { createPracticeCard } from './harness/practiceTiming';
 import { cardState, type CardStateSpec } from './harness/cardStates';
-import { createPracticeCard } from './harness/practiceTiming';
 import { installFakeCardBridge, installHttpsStudio, installPracticeCardPopup, STUDIO_ORIGIN } from './harness/bridgeTransport';
 import { testBaseURL } from './testPort.mjs';
 import { findStrip, settleEndCheck, stopRunAt } from './ux/drivers';
