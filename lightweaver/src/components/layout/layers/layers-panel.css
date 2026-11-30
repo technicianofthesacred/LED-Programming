@@ -114,11 +114,11 @@
   width: 100%;
   min-width: 0;
   height: 22px;
-  padding: 0 4px;
-  border: 1px solid transparent;
+  padding: 0 5px;
+  border: 1px solid var(--border);
   border-radius: 3px;
-  background: transparent;
-  color: var(--text-mid);
+  background: var(--bg-canvas);
+  color: var(--text-hi);
   font: 11px var(--font-mono);
   font-variant-numeric: tabular-nums;
   text-align: right;
@@ -127,7 +127,7 @@
   -moz-appearance: textfield;
 }
 .lyr-count::-webkit-outer-spin-button, .lyr-count::-webkit-inner-spin-button { appearance: none; margin: 0; }
-.lyr-count:hover { border-color: var(--border-soft); }
+.lyr-count:hover { border-color: var(--text-lo); }
 .lyr-count:focus { outline: none; border-color: var(--accent-hi); background: var(--bg-canvas); color: var(--text-hi); }
 
 .lyr-name-field { flex: 1; min-width: 0; height: 24px; padding: 0 5px; border: 1px solid var(--accent-hi); border-radius: 3px; background: var(--bg-canvas); color: var(--text-hi); font: inherit; caret-color: var(--accent-hi); }
@@ -181,3 +181,36 @@
 .lyr-groupings { position: sticky; top: 0; z-index: 3; background: var(--bg-panel); }
 .lyr-foot { position: sticky; bottom: 0; z-index: 3; background: var(--bg-panel); }
 .lyr-scroll { overflow-y: visible; }
+
+/* Mirror divider: a row of the folder. Above it plays; below it copies. */
+.lyr-divider {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  padding: 0 8px;
+  border-top: 1px solid var(--accent-line);
+  border-bottom: 1px solid var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--text-hi);
+  font-size: 11.5px;
+  cursor: grab;
+  touch-action: none;
+}
+.lyr-divider.is-idle { color: var(--text-mid); background: transparent; border-style: dashed; }
+.lyr-divider.is-lifted { opacity: 0.4; }
+.lyr-divider[data-drop]::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--accent-hi);
+  pointer-events: none;
+}
+.lyr-divider[data-drop="before"]::before { top: -1px; }
+.lyr-divider[data-drop="after"]::before { bottom: -1px; }
+.lyr-strip.is-copy .lyr-order { color: var(--accent-hi); }
+.lyr-strip.is-copy:not(.is-selected) { background: color-mix(in oklch, var(--accent) 5%, transparent); }
+.lyr-pixels-head { margin-left: auto; padding-right: 58px; color: var(--text-lo); font: 10px var(--font-mono); letter-spacing: 0; text-transform: none; }

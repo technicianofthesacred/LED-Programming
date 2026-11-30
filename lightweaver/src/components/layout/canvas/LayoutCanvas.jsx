@@ -631,9 +631,9 @@ export function LayoutCanvas({
                   return (
                     <circle key={`${s.id}-${i}`}
                             cx={pt.x} cy={pt.y}
-                            r={vbScale * 22}
+                            r={vbScale * 17}
                             fill={lightColor}
-                            opacity={0.28}/>
+                            opacity={0.13}/>
                   );
                 }))}
               </g>
@@ -915,7 +915,8 @@ export function LayoutCanvas({
                   })}
                 </g>
               ) : (
-                <g key={s.id + '-dots'} filter="url(#lw-led-bloom)" style={{ pointerEvents: firstLedPicker?.stripId === s.id || kaleidoscopeEditor?.stripId === s.id ? 'all' : 'none' }}>
+                <g key={s.id + '-dots'}>
+                <g filter="url(#lw-led-bloom)" style={{ pointerEvents: firstLedPicker?.stripId === s.id || kaleidoscopeEditor?.stripId === s.id ? 'all' : 'none' }}>
                   {s.pixels.map((px, i) => {
                     const ledFrame = layoutPatternFrame.get(s.id)?.leds?.[i];
                     const selected = selectedStripIdSet.has(s.id);
@@ -943,6 +944,16 @@ export function LayoutCanvas({
                     </g>
                     );
                   })}
+                </g>
+                {/* Layout is where pixels are placed and counted: with the light
+                    on, every pixel keeps a crisp centre over its glow. */}
+                {effectiveShowLight && <g style={{ pointerEvents: 'none' }} data-testid={`strip-led-cores-${s.id}`}>
+                  {s.pixels.map((px, i) => (
+                    <circle key={i} cx={px.x} cy={px.y} r={annotationScale * 2.4}
+                            fill={ledCssColor(layoutPatternFrame.get(s.id)?.leds?.[i], litActive ? PLACED_DARK_LED : (s.color || 'oklch(58% 0.04 70)'))}
+                            stroke="oklch(16% 0.02 235 / 0.85)" strokeWidth={annotationScale * 0.7}/>
+                  ))}
+                </g>}
                 </g>
               )
             ))}

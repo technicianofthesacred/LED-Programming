@@ -7,7 +7,7 @@
 //
 //   { version: 1, activeId: 'g1',
 //     groupings: [{ id: 'g1', name: 'Rings',
-//       folders: [{ id: 'f1', name: 'Centre', mirror: false, stripIds: ['strip-3', 'strip-1'] }] }] }
+//       folders: [{ id: 'f1', name: 'Centre', mirrorAt: null, stripIds: ['strip-3', 'strip-1'] }] }] }
 //
 // Rules:
 // - Inside a folder, the order of stripIds IS the order the pattern plays: it
@@ -15,8 +15,9 @@
 // - In one grouping a strip sits in at most one folder. A strip in no folder
 //   plays on its own, exactly as it does without groupings.
 // - A folder may mix strips from different pins.
-// - `mirror` plays the folder's line from both ends towards the middle: the
-//   same thing happens either side of its centre.
+// - `mirrorAt` puts a DIVIDER in the folder, after that many strips. What is
+//   above the divider plays as usual; what is below it shows the same thing,
+//   top to bottom in step with the strips above. null means no divider.
 //
 // compileGroupingMap() turns a grouping into the lookup tables a player needs:
 // for each folder, "position k is this strip's pixel n". That table is all a
@@ -34,6 +35,24 @@ function uniqueId(prefix, taken) {
   return `${prefix}${n}`;
 }
 
+// The divider sits after `at` strips; it may rest at either end while the
+// owner is still arranging, where it mirrors nothing.
+function clampDivider(at, length) {
+  if (!Number.isInteger(at)) return null;
+  return Math.max(0, Math.min(length, at));
+}
+
+export const DIVIDER = '\u0000divider';
+// A folder's rows with the divider as one of them, and back again.
+function withDivider(folder) {
+  if (folder.mirrorAt == null) return [...folder.stripIds];
+  return [...folder.stripIds.slice(0, folder.mirrorAt), DIVIDER, ...folder.stripIds.slice(folder.mirrorAt)];
+}
+function fromRows(folder, rows) {
+  const at = rows.indexOf(DIVIDER);
+  return { ...folder, stripIds: rows.filter(row => row !== DIVIDER), mirrorAt: at < 0 ? null : at };
+}
+
 function normalizeFolder(folder, taken, liveStripIds, folderIds) {
   const id = text(folder?.id);
   if (!id || folderIds.has(id)) return null;
@@ -45,7 +64,7 @@ function normalizeFolder(folder, taken, liveStripIds, folderIds) {
     taken.add(stripId);
     stripIds.push(stripId);
   }
-  return { id, name: text(folder.name) || 'Folder', mirror: folder.mirror === true, stripIds };
+  return { id, name: text(folder.name) || 'Folder', mirrorAt: clampDivider(folder.mirrorAt, stripIds.length), stripIds };
 }
 
 // `strips`, when given, drops ids of strips that no longer exist. Folders are
@@ -118,8 +137,8 @@ export function addFolder(state, groupingId, { name = '', stripIds = [] } = {}) 
   const next = withGrouping(state, groupingId, grouping => ({
     ...grouping,
     folders: [
-      ...grouping.folders.map(folder => ({ ...folder, stripIds: folder.stripIds.filter(stripId => !moving.has(stripId)) })),
-      { id, name: text(name) || `Folder ${grouping.folders.length + 1}`, mirror: false, stripIds: [...moving] },
+      ...grouping.folders.map(folder => fromRows(folder, withDivider(folder).filter(row => !moving.has(row)))),
+      { id, name: text(name) || `Folder ${grouping.folders.length + 1}`, mirrorAt: null, stripIds: [...moving] },
     ],
   }));
   return { state: next, folderId: id };
@@ -131,7 +150,10 @@ export function updateFolder(state, groupingId, folderId, patch) {
     folders: grouping.folders.map(folder => {
       if (folder.id !== folderId) return folder;
       const name = patch.name === undefined ? folder.name : (text(patch.name) || folder.name);
-      return { ...folder, name, mirror: patch.mirror === undefined ? folder.mirror : patch.mirror === true };
+      // Turning Mirror on drops the divider in the middle; off takes it away.
+      const mirrorAt = patch.mirror === undefined ? folder.mirrorAt
+        : patch.mirror ? (folder.mirrorAt ?? Math.ceil(folder.stripIds.length / 2)) : null;
+      return { ...folder, name, mirrorAt };
     }),
   }));
 }
@@ -145,6 +167,7 @@ export function removeFolder(state, groupingId, folderId) {
 
 // Move strips into a folder (before `beforeStripId`, or at its end), or out of
 // every folder when `folderId` is null. The moved strips keep their own order.
+// `beforeStripId` may be DIVIDER: the strips land just above the divider.
 export function moveStrips(state, groupingId, stripIds, folderId, beforeStripId = null) {
   const moving = stripIds.filter((stripId, index) => stripIds.indexOf(stripId) === index && stripId !== beforeStripId);
   if (!moving.length) return state;
@@ -154,13 +177,25 @@ export function moveStrips(state, groupingId, stripIds, folderId, beforeStripId 
     return {
       ...grouping,
       folders: grouping.folders.map(folder => {
-        const rest = folder.stripIds.filter(stripId => !set.has(stripId));
-        if (folder.id !== folderId) return { ...folder, stripIds: rest };
+        const rest = withDivider(folder).filter(row => !set.has(row));
+        if (folder.id !== folderId) return fromRows(folder, rest);
         const at = beforeStripId == null ? -1 : rest.indexOf(beforeStripId);
-        return { ...folder, stripIds: at < 0 ? [...rest, ...moving] : [...rest.slice(0, at), ...moving, ...rest.slice(at)] };
+        return fromRows(folder, at < 0 ? [...rest, ...moving] : [...rest.slice(0, at), ...moving, ...rest.slice(at)]);
       }),
     };
   });
+}
+
+// Slide a folder's divider to sit before `beforeStripId` (or at the end).
+export function moveDivider(state, groupingId, folderId, beforeStripId = null) {
+  return withGrouping(state, groupingId, grouping => ({
+    ...grouping,
+    folders: grouping.folders.map(folder => {
+      if (folder.id !== folderId) return folder;
+      const at = beforeStripId == null ? folder.stripIds.length : folder.stripIds.indexOf(beforeStripId);
+      return at < 0 ? folder : { ...folder, mirrorAt: at };
+    }),
+  }));
 }
 
 export function moveFolder(state, groupingId, folderId, beforeFolderId = null) {
@@ -180,9 +215,10 @@ export function insertStripAfter(state, stripId, newStripId) {
     groupings: state.groupings.map(grouping => ({
       ...grouping,
       folders: grouping.folders.map(folder => {
-        const at = folder.stripIds.indexOf(stripId);
-        if (at < 0 || folder.stripIds.includes(newStripId)) return folder;
-        return { ...folder, stripIds: [...folder.stripIds.slice(0, at + 1), newStripId, ...folder.stripIds.slice(at + 1)] };
+        const rows = withDivider(folder);
+        const at = rows.indexOf(stripId);
+        if (at < 0 || rows.includes(newStripId)) return folder;
+        return fromRows(folder, [...rows.slice(0, at + 1), newStripId, ...rows.slice(at + 1)]);
       }),
     })),
   };
@@ -194,25 +230,31 @@ export function looseStripIds(grouping, strips) {
   return strips.map(strip => strip.id).filter(stripId => !inFolder.has(stripId));
 }
 
-// The mirror rule, in one place: a line of `length` positions played from both
-// ends towards the middle. Position k and position length-1-k show the same
-// thing, so only the first half is rendered.
-export function mirrorSource(position, length) {
-  return Math.min(position, length - 1 - position);
+// The mirror rule, in one place. The strips below the divider are one line of
+// `length` positions; the strips above are a line of `sourceLength`. Position k
+// below shows what the matching position above shows: first with first, last
+// with last, in step in between when the two lines differ in length.
+export function mirrorSource(position, length, sourceLength) {
+  if (sourceLength <= 1 || length <= 1) return 0;
+  return Math.round(position * (sourceLength - 1) / (length - 1));
 }
-export const mirrorRenderLength = length => Math.ceil(length / 2);
+// A divider mirrors only when there are strips on both sides of it.
+export const folderMirrors = folder => folder.mirrorAt != null && folder.mirrorAt > 0 && folder.mirrorAt < folder.stripIds.length;
 
 // The lookup tables. For each folder with strips: its line as runs of
-// { stripId, count } in play order, its total length, and (for a mirror) how
-// many positions are actually rendered.
+// { stripId, count } in play order. A mirrored folder has two lines: `runs` is
+// what plays (above the divider) and `mirrorRuns` is the line that copies it.
 export function compileGroupingMap(grouping, strips) {
   const byId = new Map(strips.map(strip => [strip.id, strip]));
+  const runsOf = stripIds => stripIds.filter(stripId => byId.has(stripId))
+    .map(stripId => ({ stripId, count: Math.max(0, Number(byId.get(stripId).pixelCount) || 0) }))
+    .filter(run => run.count > 0);
+  const total = runs => runs.reduce((sum, run) => sum + run.count, 0);
   const folders = grouping.folders.map(folder => {
-    const runs = folder.stripIds.filter(stripId => byId.has(stripId))
-      .map(stripId => ({ stripId, count: Math.max(0, Number(byId.get(stripId).pixelCount) || 0) }))
-      .filter(run => run.count > 0);
-    const length = runs.reduce((sum, run) => sum + run.count, 0);
-    return { id: folder.id, name: folder.name, mirror: folder.mirror, runs, length, renderLength: folder.mirror ? mirrorRenderLength(length) : length };
+    const mirrors = folderMirrors(folder);
+    const runs = runsOf(mirrors ? folder.stripIds.slice(0, folder.mirrorAt) : folder.stripIds);
+    const mirrorRuns = mirrors ? runsOf(folder.stripIds.slice(folder.mirrorAt)) : [];
+    return { id: folder.id, name: folder.name, runs, length: total(runs), mirrorRuns, mirrorLength: total(mirrorRuns) };
   }).filter(folder => folder.length > 0);
   return { groupingId: grouping.id, folders, loose: looseStripIds(grouping, strips) };
 }

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import './layers-panel.css';
 import { useProject } from '../../../state/ProjectContext.jsx';
 import {
-  activeGrouping, addFolder, addGrouping, insertStripAfter, looseStripIds, moveFolder, moveStrips,
+  DIVIDER, activeGrouping, addFolder, addGrouping, folderMirrors, insertStripAfter, looseStripIds, moveDivider, moveFolder, moveStrips,
   removeFolder, removeGrouping, renameGrouping, selectGrouping, updateFolder,
 } from '../../../lib/groupings.js';
 import { REAL_PATTERN_BY_ID } from '../../../v3/v3-data.js';
@@ -18,7 +18,8 @@ import { usePointerDrag } from './usePointerDrag.js';
 // - Each strip row carries its pin colour, pixel count, flip and split. Those
 //   are facts about the strip, so they are the same in every grouping, and they
 //   go through the strip's own existing handlers.
-// - Mirror on a folder plays its line from both ends towards the middle.
+// - Mirror puts a divider in a folder: the strips above it play, and the
+//   strips below it show the same thing, top to bottom. Drag the divider.
 
 const Icon = {
   chevron: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg>,
@@ -116,7 +117,15 @@ export function LayersPanel({ state, actionsRef }) {
         if (!folder) return null;
         return { type: 'folder', folderId: folder.dataset.layerFolderBlock, after: below(folder.getBoundingClientRect()) };
       }
+      const below2 = box => y > box.top + box.height / 2;
+      if (kind === 'divider') {
+        const target = element.closest('[data-layer-strip]');
+        if (!target || target.dataset.layerIn !== ids[0]) return null;
+        return { type: 'strip', stripId: target.dataset.layerStrip, folderId: ids[0], after: below2(target.getBoundingClientRect()) };
+      }
       if (element.closest('[data-layer-new]')) return { type: 'new' };
+      const divider = element.closest('[data-layer-divider]');
+      if (divider) return { type: 'divider', folderId: divider.dataset.layerDivider, after: below2(divider.getBoundingClientRect()) };
       const row = element.closest('[data-layer-strip]');
       if (row) {
         return { type: 'strip', stripId: row.dataset.layerStrip, folderId: row.dataset.layerIn || null, after: below(row.getBoundingClientRect()) };
@@ -130,6 +139,7 @@ export function LayersPanel({ state, actionsRef }) {
     },
     allows: (kind, ids, drop) => {
       if (kind === 'folder') return drop.folderId !== ids[0];
+      if (kind === 'divider' || drop.type === 'divider') return true;
       if (drop.type === 'strip') return !ids.includes(drop.stripId) && Boolean(drop.folderId || ids.some(id => folderOf(id)));
       if (drop.type === 'loose') return ids.some(id => folderOf(id));
       if (drop.type === 'into') return !ids.every(id => folderOf(id)?.id === drop.folderId) || ids.length > 0;
@@ -142,6 +152,19 @@ export function LayersPanel({ state, actionsRef }) {
           grouping.folders.filter(folder => folder.id !== ids[0]).findIndex(folder => folder.id === drop.folderId) + 1]?.id ?? null
           : grouping.folders[index].id;
         update(current => moveFolder(current, grouping.id, ids[0], before));
+        return;
+      }
+      if (kind === 'divider') {
+        const folder = grouping.folders.find(item => item.id === ids[0]);
+        const before = drop.after ? folder.stripIds[folder.stripIds.indexOf(drop.stripId) + 1] ?? null : drop.stripId;
+        update(current => moveDivider(current, grouping.id, ids[0], before));
+        return;
+      }
+      if (drop.type === 'divider') {
+        // Onto the divider: its top half is the end of the strips above, its bottom half the start of those below.
+        const folder = grouping.folders.find(item => item.id === drop.folderId);
+        const firstBelow = folder.stripIds.slice(folder.mirrorAt).find(id => !ids.includes(id)) ?? null;
+        update(current => moveStrips(current, grouping.id, ids, drop.folderId, drop.after ? firstBelow : DIVIDER));
         return;
       }
       if (drop.type === 'new') {
@@ -199,13 +222,23 @@ export function LayersPanel({ state, actionsRef }) {
   const dropMark = (type, id) => (drag?.allowed && drag.drop?.type === type
     && (type === 'strip' ? drag.drop.stripId : drag.drop.folderId) === id ? (drag.drop.after ? 'after' : 'before') : undefined);
 
-  const stripRow = (strip, folder, position) => {
+  const dividerRow = folder => (
+    <li key="divider" className={`lyr-divider${folderMirrors(folder) ? '' : ' is-idle'}${drag?.kind === 'divider' && drag.ids[0] === folder.id ? ' is-lifted' : ''}`}
+        data-layer-divider={folder.id} data-testid={`layer-divider-${folder.id}`}
+        data-drop={drag?.allowed && drag.drop?.type === 'divider' && drag.drop.folderId === folder.id ? (drag.drop.after ? 'after' : 'before') : undefined}
+        title="Mirror divider. Strips above play; strips below show the same thing, top to bottom. Drag to move it."
+        {...handlers('divider', [folder.id], 'Mirror divider')}>
+      {Icon.mirror}<span>{folderMirrors(folder) ? 'Mirror: above plays on below' : 'Mirror: put strips on both sides'}</span>
+    </li>
+  );
+
+  const stripRow = (strip, folder, position, copy = false) => {
     const selected = selectedIds.has(strip.id);
     const flip = actions().flipInfo?.(strip.id) || { flipped: false, reason: '' };
     const pin = pinOf.get(strip.id);
     const isRenaming = renaming?.kind === 'strip' && renaming.id === strip.id;
     return (
-      <li key={strip.id} className={`lyr-strip${selected ? ' is-selected' : ''}${drag?.kind === 'strip' && drag.ids.includes(strip.id) ? ' is-lifted' : ''}${hidden?.[strip.id] ? ' is-hidden' : ''}`}
+      <li key={strip.id} className={`lyr-strip${copy ? ' is-copy' : ''}${selected ? ' is-selected' : ''}${drag?.kind === 'strip' && drag.ids.includes(strip.id) ? ' is-lifted' : ''}${hidden?.[strip.id] ? ' is-hidden' : ''}`}
           data-layer-strip={strip.id} data-layer-in={folder?.id || ''} data-drop={dropMark('strip', strip.id)}
           data-testid={`layer-strip-${strip.id}`}
           style={{ '--pin': schematicStripColor(strip, gpioColors) }}
@@ -275,7 +308,7 @@ export function LayersPanel({ state, actionsRef }) {
           const isRenaming = renaming?.kind === 'folder' && renaming.id === folder.id;
           const intoHere = drag?.allowed && drag.drop?.type === 'into' && drag.drop.folderId === folder.id;
           return (
-            <div key={folder.id} className={`lyr-folder${drag?.kind === 'folder' && drag.ids[0] === folder.id ? ' is-lifted' : ''}${folder.mirror ? ' is-mirror' : ''}`}
+            <div key={folder.id} className={`lyr-folder${drag?.kind === 'folder' && drag.ids[0] === folder.id ? ' is-lifted' : ''}${folderMirrors(folder) ? ' is-mirror' : ''}`}
                  data-layer-folder-block={folder.id} data-drop={dropMark('folder', folder.id)} data-into={intoHere || undefined}
                  data-testid={`layer-folder-${folder.id}`}>
               <div className="lyr-folder-head" data-layer-folder={folder.id} {...handlers('folder', [folder.id], folder.name)}>
@@ -294,11 +327,11 @@ export function LayersPanel({ state, actionsRef }) {
                             onKeyDown={event => { if (event.key === 'F2') { event.preventDefault(); setRenaming({ kind: 'folder', id: folder.id }); } }}>
                       {folder.name}
                     </button>}
-                <span className="lyr-folder-meta">{plays && <em>{plays}</em>}<span>{leds}</span></span>
-                <button type="button" className="lyr-mirror" data-no-drag aria-pressed={folder.mirror}
+                <span className="lyr-folder-meta">{plays && <em>{plays}</em>}<span title="Pixels in this folder">{leds} px</span></span>
+                <button type="button" className="lyr-mirror" data-no-drag aria-pressed={folder.mirrorAt != null}
                         data-testid={`layer-mirror-${folder.id}`}
-                        title={folder.mirror ? 'Mirror is on: the folder plays from both ends towards its middle' : 'Mirror: play this folder from both ends towards its middle'}
-                        onClick={() => update(current => updateFolder(current, grouping.id, folder.id, { mirror: !folder.mirror }))}>
+                        title={folder.mirrorAt != null ? 'Mirror is on. Drag the divider: strips above it play, strips below show the same. Press to remove it.' : 'Mirror: add a divider. Strips above it play, strips below it show the same thing.'}
+                        onClick={() => update(current => updateFolder(current, grouping.id, folder.id, { mirror: folder.mirrorAt == null }))}>
                   {Icon.mirror}<span>Mirror</span>
                 </button>
                 <button type="button" className="lyr-icon" data-no-drag aria-label={`Remove the folder ${folder.name}`}
@@ -306,7 +339,11 @@ export function LayersPanel({ state, actionsRef }) {
                         onClick={() => update(current => removeFolder(current, grouping.id, folder.id))}>{Icon.close}</button>
               </div>
               {open && (members.length
-                ? <ol className="lyr-rows">{members.map((strip, index) => stripRow(strip, folder, index + 1))}</ol>
+                ? <ol className="lyr-rows">{members.flatMap((strip, index) => {
+                    const at = folder.mirrorAt;
+                    const row = stripRow(strip, folder, at != null && index >= at ? index - at + 1 : index + 1, at != null && index >= at);
+                    return at === index ? [dividerRow(folder), row] : [row];
+                  })}{folder.mirrorAt === members.length && dividerRow(folder)}</ol>
                 : <p className="lyr-empty">Drag strips here. They play top to bottom.</p>)}
             </div>
           );
@@ -314,8 +351,8 @@ export function LayersPanel({ state, actionsRef }) {
 
         <div className="lyr-loose" data-layer-loose data-drop={drag?.allowed && (drag.drop?.type === 'loose' || (drag.drop?.type === 'strip' && !drag.drop.folderId)) || undefined}>
           <div className="lyr-loose-head">
-            <span>{grouping.folders.length ? 'On their own' : 'Strips'}</span>
-            <span className="lyr-folder-meta"><span>{loose.length}</span></span>
+            <span>{grouping.folders.length ? 'On their own' : 'Strips'} · {loose.length}</span>
+            <span className="lyr-pixels-head">pixels</span>
           </div>
           {loose.length
             ? <ol className="lyr-rows">{loose.map(strip => stripRow(strip, null, 0))}</ol>

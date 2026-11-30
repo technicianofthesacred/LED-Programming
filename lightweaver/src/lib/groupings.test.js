@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  activeGrouping, addFolder, addGrouping, compileGroupingMap, insertStripAfter, looseStripIds, mirrorSource,
-  moveFolder, moveStrips, normalizeGroupings, removeFolder, removeGrouping, selectGrouping, updateFolder,
+  DIVIDER, activeGrouping, addFolder, addGrouping, compileGroupingMap, insertStripAfter, looseStripIds, mirrorSource,
+  moveDivider, moveFolder, moveStrips, normalizeGroupings, removeFolder, removeGrouping, selectGrouping, updateFolder,
 } from './groupings.js';
 import { applyGroupingToPreviewSegments } from './groupingPreview.js';
 
@@ -33,7 +33,7 @@ test('folders: order is play order, strips move between folders and back out', (
   state = moveFolder(state, 'g1', second.folderId, folderId);
   assert.deepEqual(shape(state).map(item => item[0]), ['Folder 2', 'Centre']);
   state = updateFolder(state, 'g1', folderId, { mirror: true, name: '  Core ' });
-  assert.deepEqual(activeGrouping(state).folders[1], { id: folderId, name: 'Core', mirror: true, stripIds: ['c', 'b'] });
+  assert.deepEqual(activeGrouping(state).folders[1], { id: folderId, name: 'Core', mirrorAt: 1, stripIds: ['c', 'b'] });
   assert.deepEqual(shape(removeFolder(state, 'g1', folderId)), [['Folder 2', []]]);
 });
 
@@ -53,16 +53,30 @@ test('groupings are independent: a strip can sit in different folders in each', 
   assert.equal(removeGrouping(removeGrouping(state, 'g2'), 'g1').groupings.length, 1);
 });
 
-test('the map: a folder is one line through its strips; a mirror plays from both ends', () => {
-  let { state, folderId } = addFolder(fresh(), 'g1', { name: 'Centre', stripIds: ['c', 'a'] });
-  assert.deepEqual(compileGroupingMap(activeGrouping(state), strips), {
-    groupingId: 'g1',
-    folders: [{ id: folderId, name: 'Centre', mirror: false, runs: [{ stripId: 'c', count: 4 }, { stripId: 'a', count: 3 }], length: 7, renderLength: 7 }],
-    loose: ['b', 'd'],
-  });
+test('the divider: strips above play, strips below show the same, and it travels with its rows', () => {
+  let { state, folderId } = addFolder(fresh(), 'g1', { name: 'Wings', stripIds: ['a', 'b', 'c', 'd'] });
+  const folder = () => activeGrouping(state).folders[0];
   state = updateFolder(state, 'g1', folderId, { mirror: true });
-  assert.equal(compileGroupingMap(activeGrouping(state), strips).folders[0].renderLength, 4);
-  assert.deepEqual([0, 1, 2, 3, 4, 5, 6].map(position => mirrorSource(position, 7)), [0, 1, 2, 3, 2, 1, 0]);
+  assert.equal(folder().mirrorAt, 2);
+  // A strip dropped on the divider lands just above it; one leaving from above pulls the divider up.
+  state = moveStrips(state, 'g1', ['d'], folderId, DIVIDER);
+  assert.deepEqual([folder().stripIds, folder().mirrorAt], [['a', 'b', 'd', 'c'], 3]);
+  state = moveStrips(state, 'g1', ['a'], null);
+  assert.deepEqual([folder().stripIds, folder().mirrorAt], [['b', 'd', 'c'], 2]);
+  state = moveDivider(state, 'g1', folderId, 'd');
+  assert.equal(folder().mirrorAt, 1);
+  assert.deepEqual(compileGroupingMap(activeGrouping(state), strips).folders[0], {
+    id: folderId, name: 'Wings',
+    runs: [{ stripId: 'b', count: 2 }], length: 2,
+    mirrorRuns: [{ stripId: 'd', count: 1 }, { stripId: 'c', count: 4 }], mirrorLength: 5,
+  });
+  // First with first, last with last, in step between.
+  assert.deepEqual([0, 1, 2, 3, 4].map(position => mirrorSource(position, 5, 2)), [0, 0, 1, 1, 1]);
+  assert.deepEqual([0, 1, 2].map(position => mirrorSource(position, 3, 3)), [0, 1, 2]);
+  // A divider at an edge mirrors nothing, and Mirror off removes it.
+  state = moveDivider(state, 'g1', folderId, null);
+  assert.equal(compileGroupingMap(activeGrouping(state), strips).folders[0].mirrorLength, 0);
+  assert.equal(activeGrouping(updateFolder(state, 'g1', folderId, { mirror: false })).folders[0].mirrorAt, null);
 });
 
 test('the preview plays a folder as one segment and leaves other strips alone', () => {
@@ -79,9 +93,10 @@ test('the preview plays a folder as one segment and leaves other strips alone', 
   // Plasma (the first strip's pattern) runs through c, then a in a's own play direction.
   assert.equal(out[1].patternId, 'plasma');
   assert.deepEqual(out[1].pixels.map(item => `${item.stripId}${item.sourceLed}`), ['c0', 'c1', 'c2', 'c3', 'a2', 'a1', 'a0']);
+  // With the divider between them, c plays and a shows the same thing, in a's own direction.
   out = applyGroupingToPreviewSegments(segments, activeGrouping(updateFolder(state, 'g1', folderId, { mirror: true })));
   assert.deepEqual(out[1].pixels.map(item => `${item.stripId}${item.sourceLed}`), ['c0', 'c1', 'c2', 'c3']);
   assert.deepEqual(out[1].echo, [
-    { stripId: 'a', sourceLed: 2, ledIndex: 2 }, { stripId: 'a', sourceLed: 1, ledIndex: 1 }, { stripId: 'a', sourceLed: 0, ledIndex: 0 },
+    { stripId: 'a', sourceLed: 2, ledIndex: 0 }, { stripId: 'a', sourceLed: 1, ledIndex: 2 }, { stripId: 'a', sourceLed: 0, ledIndex: 3 },
   ]);
 });

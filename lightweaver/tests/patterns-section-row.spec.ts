@@ -5,11 +5,6 @@ import { compileWiring } from '../src/lib/wiringCompiler.js';
 import { cardProjectFingerprint } from '../src/lib/cardProjectResolver.js';
 import { makeDefaultWiring } from '../src/lib/wiringModel.js';
 
-// These specs are about the Details inspector. A piece with several strips opens
-// Layout on the Layers tab, so say which tab this file is testing.
-test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => { try { sessionStorage.setItem('lw_layout_side_tab', 'details'); } catch { /* sandboxed frame */ } });
-});
 
 // The section row on Patterns (sections-effortless plan, change 2): each chip
 // carries its section's pattern name, a differing card layout stays visible,

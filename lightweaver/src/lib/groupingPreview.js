@@ -3,7 +3,7 @@
 // becomes one segment whose line runs through its strips in folder order, so
 // the pattern flows from one strip into the next. Strips in no folder keep the
 // segment they had.
-import { mirrorRenderLength, mirrorSource } from './groupings.js';
+import { folderMirrors, mirrorSource } from './groupings.js';
 
 // A segment's pixels in the order the pattern reaches them. `playbackOrder`
 // says "pixel i shows engine position order[i]"; undo that into a plain line.
@@ -35,10 +35,13 @@ export function applyGroupingToPreviewSegments(segments, grouping) {
     else if (rest.length) kept.push({ ...segment, pixels: rest.map((pixel, index) => ({ ...pixel, index })), playbackOrder: undefined });
   }
   const folderSegments = folders.flatMap(folder => {
-    const line = folder.stripIds.flatMap(stripId => lineByStrip.get(stripId) || []);
+    const lineOf = stripIds => stripIds.flatMap(stripId => lineByStrip.get(stripId) || []);
+    const mirrors = folderMirrors(folder);
+    const rendered = lineOf(mirrors ? folder.stripIds.slice(0, folder.mirrorAt) : folder.stripIds);
+    // Below the divider: the line that shows what the line above shows.
+    const copy = mirrors ? lineOf(folder.stripIds.slice(folder.mirrorAt)) : [];
     const template = folder.stripIds.map(stripId => segmentByStrip.get(stripId)).find(Boolean);
-    if (!line.length || !template) return [];
-    const rendered = folder.mirror ? line.slice(0, mirrorRenderLength(line.length)) : line;
+    if (!rendered.length || !template) return [];
     return [{
       ...template,
       id: `folder:${folder.id}`,
@@ -47,11 +50,10 @@ export function applyGroupingToPreviewSegments(segments, grouping) {
       run: { before: 0, length: rendered.length },
       pixels: rendered.map((pixel, index) => ({ ...pixel, index })),
       playbackOrder: undefined,
-      // The far half of a mirrored folder shows what the near half shows.
-      echo: folder.mirror ? line.slice(rendered.length).map((pixel, offset) => ({
+      echo: copy.length ? copy.map((pixel, position) => ({
         stripId: pixel.stripId,
         sourceLed: pixel.sourceLed,
-        ledIndex: mirrorSource(rendered.length + offset, line.length),
+        ledIndex: mirrorSource(position, copy.length, rendered.length),
       })) : undefined,
     }];
   });

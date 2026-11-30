@@ -16,8 +16,7 @@ const tree = page => page.evaluate(() => ({
   grouping: document.querySelector('.lyr-grouping[aria-pressed="true"]')?.textContent,
   folders: [...document.querySelectorAll('.lyr-folder')].map(folder => [
     folder.querySelector('.lyr-folder-name')?.textContent,
-    folder.querySelector('.lyr-mirror')?.getAttribute('aria-pressed'),
-    [...folder.querySelectorAll('.lyr-strip .lyr-name')].map(node => node.textContent)]),
+    [...folder.querySelectorAll('.lyr-rows > li')].map(node => node.matches('.lyr-divider') ? '-- mirror --' : node.querySelector('.lyr-name')?.textContent)]),
   loose: document.querySelectorAll('.lyr-loose .lyr-strip').length,
 }));
 
@@ -35,6 +34,9 @@ export default async function proof(page, { out }) {
   await drag(page, row(page, 'Upper left'), row(page, 'Crown'), 'top');
   steps.push(await tree(page));
   await page.locator('.lyr-mirror').first().click();
+  // Slide the divider up one row: one strip above, three mirroring below.
+  await drag(page, page.locator('.lyr-divider').first(), row(page, 'Crown'), 'top');
+  steps.push(await tree(page));
   await page.locator('[data-testid="layout-preview-play"]').click().catch(() => {});
   await page.waitForTimeout(900);
   await page.screenshot({ path: out.replace('.png', '-a.png') });

@@ -1,10 +1,5 @@
 import { test, expect } from '@playwright/test';
 
-// These specs are about the Details inspector. A piece with several strips opens
-// Layout on the Layers tab, so say which tab this file is testing.
-test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => { try { sessionStorage.setItem('lw_layout_side_tab', 'details'); } catch { /* sandboxed frame */ } });
-});
 
 const artwork = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 100"><g id="ribbon" data-name="Ribbon"><path d="M 30 50 L 550 50" stroke="white" fill="none"/></g></svg>';
 

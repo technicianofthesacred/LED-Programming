@@ -15,6 +15,7 @@ await page.addInitScript(saved => {
     // Seed once per tab, so a script that navigates between screens keeps its edits.
     if (window.top !== window || sessionStorage.getItem('lw_shot_seeded')) return;
     localStorage.setItem('lw_autosave_v3', JSON.stringify(saved));
+    localStorage.setItem('lw_layout_side_tab', 'layers');
     sessionStorage.setItem('lw_shot_seeded', '1');
   } catch { /* sandboxed preview frames have no storage */ }
 }, project);

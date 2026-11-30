@@ -121,17 +121,14 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
   // The inspector owns the pin, count, flip and split handlers; the Layers panel calls them through this.
   const wiringActionsRef = useRef(null);
   // The side column reads two ways: Layers (strips in folders, per grouping)
-  // and Details (the full inspector). A piece with several strips opens on Layers.
+  // and Details (the full inspector). It opens on whichever the owner last
+  // used in this browser, and on Details until they have chosen.
   const [sideTab, setSideTabState] = useState(() => {
-    try {
-      const kept = window.sessionStorage.getItem('lw_layout_side_tab');
-      if (kept === 'layers' || kept === 'details') return kept;
-    } catch { /* No storage. */ }
-    return 'auto';
+    try { return window.localStorage.getItem('lw_layout_side_tab') === 'layers' ? 'layers' : 'details'; } catch { return 'details'; }
   });
   const setSideTab = next => {
     setSideTabState(next);
-    try { window.sessionStorage.setItem('lw_layout_side_tab', next); } catch { /* Optional. */ }
+    try { window.localStorage.setItem('lw_layout_side_tab', next); } catch { /* Optional. */ }
   };
   const [shapesOpen, setShapesOpen] = useState(false);
   const [previewToolsOpen, setPreviewToolsOpen] = useState(false);
@@ -448,8 +445,7 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
   const layersAvailable = !installerSetup && !state.starterLayoutActive && strips.length > 0;
   const detailsNeeded = shapesOpen || drawMode || Boolean(state.pendingDraw) || Boolean(firstLedPicker)
     || Boolean(kaleidoscopeEditor) || pathSel.length > 0 || Boolean(selLayer && !existingStrip);
-  // Until the owner picks a tab, a piece with several strips shows Layers.
-  const wantsLayers = sideTab === 'layers' || (sideTab === 'auto' && strips.length > 1);
+  const wantsLayers = sideTab === 'layers';
   const showLayers = layersAvailable && wantsLayers && !detailsNeeded;
   const canvasStrips = starterStripsSuppressed ? [] : strips;
   const canvasProps = {
