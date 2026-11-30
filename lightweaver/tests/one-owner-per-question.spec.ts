@@ -25,7 +25,7 @@ test('Hardware settings has no primary Save to card row', async ({ page }) => {
 
   const settings = page.getByRole('main');
   await expect(settings.locator('.set-row', { hasText: 'Save to card' })).toHaveCount(0);
-  await expect(settings.getByRole('button', { name: 'Save to card', exact: true })).toHaveCount(0);
+  await expect(settings.getByRole('button', { name: 'Save project to card', exact: true })).toHaveCount(0);
   await expect(settings.getByRole('button', { name: 'Open card installer' })).toHaveCount(0);
   await expect(settings.getByRole('button', { name: 'Flash chip' })).toHaveCount(0);
   await expect(settings.getByRole('button', { name: 'Installer guide' })).toHaveCount(0);

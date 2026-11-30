@@ -17,7 +17,7 @@ bar.
 | Artwork name | Names the piece (project name) | Always | New. Leads the header, for example "Tree of Life" |
 | "Patterns & Looks" heading | Screen name, focus target after navigation | Always | Same line, after the artwork name |
 | Setup journey chip | Next card setup step | No card notice is showing | Header, after the heading |
-| Save to card | Saves the project and current look to the connected card. Label changes: Checking card, Sending, Restarting card, Saved, Try saving again, Studio only | Always. Disabled by the install checks | Header right, unchanged |
+| Save project to card | Saves the project and current look to the connected card. Label changes: Checking card, Sending, Restarting card, Saved to card, Retry card save, Studio only | Always. Disabled by the install checks | Header right, unchanged |
 | Recover lights | Warm white recovery on the card. Becomes the primary button when the card reports lights off | A card is paired | Header right, unchanged |
 | Shift colors | Opens the quick color order check | Card ready | Header right, unchanged. On a phone it is inside Card tools, as before |
 | Open card page | Opens the card's own page | Always | Header right, unchanged. On a phone inside Card tools, as before |
@@ -66,12 +66,12 @@ bar.
 | Saved look card: Use on (section) | The selected section takes its settings from that look. Every other section keeps its own | A section is selected | New. First button on the card. Nothing is saved until the look is saved |
 | Saved look card: warnings and Update | Unsupported pattern warning, and the section repair with Update | The look needs repair | On the card, unchanged |
 | Look editor: name | Names the look | Editor open | Top of the library column, above the shelf |
-| Look editor: Save look / Save changes / Open in Lab | Saves the look in the project | Editor open | Editor, unchanged |
+| Look editor: Save look in project / Update look in project / Open in Lab | Saves the look in the project | Editor open | Editor, unchanged |
 | Look editor: Close | Closes the editor and keeps the draft | Editor open | Editor, unchanged |
-| Look editor: status, Retry project save | Draft in this browser, Unsaved look changes, Saved, errors | Editor open | Editor, unchanged |
-| Look editor: Save & add to playlist / Playlist · n entries | Saves and adds, or links to the playlist screen | Editor open | Editor, unchanged |
+| Look editor: status, Retry project save | Draft in this browser, Unsaved look changes, Saved in project, errors | Editor open | Editor, unchanged |
+| Look editor: Save look & add to playlist / Playlist · n entries | Saves and adds, or links to the playlist screen | Editor open | Editor, unchanged |
 | Look editor: section summary | Each section and its pattern. Pressing one selects it for editing | Editor open | Editor, unchanged |
-| Look editor: Save as new / Duplicate in Lab, Duplicate, Revert, Rename, Delete look | Look actions | Editing a saved look | Editor, unchanged |
+| Look editor: Save as new look / Duplicate in Lab, Duplicate, Revert, Rename, Delete look | Look actions | Editing a saved look | Editor, unchanged |
 | Undo copy, Undo delete | Undo the last copy or delete | After that action | Editor, unchanged |
 | Editing scope line | Says which section a pattern choice will change | Patterns tab | Top of Patterns tab |
 | Done choosing | Returns focus to the section you came from. Escape does the same | You came from a section | Scope line, unchanged |
