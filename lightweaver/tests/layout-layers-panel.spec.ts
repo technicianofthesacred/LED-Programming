@@ -92,3 +92,26 @@ test('the Pattern panel has no sliders; a double-click opens the options box wit
   await page.getByTestId('lopt-swatch-original').click();
   await expect(page.getByTestId('lopt-strip-pattern').or(page.getByTestId('lopt-pattern'))).toHaveValue('plasma');
 });
+
+const FOUR_LAYER_ARTWORK = `
+  <svg xmlns="http://www.w3.org/2000/svg" width="720mm" viewBox="0 0 720 340">
+    <g id="outer" data-name="Outer ring"><path d="M 40 50 H 330" fill="none" stroke="white"/><path d="M 390 50 H 680" fill="none" stroke="white"/></g>
+    <g id="branches" data-name="Branches"><path d="M 90 125 H 330" fill="none" stroke="white"/><path d="M 390 125 H 630" fill="none" stroke="white"/></g>
+    <g id="trunk" data-name="Trunk"><path d="M 200 200 H 520" fill="none" stroke="white"/></g>
+    <g id="roots" data-name="Roots"><path d="M 140 275 H 330" fill="none" stroke="white"/><path d="M 390 275 H 580" fill="none" stroke="white"/></g>
+  </svg>`;
+
+test('importing a four-layer SVG into an empty piece wires each layer to its own GPIO and shows Wiring', async ({ page }) => {
+  await page.goto('/#screen=layout', { waitUntil: 'domcontentloaded' });
+  await page.evaluate(() => localStorage.clear());
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.setInputFiles('input[accept=".svg"]', {
+    name: 'four-layers.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(FOUR_LAYER_ARTWORK),
+  });
+  await expect(page.getByTestId('mode-wiring')).toHaveAttribute('aria-pressed', 'true');
+  const headers = page.locator('[data-wire-pin-head]');
+  await expect(headers).toHaveCount(4);
+  const ids = await headers.evaluateAll((items: HTMLElement[]) => items.map(item => item.getAttribute('data-testid')));
+  expect(new Set(ids).size).toBe(4);
+  await expect(page.getByTestId('artwork-create-all-strips')).toBeHidden();
+});

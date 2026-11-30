@@ -306,7 +306,7 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
     visibleWirePathCanvasSegments, wireRouteJumps, wireCutMarkers,
     // import
     dragOver, fileRef,
-    handleFile, handleDragOver, handleDragLeave, handleDrop,
+    handleFile: importFromPicker, handleDragOver, handleDragLeave, handleDrop: importFromDrop,
     // mode (Draw | Wire)
     mode, setMode,
   } = state;
@@ -516,6 +516,36 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
     setSideTab('layers');
     changeLayersMode(nextMode);
   };
+  // Importing artwork into a piece with no strips wires every drawable layer to
+  // its own GPIO and shows Wiring. The arm records the layers present at the
+  // start, so only the layers this import brings in can fire it, once. A piece
+  // that already has strips keeps the reference-paths flow and its confirms.
+  const autoWireRef = useRef(null);
+  const armAutoWire = () => {
+    // An import always starts the piece over (it asks first when there is one),
+    // so every successful import ends with new layers and no strips.
+    if (installerSetup) return;
+    autoWireRef.current = { layers };
+  };
+  const runImport = async importFn => {
+    armAutoWire();
+    try { await importFn(); } finally {
+      const armed = autoWireRef.current;
+      // Failed, cancelled or empty imports leave the layers untouched: stand down.
+      if (armed) setTimeout(() => { if (autoWireRef.current === armed) autoWireRef.current = null; }, 1000);
+    }
+  };
+  const handleFile = e => runImport(() => importFromPicker(e));
+  const handleDrop = e => runImport(() => importFromDrop(e));
+  useEffect(() => {
+    const armed = autoWireRef.current;
+    if (!armed || layers === armed.layers) return;
+    autoWireRef.current = null;
+    if (installerSetup || strips.length > 0) return;
+    if (!layers.some(layer => layer.pathData)) return;
+    state.addAllStrips({ history: false });
+    chooseLayersMode('wiring');
+  }); // eslint-disable-line react-hooks/exhaustive-deps
   const navEmpty = !phone && !installerSetup && !showRefreshWarning;
   // Colour on the artwork follows the panel that is showing: layer colours in
   // Arrange, alternating GPIO tones in Wiring. Nothing else shows tints.
