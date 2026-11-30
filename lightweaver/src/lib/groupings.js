@@ -184,6 +184,7 @@ function cleanMirrors(layers) {
   for (const layer of allLayers(copy)) {
     if (layer.mirrorOf && !mirrorValid(copy, layer.id, layer.mirrorOf)) layer.mirrorOf = null;
     if (layer.mirrorOf) layer.look = null;
+    else delete layer.mirrorFlip;
   }
   return copy;
 }
@@ -330,7 +331,9 @@ function normalizeLayer(raw, ctx) {
   const look = readLook(raw.look);
   // `lookOn: false` keeps the layer's pattern but hands the layer back to its
   // parent, like hiding a layer effect. The key exists only when it is off.
-  return { id, name: text(raw.name) || 'Layer', mirrorOf: text(raw.mirrorOf) || null, look, ...(look && raw.lookOn === false ? { lookOn: false } : {}), children };
+  const mirrorOf = text(raw.mirrorOf) || null;
+  // `mirrorFlip: true` plays a mirror from its other end. Only a mirror carries it.
+  return { id, name: text(raw.name) || 'Layer', mirrorOf, look, ...(look && raw.lookOn === false ? { lookOn: false } : {}), ...(mirrorOf && raw.mirrorFlip === true ? { mirrorFlip: true } : {}), children };
 }
 
 // Version 1 had flat folders (and a divider we no longer keep). Each folder
@@ -417,7 +420,10 @@ export function addGrouping(state, name = '') {
     return { ...layer, id: layerId, look: layer.look ? { ...layer.look } : null, children: layer.children.map(node => (isStrip(node) ? { ...node } : copy(node))) };
   };
   const copied = source.layers.map(copy);
-  for (const layer of allLayers(copied)) layer.mirrorOf = layer.mirrorOf ? (idMap.get(layer.mirrorOf) || null) : null;
+  for (const layer of allLayers(copied)) {
+    layer.mirrorOf = layer.mirrorOf ? (idMap.get(layer.mirrorOf) || null) : null;
+    if (!layer.mirrorOf) delete layer.mirrorFlip;
+  }
   return {
     ...state,
     activeId: id,
@@ -546,18 +552,39 @@ export function removeLayer(state, groupingId, layerId) {
     if (!gone) return grouping;
     const goneIds = new Set(allLayers([gone]).map(layer => layer.id));
     const prune = list => list.filter(node => isStrip(node) || !goneIds.has(node.id))
-      .map(node => (isStrip(node) ? node : { ...node, mirrorOf: goneIds.has(node.mirrorOf) ? null : node.mirrorOf, children: prune(node.children) }));
+      .map(node => {
+        if (isStrip(node)) return node;
+        const { mirrorFlip, ...rest } = node;
+        const lost = goneIds.has(node.mirrorOf);
+        return { ...(lost ? rest : node), mirrorOf: lost ? null : node.mirrorOf, children: prune(node.children) };
+      });
     return { ...grouping, layers: prune(grouping.layers) };
   });
 }
 
 // Setting a mirror clears the layer's own look, and the other way round.
-export function setLayerMirror(state, groupingId, layerId, sourceId) {
+// `options.flip` says the mirror plays from its other end (a reflection rather
+// than a copy); with a source set it sets or clears `mirrorFlip`. Clearing the
+// mirror clears the flag too.
+export function setLayerMirror(state, groupingId, layerId, sourceId, options = {}) {
   return withGrouping(state, groupingId, grouping => {
     if (!findLayer(grouping, layerId)) return grouping;
-    if (sourceId == null) return { ...grouping, layers: updateLayer(grouping.layers, layerId, layer => ({ ...layer, mirrorOf: null })) };
+    if (sourceId == null) {
+      return { ...grouping, layers: updateLayer(grouping.layers, layerId, layer => { const { mirrorFlip, ...rest } = layer; return { ...rest, mirrorOf: null }; }) };
+    }
     if (!canMirror(grouping, layerId, sourceId)) return grouping;
-    return { ...grouping, layers: updateLayer(grouping.layers, layerId, layer => ({ ...layer, mirrorOf: sourceId, look: null })) };
+    const flip = options?.flip === true;
+    return { ...grouping, layers: updateLayer(grouping.layers, layerId, layer => { const { mirrorFlip, ...rest } = layer; return { ...rest, mirrorOf: sourceId, look: null, ...(flip ? { mirrorFlip: true } : {}) }; }) };
+  });
+}
+
+// The mirror's direction alone. Same state back when nothing changes or the
+// layer is not a mirror.
+export function setLayerMirrorFlip(state, groupingId, layerId, flip) {
+  return withGrouping(state, groupingId, grouping => {
+    const layer = findLayer(grouping, layerId);
+    if (!layer || !layer.mirrorOf || (layer.mirrorFlip === true) === (flip === true)) return grouping;
+    return { ...grouping, layers: updateLayer(grouping.layers, layerId, item => { const { mirrorFlip, ...rest } = item; return flip === true ? { ...rest, mirrorFlip: true } : rest; }) };
   });
 }
 
@@ -691,7 +718,11 @@ export function setLayerLook(state, groupingId, layerId, look) {
   const clean = coerced.look;
   return withGrouping(coerced.state, groupingId, item => ({
     ...item,
-    layers: updateLayer(item.layers, layerId, layer => ({ ...layer, look: clean, mirrorOf: clean ? null : layer.mirrorOf })),
+    layers: updateLayer(item.layers, layerId, layer => {
+      if (!clean) return { ...layer, look: clean };
+      const { mirrorFlip, ...rest } = layer;
+      return { ...rest, look: clean, mirrorOf: null };
+    }),
   }));
 }
 
@@ -747,7 +778,7 @@ export function setLayerLookOn(state, groupingId, layerId, on) {
 // names and patterns, but no strips, because a strip is a real piece of LED
 // and sits in one layer only. With `mirror`, the copy mirrors the original,
 // ready for the matching strips to be dragged in.
-export function duplicateLayer(state, groupingId, layerId, { mirror = false } = {}) {
+export function duplicateLayer(state, groupingId, layerId, { mirror = false, flip = false } = {}) {
   const grouping = state.groupings.find(item => item.id === groupingId);
   const source = grouping && findLayer(grouping, layerId);
   if (!source) return { state, layerId: null };
@@ -755,7 +786,7 @@ export function duplicateLayer(state, groupingId, layerId, { mirror = false } = 
   const copy = (layer, top) => {
     const id = uniqueId('l', taken);
     taken.add(id);
-    const { lookOn, ...rest } = layer;
+    const { lookOn, mirrorFlip, ...rest } = layer;
     return {
       ...rest,
       id,
@@ -776,7 +807,7 @@ export function duplicateLayer(state, groupingId, layerId, { mirror = false } = 
     ...item,
     layers: parent ? updateLayer(item.layers, parent.id, layer => ({ ...layer, children: insert(layer.children) })) : insert(item.layers),
   }));
-  if (mirror) next = setLayerMirror(next, groupingId, made.id, layerId);
+  if (mirror) next = setLayerMirror(next, groupingId, made.id, layerId, { flip });
   return { state: next, layerId: made.id };
 }
 
@@ -903,7 +934,7 @@ export function groupingLines(grouping) {
   const walk = (layer, isRoot) => {
     if (layer.mirrorOf) {
       const source = findLayer(grouping, layer.mirrorOf);
-      if (source) { mirrors.push({ layer, stripIds: stripIdsIn(layer), source, sourceStripIds: stripIdsIn(source) }); return; }
+      if (source) { mirrors.push({ layer, stripIds: stripIdsIn(layer), source, sourceStripIds: stripIdsIn(source), flip: layer.mirrorFlip === true }); return; }
     } else {
       for (const node of layer.children) {
         if (isStrip(node) && ownLook(node.stripId)) strips.push({ stripId: node.stripId, look: { ...lookWithPattern(ownLook(node.stripId)) }, placed: true });
@@ -933,10 +964,10 @@ export function compileGroupingMap(grouping, strips) {
     const runs = runsOf(stripIds);
     return { layerId: layer.id, name: layer.name, look: playsOwnLook(layer) ? { ...lookWithPattern(layer.look) } : null, runs, length: total(runs) };
   }).filter(player => player.length > 0);
-  const mirrors = lines.mirrors.map(({ layer, stripIds, source, sourceStripIds }) => {
+  const mirrors = lines.mirrors.map(({ layer, stripIds, source, sourceStripIds, flip }) => {
     const runs = runsOf(stripIds);
     const sourceRuns = runsOf(sourceStripIds);
-    return { layerId: layer.id, name: layer.name, ofLayerId: source.id, runs, length: total(runs), sourceRuns, sourceLength: total(sourceRuns) };
+    return { layerId: layer.id, name: layer.name, ofLayerId: source.id, runs, length: total(runs), sourceRuns, sourceLength: total(sourceRuns), flip };
   }).filter(mirror => mirror.length > 0 && mirror.sourceLength > 0);
   const stripPlayers = lines.strips.filter(entry => byId.has(entry.stripId))
     .map(({ stripId, look }) => ({ stripId, look: { ...look }, count: Math.max(0, Number(byId.get(stripId).pixelCount) || 0) }))

@@ -99,11 +99,12 @@ export function applyGroupingToPreviewSegments(segments, grouping, { paletteForP
     return [segment];
   });
 
-  for (const { stripIds, sourceStripIds } of mirrors) {
+  for (const { stripIds, sourceStripIds, flip } of mirrors) {
     const copy = lineOf(stripIds);
     const source = lineOf(sourceStripIds);
     copy.forEach((pixel, position) => {
-      const from = source[mirrorSource(position, copy.length, source.length)];
+      // A flipped mirror plays from its other end: a reflection, not a copy.
+      const from = source[mirrorSource(flip ? copy.length - 1 - position : position, copy.length, source.length)];
       const hit = from && rendered.get(pixelKey(from));
       if (!hit) return;
       if (!echoes.has(hit.segment)) echoes.set(hit.segment, []);

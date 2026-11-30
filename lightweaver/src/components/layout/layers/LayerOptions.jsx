@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   customSwatches, duplicateLayer, duplicateSwatch, swatchOf, swatchUsage, updateSwatch, findLayer, flattenGrouping, insertStripAfter, mirrorChoices, parentOf, renameLayer, setLayerLook, setLayerLookOn,
-  setLayerMirror, setStripLook, stripIdsIn, stripLookOf,
+  setLayerMirror, setLayerMirrorFlip, setStripLook, stripIdsIn, stripLookOf,
 } from '../../../lib/groupings.js';
 import { REAL_PATTERNS, REAL_PATTERN_BY_ID } from '../../../v3/v3-data.js';
 import { LookSliders } from './PatternPanel.jsx';
@@ -196,7 +196,7 @@ function SwatchEditor({ look, groupings, update, disabled, onOwn }) {
 export function LayerOptions({
   groupings, resolved, onEditSwatch,
   target, onClose, grouping, groupingId, update, stripById, pinOf, gpioColors, hidden, setHidden, actionsRef, renameStrip,
-  layerPath, onDuplicated, wiringLocked = false,
+  layerPath, onDuplicated, wiringLocked = false, mirrorFlipIn = null,
 }) {
   const dialogRef = useRef(null);
   const [error, setError] = useState('');
@@ -303,10 +303,24 @@ export function LayerOptions({
 
               <label className="lopt-label" htmlFor="lopt-mirror">Mirrors</label>
               <select id="lopt-mirror" className="lopt-input" data-testid="lopt-mirror" value={layer.mirrorOf || ''}
-                      onChange={event => update(current => setLayerMirror(current, groupingId, layer.id, event.target.value || null))}>
+                      onChange={event => update(current => {
+                        const sourceId = event.target.value || null;
+                        // Choosing a source sets the direction in the same step, like the Mirror button.
+                        const flip = sourceId && mirrorFlipIn ? mirrorFlipIn(current, layer.id, sourceId) : false;
+                        return setLayerMirror(current, groupingId, layer.id, sourceId, { flip });
+                      })}>
                 <option value="">None</option>
                 {mirrorChoices(grouping, layer.id).map(choice => <option key={choice.id} value={choice.id}>{layerPath(choice.id)}</option>)}
               </select>
+
+              {mirrors && (
+                <>
+                  <label className="lopt-label" htmlFor="lopt-mirror-flip">Reverse</label>
+                  <span className="lopt-check"><input id="lopt-mirror-flip" type="checkbox" data-testid="lopt-mirror-flip" checked={layer.mirrorFlip === true}
+                    onChange={event => update(current => setLayerMirrorFlip(current, groupingId, layer.id, event.target.checked))}/></span>
+                  <p className="lopt-note">Plays the mirrored layer from its other end. Studio sets this for you when it links two layers.</p>
+                </>
+              )}
 
               <label className="lopt-label" htmlFor="lopt-effect">Effect on</label>
               <span className="lopt-check"><input id="lopt-effect" type="checkbox" data-testid="lopt-effect" checked={Boolean(look) && layer.lookOn !== false}

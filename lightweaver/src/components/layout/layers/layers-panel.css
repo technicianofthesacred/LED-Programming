@@ -250,9 +250,10 @@
   .la-side-switch { height: 36px; }
 }
 
-/* On a phone the sheet handle row stays above the switch. */
+/* On a phone the switch scrolls away with the sheet. Pinned, it sat over other
+   pinned strips in the sheet (the look designer's) and took their taps. */
 @media (max-width: 600px) {
-  .la-side-switch { top: 37px; }
+  .la-side-switch { position: static; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -135,3 +135,12 @@ the whole lookup table: position k is found by walking the runs.
 - `compileGroupingMap`, `groupingLines` and the preview read full values, so they are given a RESOLVED grouping. An unresolved look is read as its swatch id with default settings.
 - Version 2 records move over on load: default settings point at the built-in; the first different settings become its override; further different settings become custom swatches named "<pattern> 2", "<pattern> 3". A pattern whose defaults are also in use never gets an override, so no layer changes how it plays.
 - A look that names a custom swatch that does not exist is dropped. A record holding only a swatch override still counts as a choice and is saved.
+
+## Added: a mirror has a direction
+
+- A mirror layer may carry `mirrorFlip: true` (the key exists only when true, and only on a layer with a valid `mirrorOf`). `setLayerMirror(..., { flip })` and `setLayerMirrorFlip` set it.
+- Index rule: with the flag, position `k` of the mirror's line shows what position `mirrorSource(n - 1 - k, n, m)` of the source line shows. Without it, the rule above is unchanged. `compileGroupingMap` and `groupingLines` give each mirror a `flip` boolean, and the preview echoes follow it.
+- Why: two strips drawn left to right on opposite sides of a wall, linked first with first, run the same way across the wall. That is a copy. A reflection runs outward from the middle on both sides, or inward on both.
+- Automatic rule (`lib/mirrorDirection.js`): take the axis halfway between the two lines' centres, reflect the source's first-to-last direction across it, and flip the mirror when its own first-to-last direction runs against that reflection. Anything that cannot be judged (a line under 2 pixels, equal centres, perpendicular lines) is not flipped.
+- Studio applies the rule when the owner links two layers in the panel (the Mirror button, or Layer Options), in the same undo step as the link. Layer Options also has a Reverse checkbox to change it by hand.
+- A strip's own Reverse (its flip) stays a wiring fact about the strip. The mirror flag only changes how the mirror layer reads its source line.
