@@ -48,7 +48,7 @@ test('reload while the card restarts after Save: Studio then knows the save land
   await startQuietWatch(page, SETTLED);
   await expect(page.getByText('Installed on card', { exact: true }), 'after the reload, Studio knows').toBeVisible({ timeout: 45_000 });
   const quiet = await stopQuietWatch(page);
-  await expect(page.getByTestId('pattern-install-on-card')).not.toHaveText(/Try saving again/);
+  await expect(page.getByTestId('pattern-install-on-card')).not.toHaveText(/Retry card save/);
   expect(await notTakenSeen(page)).toEqual([]);
   expect(quiet.gapMs, `longest wait with nothing on screen began at: ${quiet.gapText}`).toBeLessThan(QUIET_LIMIT_MS);
   expect(configWrites(practice.card), 'no second save').toHaveLength(1);
@@ -66,7 +66,7 @@ test('tab closed while the card restarts after Save, Studio reopened 30 s later:
   await startNotTakenWatch(again);
   try {
     await expect(again.getByText('Installed on card', { exact: true }), 'reopened Studio knows').toBeVisible({ timeout: 45_000 });
-    await expect(again.getByTestId('pattern-install-on-card')).not.toHaveText(/Try saving again/);
+    await expect(again.getByTestId('pattern-install-on-card')).not.toHaveText(/Retry card save/);
     expect(await notTakenSeen(again)).toEqual([]);
   } finally {
     console.log(`  reopened tab said: ${JSON.stringify((await wordsSeen(again)).map(w => `${(w.t / 1000).toFixed(1)}s ${w.text}`))}`);

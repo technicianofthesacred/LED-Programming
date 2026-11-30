@@ -126,11 +126,10 @@ test('four and twelve sections leave a usable pattern bank on desktop and fit a 
     });
     console.log(`patterns workspace ${count}@${width}x${height}`, JSON.stringify(dimensions));
     await lens.screenshot({ path: testInfo.outputPath(`patterns-${count}-${width}x${height}.png`) });
-    expect(dimensions.listHeight).toBeLessThanOrEqual(250);
-    if (count === 12) {
-      expect(dimensions.listScrollHeight).toBeGreaterThan(dimensions.listClientHeight);
-      expect(dimensions.listOverflow).toMatch(/auto|scroll/);
-    }
+    // The register shows every section at once: it never scrolls inside itself.
+    expect(dimensions.listScrollHeight).toBeLessThanOrEqual(dimensions.listClientHeight + 1);
+    expect(dimensions.listOverflow).toBe('visible');
+    await expect(lens.getByTestId(`section-target-patch-strip-${count}`)).toBeInViewport({ ratio: 0.99 });
     expect(dimensions.bankTop).toBeLessThanOrEqual(height - 300);
     expect(dimensions.bankCardTop).toBeLessThan(height - 210);
     expect(dimensions.bankCardsHeight).toBeGreaterThanOrEqual(300);
@@ -196,7 +195,9 @@ test('five sections fit without nested scrolling and the square bank shows more 
   await expectAllSectionsVisible();
   const listBox = (await sections.boundingBox())!;
   const previewBox = (await page.getByTestId('pattern-project-preview').boundingBox())!;
-  expect(Math.abs(listBox.y + listBox.height - previewBox.y - previewBox.height)).toBeLessThanOrEqual(2);
+  // The sections sit directly under the artwork they belong to.
+  expect(listBox.y).toBeGreaterThanOrEqual(previewBox.y + previewBox.height);
+  expect(Math.abs(listBox.x - previewBox.x)).toBeLessThanOrEqual(12);
   const firstCard = page.locator('.pm-cards .pmcard').first();
   const horizontal = page.getByRole('button', { name: 'Horizontal', exact: true });
   const square = page.getByRole('button', { name: 'Square', exact: true });

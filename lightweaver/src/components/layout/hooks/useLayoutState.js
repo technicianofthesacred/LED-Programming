@@ -20,6 +20,7 @@ import { useLayoutWire } from './useLayoutWire.js';
 import { useLayoutCanvasInteraction } from './useLayoutCanvasInteraction.js';
 import { useLayoutImport } from './useLayoutImport.js';
 import { useWiringCard } from '../modes/useWiringCard.js';
+import { createGpioColors } from '../shared/gpioColors.js';
 
 // Stable empty stand-ins so the derived selection views keep referential
 // identity across renders when the selection is a different kind.
@@ -211,6 +212,8 @@ export function useLayoutState() {
     return orderedStrips.filter(s => selected.has(s.id));
   }, [orderedStrips, selectedStripIds]);
 
+  const gpioColors = useMemo(() => createGpioColors(wiring, orderedStrips), [wiring, orderedStrips]);
+
   // ── Shared bundle passed to every concern hook ─────────────────────────────
   const ctx = {
     // reducer-owned state + dispatchers
@@ -242,7 +245,7 @@ export function useLayoutState() {
     // selection derived views
     selectedStripIds, selStripId, pathSel, pathSelName, stripSelectionName, selLayerId,
     selLayer, existingStrip,
-    orderedStrips,
+    orderedStrips, gpioColors,
     // shared refs + helpers
     svgRef, artworkRef, vpRef, stripListRef, stripsRef, pxPerMmRef,
     colorIdxRef, nextColor, scrollToStrip, rebuildStrip, makeStrip, stripGroupMember,
@@ -310,7 +313,7 @@ export function useLayoutState() {
     selLayer, existingStrip,
     selStripId, selLayerId, selectedStripIds,
     pathSel, pathSelName, stripSelectionName,
-    orderedStrips, selectedStrips,
+    orderedStrips, selectedStrips, gpioColors,
     totalLeds, starterLayoutActive, usbLedMaxPixels,
     createStarterPrimitive, clearStarterLayout,
     expandedStrips, setExpandedStrips,

@@ -1096,7 +1096,7 @@ test('a saved edit of the installed project can be installed on the same card', 
   await setRangeValue(page.getByTestId('look-brightness-slider'), '0.3');
   await page.getByTestId('stack-new').click();
   await page.getByTestId('look-name').fill('Aurora — steady 30%');
-  await expect(page.getByTestId('look-save-preset')).toHaveText('Save look');
+  await expect(page.getByTestId('look-save-preset')).toHaveText('Save look in project');
   await page.getByTestId('look-save-preset').click();
   await expect(page.getByTestId('look-save-status')).toContainText('Saved in project');
   await expect.poll(() => page.evaluate(() => {
@@ -1341,7 +1341,7 @@ test('a rejected Install preserves canonical Studio state and the current draft'
   await page.locator('.pm-cards .pmcard[data-pattern-id="plasma"]').click();
   await page.getByTitle('Install the current look on the card').click();
 
-  await expect(page.getByTitle('Install the current look on the card')).toHaveText(/Try saving again/);
+  await expect(page.getByTitle('Install the current look on the card')).toHaveText(/Retry card save/);
   await expect(page.getByTestId('pattern-preview-meta')).toContainText('Plasma');
   await page.waitForTimeout(650);
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('lw_autosave_v3') || '{}'));
@@ -1422,7 +1422,7 @@ for (const [label, capabilities] of [
       await expect.poll(() => cardWrites.at(-1)?.zones?.find(zone => zone.id === 'default-inner-circle'))
         .toEqual(expect.objectContaining({ patternId: 'warm-fade', speed: 1.75 }));
     } else {
-      await expect(page.getByTestId('pattern-install-on-card')).toHaveText('Try saving again');
+      await expect(page.getByTestId('pattern-install-on-card')).toHaveText('Retry card save');
       await expect(page.getByTestId('pattern-card-status')).toContainText('Update this card to play Warm Fade.');
       expect(cardWrites).toEqual([]);
     }
@@ -1502,7 +1502,7 @@ test('a duplicate encoder press is resolved before Patterns renders', async ({ p
 
   await expect(page.locator('.pm')).toBeVisible();
   await expect(page.getByTestId('hardware-configuration-warning')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Save to card', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Save project to card', exact: true })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Card tools' })).toBeEnabled();
 });
 
@@ -1758,7 +1758,7 @@ test('blank and checking Pattern tools cannot acquire a card page or mutate hard
     knownGoodProject: false, commandReady: false,
   });
 
-  await expect(page.getByRole('button', { name: 'Save to card', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Save project to card', exact: true })).toBeDisabled();
 
   await page.getByRole('button', { name: 'Open card page' }).click();
   // U2-build item 5: "Repair LED" is gone from Card tools — Recover lights
@@ -1784,12 +1784,16 @@ test('checking evidence keeps a pattern tap local with no late card-page acquisi
     }) as typeof window.open;
   });
   await gotoFreshPatterns(page);
-  await expect(page.getByRole('button', { name: 'Save to card', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Save project to card', exact: true })).toBeDisabled();
   await page.locator('.pm-cards .pmcard[data-pattern-id="ocean"]').click();
   await page.waitForTimeout(250);
   expect(await page.evaluate(() => (window as any).__checkingOpenCalls)).toHaveLength(0);
   await expect(page.getByTestId('pattern-preview-meta')).toContainText('Ocean');
-  await expect(page.getByRole('button', { name: 'Recover and verify card' })).toBeVisible();
+  // With no card known to Studio there is nothing to recover: the tap stays a
+  // Studio preview and raises no refusal (Adrian, 2026-11-30). A known card
+  // that is not ready still gets the refusal and its recovery action.
+  await expect(page.getByTestId('pattern-gate-notice')).toHaveCount(0);
+  await expect(page.getByTestId('physical-preview-status')).toContainText('Previewing in Studio');
 });
 
 test('Studio preview changes immediately while runtime application waits for the paired-card acknowledgement', async ({ page }) => {
@@ -1979,7 +1983,7 @@ test('production bridge transport does not replay queued selections across bridg
   });
   await page.reload({ waitUntil: 'domcontentloaded' });
   await issueRegisteredPatternAuthorization(page);
-  await expect(page.getByRole('button', { name: 'Save to card', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Save project to card', exact: true })).toBeEnabled();
   await expect(page.getByTestId('card-link-status')).toContainText('Connected');
 
   await page.evaluate(async () => {
@@ -2111,7 +2115,7 @@ test('a Ready pattern tap is never replayed when card readiness is lost before t
       },
     });
   });
-  await expect(page.getByRole('button', { name: 'Save to card', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Save project to card', exact: true })).toBeDisabled();
   await page.evaluate(() => {
     const popup = (window as any).__identityBridgePopup;
     const held = (window as any).__heldFirmwareInfo;
@@ -2158,7 +2162,7 @@ test('an always-on pattern tap sends once after bridge readiness without replayi
   });
   await page.reload({ waitUntil: 'domcontentloaded' });
   await issueRegisteredPatternAuthorization(page);
-  await expect(page.getByRole('button', { name: 'Save to card', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Save project to card', exact: true })).toBeEnabled();
 
   await page.locator('.pm-cards .pmcard[data-pattern-id="ocean"]').click();
   await page.evaluate(() => {
@@ -2197,7 +2201,7 @@ test('leaving Patterns invalidates a pending bridge selection', async ({ page })
   });
   await page.reload({ waitUntil: 'domcontentloaded' });
   await issueRegisteredPatternAuthorization(page);
-  await expect(page.getByRole('button', { name: 'Save to card', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Save project to card', exact: true })).toBeEnabled();
   await useReadyBridgeTransport(page);
 
   await page.locator('.pm-cards .pmcard[data-pattern-id="ocean"]').click();
@@ -2272,7 +2276,7 @@ test('an older card bridge points to the single Flash recovery action', async ({
   await page.reload({ waitUntil: 'domcontentloaded' });
   await issueRegisteredPatternAuthorization(page);
   await useReadyBridgeTransport(page);
-  await expect(page.getByRole('button', { name: 'Save to card', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Save project to card', exact: true })).toBeEnabled();
 
   await page.locator('.pm-cards .pmcard[data-pattern-id="ocean"]').click();
   await page.evaluate(() => {
@@ -2349,7 +2353,7 @@ test('a legacy bridge lifecycle change blocks the next pattern before sending it
   });
   await page.reload({ waitUntil: 'domcontentloaded' });
   await issueRegisteredPatternAuthorization(page);
-  await expect(page.getByRole('button', { name: 'Save to card', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Save project to card', exact: true })).toBeEnabled();
   await expect(page.getByTestId('card-link-status')).toContainText('Connected');
 
   await page.evaluate(async () => {

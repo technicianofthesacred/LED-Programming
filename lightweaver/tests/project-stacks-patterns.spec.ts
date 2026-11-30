@@ -245,7 +245,7 @@ test('a stack already in the playlist offers Arrange instead of adding again', a
   await page.route(/^https?:\/\/(?:lightweaver\.local|192\.168\.|10\.)/, route => route.abort());
   await page.goto('/#screen=pattern', { waitUntil: 'domcontentloaded' });
   await editStack(page, 'Used stack');
-  await expect(page.getByTestId('look-save-preset')).toHaveText('Save changes');
+  await expect(page.getByTestId('look-save-preset')).toHaveText('Update look in project');
   await expect(page.getByTestId('stack-save-add')).toHaveCount(0);
   await page.getByTestId('stack-arrange-playlist').click();
   await expect(page).toHaveURL(/#screen=playlist/);
@@ -431,26 +431,28 @@ test('ten saved stack chips wrap and keep the open editor near the artwork', asy
   await page.getByRole('tab', { name: /Project stacks/ }).click();
   const chips = page.getByTestId('project-stack-card');
   await expect(chips).toHaveCount(10);
+  // Looks are cards that show the artwork in their colours, laid out in rows.
   const first = await chips.nth(0).boundingBox();
-  const fifth = await chips.nth(4).boundingBox();
-  expect(first && fifth && Math.abs(first.y - fifth.y) < 3 && fifth.x > first.x).toBe(true);
-  expect(first!.width).toBeLessThanOrEqual(152);
-  expect(first!.height).toBeLessThanOrEqual(112);
-  expect((await chips.first().locator('.project-stack-thumbnail').first().boundingBox())?.height).toBeGreaterThanOrEqual(22);
+  const second = await chips.nth(1).boundingBox();
+  expect(first && second && Math.abs(first.y - second.y) < 3 && second.x > first.x).toBe(true);
+  expect((await chips.first().locator('.look-artwork').boundingBox())?.height).toBeGreaterThanOrEqual(60);
+  await expect(chips.first().locator('.project-stack-thumbnail')).toHaveCount(2);
   await chips.first().getByRole('button', { name: /^Edit / }).click();
   const editor = page.getByTestId('stack-save-bar');
   await expect(editor).toBeVisible();
   const canvas = await page.getByTestId('pattern-piece-preview').boundingBox();
   const editorBox = await editor.boundingBox();
   const savedLook = await chips.first().boundingBox();
-  expect(canvas && editorBox && savedLook && canvas.y + canvas.height <= editorBox.y
+  // The open editor sits beside the artwork and above the looks it belongs to.
+  expect(canvas && editorBox && savedLook && editorBox.x + editorBox.width <= canvas.x
     && editorBox.y + editorBox.height <= savedLook.y).toBe(true);
+  await expect(editor).toBeInViewport();
   await page.setViewportSize({ width: 390, height: 844 });
   const phoneFirst = await chips.nth(0).boundingBox();
   const phoneSecond = await chips.nth(1).boundingBox();
   const phoneThird = await chips.nth(2).boundingBox();
   expect(phoneFirst && phoneSecond && phoneThird && Math.abs(phoneFirst.y - phoneSecond.y) < 3 && phoneSecond.x > phoneFirst.x && phoneThird.y > phoneFirst.y).toBe(true);
-  expect(phoneFirst!.width).toBeLessThanOrEqual(152);
+  expect(phoneFirst!.width).toBeLessThanOrEqual(190);
   expect(await chips.first().locator('.project-stack-card-actions').evaluate(row =>
     [...row.children].every(control => control.scrollWidth <= control.clientWidth + 1))).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(2);
@@ -564,5 +566,5 @@ test('returning a setting to its saved value clears dirty state with a canonical
   await expect(hue).toHaveValue('72');
   const status = page.getByTestId('look-save-status');
   await expect(status).toBeVisible();
-  await expect(status).toHaveText('Saved');
+  await expect(status).toHaveText('Saved in project');
 });

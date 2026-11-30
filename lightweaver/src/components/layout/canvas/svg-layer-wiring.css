@@ -1,11 +1,11 @@
 .la-svg-jumper {
-  stroke: var(--text-muted, var(--text-hi));
+  stroke: var(--gpio-tint, var(--text-hi));
   stroke-width: .8px;
   opacity: .23;
 }
 .la-svg-jumper.is-selected { opacity: .4; }
 .la-svg-wire-port {
-  color: var(--text-dim, var(--text-hi));
+  color: var(--gpio-tint, var(--text-hi));
   cursor: pointer;
   pointer-events: bounding-box;
 }
