@@ -30,12 +30,16 @@ import { LookDesignerTouch, useLookDesignerClock } from './LookDesignerTouch.jsx
 import { SvgJumperLines, SvgWirePorts } from './SvgLayerWiringOverlay.jsx';
 import { useLookDesigner } from './lookDesignerStore.js';
 import { frameByStrip } from '../../../lib/lookEngine/index.js';
+import { LedStyleStrip, readLedStyle } from './LedStyles.jsx';
 import './symmetry-offer.css';
 import '../symmetry-by-eye.css';
 
 // Under a placed look, an LED outside the frame (or between bands) is dark:
 // a plain grey dot, not the strip's own warm colour, which would read as lit.
 const PLACED_DARK_LED = 'oklch(46% 0.008 75)';
+
+// How long the run along a strip stays mounted after a pattern lands on it.
+const LANDED_RUN_MS = 700;
 
 // "Left side" -> "the left side"; "Side 1" -> "side 1".
 const sideNoun = label => `${/^side\b/i.test(label) ? '' : 'the '}${label.charAt(0).toLowerCase()}${label.slice(1)}`;
@@ -106,7 +110,7 @@ function SymmetryFocusCard({ fold, fits, dealt = false, moved, onDone, onPulse, 
 
 export function LayoutCanvas({
   refs,
-  strips, layers, hidden, gpioColors, sectionFamilies = [],
+  strips, layers, hidden, gpioColors, sectionFamilies = [], stripTints = null,
   starterGhost = null,
   viewBox, computedViewBox, vbScale, svgText, artworkHTML, totalLeds,
   selection,
@@ -128,14 +132,31 @@ export function LayoutCanvas({
   const symmetry = layoutSymmetry || null;
   const mirrorFocusId = useMirrorEchoFocus();
   const sidePlaces = useMemo(() => symmetryStripPlaces(symmetry), [symmetry]);
-  const schematicColors = useMemo(() => new Map(
+  // Wire arrows keep the plain GPIO colour; everything else at rest takes the
+  // panel's tint (layer colour in Arrange, alternating GPIO tone in Wiring).
+  const gpioStripColors = useMemo(() => new Map(
     strips.map(strip => [strip.id, schematicStripColor(strip, gpioColors)]),
   ), [strips, gpioColors]);
+  const schematicColors = useMemo(() => {
+    if (!(stripTints instanceof Map)) return gpioStripColors;
+    return new Map(strips.map(strip => [strip.id, stripTints.get(strip.id) || gpioStripColors.get(strip.id)]));
+  }, [strips, gpioStripColors, stripTints]);
   const axisLine = useMemo(() => symmetryAxisLine(symmetry, strips.filter(strip => !hidden[strip.id])), [symmetry, strips, hidden]);
   const {
     effectiveShowLight: lightShown, effectiveGlowMode, glowStdDev, directedGlow,
     showHeat, showLeds: ledsShown, layoutPatternFrame: patternFrame, layoutPreviewError, retryLayoutPreview, stripSamples, stripArrows,
+    patternDrop = null, patternLanded = null,
   } = lightPreview;
+  // A pattern that just landed shows for LANDED_RUN_MS, then its token is spent.
+  const [spentLandToken, setSpentLandToken] = useState(null);
+  const landedToken = patternLanded?.token ?? null;
+  useEffect(() => {
+    if (landedToken == null) return undefined;
+    const timer = window.setTimeout(() => setSpentLandToken(landedToken), LANDED_RUN_MS);
+    return () => window.clearTimeout(timer);
+  }, [landedToken]);
+  const landedNow = patternLanded && patternLanded.token !== spentLandToken ? patternLanded : null;
+  const dropHoverIds = useMemo(() => new Set(patternDrop?.hoverStripIds || []), [patternDrop]);
   // A placed look being tried on the artwork takes over the LED colours: each
   // dot shows the colour under it in the frame (lib/placedLook.js).
   const placedLook = usePlacedLookPreview();
@@ -164,7 +185,10 @@ export function LayoutCanvas({
     firstLedPicker, onFirstLedPick,
     kaleidoscopeEditor, onKaleidoscopeLedPick, onKaleidoscopeSelectPoint,
   } = wire;
+  // A trial switch between three ways of drawing the pixels (LedStyles.jsx).
+  const [ledStyle] = useState(readLedStyle);
   function restingColor(stripId, ledIndex) {
+    if (stripTints instanceof Map && stripTints.has(stripId)) return stripTints.get(stripId);
     const routes = gpioColors.stripColors.get(stripId);
     if (routes?.length > 1) {
       const route = routes.find(({ runs }) => runs.some(({ source }) =>
@@ -257,14 +281,21 @@ export function LayoutCanvas({
   const selectedBloomRadius = Math.max(vbScale * 3.1, annotationScale * 4.5);
   const selectedLedOutlines = useMemo(() => {
     if (!showLedDots || !selectedStripIdSet.size) return [];
-    const radius = selectedDotRadius + annotationScale * 1.1;
-    const arc = `a ${radius} ${radius} 0 1 0 ${radius * 2} 0 a ${radius} ${radius} 0 1 0 ${-radius * 2} 0 Z`;
+    const widest = selectedDotRadius + annotationScale * 1.1;
     return strips
       .filter(strip => selectedStripIdSet.has(strip.id) && !hidden[strip.id] && strip.pixels.length > 0)
-      .map(strip => ({
-        id: strip.id,
-        path: strip.pixels.map(pixel => `M ${pixel.x - radius} ${pixel.y} ${arc}`).join(' '),
-      }));
+      .map(strip => {
+        // Each ring stays inside its own pixel's share of the strip, so
+        // neighbours never touch and every pixel can be counted.
+        const [first, second] = strip.pixels;
+        const pitch = second ? Math.hypot(second.x - first.x, second.y - first.y) : Infinity;
+        const radius = Math.max(annotationScale * 2.6, Math.min(widest, pitch * 0.36));
+        const arc = `a ${radius} ${radius} 0 1 0 ${radius * 2} 0 a ${radius} ${radius} 0 1 0 ${-radius * 2} 0 Z`;
+        return {
+          id: strip.id,
+          path: strip.pixels.map(pixel => `M ${pixel.x - radius} ${pixel.y} ${arc}`).join(' '),
+        };
+      });
   }, [showLedDots, selectedStripIdSet, selectedDotRadius, annotationScale, strips, hidden]);
   // The path is the drag/select target behind the LED dots. Keep its corridor
   // usable in screen pixels when the camera is zoomed far out; artwork geometry
@@ -631,9 +662,9 @@ export function LayoutCanvas({
                   return (
                     <circle key={`${s.id}-${i}`}
                             cx={pt.x} cy={pt.y}
-                            r={vbScale * 22}
+                            r={vbScale * 17}
                             fill={lightColor}
-                            opacity={0.28}/>
+                            opacity={0.13}/>
                   );
                 }))}
               </g>
@@ -729,6 +760,17 @@ export function LayoutCanvas({
                         pointerEvents="none"
                         opacity={isHid ? 0.25 : isMoving ? 0.95 : isSel ? 0.95 : 0.85}
                         style={{ filter: isSel && !isEditingGesture ? `drop-shadow(0 0 3px ${stripColor})` : 'none' }}/>
+                  {!isHid && dropHoverIds.has(s.id) && (
+                    <path className="lw-pattern-drop-halo" data-testid={`pattern-drop-halo-${s.id}`}
+                          d={s.pathData} fill="none" strokeWidth={annotationScale * 7}
+                          strokeLinecap="round" strokeLinejoin="round" pointerEvents="none"/>
+                  )}
+                  {!isHid && landedNow?.stripIds.includes(s.id) && (
+                    <path key={`${landedNow.token}:${s.id}`} className="lw-pattern-landed" data-testid={`pattern-landed-${s.id}`}
+                          d={s.pathData} fill="none" strokeWidth={annotationScale * 5}
+                          strokeLinecap="round" strokeLinejoin="round" pathLength="1" strokeDasharray="0.22 1"
+                          pointerEvents="none" aria-hidden="true"/>
+                  )}
                   {!isHid && mode === 'draw' && sidePlaces.has(s.id) && (
                     <path
                       data-testid={`side-band-${s.id}`}
@@ -878,7 +920,7 @@ export function LayoutCanvas({
             {/* ── LED dots — dim hardware at rest, bright only when pattern is lit ── */}
             {showLedDots && strips.filter(s => !hidden[s.id]).map(s => (
               effectiveGlowMode === 'dots' ? (
-                <g key={s.id + '-dots'} style={{ pointerEvents: firstLedPicker?.stripId === s.id || kaleidoscopeEditor?.stripId === s.id ? 'all' : 'none' }}>
+                <g key={s.id + '-dots'} opacity={ledStyle ? 0 : undefined} style={{ pointerEvents: firstLedPicker?.stripId === s.id || kaleidoscopeEditor?.stripId === s.id ? 'all' : 'none' }}>
                   {s.pixels.map((px, i) => {
                     const ledFrame = layoutPatternFrame.get(s.id)?.leds?.[i];
                     const selected = selectedStripIdSet.has(s.id);
@@ -915,7 +957,8 @@ export function LayoutCanvas({
                   })}
                 </g>
               ) : (
-                <g key={s.id + '-dots'} filter="url(#lw-led-bloom)" style={{ pointerEvents: firstLedPicker?.stripId === s.id || kaleidoscopeEditor?.stripId === s.id ? 'all' : 'none' }}>
+                <g key={s.id + '-dots'} opacity={ledStyle ? 0 : undefined}>
+                <g filter="url(#lw-led-bloom)" style={{ pointerEvents: firstLedPicker?.stripId === s.id || kaleidoscopeEditor?.stripId === s.id ? 'all' : 'none' }}>
                   {s.pixels.map((px, i) => {
                     const ledFrame = layoutPatternFrame.get(s.id)?.leds?.[i];
                     const selected = selectedStripIdSet.has(s.id);
@@ -935,7 +978,7 @@ export function LayoutCanvas({
                          else onKaleidoscopeLedPick(s.id, i);
                        }}>
                       <circle cx={px.x} cy={px.y}
-                              r={selected ? selectedBloomRadius : Math.max(vbScale * 2.2, annotationScale * 4)}
+                              r={Math.max(vbScale * 2.2, annotationScale * 4)}
                               fill={ledColor}
                               opacity={Math.max(coreOpacity * (effectiveGlowMode === 'outward' ? 0.58 : 0.74), restOpacity)}/>
                       {(firstLedPicker?.stripId === s.id || (kaleidoscopeEditor?.stripId === s.id && kaleidoscopeEditor.mode === 'pick')) && <circle cx={px.x} cy={px.y} r={vbScale * 20}
@@ -944,15 +987,36 @@ export function LayoutCanvas({
                     );
                   })}
                 </g>
+                {/* Layout is where pixels are placed and counted: with the light
+                    on, every pixel keeps a crisp centre over its glow. */}
+                {effectiveShowLight && <g style={{ pointerEvents: 'none' }} data-testid={`strip-led-cores-${s.id}`}>
+                  {s.pixels.map((px, i) => (
+                    <circle key={i} cx={px.x} cy={px.y} r={annotationScale * 2.4}
+                            fill={ledCssColor(layoutPatternFrame.get(s.id)?.leds?.[i], litActive ? PLACED_DARK_LED : (s.color || 'oklch(58% 0.04 70)'))}
+                            stroke="oklch(16% 0.02 235 / 0.85)" strokeWidth={annotationScale * 0.7}/>
+                  ))}
+                </g>}
+                </g>
               )
+            ))}
+
+            {ledStyle && showLedDots && strips.filter(s => !hidden[s.id]).map(s => (
+              <LedStyleStrip key={s.id + '-style'} style={ledStyle} pixels={s.pixels} scale={annotationScale}
+                             tint={restingColor(s.id, 0)} selected={selectedStripIdSet.has(s.id)}
+                             colours={s.pixels.map((_, i) => {
+                               if (!effectiveShowLight) return null;
+                               const css = ledCssColor(layoutPatternFrame.get(s.id)?.leds?.[i], '');
+                               return css || null;
+                             })}/>
             ))}
 
             {/* A separate layer keeps the selection visible through bloom and changing LED colors. */}
             {selectedLedOutlines.map(({ id, path }) => (
               <g key={id} className="lw-selected-leds" data-testid={`selected-leds-${id}`}
                  fill="none" pointerEvents="none" aria-hidden="true">
-                <path d={path} stroke="var(--bg-canvas)" strokeWidth={annotationScale * 3.2}/>
-                <path d={path} stroke="var(--text-hi)" strokeWidth={annotationScale * 1.6}/>
+                <path d={path} stroke="var(--bg-canvas)" strokeWidth={annotationScale * 2.8}/>
+                {/* The selection colour used everywhere else on this canvas, not white. */}
+                <path d={path} stroke="var(--accent-hi)" strokeWidth={annotationScale * 1.3}/>
               </g>
             ))}
 
@@ -1133,6 +1197,7 @@ export function LayoutCanvas({
               return (
                 <g key={s.id + '-callout'} className="lw-strip-callout"
                    data-testid={`strip-callout-${s.id}`}
+                   data-strip-callout={s.id}
                    data-selected={s.id === selStripId || undefined}
                    aria-label={label}
                    style={{ pointerEvents: canDragStrip ? 'all' : 'none', cursor: movingStripIds.includes(s.id) ? 'grabbing' : 'grab', userSelect: 'none' }}
@@ -1161,8 +1226,8 @@ export function LayoutCanvas({
                   <g className="lw-strip-dot" data-testid={place ? `flow-mark-${s.id}` : `strip-dot-${s.id}`}
                      data-flow-position={place ? place.position : undefined}
                      transform={`translate(${dot.x} ${dot.y}) scale(${annotationScale})`}>
-                    <circle r="7.5" fill="oklch(0.18 0.02 220 / 0.88)" stroke={tint} strokeWidth={s.id === selStripId ? 1.6 : 1}/>
-                    <text textAnchor="middle" dominantBaseline="central" fontSize="9.5" fontFamily="var(--font-mono, monospace)"
+                    <circle r="9" fill="oklch(0.18 0.02 220 / 0.92)" stroke={tint} strokeWidth={s.id === selStripId ? 1.6 : 1}/>
+                    <text textAnchor="middle" dominantBaseline="central" fontSize="12" fontWeight="600" fontFamily="var(--font-mono, monospace)"
                           fill={tint} style={{ userSelect: 'none' }}>{number}</text>
                   </g>
                 </g>
@@ -1205,7 +1270,7 @@ export function LayoutCanvas({
                 <g key={s.id + '-arrow'} style={{ pointerEvents: 'none' }} opacity={isSel ? 1 : 0.55}>
                   <polygon
                     points={`${arrow.tip.x},${arrow.tip.y} ${arrow.left.x},${arrow.left.y} ${arrow.right.x},${arrow.right.y}`}
-                    fill={schematicColors.get(s.id)} opacity={0.9}/>
+                    fill={gpioStripColors.get(s.id)} opacity={0.9}/>
                   <circle cx={arrow.start.x} cy={arrow.start.y} r={vbScale * 4} fill="oklch(0.745 0.095 150)" opacity={0.9}/>
                 </g>
               );

@@ -5,6 +5,7 @@ import { compileWiring } from '../src/lib/wiringCompiler.js';
 import { cardProjectFingerprint } from '../src/lib/cardProjectResolver.js';
 import { makeDefaultWiring } from '../src/lib/wiringModel.js';
 
+
 // The section row on Patterns (sections-effortless plan, change 2): each chip
 // carries its section's pattern name, a differing card layout stays visible,
 // and a piece with one section gets a word link to Layout.

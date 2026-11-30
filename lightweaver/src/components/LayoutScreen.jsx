@@ -1,10 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import './layout/layout-workspace.css';
 import { TbIcon } from './layout/shared/InspectorPrimitives.jsx';
-import { GLOW_MODES, svgPt, sampleStripPixels } from '../lib/layoutGeometry.js';
+import { svgPt, sampleStripPixels } from '../lib/layoutGeometry.js';
 import { createPrimitiveStripDefinition } from '../lib/layoutPrimitives.js';
 import { scaleStripGeometry } from '../lib/stripScale.js';
 import { LayoutCanvas } from './layout/canvas/LayoutCanvas.jsx';
+import { LayersPanel, LayersLockIcon } from './layout/layers/LayersPanel.jsx';
+import { useGroupings } from './layout/hooks/useGroupings.js';
+import { activeGrouping } from '../lib/groupings.js';
+import { arrangeTints, wiringTints } from './layout/layers/layerTints.js';
 import { WireHoverDescription } from './layout/shared/WireHoverDescription.jsx';
 import { DrawModePanel } from './layout/modes/DrawModePanel.jsx';
 import { WirePlanTools } from './layout/modes/WirePlanTools.jsx';
@@ -33,6 +37,46 @@ import { DEFAULT_STANDALONE_LED } from '../lib/standaloneController.js';
 import { isLayoutSpecsRoute } from '../lib/studioRoute.js';
 import { takeLedTotal } from '../lib/ledCountHandoff.js';
 import { displayStripName } from '../lib/stripLabels.js';
+
+// Wiring and Arrange are two modes of the Layers panel. The mode and the wiring
+// lock are remembered per project; the switch that picks them lives here, in the
+// side column's top row.
+const projectKey = projectId => String(projectId || 'default');
+const modeKey = projectId => `lw_layout_mode:${projectKey(projectId)}`;
+const lockKey = projectId => `lw_layout_wiring_locked:${projectKey(projectId)}`;
+function readMode(projectId) {
+  try {
+    const value = window.localStorage.getItem(modeKey(projectId));
+    return value === 'wiring' || value === 'arrange' ? value : null;
+  } catch { return null; }
+}
+function readLocked(projectId) {
+  try { return window.localStorage.getItem(lockKey(projectId)) === '1'; } catch { return false; }
+}
+function writeMode(projectId, mode) {
+  try { window.localStorage.setItem(modeKey(projectId), mode); } catch { /* Kept in memory for this visit. */ }
+}
+function writeLocked(projectId, locked) {
+  try { if (locked) window.localStorage.setItem(lockKey(projectId), '1'); else window.localStorage.removeItem(lockKey(projectId)); } catch { /* Kept in memory for this visit. */ }
+}
+
+const PHONE_QUERY = '(max-width: 600px)';
+function usePhoneWidth() {
+  const [phone, setPhone] = useState(() => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(PHONE_QUERY).matches);
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return undefined;
+    const query = window.matchMedia(PHONE_QUERY);
+    const onChange = event => setPhone(event.matches);
+    setPhone(query.matches);
+    if (query.addEventListener) query.addEventListener('change', onChange);
+    else query.addListener(onChange);
+    return () => {
+      if (query.removeEventListener) query.removeEventListener('change', onChange);
+      else query.removeListener(onChange);
+    };
+  }, []);
+  return phone;
+}
 
 function SelectedStripSpecs({ strip, sectionFamilies, wiring, pxPerMm, ledType }) {
   if (!strip) return (
@@ -89,6 +133,7 @@ function SelectedStripSpecs({ strip, sectionFamilies, wiring, pxPerMm, ledType }
 
 export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnectionCenter }) {
   const state = useLayoutState();
+  const phone = usePhoneWidth();
   const setupRoute = new URLSearchParams(window.location.hash.slice(1));
   const installerSetup = setupRoute.get('installer') === '1';
   const showInstallerSheet = installerSetup && setupRoute.get('sheet') === '1';
@@ -117,6 +162,22 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
     }, 600);
     return () => clearTimeout(timer);
   }, [handoffSave, state]);
+  // The inspector owns the pin, count, flip and split handlers; the Layers panel calls them through this.
+  const wiringActionsRef = useRef(null);
+  // The side column reads two ways: Layers (strips in folders, per grouping)
+  // and Details (the full inspector). It opens on whichever the owner last
+  // used in this browser, and on Details until they have chosen.
+  const [sideTab, setSideTabState] = useState(() => {
+    try { return window.localStorage.getItem('lw_layout_side_tab') === 'layers' ? 'layers' : 'details'; } catch { return 'details'; }
+  });
+  const setSideTab = next => {
+    setSideTabState(next);
+    try { window.localStorage.setItem('lw_layout_side_tab', next); } catch { /* Optional. */ }
+  };
+  // A pattern swatch being dragged (hover halo on the canvas) and one that just
+  // landed (the run along the strips). LayersPanel writes both, LayoutCanvas draws them.
+  const [patternDrop, setPatternDrop] = useState(null);
+  const [patternLanded, setPatternLanded] = useState(null);
   const [shapesOpen, setShapesOpen] = useState(false);
   const [previewToolsOpen, setPreviewToolsOpen] = useState(false);
   const previewTrigger = useRef(null);
@@ -233,9 +294,7 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
     chopStripAtEvent,
     // canvas + preview
     showLight, toggleShowLight, previewPlaying, togglePreviewPlaying, showLeds, setShowLeds,
-    glowMode, setGlowMode, directedGlow, setDirectedGlow,
-    showHeat, setShowHeat, lightMenuOpen, setLightMenuOpen,
-    enableLightPreview, effectiveGlowMode, effectiveShowLight, glowStdDev,
+    effectiveShowLight, glowStdDev,
     drawMode, setDrawMode, waypoints, ghostPt, setGhostPt,
     ghostD,
     zoom, zoomByFactor, isPanning, spaceRef, resetView,
@@ -257,6 +316,22 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
     standaloneController?.led?.type,
     DEFAULT_STANDALONE_LED.type,
   );
+
+  // Mode and lock, per project. Until a mode is chosen: Wiring for a project with
+  // nothing arranged yet and wiring still open, Arrange otherwise.
+  const [groupings] = useGroupings(projectId, strips);
+  const hasLayers = activeGrouping(groupings).layers.length > 0;
+  const [modeStore, setModeStore] = useState(() => ({ key: projectKey(projectId), mode: readMode(projectId), locked: readLocked(projectId) }));
+  const modeNow = modeStore.key === projectKey(projectId)
+    ? modeStore
+    : { key: projectKey(projectId), mode: readMode(projectId), locked: readLocked(projectId) };
+  const wiringLocked = modeNow.locked;
+  const layersMode = modeNow.mode ?? (!hasLayers && !wiringLocked ? 'wiring' : 'arrange');
+  const changeLayersMode = (nextMode, nextLocked = wiringLocked) => {
+    writeMode(projectId, nextMode);
+    writeLocked(projectId, nextLocked);
+    setModeStore({ key: projectKey(projectId), mode: nextMode, locked: nextLocked });
+  };
 
   const beginFirstLedPicker = stripId => {
     selectStrip(stripId);
@@ -428,17 +503,40 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
   }, [starterGhostVisible, starterPreview, viewBox, state.density, state.pxPerMm]);
 
   const starterStripsSuppressed = state.starterLayoutActive && mode === 'draw';
+  // Anything that needs the inspector's own controls shows Details while it lasts.
+  const layersAvailable = !installerSetup && !state.starterLayoutActive && strips.length > 0;
+  const detailsNeeded = shapesOpen || drawMode || Boolean(state.pendingDraw) || Boolean(firstLedPicker)
+    || Boolean(kaleidoscopeEditor) || pathSel.length > 0 || Boolean(selLayer && !existingStrip);
+  const wantsLayers = sideTab === 'layers';
+  const showLayers = layersAvailable && wantsLayers && !detailsNeeded;
+  const detailsPressed = !specsOpen && !showLayers;
+  const chooseLayersMode = nextMode => {
+    setShapesOpen(false);
+    setSpecsOpen(false);
+    setSideTab('layers');
+    changeLayersMode(nextMode);
+  };
+  const navEmpty = !phone && !installerSetup && !showRefreshWarning;
+  // Colour on the artwork follows the panel that is showing: layer colours in
+  // Arrange, alternating GPIO tones in Wiring. Nothing else shows tints.
+  const tintsActive = showLayers && !specsOpen;
+  const stripTints = useMemo(() => {
+    if (!tintsActive) return null;
+    if (layersMode === 'wiring') return wiringTints(state.gpioColors);
+    return arrangeTints(activeGrouping(groupings), strips, state.gpioColors).stripTints;
+  }, [tintsActive, layersMode, state.gpioColors, groupings, strips]);
   const canvasStrips = starterStripsSuppressed ? [] : strips;
   const canvasProps = {
     refs: { svgRef, artworkRef, vpRef, spaceRef, stripDragSuppressClickRef },
-    strips: canvasStrips, layers, hidden, gpioColors: state.gpioColors,
+    strips: canvasStrips, layers, hidden, gpioColors: state.gpioColors, stripTints,
     sectionFamilies: state.sectionFamilies,
     starterGhost,
     viewBox, computedViewBox, vbScale, svgText, artworkHTML, totalLeds: starterStripsSuppressed ? 0 : totalLeds,
     selection: { selStripId, selectedStripIds, selLayer, pathSel, selectedPathDecorations, existingStrip },
     lightPreview: {
-      effectiveShowLight, effectiveGlowMode, glowStdDev, directedGlow,
-      showHeat, showLeds, layoutPatternFrame, layoutPreviewError, retryLayoutPreview, stripSamples, stripArrows,
+      effectiveShowLight, effectiveGlowMode: state.effectiveGlowMode === 'dots' ? 'dots' : 'center', glowStdDev: 1.6, directedGlow: false,
+      showHeat: false, showLeds, layoutPatternFrame, layoutPreviewError, retryLayoutPreview, stripSamples, stripArrows,
+      patternDrop, patternLanded,
     },
     wire: {
       wireOverlayMode, visibleWirePathCanvasSegments, wireRouteJumps, wireCutMarkers,
@@ -487,9 +585,114 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
     },
   };
 
+  const Icon = {
+    details: <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h12M2 8h12M2 12h12"/><circle cx="10.500" cy="4" r="1.500"/><circle cx="5.500" cy="8" r="1.500"/><circle cx="9" cy="12" r="1.500"/></svg>,
+    specs: <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.500 1.500h6l3 3v10h-9zM9.500 1.500v3h3M5.500 8h5M5.500 10.500h5M5.500 13h3"/></svg>,
+    save: <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.500 9.500h-2v5h9v-5h-2M8 1.500v8M5.500 7 8 9.500 10.500 7"/></svg>,
+  };
+  const SPECS_TIP = 'Specs: pin map, power, chipset, build sheet and card tests';
+  const SAVE_TIP = 'Save to card: check the lights and install this project on the connected card';
+  // On a phone the actions keep their words; on desktop they are icon buttons in the toolbar.
+  const renderSideActions = iconOnly => (
+    <>
+        <button
+          ref={specsButtonRef}
+          type="button"
+          className={`btn la-specs-trigger${iconOnly ? ' la-icon-btn' : ''}${specsOpen ? ' is-active' : ''}${specsAttention ? ' needs-attention' : ''}`}
+          data-testid="layout-specs-trigger"
+          aria-expanded={specsOpen}
+          aria-controls="layout-specs-panel"
+          aria-label={specsAttention ? 'Specs, attention needed' : 'Specs'}
+          title={iconOnly
+            ? (specsAttention ? `${SPECS_TIP}. A spec needs attention.` : SPECS_TIP)
+            : (specsAttention ? 'Open wiring, hardware, and build specs. A spec needs attention.' : 'Open wiring, hardware, and build specs.')}
+          onClick={() => { setShapesOpen(false); setSpecsOpen(open => !open); }}
+        >
+          {iconOnly ? Icon.specs : 'Specs'}
+          {specsAttention && <span className="la-specs-attention" aria-hidden="true"/>}
+        </button>
+        <button
+          type="button"
+          className={`btn primary${iconOnly ? ' la-icon-btn' : ''}`}
+          data-testid="layout-check-and-install"
+          aria-describedby={showRefreshWarning ? 'layout-refresh-warning' : undefined}
+          aria-label={iconOnly ? 'Save to card' : undefined}
+          title={iconOnly ? SAVE_TIP : 'Check the lights and install this project on the connected card.'}
+          data-tooltip={iconOnly ? SAVE_TIP : 'Check the lights and install this project on the connected card.'}
+          onClick={() => openCardFlow('install-project', { startProjectInstall: true, installerSetup })}
+        >
+          {iconOnly ? Icon.save : 'Save to card'}
+        </button>
+        {!installerSetup && layoutChangeKind && (
+          <details className="la-change-help" data-testid="layout-change-help">
+            <summary
+              aria-label="Installation info"
+              title="Installation info"
+              data-testid="layout-change-help-toggle"
+            >
+              <span aria-hidden="true">i</span>
+            </summary>
+            <div className="la-change-help-popover">
+              <p className="la-change-kind" data-testid="layout-change-kind">
+                {layoutChangeKind === 'hardware'
+                  ? 'The card keeps the previous setup while you test the lights.'
+                  : 'This is a length-only change — the card saves it and restarts on its own, no light test needed.'}
+              </p>
+            </div>
+          </details>
+        )}
+    </>
+  );
+
+  const openDetails = () => { setSpecsOpen(false); setSideTab('details'); };
+  const sideSwitch = layersAvailable && (
+    <div className="la-side-switch" role="group" aria-label="Side panel view">
+      <button type="button" data-testid="mode-wiring" aria-pressed={showLayers && !specsOpen && layersMode === 'wiring'}
+              title="Pins, wire order, direction and pixel counts" onClick={() => chooseLayersMode('wiring')}>
+        Wiring
+        {wiringLocked && <span className="lyr-mode-lock" role="img" aria-label="Locked" title="Wiring is locked">{LayersLockIcon}</span>}
+      </button>
+      <button type="button" data-testid="mode-arrange" data-testid-alt="layout-tab-layers" aria-pressed={showLayers && !specsOpen && layersMode === 'arrange'}
+              title="Layers, arrangements and patterns" onClick={() => chooseLayersMode('arrange')}>Arrange</button>
+      {phone && <button type="button" data-testid="layout-tab-details" aria-pressed={detailsPressed}
+              title="The full inspector" onClick={openDetails}>Advanced</button>}
+      <button type="button" className="la-side-switch-hidden" data-testid="layout-tab-layers" tabIndex={-1} aria-hidden="true"
+              onClick={() => chooseLayersMode(layersMode)}>Layers</button>
+    </div>
+  );
+
+  // The side panel's width, dragged from its left edge like an Illustrator dock.
+  const [sideWidth, setSideWidth] = useState(() => {
+    try { const v = Number(window.localStorage.getItem('lw_layout_side_w')); return v >= 280 && v <= 720 ? v : 0; } catch { return 0; }
+  });
+  const saveSideWidth = value => {
+    setSideWidth(value);
+    try { value ? window.localStorage.setItem('lw_layout_side_w', String(value)) : window.localStorage.removeItem('lw_layout_side_w'); } catch { /* Kept for this visit. */ }
+  };
+  const startSideResize = event => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    const handle = event.currentTarget;
+    const right = handle.parentElement.getBoundingClientRect().right;
+    const limit = Math.max(280, Math.min(720, window.innerWidth - 360));
+    handle.setPointerCapture?.(event.pointerId);
+    let latest = 0;
+    const move = e => { latest = Math.round(Math.max(280, Math.min(limit, right - e.clientX))); setSideWidth(latest); };
+    const up = () => {
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', up);
+      handle.removeEventListener('pointercancel', up);
+      if (latest) saveSideWidth(latest);
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', up);
+    handle.addEventListener('pointercancel', up);
+  };
+
   return (
     <div className="screen">
-      <div className={`la mode-${mode}${installerSetup ? ' installer-setup' : ''}${inspectorCollapsed ? ' inspector-collapsed' : ''}${specsOpen ? ' specs-open' : ''}`}>
+      <div className={`la mode-${mode}${installerSetup ? ' installer-setup' : ''}${inspectorCollapsed ? ' inspector-collapsed' : ''}${specsOpen ? ' specs-open' : ''}`}
+           style={!phone && sideWidth ? { '--la-side-w': `${sideWidth}px` } : undefined}>
 
         <input ref={fileRef} type="file" accept=".svg" hidden onChange={handleFile}/>
 
@@ -497,7 +700,6 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
           if (event.key !== 'Escape' || !previewToolsOpen) return;
           event.stopPropagation();
           setPreviewToolsOpen(false);
-          setLightMenuOpen(false);
           previewTrigger.current?.focus();
         }}>
           <div className="tb-group la-create-tools" role="group" aria-label="Create layout">
@@ -535,7 +737,6 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
                     }}>
               Shapes
             </button>
-            {__LIGHTWEAVER_BUILD_TARGET__ !== 'card-local' && <a className="tb-btn" href="#screen=mapper" title="Open the standalone path Mapper">Mapper</a>}
           </div>
           <div className="la-view-tools">
             <div className="tb-group" role="group" aria-label="Edit history">
@@ -563,12 +764,11 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
                   aria-expanded={previewToolsOpen} aria-controls="layout-preview-tools"
                   onClick={() => {
                     setPreviewToolsOpen(v => !v);
-                    setLightMenuOpen(false);
                   }}>
             Preview
           </button>
           {previewToolsOpen && <div className="la-preview-backdrop" aria-hidden="true"
-            onClick={() => { setPreviewToolsOpen(false); setLightMenuOpen(false); }}/>}
+            onClick={() => setPreviewToolsOpen(false)}/>}
           <div className={`la-preview-tools${previewToolsOpen ? ' is-open' : ''}`} id="layout-preview-tools"
                role="group" aria-label="Preview controls">
             <button type="button"
@@ -579,46 +779,23 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
                     title={previewPlaying ? 'Hold the pattern on this frame' : 'Play the pattern on the artwork'}>
               {previewPlaying ? 'Pause' : 'Play'}
             </button>
-            <div className="la-light-wrap">
-              <button className={`tb-btn${showLight ? ' active' : ''}`}
-                      aria-pressed={showLight}
-                      onClick={toggleShowLight}
-                      onContextMenu={e => { e.preventDefault(); setLightMenuOpen(o => !o); }}
-                      title="Toggle ambient light preview (click). Right-click or use ▾ for glow options.">
-                {TbIcon.bulb}Light
-              </button>
-              <button className="tb-btn icon" title="Light glow options"
-                      aria-expanded={lightMenuOpen} onClick={() => setLightMenuOpen(o => !o)}>▾</button>
-              {lightMenuOpen && (
-                <>
-                  <div className="la-light-pop-backdrop" onClick={() => setLightMenuOpen(false)}/>
-                  <div className="la-light-pop" role="menu">
-                    <button className={`la-light-item${directedGlow ? ' on' : ''}`}
-                            onClick={() => { setDirectedGlow(v => !v); enableLightPreview(); }}
-                            title="Directed glow — elongate bloom along strip direction">
-                      <span>Directed glow</span>
-                      <span className="st">{directedGlow ? 'on' : 'off'}</span>
-                    </button>
-                    <div className="la-light-sep"/>
-                    <button className="la-light-item"
-                            onClick={() => setGlowMode(m => GLOW_MODES[(GLOW_MODES.indexOf(m) + 1) % GLOW_MODES.length])}
-                            title="Cycle glow mode (dots is fastest for editing)">
-                      <span>Glow mode</span>
-                      <span className="st">{glowMode}</span>
-                    </button>
-                  </div>
-                </>
-              )}
-            </div>
+            <button className={`tb-btn${showLight ? ' active' : ''}`}
+                    aria-pressed={showLight}
+                    onClick={toggleShowLight}
+                    title="Turn the light preview on or off">
+              {TbIcon.bulb}Light
+            </button>
             <button className={`tb-btn${showLeds ? ' active' : ''}`} onClick={() => setShowLeds(v => !v)}
                     aria-pressed={showLeds} title="Toggle LED dots">
               {TbIcon.grid}LEDs
             </button>
-            <button className={`tb-btn${showHeat ? ' active' : ''}`} onClick={() => setShowHeat(v => !v)}
-                    aria-pressed={showHeat} title="Coverage heatmap">
-              {TbIcon.heat}Heat
-            </button>
           </div>
+          {!phone && !installerSetup && <div className="la-toolbar-end la-install-actions">
+            <button type="button" className="btn la-icon-btn" data-testid="layout-tab-details" aria-pressed={detailsPressed}
+                    aria-label="Advanced" title="Advanced: drawing settings, artwork layers, divide, first light, reflection points, symmetry and placed looks"
+                    onClick={openDetails}>{Icon.details}</button>
+            {renderSideActions(true)}
+          </div>}
         </div>
 
         {/* ── Canvas (SVG stage + overlays) ─────────────────────────── */}
@@ -626,7 +803,19 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
 
       {/* ── Right panel (mockup .side) ─────────────────────────────── */}
       <aside className={`side${inspectorCollapsed ? ' is-collapsed' : ''}`}>
-        <WireHoverDescription className={`la-mode-nav${installerSetup ? ' la-installer-nav' : ''}`}>
+        {!phone && <div className="la-side-resize" data-testid="layout-side-resize" role="separator" aria-orientation="vertical"
+             aria-label="Resize the side panel" title="Drag to resize. Double-click to reset."
+             onPointerDown={startSideResize} onDoubleClick={() => saveSideWidth(0)}/>}
+        {!phone && sideSwitch}
+        {!phone && layersAvailable && detailsPressed && (
+          <div className="pnl-bar la-details-bar" data-testid="layout-details-bar">
+            <span className="pnl-title">Advanced</span>
+            <button type="button" className="la-details-back" data-testid="layout-details-back"
+                    title="Go back to the layers and wiring panel"
+                    onClick={() => chooseLayersMode(layersMode)}>Back to layers</button>
+          </div>
+        )}
+        <WireHoverDescription className={`la-mode-nav${installerSetup ? ' la-installer-nav' : ''}${navEmpty ? ' la-nav-empty' : ''}`}>
           {installerSetup && <div className="la-installer-title">
             <InstallerSetupProgress step={showInstallerSheet ? 'done' : 'strips'} compact />
           </div>}
@@ -644,51 +833,9 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
               ? <InstallerSetupProgress step={showInstallerSheet ? 'done' : 'strips'} compact />
               : <><span aria-hidden="true"/><strong>Inspector</strong></>}
           </button>
-          <div className="la-install-actions">
-            <button
-              ref={specsButtonRef}
-              type="button"
-              className={`btn la-specs-trigger${specsOpen ? ' is-active' : ''}${specsAttention ? ' needs-attention' : ''}`}
-              data-testid="layout-specs-trigger"
-              aria-expanded={specsOpen}
-              aria-controls="layout-specs-panel"
-              aria-label={specsAttention ? 'Specs, attention needed' : 'Specs'}
-              title={specsAttention ? 'Open wiring, hardware, and build specs. A spec needs attention.' : 'Open wiring, hardware, and build specs.'}
-              onClick={() => { setShapesOpen(false); setSpecsOpen(open => !open); }}
-            >
-              Specs
-              {specsAttention && <span className="la-specs-attention" aria-hidden="true"/>}
-            </button>
-            <button
-              type="button"
-              className="btn primary"
-              data-testid="layout-check-and-install"
-              aria-describedby={showRefreshWarning ? 'layout-refresh-warning' : undefined}
-              title="Check the lights and install this project on the connected card."
-              data-tooltip="Check the lights and install this project on the connected card."
-              onClick={() => openCardFlow('install-project', { startProjectInstall: true, installerSetup })}
-            >
-              Save to card
-            </button>
-            {!installerSetup && layoutChangeKind && (
-              <details className="la-change-help" data-testid="layout-change-help">
-                <summary
-                  aria-label="Installation info"
-                  title="Installation info"
-                  data-testid="layout-change-help-toggle"
-                >
-                  <span aria-hidden="true">i</span>
-                </summary>
-                <div className="la-change-help-popover">
-                  <p className="la-change-kind" data-testid="layout-change-kind">
-                    {layoutChangeKind === 'hardware'
-                      ? 'The card keeps the previous setup while you test the lights.'
-                      : 'This is a length-only change — the card saves it and restarts on its own, no light test needed.'}
-                  </p>
-                </div>
-              </details>
-            )}
-          </div>
+          {(phone || installerSetup) && <div className="la-install-actions">
+            {renderSideActions(false)}
+          </div>}
           {showInstallerSheet && <div className="la-installer-complete">
             <InstallerWiringSheetButton openOnMount />
             <a className="btn" href="#screen=pattern">Open patterns</a>
@@ -702,13 +849,20 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
             </p>
           )}
         </WireHoverDescription>
+        {phone && sideSwitch}
         <div className="la-mode-content is-draw" id="layout-inspector-content">
-          <div className={`la-inspector-main${shapesOpen && !state.starterLayoutActive ? ' is-choosing-shape' : ''}`} hidden={specsOpen}>
+          {showLayers && !specsOpen && <LayersPanel state={state} actionsRef={wiringActionsRef}
+                                                 onPatternDrop={setPatternDrop} onPatternLanded={setPatternLanded}
+                                                 mode={layersMode} wiringLocked={wiringLocked}
+                                                 onLockWiring={() => changeLayersMode('arrange', true)}
+                                                 onUnlockWiring={() => changeLayersMode('wiring', false)}/>}
+          <div className={`la-inspector-main${shapesOpen && !state.starterLayoutActive ? ' is-choosing-shape' : ''}`} hidden={specsOpen || showLayers}>
             <DrawModePanel state={state}
                          installerSetup={installerSetup}
                          addChooserOpen={shapesOpen}
                          setAddChooserOpen={setShapesOpen}
                          onCloseShapes={closeShapes}
+                         wiringActionsRef={wiringActionsRef}
                          onChangePattern={changeSectionPattern}
                          cardHost={cardHost}
                          firstLedPicker={firstLedPicker}
