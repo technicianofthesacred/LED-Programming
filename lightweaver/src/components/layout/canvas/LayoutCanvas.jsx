@@ -1216,7 +1216,7 @@ export function LayoutCanvas({
                     <g className={`lw-strip-chip${selectedHasSvgPorts && s.id === selStripId ? ' la-svg-port-alternate' : ''}`}
                        data-testid={`strip-chip-${s.id}`}
                        transform={`translate(${chipX} ${chipY}) scale(${annotationScale})`}
-                       pointerEvents="none">
+                       style={chipX !== preferredX ? { pointerEvents: 'none' } : undefined}>
                       <rect width={chipWidth} height="20" rx="4"
                             fill="oklch(0.18 0.02 220 / 0.92)" stroke={tint} strokeWidth={s.id === selStripId ? 1.5 : 0.7}/>
                       <text className="lw-strip-label-name" x="7" y="14" fontFamily="var(--font-ui, sans-serif)" fontSize="11"

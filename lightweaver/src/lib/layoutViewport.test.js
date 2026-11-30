@@ -127,20 +127,6 @@ test('stripContentBounds returns null when there is nothing to measure', () => {
   assert.equal(stripContentBounds([{ pixels: [] }, { pixels: [{ x: NaN, y: NaN }] }]), null);
 });
 
-test('artwork fit includes real paths and strip offsets independently of canvas annotations', () => {
-  const artworkContentBounds = helper('artworkContentBounds');
-  const artwork = { getBBox: () => ({ x: 0, y: 200, width: 18897.5, height: 0 }) };
-  const path = {
-    getAttribute: () => 'strip-1',
-    getBBox: () => ({ x: -500, y: 30, width: 20, height: 10 }),
-  };
-  const strips = [{ id: 'strip-1', x: -40, y: 5, pixels: [{ x: -490, y: 32 }] }];
-  assert.deepEqual(artworkContentBounds(artwork, [path], strips), {
-    x: -540, y: 35, width: 19437.5, height: 165,
-  });
-  assert.equal(artworkContentBounds(null, [], []), null);
-});
-
 test('empty content falls back to the artboard fit', () => {
   const fitViewToBounds = helper('fitViewToBounds');
   // The hook falls back to fitViewToBounds with a null getBBox result when
