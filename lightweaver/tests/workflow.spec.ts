@@ -187,7 +187,7 @@ test('imports SVG, creates strips, saves, reloads, and previews on the Show scre
   await page.setInputFiles('input[accept=".svg"]', fixture);
   await expect(page.locator('.layer-row')).toHaveCount(3);
 
-  await page.getByRole('button', { name: /\+ All \(3\)/ }).click();
+  await page.getByTestId('layout-tab-details').click();
   await expect(page.locator('.la-strip-row')).toHaveCount(3);
 
   await page.getByTestId('topbar-projects').click();
@@ -257,7 +257,7 @@ test('groups selected strips and merges them into one composite strip', async ({
   await page.evaluate(() => localStorage.clear());
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.setInputFiles('input[accept=".svg"]', fixture);
-  await page.getByRole('button', { name: /\+ All \(3\)/ }).click();
+  await page.getByTestId('layout-tab-details').click();
   await expect(page.locator('.la-strip-row')).toHaveCount(3);
 
   await page.locator('.la-strip-row').nth(0).locator('.layer-name').click();
@@ -335,7 +335,7 @@ test('clicked vector path can be deleted from the canvas with the keyboard', asy
   await page.evaluate(() => localStorage.clear());
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.setInputFiles('input[accept=".svg"]', fixture);
-  await page.getByRole('button', { name: /\+ All \(3\)/ }).click();
+  await page.getByTestId('layout-tab-details').click();
   await expect(page.locator('.layer-row')).toHaveCount(3);
   await expect(page.locator('.la-strip-row')).toHaveCount(3);
 

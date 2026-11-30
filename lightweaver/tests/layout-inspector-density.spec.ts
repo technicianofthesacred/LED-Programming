@@ -13,7 +13,7 @@ test('eight strips retain a compact overview and keyboard-accessible secondary a
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await page.setInputFiles('input[accept=".svg"]', { name: 'ribbons.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(artwork) });
-  await page.getByTestId('artwork-create-all-strips').click();
+  await page.getByTestId('layout-tab-details').click();
   await expect(page.locator('.la-strip-row')).toHaveCount(8);
   await page.locator('.la-strip-row .layer-name').first().click();
   await expect(page.getByText('Color tag', { exact: true })).toHaveCount(0);
@@ -84,7 +84,7 @@ test('locked imported strip divides into four connected sections without card wr
   await page.reload();
   await page.setInputFiles('input[accept=".svg"]', { name: 'ribbon.svg', mimeType: 'image/svg+xml',
     buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 100"><g id="ribbon" data-name="Ribbon"><path d="M 30 50 L 550 50" stroke="white" fill="none"/></g></svg>') });
-  await page.getByTestId('artwork-create-all-strips').click();
+  await page.getByTestId('layout-tab-details').click();
   await page.locator('.la-strip-row .layer-name').click();
   await page.getByRole('spinbutton', { name: 'Ribbon LED count', exact: true }).fill('41');
   await page.getByRole('spinbutton', { name: 'Ribbon LED count', exact: true }).blur();
@@ -142,23 +142,24 @@ test('locked imported strip divides into four connected sections without card wr
 });
 
 
-test('artwork creates a named strip and mapped layers open only their own layout settings', async ({ page }) => {
+test('imported artwork becomes named strips and mapped layers open only their own layout settings', async ({ page }) => {
   await page.goto('/#screen=layout');
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await page.setInputFiles('input[accept=".svg"]', { name: 'ribbons.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(artwork) });
-  await page.locator('.layer-row').first().click();
+  // Import wires every layer by itself; the old inspector is one press away.
+  await page.getByTestId('layout-tab-details').click();
   const create = page.getByRole('region', { name: 'Add selected artwork as strip' });
-  await expect(create).toContainText('Ribbon 1');
-  await page.getByLabel('Layer LED count', { exact: true }).fill('41');
-  await page.getByRole('button', { name: 'Create strip from Ribbon 1', exact: true }).click();
-  await expect(page.locator('.la-strip-row')).toHaveCount(1);
-  await expect(page.getByRole('spinbutton', { name: 'Ribbon 1 LED count', exact: true })).toHaveValue('41');
+  await expect(page.locator('.la-strip-row')).toHaveCount(8);
   await expect(create).toHaveCount(0);
+  await page.locator('.layer-row').first().click();
+  await expect(page.getByRole('region', { name: 'Ribbon 1 layout settings', exact: true })).toBeVisible();
+  const count = page.getByRole('spinbutton', { name: 'Ribbon 1 LED count', exact: true });
+  await count.fill('41');
+  await count.blur();
   await page.locator('.layer-row').nth(1).click();
-  await expect(create).toContainText('Ribbon 2');
-  await page.getByRole('button', { name: 'Create strip from Ribbon 2', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Ribbon 2 layout settings', exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Ribbon 1 layout settings', exact: true })).toHaveCount(0);
   await page.locator('.layer-row').first().click();
   await expect(page.getByRole('region', { name: 'Ribbon 1 layout settings', exact: true })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Ribbon 2 layout settings', exact: true })).toHaveCount(0);

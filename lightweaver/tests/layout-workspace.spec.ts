@@ -25,9 +25,8 @@ test('keeps current artwork and assigned routes when replacement is declined', a
   const current = svg('Existing', 'M30 200 H610');
   const replacement = svg('Replacement', 'M320 20 V380');
   await picker.setInputFiles(current);
-  await expect(page.getByText('Reference paths', { exact: true })).toBeVisible();
-  await expect(page.locator('.la-strip-row')).toHaveCount(0);
-  await page.getByTestId('artwork-create-all-strips').click();
+  await page.getByTestId('layout-tab-details').click();
+  await expect(page.locator('.la-strip-row')).toHaveCount(1);
   const row = page.locator('.la-strip-row');
   await row.click({ position: { x: 8, y: 8 } });
   const route = page.getByTestId('layout-selected-data-route');
@@ -47,9 +46,11 @@ test('keeps current artwork and assigned routes when replacement is declined', a
 
   page.once('dialog', dialog => dialog.accept());
   await picker.setInputFiles(replacement);
-  await expect(row).toHaveCount(0);
-  await expect(page.locator('.layer-row')).toContainText('Replacement');
+  // An accepted import starts the piece over and wires the new artwork by itself.
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText('Replacement');
 
+  // One step back undoes the import and the strips Studio made from it.
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(row).toContainText('Existing');
 });
