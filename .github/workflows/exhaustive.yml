@@ -20,9 +20,9 @@ concurrency:
 jobs:
   launch:
     runs-on: ubuntu-24.04
-    # Setup and the earlier suites took about 28 minutes before the serial
-    # release UI suite. Leave room for all 531 cases and normal CI retries.
-    timeout-minutes: 75
+    # Run 46478327162 reached 475 of 699 serial UI cases at the 75-minute limit.
+    # Allow time for the remaining UI cases, the 144-case matrix, and build checks.
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:

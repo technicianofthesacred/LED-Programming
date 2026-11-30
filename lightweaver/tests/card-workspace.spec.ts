@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
-import { testPort } from './testPort.mjs';
+import { testBaseURL } from './testPort.mjs';
+import { installHttpsStudio } from './harness/bridgeTransport';
 import { MIN_TAP } from './harness/tapSize';
 
 test.beforeEach(async ({ page }) => {
@@ -2577,11 +2578,7 @@ test('HTTPS Studio keeps a blank replacement card config-only across an ambiguou
   // Serve the real Vite app at its production HTTPS origin. This keeps the
   // browser security boundary realistic while all card traffic remains the
   // postMessage-only local bridge exercised below.
-  await page.route('https://led.mandalacodes.com/**', async route => {
-    const requested = new URL(route.request().url());
-    const upstream = await page.request.fetch(`http://localhost:${testPort}${requested.pathname}${requested.search}`);
-    await route.fulfill({ response: upstream });
-  });
+  await installHttpsStudio(page, testBaseURL);
   await page.clock.install();
   await page.goto('https://led.mandalacodes.com/#screen=card&section=overview', {
     waitUntil: 'domcontentloaded',
@@ -2785,7 +2782,9 @@ test('HTTPS Studio keeps a blank replacement card config-only across an ambiguou
       runtimePackage: Record<string, unknown>,
       options: Record<string, unknown>,
     ) => {
-      (window as any).__blankProductionPath.capturedPush = structuredClone({ runtimePackage, options });
+      (window as any).__blankProductionPath.capturedPush = structuredClone({
+        runtimePackage, options, messageOffset: messageTypes.length,
+      });
       return cardPushClient.pushConfigToCard(runtimePackage, options);
     };
 
@@ -2835,14 +2834,12 @@ test('HTTPS Studio keeps a blank replacement card config-only across an ambiguou
     initialConfigAuthority: true,
     handoffFlowId: 'flow-browser-wifi-123456789',
   });
-  // Confirming the Wi-Fi join is the LAST click an owner makes here. Public
-  // Studio finds the card again by itself, but WRITING the project to it is the
-  // owner's call and waits for this button — the write spends the one-shot
-  // blank-card authority, so it is not something Studio may decide alone.
-  // What the click proves is unchanged: one config, on the production push
-  // path, carrying the fresh status envelope.
+  // Studio verifies the station after Wi-Fi joins. The owner then opens
+  // project restoration and explicitly spends the blank card's single
+  // config write with the fresh status envelope.
   const beforeWizardPush = await page.evaluate(() => (window as any).__blankProductionPath.messageTypes.length);
-  await page.getByRole('button', { name: 'Continue Wi-Fi setup', exact: true }).click();
+  await expect(page.getByTestId('setup-continue-wifi')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Put your project back on the card', exact: true }).click();
   await page.getByRole('button', { name: 'Restore saved project', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Check lights', exact: true })).toBeVisible();
   const productionPath = await page.evaluate(async (start) => {
@@ -2875,6 +2872,7 @@ test('HTTPS Studio keeps a blank replacement card config-only across an ambiguou
       configsSent,
       authorityAfterRestore,
       capturedPush: fixture.capturedPush,
+      pushOffset: fixture.capturedPush.messageOffset - start,
       expectedFreshEvidence: fixture.expectedFreshEvidence,
       recoveryCleared,
       replacement,
@@ -2889,8 +2887,9 @@ test('HTTPS Studio keeps a blank replacement card config-only across an ambiguou
   expect(productionPath.capturedPush.options.cardEvidence).toEqual(productionPath.expectedFreshEvidence);
   expect(productionPath.types).not.toContain('wiring-candidate');
   const configIndex = productionPath.types.indexOf('config');
-  expect(configIndex).toBeGreaterThanOrEqual(0);
-  expect(productionPath.types.slice(0, configIndex)).not.toContain('firmware-info');
+  expect(productionPath.pushOffset).toBeGreaterThanOrEqual(0);
+  expect(configIndex).toBeGreaterThanOrEqual(productionPath.pushOffset);
+  expect(productionPath.types.slice(productionPath.pushOffset, configIndex)).not.toContain('firmware-info');
   expect(productionPath.types.slice(configIndex + 1)).toContain('firmware-info');
   expect(productionPath.recoveryCleared).toBe(true);
   expect(productionPath.replacement).toMatchObject({ ok: true, state: 'retargeted' });
@@ -2984,11 +2983,7 @@ test('HTTPS Studio reload proves an ambiguous initial config without replaying e
       return tab as unknown as Window;
     }) as typeof window.open;
   });
-  await page.route('https://led.mandalacodes.com/**', async route => {
-    const requested = new URL(route.request().url());
-    const upstream = await page.request.fetch(`http://localhost:${testPort}${requested.pathname}${requested.search}`);
-    await route.fulfill({ response: upstream });
-  });
+  await installHttpsStudio(page, testBaseURL);
   await page.goto('https://led.mandalacodes.com/#screen=card&section=install', {
     waitUntil: 'domcontentloaded',
   });

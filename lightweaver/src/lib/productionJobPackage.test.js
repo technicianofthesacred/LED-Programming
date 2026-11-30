@@ -743,6 +743,35 @@ test('builds and parses a canonical combo playlist production job', async () => 
   assert.equal((await parseProductionJobPackage(job, { trust: { kind: 'same-origin-index', expectedDigest: job.digest }, cryptoImpl: webcrypto })).digest, job.digest);
 });
 
+test('builds and parses a canonical playlist production job whose entries name an arrangement', async () => {
+  const combo = source();
+  combo.project.restoreSnapshot.devices.standaloneController.looks = [{
+    id: 'moon-look',
+    type: 'compound-pattern',
+    label: 'Moon split',
+    defaultLook: { patternId: 'aurora', brightness: 1, speed: 1, hueShift: 0, customHue: 32, customSaturation: 230, customBreathe: false, customDrift: false },
+    sectionLooks: {},
+    updatedAt: 0,
+  }];
+  combo.project.restoreSnapshot.devices.standaloneController.playlist = [{
+    id: 'combo-moon-look', type: 'combo', lookId: 'moon-look', label: 'Moon split', enabled: true, createdAt: 0, groupingId: 'g2',
+  }, {
+    id: 'aurora', type: 'pattern', patternId: 'aurora', label: 'Aurora', enabled: true, createdAt: 1,
+  }];
+  combo.project.fingerprint = fingerprintCommissioningProject(combo.project.restoreSnapshot);
+  combo.configuration = buildCardRuntimePackageFromProject({
+    projectId: combo.project.id, projectName: combo.project.restoreSnapshot.name,
+    projectRevision: combo.project.revision, projectFingerprint: combo.project.fingerprint,
+    productionJobId: combo.jobId, productionJobDigest: '0'.repeat(64),
+    strips: combo.project.restoreSnapshot.layout.strips, patchBoard: null,
+    wiring: combo.project.restoreSnapshot.layout.wiring,
+    standaloneController: combo.project.restoreSnapshot.devices.standaloneController,
+  });
+  const job = await buildProductionJob(combo, { cryptoImpl: webcrypto });
+  assert.equal(job.configuration.config.looks[0].mode, 'combo');
+  assert.equal((await parseProductionJobPackage(job, { trust: { kind: 'same-origin-index', expectedDigest: job.digest }, cryptoImpl: webcrypto })).digest, job.digest);
+});
+
 test('accepts an empty strict same-origin production index', async () => {
   const response = { ok: true, redirected: false, text: async () => JSON.stringify({ schemaVersion: 1, jobs: [] }) };
   assert.deepEqual(await loadProductionJobIndex(async () => response), { schemaVersion: 1, jobs: [] });

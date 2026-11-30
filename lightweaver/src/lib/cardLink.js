@@ -2058,12 +2058,19 @@ export function cardLinkBootstrapFailureReason(error) {
 
 export async function bootstrapCardLink() {
   const link = getSharedCardLink();
+  // A commissioning handoff has its own exact card and can intentionally
+  // differ from the remembered pairing. Leave its correlated verification
+  // with the handoff, including when it starts during a startup read.
+  const handoffOwnsLink = () => link.getState().handoffCorrelation || getCardBridgeState().handoffCorrelation;
+  if (handoffOwnsLink()) return link.getState();
   const hasOpenerBridge = bootstrapCardBridgeFromOpener();
   if (!hasOpenerBridge && !readBridgeWasActive() && !isCardBridgeLaunch()) return link.getState();
   link.dispatch({ type: 'connecting', via: 'bridge', host: getCardBridgeState().host });
   try {
     await sendCardBridgeRequest('ping', {}, { timeoutMs: CARD_LINK_PING_TIMEOUT_MS });
+    if (handoffOwnsLink()) return link.getState();
     const card = await verifyCardBridgeIdentity(getCardBridgeState().host);
+    if (handoffOwnsLink()) return link.getState();
     const acknowledgedAt = new Date().toISOString();
     const expectedCard = readPersistedCardIdentity() || null;
     const comparison = expectedCard?.id ? compareCardIdentity(expectedCard, card) : { ok: true };
@@ -2072,6 +2079,7 @@ export async function bootstrapCardLink() {
     const readiness = comparison.ok
       ? await fetchBridgeCardReadiness(getCardBridgeState().host)
       : null;
+    if (handoffOwnsLink()) return link.getState();
     const blank = classifiedCardBlank(readiness, card.id);
     link.dispatch({
       type: 'card-verified', via: 'bridge', host: getCardBridgeState().host,
@@ -2079,6 +2087,7 @@ export async function bootstrapCardLink() {
       bridgeLifecycle: getCardBridgeState().lifecycle,
     });
   } catch (error) {
+    if (handoffOwnsLink()) return link.getState();
     // The remembered bridge is gone — forget it, so future app loads do not
     // pay this failing re-ping on every startup. A successful bridge
     // establishment sets the flag again (see dispatch's connected-bridge arm).

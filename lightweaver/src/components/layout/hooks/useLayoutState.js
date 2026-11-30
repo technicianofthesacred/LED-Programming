@@ -2,7 +2,9 @@ import { nextStripNames } from '../../../lib/stripLabels.js';
 import { useState, useRef, useMemo, useEffect } from 'react';
 import { samplePath as libSamplePath } from '../../../lib/mapper.js';
 import { useProject } from '../../../state/ProjectContext.jsx';
-import { createPrimitiveStripDefinition, DEFAULT_STARTER_PIXEL_COUNT } from '../../../lib/layoutPrimitives.js';
+import { starterStripDefinition, DEFAULT_STARTER_PIXEL_COUNT } from '../../../lib/layoutPrimitives.js';
+import { planStarterShapes, distributeLedCounts } from '../../../lib/primitiveStarters.js';
+import { visibleRectFromView } from '../../../lib/primitiveFit.js';
 import {
   STRIP_COLORS,
   stripSourceKey,
@@ -113,6 +115,9 @@ export function useLayoutState() {
   const stripListRef = useRef(null);
   const stripsRef   = useRef([]);
   const pxPerMmRef  = useRef(3.7795);
+  // The rectangle the canvas shows right now (artwork units). Written each
+  // render from the canvas view; new shapes are sized from it.
+  const visibleRectRef = useRef(null);
   const colorIdxRef = useRef(0);
   const nextColor   = () => STRIP_COLORS[colorIdxRef.current++ % STRIP_COLORS.length];
 
@@ -247,7 +252,7 @@ export function useLayoutState() {
     selLayer, existingStrip,
     orderedStrips, gpioColors,
     // shared refs + helpers
-    svgRef, artworkRef, vpRef, stripListRef, stripsRef, pxPerMmRef,
+    svgRef, artworkRef, vpRef, stripListRef, stripsRef, pxPerMmRef, visibleRectRef,
     colorIdxRef, nextColor, scrollToStrip, rebuildStrip, makeStrip, stripGroupMember,
     doUndo, doRedo,
   };
@@ -264,29 +269,50 @@ export function useLayoutState() {
     setWaypoints: canvas.setWaypoints,
   });
 
+  visibleRectRef.current = visibleRectFromView(viewBox, { zoom: canvas.zoom, panX: canvas.panX, panY: canvas.panY });
+
   const createStarterPrimitive = (type, requestedCount, requestedDensity, requestedLengthM) => {
     const count = clampLedCount(requestedCount ?? (totalLeds || DEFAULT_STARTER_PIXEL_COUNT));
     const reelDensity = Number.isFinite(Number(requestedDensity)) && Number(requestedDensity) > 0
       ? Number(requestedDensity)
       : density;
-    const definition = createPrimitiveStripDefinition({
-      type,
-      viewBox,
-      pixelCount: count,
-      color: nextColor(),
-    });
     const physicalLength = Number.isFinite(Number(requestedLengthM)) && Number(requestedLengthM) > 0
       ? Number(requestedLengthM)
       : count / reelDensity;
-    const targetLength = physicalLength * 1000 * pxPerMm;
-    const sized = definition.svgLength > 0 && Number.isFinite(targetLength)
-      ? scaleStripGeometry(definition, targetLength / definition.svgLength)
-      : definition;
-    const strip = rebuildStrip({ ...sized, pixelCount: count });
-    replaceLayoutGeometry([strip]);
-    setStripDensities({ [strip.id]: reelDensity });
-    selectStrip(strip.id);
-    setExpandedStrips(current => ({ ...current, [strip.id]: true }));
+    // Sized to what the owner is looking at. When the physical length is longer
+    // than the view allows, the piece's scale (pixels per mm) follows the shape,
+    // so each strip still holds exactly the LEDs and density that were chosen.
+    let plan = planStarterShapes({
+      type,
+      visible: visibleRectRef.current,
+      lengthM: physicalLength,
+      pxPerMm,
+    });
+    if (plan.viewLimited && plan.totalLength > 0) {
+      // The piece takes a round scale near the fitted one, and the shape is then
+      // drawn at exactly its physical length on that scale, as every other strip is.
+      const fitted = plan.totalLength / (physicalLength * 1000);
+      // Never so small a scale that one LED of this reel is shorter than the
+      // shortest strip the editor can draw (20 units): a strip must still be
+      // able to go down to a single LED. A longer strip then fits the view by
+      // zooming out, not by shrinking the piece.
+      const floor = Math.ceil((20 * reelDensity / 1000) * 1e4) / 1e4;
+      const scale = Math.max(Math.round(fitted * 1e4) / 1e4 || fitted, floor);
+      plan = planStarterShapes({ type, visible: visibleRectRef.current, lengthM: physicalLength, pxPerMm: scale, trueSize: true });
+      setPxPerMm(scale);
+    }
+    const counts = distributeLedCounts(count, plan.strips.map(planned => planned.svgLength));
+    const made = plan.strips.map((planned, index) => rebuildStrip(starterStripDefinition(planned, {
+      id: `strip-${index + 1}`,
+      pixelCount: counts[index],
+      color: nextColor(),
+    })));
+    // One replace, so a multi-strip starter is one undo step.
+    replaceLayoutGeometry(made);
+    if (plan.exceedsView) requestAnimationFrame(() => requestAnimationFrame(() => canvas.resetView()));
+    setStripDensities(Object.fromEntries(made.map(strip => [strip.id, reelDensity])));
+    selectStrip(made[0].id);
+    setExpandedStrips(current => ({ ...current, [made[0].id]: true }));
   };
 
   const clearStarterLayout = () => {
@@ -322,6 +348,10 @@ export function useLayoutState() {
     // concern hooks
     ...size,
     ...stripsApi,
+    // Adding a shape at true size can spill past the view: Fit all then, so the
+    // view changes and the strip's count, density and length stay as entered.
+    addPrimitiveStrip: (type, count, perMetre, lengthM) =>
+      stripsApi.addPrimitiveStrip(type, count, perMetre, lengthM, canvas.resetView),
     ...artworkApi,
     ...wireApi,
     ...canvas,

@@ -97,6 +97,9 @@ const SHAPE_ICONS = {
   line: shapeGlyph(<line x1="2" y1="14" x2="14" y2="2"/>),
   circle: shapeGlyph(<circle cx="8" cy="8" r="6"/>),
   square: shapeGlyph(<rect x="2.5" y="2.5" width="11" height="11" rx="1"/>),
+  rings: shapeGlyph(<><circle cx="8" cy="8" r="6.5"/><circle cx="8" cy="8" r="4.2"/><circle cx="8" cy="8" r="1.9"/></>),
+  spiral: shapeGlyph(<path d="M8 8 m0 -1 a1 1 0 0 1 1 1 a2 2 0 0 1 -2 2 a3.2 3.2 0 0 1 -3.2 -3.2 a4.5 4.5 0 0 1 4.5 -4.5 a5.8 5.8 0 0 1 5.8 5.8"/>),
+  grid: shapeGlyph(<path d="M2.5 3 H13.5 M13.5 6.3 H2.5 M2.5 9.7 H13.5 M13.5 13 H2.5"/>),
   free: shapeGlyph(<path d="M2 12 C 4.5 3, 8 14, 11 6 S 13.5 4.5, 14 4"/>),
   import: shapeGlyph(<>
     <path d="M3 2.5 h6.5 L13 6 v7.5 H3 Z"/>
@@ -528,8 +531,8 @@ export function DrawModePanel({
       setDrawMode(true);
       return;
     }
-    const stripId = addPrimitiveStrip(key, clampLedCount(addLedCount), addDensity, addLengthM);
-    if (Number.isInteger(newStripPin)) setPendingAddGpio({ stripId, pin: newStripPin });
+    const stripIds = addPrimitiveStrip(key, clampLedCount(addLedCount), addDensity, addLengthM);
+    if (Number.isInteger(newStripPin)) setPendingAddGpio({ stripIds, pin: newStripPin });
   };
 
   const addShapeTiles = [
@@ -1072,9 +1075,11 @@ export function DrawModePanel({
     || newStripChoices.find(choice => !choice.reason))?.pin;
 
   useEffect(() => {
-    if (!pendingAddGpio || !strips.some(strip => strip.id === pendingAddGpio.stripId)) return;
-    assignStripGpio(pendingAddGpio.stripId, pendingAddGpio.pin);
-    setPendingAddGpio(null);
+    if (!pendingAddGpio || !strips.some(strip => strip.id === pendingAddGpio.stripIds[0])) return;
+    // One strip per pass: each assignment rewrites the wiring the next one reads.
+    const [stripId, ...rest] = pendingAddGpio.stripIds;
+    assignStripGpio(stripId, pendingAddGpio.pin);
+    setPendingAddGpio(rest.length ? { ...pendingAddGpio, stripIds: rest } : null);
   }, [pendingAddGpio, strips]);
 
   const stripsFirst = strips.length > 0 && !(selLayer && !existingStrip && !selStripId);

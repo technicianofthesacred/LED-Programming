@@ -6,6 +6,9 @@ import {
   CARD_PLAYLIST_ENTRY_LIMIT,
   buildCardPlaylistConfig,
   deriveLegacyPatternCycleIds,
+  makeComboPlaylistItem,
+  makePatternPlaylistItem,
+  makeSequencePlaylistItem,
   normalizeCardPlaylist,
   normalizePlaylistTiming,
   playlistContainsCombo,
@@ -132,4 +135,43 @@ test('manual bank retains 19 looks while enabled timed playback refuses overflow
  assert.throws(()=>buildCardPlaylistConfig(bank,[],{enabled:true}),/16 entries/);
  const overflow=Array.from({length:33},(_,i)=>({...bank[0],id:`manual-${i}`}));
  assert.throws(()=>buildCardPlaylistConfig(overflow,[],{enabled:false}),/32 installed/);
+});
+
+// ── per-entry arrangement ────────────────────────────────────────────────
+
+test('groupingId survives normalisation on pattern, combo and sequence entries', () => {
+  const savedLooks = [{ id: 'split-glow', label: 'Split glow', defaultLook: { patternId: 'aurora' }, sectionLooks: {} }];
+  const sha = 'a'.repeat(64);
+  const sequenceAssets = [{ id: 'wave', label: 'Wave', mediaRef: { sha256: sha }, manifest: { lwseqSha256: sha } }];
+  const playlist = normalizeCardPlaylist([
+    { type: 'pattern', patternId: 'plasma', groupingId: 'g2' },
+    { type: 'combo', lookId: 'split-glow', groupingId: 'g_3-x' },
+    { type: 'sequence', sequenceAssetId: 'wave', groupingId: 'g2' },
+  ], { savedLooks, sequenceAssets });
+  assert.deepEqual(playlist.map(item => item.groupingId), ['g2', 'g_3-x', 'g2']);
+});
+
+test('groupingId is absent when unset and dropped when invalid', () => {
+  const playlist = normalizeCardPlaylist([
+    { type: 'pattern', patternId: 'plasma' },
+    { type: 'pattern', patternId: 'fire', groupingId: '' },
+    { type: 'pattern', patternId: 'ocean', groupingId: 'has space' },
+    { type: 'pattern', patternId: 'aurora', groupingId: 'x'.repeat(41) },
+    { type: 'pattern', patternId: 'sparkle', groupingId: 7 },
+  ]);
+  assert.equal(playlist.length, 5);
+  for (const item of playlist) assert.equal(Object.hasOwn(item, 'groupingId'), false);
+  assert.equal(normalizeCardPlaylist([{ type: 'pattern', patternId: 'plasma', groupingId: 'x'.repeat(40) }])[0].groupingId.length, 40);
+});
+
+test('makers pass groupingId through and omit it otherwise', () => {
+  const sha = 'b'.repeat(64);
+  const asset = { id: 'wave', label: 'Wave', mediaRef: { sha256: sha }, manifest: { lwseqSha256: sha } };
+  assert.equal(makePatternPlaylistItem('plasma', { groupingId: 'g2' }).groupingId, 'g2');
+  assert.equal(makeComboPlaylistItem({ id: 'split-glow' }, { groupingId: 'g2' }).groupingId, 'g2');
+  assert.equal(makeSequencePlaylistItem(asset, { groupingId: 'g2' }).groupingId, 'g2');
+  assert.equal(Object.hasOwn(makePatternPlaylistItem('plasma'), 'groupingId'), false);
+  assert.equal(Object.hasOwn(makeComboPlaylistItem({ id: 'split-glow' }), 'groupingId'), false);
+  assert.equal(Object.hasOwn(makeSequencePlaylistItem(asset), 'groupingId'), false);
+  assert.equal(Object.hasOwn(makePatternPlaylistItem('plasma', { groupingId: 'bad id' }), 'groupingId'), false);
 });

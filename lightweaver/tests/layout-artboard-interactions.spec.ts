@@ -12,12 +12,15 @@ test('Layout hover help paints in front of the artboard without sidebar clipping
   await page.getByTestId('layout-check-and-install').hover();
 
   const tip = page.getByRole('tooltip');
-  await expect(tip).toHaveText('Check the lights and install this project on the connected card.');
+  await expect(tip).toHaveText('Save to card: check the lights and install this project on the connected card');
   const tipBox = await tip.boundingBox();
-  const artboardBox = await page.locator('.la .body').boundingBox();
-  if (!tipBox || !artboardBox) throw new Error('Layout hover help or artboard has no visible bounds');
-  expect(tipBox.x).toBeLessThan(artboardBox.x + artboardBox.width);
-  expect(tipBox.x + tipBox.width).toBeGreaterThan(artboardBox.x + artboardBox.width);
+  if (!tipBox) throw new Error('Layout hover help has no visible bounds');
+  // Save to card is a toolbar icon now. Its help sits whole inside the window,
+  // not cut off by the side panel beneath it.
+  expect(tipBox.x).toBeGreaterThanOrEqual(0);
+  expect(tipBox.x + tipBox.width).toBeLessThanOrEqual(1280);
+  await expect(tip).toBeVisible();
+  expect(tipBox.y).toBeGreaterThanOrEqual(0);
 });
 
 test('dragging the center of a selected closed shape moves the strip', async ({ page }) => {
