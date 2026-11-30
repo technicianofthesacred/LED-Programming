@@ -162,7 +162,10 @@ assert.doesNotMatch(testWorkflow, /^\s{2}pull_request:/m);
 assert.match(testWorkflow, /CI_BASE_SHA:\s*\$\{\{ github\.event\.merge_group\.base_sha \|\| github\.event\.before \}\}/);
 assert.match(testWorkflow, /CI_HEAD_SHA:\s*\$\{\{ github\.event\.merge_group\.head_sha \|\| github\.sha \}\}/);
 assert.doesNotMatch(testWorkflow, /^  gate:/m);
-assert.doesNotMatch(testWorkflow, /Require every selected lane/);
+// The only lane aggregate is the merge queue's required check, and it never
+// runs (or bills a runner) on a push to main.
+assert.equal((testWorkflow.match(/Require every selected lane/g) || []).length, 1);
+assert.match(testWorkflow, /\n  pr-checks:\n    needs: \[[^\]]+\]\n    if: always\(\) && github\.event_name == 'merge_group'\n/);
 
 assert.match(
   workflow,
