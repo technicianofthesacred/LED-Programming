@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import './layers-panel.css';
 import { useProject } from '../../../state/ProjectContext.jsx';
 import {
-  activeGrouping, addGrouping, addLayer, canMirror, canMoveNodes, findLayer, flattenGrouping, layerRef, setLayerMirror,
+  activeGrouping, addGrouping, insertStripAfter, addLayer, canMirror, canMoveNodes, findLayer, flattenGrouping, layerRef, setLayerMirror,
   duplicateLayer, moveNodes, playsOwnLook, removeGrouping, removeLayer, renameGrouping, renameLayer, seedGrouping,
   selectGrouping, setLayerLook, setLayerLookOn, setStripLook, stripIdsIn, stripLookOf, stripRef, unsortedStripIds,
 } from '../../../lib/groupings.js';
@@ -80,10 +80,11 @@ const isLayerRef = ref => ref.startsWith('layer:');
 const idOfRef = ref => ref.slice(ref.indexOf(':') + 1);
 const nodeRef = node => (node.stripId ? stripRef(node.stripId) : layerRef(node.id));
 
-export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWiring, onUnlockWiring }) {
+export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWiring, onUnlockWiring, onPatternDrop, onPatternLanded }) {
   const { projectId, selectStrips, sectionTargets } = useProject();
   const {
     strips, gpioColors, hidden, setHidden, layers: vectorLayers, selStripId, selectedStripIds, selectStrip, toggleStripSel, renameStrip,
+    previewPlaying, togglePreviewPlaying, enableLightPreview,
   } = state;
   const [groupings, update] = useGroupings(projectId, strips);
   const grouping = activeGrouping(groupings);
@@ -128,6 +129,13 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
   const swatchSuppressClick = useRef(false);
   const landTimers = useRef(new Map());
   const swatchDragging = Boolean(swatchDrag);
+  const landToken = useRef(0);
+  // Tell the canvas which strips a held swatch would change, so it can draw a halo on them.
+  const hoverKey = swatchDrag?.stripIds?.length ? `${swatchDrag.gradient || ''}|${swatchDrag.stripIds.join(',')}` : '';
+  useEffect(() => {
+    onPatternDrop?.(hoverKey ? { hoverStripIds: swatchDrag.stripIds, gradient: swatchDrag.gradient || '' } : null);
+  }, [hoverKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { onPatternDrop?.(null); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const timers = landTimers.current;
     return () => { timers.forEach(timer => window.clearTimeout(timer)); timers.clear(); };
@@ -468,6 +476,29 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
     }
   };
 
+  // Every strip a pattern applied to this target shows on: the strip itself, or the
+  // layer's strips and those of every layer mirroring it.
+  const stripIdsOfEffective = effective => {
+    if (effective.kind !== 'layer') return [effective.id];
+    const ids = new Set();
+    for (const layerId of [effective.id, ...(mirroredBy.get(effective.id) || []).map(copy => copy.id)]) {
+      const layer = findLayer(grouping, layerId);
+      if (layer) for (const id of stripIdsIn(layer)) ids.add(id);
+    }
+    return [...ids];
+  };
+  // After a pattern is applied: the run along its strips on the canvas, and the
+  // light preview switched on and playing so the owner sees it move on the artwork.
+  const landOnCanvas = (effective, patternId) => {
+    const gradient = patternGradient(REAL_PATTERN_BY_ID.get(patternId)) || '';
+    landToken.current += 1;
+    onPatternLanded?.({ stripIds: stripIdsOfEffective(effective), gradient, token: landToken.current });
+    if (previewPlaying) return;
+    const reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // The toggle turns the light on and plays it. Reduced motion gets the light, and Play stays the owner's.
+    if (reduced) enableLightPreview?.(); else togglePreviewPlaying?.();
+  };
+
   // The swatch click path: the Pattern panel has applied it to the target it shows.
   const patternClicked = patternId => {
     const effective = patternTarget.kind === 'layer'
@@ -476,6 +507,7 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
         : patternTarget.mirrorSource ? { kind: 'layer', id: patternTarget.mirrorSource.id } : { kind: 'strip', id: patternTarget.stripId };
     pushRecent(patternId);
     if (effective && patternNowOn(effective) !== patternId) land(landingRefsOf(effective), patternId);
+    if (effective) landOnCanvas(effective, patternId);
   };
 
   // A swatch dropped on a row: the pattern goes to the effective target, keeping
@@ -494,17 +526,35 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
     });
     pushRecent(patternId);
     if (was !== patternId) land(landingRefsOf(effective), patternId);
+    landOnCanvas(effective, patternId);
     if (effective.kind === 'layer') selectLayer(effective.id, false); else selectStripRow(effective.id, false);
   };
 
+  // The strip under the pointer when it is on the canvas: the strip's wide hit path,
+  // its name callout, or one of its LED dots (their test id carries the strip id).
+  const canvasStripIdAt = element => {
+    const fromPath = element.closest('[data-strip-path]')?.dataset.stripPath || element.closest('[data-strip-callout]')?.dataset.stripCallout;
+    if (fromPath && stripById.has(fromPath)) return fromPath;
+    const led = element.closest('[data-testid^="strip-led-"]')?.dataset.testid;
+    const fromLed = led ? led.slice('strip-led-'.length).replace(/-\d+$/, '') : null;
+    return fromLed && stripById.has(fromLed) ? fromLed : null;
+  };
+  // What is under the pointer: a row in the panel, or a strip on the canvas. A canvas
+  // strip counts exactly as its row would.
   const resolveSwatchRow = (x, y) => {
     const element = document.elementFromPoint(x, y);
-    if (!element || !panelRef.current?.contains(element)) return null;
-    const ref = element.closest('[data-layer-ref]')?.dataset.layerRef;
+    if (!element) return null;
+    let ref = null;
+    if (panelRef.current?.contains(element)) {
+      ref = element.closest('[data-layer-ref]')?.dataset.layerRef ?? null;
+    } else {
+      const stripId = canvasStripIdAt(element);
+      ref = stripId ? stripRef(stripId) : null;
+    }
     const effective = ref ? effectiveTargetOf(ref) : null;
     if (!effective) return null;
     const also = effective.kind === 'layer' ? landingRefsOf(effective).filter(other => other !== ref) : [];
-    return { rowRef: ref, effective, also };
+    return { rowRef: ref, effective, also, stripIds: stripIdsOfEffective(effective) };
   };
   const endSwatchDrag = (event, cancelled) => {
     const current = swatchPending.current;
@@ -534,7 +584,7 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
       const hit = resolveSwatchRow(event.clientX, event.clientY);
       setSwatchDrag({
         patternId: current.patternId, label: current.label, gradient: patternGradient(REAL_PATTERN_BY_ID.get(current.patternId)),
-        x: event.clientX, y: event.clientY, rowRef: hit?.rowRef ?? null, effective: hit?.effective ?? null, also: hit?.also ?? [],
+        x: event.clientX, y: event.clientY, rowRef: hit?.rowRef ?? null, effective: hit?.effective ?? null, also: hit?.also ?? [], stripIds: hit?.stripIds ?? [],
       });
     },
     onPointerUp: event => endSwatchDrag(event, false),
@@ -767,7 +817,24 @@ export function LayersPanel({ state, actionsRef, mode, wiringLocked, onLockWirin
     return (
       <section className="lyr lyr-shell" data-testid="layers-panel" aria-label="Layers">
         <WiringPanel state={state} actionsRef={actionsRef} locked={wiringLocked}
-                     onLock={onLockWiring} onUnlock={onUnlockWiring}/>
+                     onLock={onLockWiring} onUnlock={onUnlockWiring}
+                     onOpenOptions={stripId => setOptionsTarget({ kind: 'strip', id: stripId })}
+                     onSplit={stripId => {
+                       // Split where the wiring is set up; the new half stays beside its strip in every arrangement.
+                       const made = actionsRef?.current?.split?.(stripId);
+                       if (!made) return actionsRef?.current?.splitReason?.(stripId) || 'This strip could not be split.';
+                       update(current => insertStripAfter(current, stripId, made));
+                       // Keep the new half right after its strip on the wire, once the project knows it.
+                       requestAnimationFrame(() => requestAnimationFrame(() => {
+                         actionsRef?.current?.moveStripsInGpioOrder?.([made], stripId, 'after');
+                       }));
+                       return '';
+                     }}/>
+        {optionsTarget && (
+          <LayerOptions target={optionsTarget} onClose={closeOptions} grouping={grouping} groupingId={grouping.id} update={update}
+                        stripById={stripById} pinOf={pinOf} gpioColors={gpioColors} hidden={hidden} setHidden={setHidden} wiringLocked={wiringLocked}
+                        actionsRef={actionsRef} renameStrip={renameStrip} layerPath={layerPath} onDuplicated={selectNewLayer}/>
+        )}
       </section>
     );
   }

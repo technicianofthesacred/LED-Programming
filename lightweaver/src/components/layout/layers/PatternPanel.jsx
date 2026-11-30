@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { findLayer, flattenGrouping, setLayerLook, setStripLook, stripLookOf } from '../../../lib/groupings.js';
 import { REAL_PATTERNS, REAL_PATTERN_BY_ID } from '../../../v3/v3-data.js';
 import {
@@ -19,7 +19,8 @@ import {
 const COLLAPSED_KEY = 'lw_layout_pattern_panel_collapsed';
 const RECENT_KEY = 'lw_layout_recent_patterns';
 const RECENT_MAX = 12;
-// The swatch box is resizable, in whole rows of swatches (30px and a 3px gap).
+// The swatch box is resizable, in rows of swatches. The stored size counts a row as 33px
+// (30px and a 3px gap); the real row height is measured, because the swatches stretch.
 const SWATCH_H_KEY = 'lw_layout_pattern_swatch_h';
 const SWATCH_ROW = 33;
 const SWATCH_H_MIN = SWATCH_ROW;
@@ -143,11 +144,30 @@ export function PatternPanel({ grouping, groupingId, target, update, recent = []
   const [applyState, setApplyState] = useState({ layerId: null, all: false });
   const [swatchH, setSwatchHState] = useState(readSwatchH);
   const resizing = useRef(null); // { startY, startH, pointerId } while the handle is held
+  const swatchBoxRef = useRef(null);
+  const [rowPitch, setRowPitch] = useState(SWATCH_ROW); // real px per row: swatch height + gap
   const setSwatchH = (value, save = true) => {
     const next = clampSwatchH(value);
     setSwatchHState(next);
     if (save) writeSwatchH(next);
   };
+
+  // Measures one real row of swatches, again whenever the box changes width.
+  useLayoutEffect(() => {
+    const box = swatchBoxRef.current;
+    if (!box) return undefined;
+    const measure = () => {
+      const first = box.querySelector('.ptn-swatch');
+      if (!first) return;
+      const pitch = first.getBoundingClientRect().height + 3;
+      if (pitch > 3) setRowPitch(current => (Math.abs(current - pitch) < 0.05 ? current : pitch));
+    };
+    measure();
+    if (typeof ResizeObserver !== 'function') return undefined;
+    const observer = new ResizeObserver(measure);
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [collapsed]);
 
   const isStrip = target.kind === 'strip-in-layer' || target.kind === 'loose-strip';
   const mirrorSource = isStrip ? target.mirrorSource || null : null;
@@ -258,15 +278,14 @@ export function PatternPanel({ grouping, groupingId, target, update, recent = []
       {!collapsed && (
         <div className="ptn-body" id="ptn-body">
           <div className="ptn-swatches" data-testid="pattern-swatches" role="group" aria-label="Patterns"
-               style={{ '--ptn-swatch-h': `${swatchH}px` }}>
+               ref={swatchBoxRef} style={{ '--ptn-swatch-h': `${(swatchH / SWATCH_ROW) * rowPitch}px` }}>
             {recent.length > 0 && (
               <span className="ptn-recent" data-testid="pattern-recent" role="group" aria-label="Recent patterns">
-                {recent.map(id => REAL_PATTERN_BY_ID.get(id)).filter(Boolean).map(pattern => (
-                  <button key={pattern.id} {...swatchProps(pattern, pattern.label)} className="ptn-swatch"
+                {recent.map(id => REAL_PATTERN_BY_ID.get(id)).filter(Boolean).map((pattern, index, list) => (
+                  <button key={pattern.id} {...swatchProps(pattern, pattern.label)} className={`ptn-swatch${index === list.length - 1 ? ' is-recent-last' : ''}`}
                           aria-label={`Recent: ${pattern.label}`} data-testid={`pattern-recent-${pattern.id}`}
                           style={{ background: patternGradient(pattern) }}/>
                 ))}
-                <span className="ptn-divider" aria-hidden="true"/>
               </span>
             )}
             {noneSwatch}
@@ -314,14 +333,14 @@ export function PatternPanel({ grouping, groupingId, target, update, recent = []
                }}
                onPointerMove={event => {
                  const held = resizing.current;
-                 if (held && held.pointerId === event.pointerId) setSwatchH(held.startH + event.clientY - held.startY, false);
+                 if (held && held.pointerId === event.pointerId) setSwatchH(held.startH + (event.clientY - held.startY) * (SWATCH_ROW / rowPitch), false);
                }}
                onPointerUp={event => {
                  const held = resizing.current;
                  if (!held || held.pointerId !== event.pointerId) return;
                  resizing.current = null;
                  delete event.currentTarget.dataset.active;
-                 setSwatchH(held.startH + event.clientY - held.startY);
+                 setSwatchH(held.startH + (event.clientY - held.startY) * (SWATCH_ROW / rowPitch));
                }}
                onPointerCancel={event => {
                  resizing.current = null;

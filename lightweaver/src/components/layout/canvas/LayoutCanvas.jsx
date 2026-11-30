@@ -37,6 +37,9 @@ import '../symmetry-by-eye.css';
 // a plain grey dot, not the strip's own warm colour, which would read as lit.
 const PLACED_DARK_LED = 'oklch(46% 0.008 75)';
 
+// How long the run along a strip stays mounted after a pattern lands on it.
+const LANDED_RUN_MS = 700;
+
 // "Left side" -> "the left side"; "Side 1" -> "side 1".
 const sideNoun = label => `${/^side\b/i.test(label) ? '' : 'the '}${label.charAt(0).toLowerCase()}${label.slice(1)}`;
 
@@ -135,7 +138,18 @@ export function LayoutCanvas({
   const {
     effectiveShowLight: lightShown, effectiveGlowMode, glowStdDev, directedGlow,
     showHeat, showLeds: ledsShown, layoutPatternFrame: patternFrame, layoutPreviewError, retryLayoutPreview, stripSamples, stripArrows,
+    patternDrop = null, patternLanded = null,
   } = lightPreview;
+  // A pattern that just landed shows for LANDED_RUN_MS, then its token is spent.
+  const [spentLandToken, setSpentLandToken] = useState(null);
+  const landedToken = patternLanded?.token ?? null;
+  useEffect(() => {
+    if (landedToken == null) return undefined;
+    const timer = window.setTimeout(() => setSpentLandToken(landedToken), LANDED_RUN_MS);
+    return () => window.clearTimeout(timer);
+  }, [landedToken]);
+  const landedNow = patternLanded && patternLanded.token !== spentLandToken ? patternLanded : null;
+  const dropHoverIds = useMemo(() => new Set(patternDrop?.hoverStripIds || []), [patternDrop]);
   // A placed look being tried on the artwork takes over the LED colours: each
   // dot shows the colour under it in the frame (lib/placedLook.js).
   const placedLook = usePlacedLookPreview();
@@ -736,6 +750,17 @@ export function LayoutCanvas({
                         pointerEvents="none"
                         opacity={isHid ? 0.25 : isMoving ? 0.95 : isSel ? 0.95 : 0.85}
                         style={{ filter: isSel && !isEditingGesture ? `drop-shadow(0 0 3px ${stripColor})` : 'none' }}/>
+                  {!isHid && dropHoverIds.has(s.id) && (
+                    <path className="lw-pattern-drop-halo" data-testid={`pattern-drop-halo-${s.id}`}
+                          d={s.pathData} fill="none" strokeWidth={annotationScale * 7}
+                          strokeLinecap="round" strokeLinejoin="round" pointerEvents="none"/>
+                  )}
+                  {!isHid && landedNow?.stripIds.includes(s.id) && (
+                    <path key={`${landedNow.token}:${s.id}`} className="lw-pattern-landed" data-testid={`pattern-landed-${s.id}`}
+                          d={s.pathData} fill="none" strokeWidth={annotationScale * 5}
+                          strokeLinecap="round" strokeLinejoin="round" pathLength="1" strokeDasharray="0.22 1"
+                          pointerEvents="none" aria-hidden="true"/>
+                  )}
                   {!isHid && mode === 'draw' && sidePlaces.has(s.id) && (
                     <path
                       data-testid={`side-band-${s.id}`}
@@ -1152,6 +1177,7 @@ export function LayoutCanvas({
               return (
                 <g key={s.id + '-callout'} className="lw-strip-callout"
                    data-testid={`strip-callout-${s.id}`}
+                   data-strip-callout={s.id}
                    data-selected={s.id === selStripId || undefined}
                    aria-label={label}
                    style={{ pointerEvents: canDragStrip ? 'all' : 'none', cursor: movingStripIds.includes(s.id) ? 'grabbing' : 'grab', userSelect: 'none' }}

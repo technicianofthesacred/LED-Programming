@@ -113,7 +113,7 @@ function PixelField({ strip, locked, onCommit, onStep }) {
                 }}/>;
 }
 
-export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock }) {
+export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSplit, onOpenOptions }) {
   const {
     strips, gpioColors, hidden, setHidden, selStripId, selectedStripIds, selectStrip, toggleStripSel, renameStrip,
   } = state;
@@ -217,9 +217,10 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock }) {
            className={`lyr-row lyr-wire-row${selected ? ' is-selected' : ''}${isHidden ? ' is-hidden' : ''}${lifted ? ' is-lifted' : ''}${locked ? ' is-locked' : ''}`}
            data-testid={`wire-strip-${strip.id}`} data-wire-row={strip.id} data-wire-pin={pin ?? ''} data-drop={rowMark(strip)}
            tabIndex={-1} style={{ '--depth': 1, '--drop-depth': 1 }}
-           title={`${strip.name}. Double-click the name to rename.`}
+           title={`${strip.name}. Double-click for options, or its name to rename.`}
            {...handlers('strip', [strip.id], strip.name)}
            onClick={pick}
+           onDoubleClick={event => { if (!event.target.closest('button, input, select')) onOpenOptions?.(strip.id); }}
            onKeyDown={event => { if (event.target === event.currentTarget && event.key === 'F2') { event.preventDefault(); setRenaming(strip.id); } }}>
         <button type="button" className="lyr-eye" data-no-drag tabIndex={-1} data-testid={`wire-eye-${strip.id}`}
                 aria-label={`${isHidden ? 'Show' : 'Hide'} ${strip.name}`} title={isHidden ? 'Show this strip' : 'Hide this strip'}
@@ -286,22 +287,37 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock }) {
             {unplaced.map((strip, index) => stripRow(strip, index + 1))}
           </div>
         )}
-        {freePins.length > 0 && (
-          <div className="lyr-wire-free" data-testid="wire-free">
-            <span className="lyr-wire-free-label">Free pins</span>
-            {freePins.map(pin => (
-              <span key={pin} className="lyr-wire-chip" data-wire-free={pin} data-testid={`wire-free-pin-${pin}`}
-                    data-drop={drag?.allowed && drag.drop?.kind === 'pin' && drag.drop.pin === pin ? 'into' : undefined}
-                    title={`Drop a strip here to put it on GPIO ${pin}`}>{pin}</span>
-            ))}
-          </div>
-        )}
       </div>
 
       {message && <p className="lyr-foot-error" role="alert">{message}</p>}
 
       <div className="lyr-foot">
+        {/* Only while a strip is dragged, and floating over the list, so no row moves. */}
+        {drag && freePins.length > 0 && (
+          <div className="lyr-wire-free" data-testid="wire-free">
+            <span className="lyr-wire-free-label">Unused GPIOs</span>
+            {freePins.map(pin => (
+              <span key={pin} className="lyr-wire-chip" data-wire-free={pin} data-testid={`wire-free-pin-${pin}`}
+                    data-drop={drag.allowed && drag.drop?.kind === 'pin' && drag.drop.pin === pin ? 'into' : undefined}
+                    title={`Drop here to move the strip to GPIO ${pin}`}>{pin}</span>
+            ))}
+          </div>
+        )}
         <LedTotal state={state} testId="wire-total-leds" onError={showMessage}/>
+        {(() => {
+          // Split acts on the one selected strip: it becomes two, each with half the pixels.
+          const picked = [...selectedIds];
+          const only = picked.length === 1 ? picked[0] : null;
+          const reason = locked ? 'Unlock wiring to split a strip' : !only ? 'Select one strip to split it in two' : (actions.splitReason?.(only) || '');
+          return (
+            <button type="button" className="lyr-icon" data-testid="wire-split" disabled={Boolean(reason)}
+                    aria-label="Split the selected strip in two"
+                    title={reason || 'Split the selected strip in two. Then type the pixels for each half.'}
+                    onClick={() => { const message = onSplit?.(only); if (message) showMessage(message); }}>
+              <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="4" cy="4.500" r="1.800"/><circle cx="4" cy="11.500" r="1.800"/><path d="M5.500 5.500 13.500 12M5.500 10.500 13.500 4"/></svg>
+            </button>
+          );
+        })()}
         <button type="button" className="lyr-mirror-btn lyr-lock-btn" data-testid="wire-lock" onClick={locked ? onUnlock : onLock}
                 title={locked ? 'Let the pins, order, direction and pixel counts change again' : 'Freeze the pins, order, direction and pixel counts, then go to Arrange'}>
           {locked ? 'Unlock wiring' : 'Lock wiring'}

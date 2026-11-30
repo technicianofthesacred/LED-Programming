@@ -16,14 +16,21 @@ export default async function proof(page, { out }) {
   // Drag the last strip onto free pin 17.
   const row = page.locator('[data-testid^="wire-strip-"]').last();
   const a = await row.boundingBox();
-  const b = await page.getByTestId('wire-free-pin-17').boundingBox();
   await page.mouse.move(a.x + 120, a.y + a.height / 2);
   await page.mouse.down();
   await page.mouse.move(a.x + 126, a.y + a.height / 2 - 8, { steps: 3 });
+  // Unused GPIOs appear only while a strip is being dragged.
+  const b = await page.getByTestId('wire-free-pin-17').boundingBox();
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 8 });
+  await page.screenshot({ path: out.replace('.png', '-dragging.png') });
   await page.mouse.up();
   await page.waitForTimeout(300);
   steps.pins = await page.locator('[data-testid^="wire-pin-"]').evaluateAll(nodes => nodes.map(node => node.innerText.replace(/\n/g, ' ')));
+  // Split the first strip with the scissors.
+  await page.locator('[data-testid^="wire-strip-"]').first().click();
+  await page.getByTestId('wire-split').click();
+  await page.waitForTimeout(300);
+  steps.afterSplit = await page.locator('[data-testid^="wire-strip-"]').evaluateAll(nodes => nodes.slice(0, 3).map(node => node.querySelector('.lyr-name')?.textContent + ' ' + node.querySelector('input')?.value));
   await page.screenshot({ path: out.replace('.png', '-wiring.png') });
   await page.getByTestId('wire-lock').click();
   await page.waitForTimeout(200);

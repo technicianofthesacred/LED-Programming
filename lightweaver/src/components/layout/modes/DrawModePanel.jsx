@@ -1028,7 +1028,15 @@ export function DrawModePanel({
       return { flipped: run.physicalDirection === 'source-reverse', reason };
     },
     flip: stripId => { const run = stripRuns.get(stripId); if (run) toggleRunDirection(run); },
-    split: stripId => state.splitStripInTwo?.(stripId) ?? null,
+    // A part of a divided strip splits inside its strip (the family keeps every
+    // LED); a strip on its own is cut in two. Either way the new strip's id comes back.
+    split: stripId => {
+      if (!connectedFamilyForStrip(sectionFamilies, stripId)) return state.splitStripInTwo?.(stripId) ?? null;
+      const result = addConnectedSplit(stripId);
+      setConnectedError(result.ok ? '' : result.error);
+      if (!result.ok) return null;
+      return result.stripId || null;
+    },
     splitReason: stripId => wiring.locked ? 'Wiring is verified. Unlock it in Specs first'
       : (stripById.get(stripId)?.pixelCount || 0) < 2 ? 'Needs at least 2 LEDs' : '',
   };
