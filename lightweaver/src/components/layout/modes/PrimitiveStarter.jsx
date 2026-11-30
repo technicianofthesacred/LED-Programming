@@ -6,6 +6,9 @@ import { LedChipsetSelect } from '../shared/LedChipsetSelect.jsx';
 function PrimitiveIcon({ type }) {
   if (type === 'circle') return <circle cx="24" cy="14" r="9"/>;
   if (type === 'square') return <rect x="15" y="5" width="18" height="18" rx="1"/>;
+  if (type === 'rings') return <><circle cx="24" cy="14" r="11"/><circle cx="24" cy="14" r="7"/><circle cx="24" cy="14" r="3"/></>;
+  if (type === 'spiral') return <path d="M24 14 m0 -2 a2 2 0 0 1 2 2 a4 4 0 0 1 -4 4 a6.5 6.5 0 0 1 -6.5 -6.5 a9 9 0 0 1 9 -9 a11.5 11.5 0 0 1 11.5 11.5"/>;
+  if (type === 'grid') return <path d="M9 5 H39 M39 11 H9 M9 17 H39 M39 23 H9"/>;
   if (type === 'free') return <path d="M7 20 C13 3 20 25 28 9 S39 8 42 18"/>;
   return <path d="M7 20 L41 8"/>;
 }

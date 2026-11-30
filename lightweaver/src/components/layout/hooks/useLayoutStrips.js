@@ -10,9 +10,10 @@ import {
   parsedVb,
 } from '../../../lib/layoutGeometry.js';
 import {
-  createPrimitiveStripDefinition,
+  starterStripDefinition,
   DEFAULT_STARTER_PIXEL_COUNT,
 } from '../../../lib/layoutPrimitives.js';
+import { planStarterShapes, distributeLedCounts } from '../../../lib/primitiveStarters.js';
 import { scaleStripGeometry } from '../../../lib/stripScale.js';
 import { moveStripRowsInChain, normalizePatchBoard } from '../../../lib/patchBoard.js';
 import { reprojectStripKaleidoscope } from '../../../lib/kaleidoscope.js';
@@ -72,7 +73,7 @@ export function useLayoutStrips(ctx) {
     patchBoard, setPatchBoard, updatePatchBoard,
     selectedStripIds, orderedStrips, stripSelectionName,
     nextColor, scrollToStrip, stripGroupMember,
-    rebuildStrip,
+    rebuildStrip, visibleRectRef,
     setKaleidoscopeResetNotices,
   } = ctx;
   // Splitting rewrites the physical chain as well as the strip list, so this
@@ -193,60 +194,70 @@ export function useLayoutStrips(ctx) {
     scrollToStrip(newId);
   }, [strips, layers, editCounts, hidden, svgText, viewBox, density, pushLayoutHistory, selectStrip]);
 
-  // "+ Add strip" — append a fresh Line / Circle / Square primitive to the
-  // existing layout (the starter picker only exists before the first strip).
-  // Physical-first: `ledCount` is the LEDs of the strip the user is physically
-  // adding (ground truth), and the shape arrives SIZED to hold exactly that
-  // count at its density — path length = (count / density) metres at the
-  // current scale. The size↔count round-trip is exact by construction, so no
-  // count override is needed and later resizes recount cleanly.
+  // "+ Add strip" — append a fresh starter shape (Line, Circle, Square, Rings,
+  // Spiral or Grid) to the existing layout (the starter picker only exists
+  // before the first strip).
+  // Physical-first: `ledCount` is the LEDs the user is physically adding
+  // (ground truth) and `lengthM` how long they are at `ledsPerM`. The piece
+  // already has a real scale, so the shape is drawn at its TRUE physical size
+  // (lengthM x 1000 x pxPerMm), centred on what the canvas shows, and the
+  // strip's count and density are never bent to make it fit. When the true-size
+  // shape spills outside the visible area, `onExceedsView` is called so the
+  // caller can change the view (Fit all) instead of the data.
   // Each new strip is nudged +24px per existing strip so it never lands exactly
-  // on top of another one.
-  const addPrimitiveStrip = useCallback((type, ledCount, ledsPerM, lengthM) => {
-    const id = nextStripId(strips);
+  // on top of another one. A multi-strip starter is added in one history step.
+  // Returns the new strip ids, first strip first.
+  const addPrimitiveStrip = useCallback((type, ledCount, ledsPerM, lengthM, onExceedsView) => {
+    const seed = [...strips];
     const offset = 24 * strips.length;
-    const definition = createPrimitiveStripDefinition({
-      type,
-      viewBox,
-      pixelCount: DEFAULT_STARTER_PIXEL_COUNT,
-      id,
-      color: nextColor(),
-    });
-    // No count given (legacy callers): derive it from the default shape size.
     const effectiveDensity = Number.isFinite(Number(ledsPerM)) && Number(ledsPerM) > 0
       ? Number(ledsPerM)
-      : densityFor(id);
-    const count = Number.isFinite(Number(ledCount)) && Number(ledCount) > 0
+      : densityFor(nextStripId(seed));
+    const requestedCount = Number.isFinite(Number(ledCount)) && Number(ledCount) > 0
       ? Math.round(Number(ledCount))
-      : physicalCountForLength(definition.svgLength, id);
-    // Scale the default shape so its length holds `count` LEDs at this
-    // strip's density. Only the minimum-length clamp applies here: the
-    // physical strip is as long as it is, even if that overflows the artwork
-    // (the resize clamps still stop runaway ± growth afterwards).
+      : null;
     const physicalLength = Number.isFinite(Number(lengthM)) && Number(lengthM) > 0
       ? Number(lengthM)
-      : count / effectiveDensity;
-    const targetLen = Math.max(MIN_STRIP_SVG_LENGTH, physicalLength * 1000 * safePxPerMm);
-    const sized = (definition.svgLength > 0 && Number.isFinite(targetLen) && targetLen !== definition.svgLength)
-      ? scaleStripGeometry(definition, targetLen / definition.svgLength)
-      : definition;
-    // "Circle", "Circle 2", "Circle 3"… so rows stay tellable-apart.
-    const sameShape = strips.filter(s =>
-      s.name === definition.name || s.name?.startsWith(`${definition.name} `)).length;
-    const strip = rebuildStrip({
-      ...sized,
-      pixelCount: count,
-      name: sameShape ? `${definition.name} ${sameShape + 1}` : definition.name,
-      x: offset,
-      y: offset,
+      : (requestedCount ?? DEFAULT_STARTER_PIXEL_COUNT) / effectiveDensity;
+    const plan = planStarterShapes({
+      type,
+      visible: visibleRectRef?.current,
+      lengthM: physicalLength,
+      pxPerMm: safePxPerMm,
+      trueSize: true,
+    });
+    // No count given (legacy callers): derive it from the drawn length.
+    const total = requestedCount ?? Math.max(1, Math.round((plan.totalLength / safePxPerMm) * effectiveDensity / 1000));
+    const counts = distributeLedCounts(total, plan.strips.map(planned => planned.svgLength));
+    const sameNames = new Set(strips.map(s => s.name));
+    const clash = plan.strips.some(planned => sameNames.has(planned.name));
+    const made = [];
+    const densities = {};
+    plan.strips.forEach((planned, index) => {
+      const id = nextStripId(seed);
+      seed.push({ id });
+      let name = planned.name;
+      if (plan.strips.length === 1) {
+        // "Circle", "Circle 2", "Circle 3"… so rows stay tellable-apart.
+        const sameShape = strips.filter(s =>
+          s.name === planned.name || s.name?.startsWith(`${planned.name} `)).length;
+        if (sameShape) name = `${planned.name} ${sameShape + 1}`;
+      } else if (clash) {
+        const sets = strips.filter(s => s.name === plan.strips[0].name || s.name?.startsWith(`${plan.strips[0].name} (`)).length;
+        name = `${planned.name} (${sets + 1})`;
+      }
+      const definition = starterStripDefinition(planned, { id, pixelCount: counts[index], color: nextColor() });
+      made.push(rebuildStrip({ ...definition, name, x: offset, y: offset }));
+      densities[id] = effectiveDensity;
     });
     pushLayoutHistory();
-    setStripDensities(prev => ({ ...prev, [id]: effectiveDensity }));
-    setStrips(prev => [...prev, strip]);
-    selectStrip(id);
-    scrollToStrip(id);
-    return id;
-  }, [strips, viewBox, rebuildStrip, nextColor, pushLayoutHistory, setStripDensities, setStrips, selectStrip, scrollToStrip, physicalCountForLength, densityFor, safePxPerMm]);
+    setStripDensities(prev => ({ ...prev, ...densities }));
+    setStrips(prev => [...prev, ...made]);
+    selectStrip(made[0].id);
+    scrollToStrip(made[0].id);
+    if (plan.exceedsView) onExceedsView?.();
+    return made.map(strip => strip.id);
+  }, [strips, visibleRectRef, rebuildStrip, nextColor, pushLayoutHistory, setStripDensities, setStrips, selectStrip, scrollToStrip, densityFor, safePxPerMm]);
 
   // Uniform resize of a strip's geometry about its own center (Draw panel
   // − / + Size control). Same shape as reverseStrip: history push + setStrips,
