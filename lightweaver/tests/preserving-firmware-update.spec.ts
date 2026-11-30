@@ -872,9 +872,13 @@ test('preserving update: unavailable public signer offers retry and USB without 
 test('preserving update: Wi-Fi panel surfaces the card response detail for a rejected request', async ({ page }) => {
   await openPreservingFixture(page, 'wifi', 'http-400');
   const panel = page.getByTestId('preserving-update-panel');
-  await panel.getByRole('button', { name: 'Start secure Wi-Fi update' }).click();
+  const start = panel.getByRole('button', { name: 'Start secure Wi-Fi update' });
+  await start.click();
   await expect(panel.getByRole('alert')).toHaveText('owner binding is incomplete');
   await expect(panel.getByRole('alert')).not.toContainText('Card returned HTTP 400');
+  await start.click();
+  await expect.poll(() => page.evaluate(() => (window as any).__LW_UPDATER_ARGUMENTS__.length)).toBe(2);
+  await expect(panel.getByRole('alert')).toHaveText('owner binding is incomplete');
 });
 
 test('preserving update: rollback names the restored build and a redacted reason', async ({ page }) => {
@@ -1071,6 +1075,19 @@ test('preserving update: a Wi-Fi reboot self-heals from exact runtime-known-good
     firmwareVersion: '1.2.0',
     buildId: TARGET_BUILD,
   });
+});
+
+test('preserving update: two queued Wi-Fi activations start one writer', async ({ page }) => {
+  await openPreservingFixture(page, 'wifi', 'pause-sending');
+  const panel = page.getByTestId('preserving-update-panel');
+  const start = panel.getByRole('button', { name: 'Start secure Wi-Fi update' });
+  await expect(start).toBeEnabled();
+  await start.evaluate((button: HTMLButtonElement) => {
+    button.click();
+    button.click();
+  });
+  await expect(panel).toContainText('Sending signed update');
+  expect(await page.evaluate(() => (window as any).__LW_UPDATER_ARGUMENTS__.length)).toBe(1);
 });
 
 test('preserving update: navigation cannot discard an active update lifecycle or reopen controls', async ({ page }) => {

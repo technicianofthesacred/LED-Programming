@@ -552,6 +552,7 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
     const [confirming, setConfirming] = useState(false);
     const [usbConfirmed, setUsbConfirmed] = useState(false);
     const [phase, setPhase] = useState('idle');
+    const updateInFlightRef = useRef(false);
     const [acknowledgedBytes, setAcknowledgedBytes] = useState(0);
     const [error, setError] = useState('');
     const [usbCheckNote, setUsbCheckNote] = useState('');
@@ -868,6 +869,7 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
     };
 
     const start = async () => {
+      if (updateInFlightRef.current || phase !== 'idle') return;
       if (mode === 'wifi' && alreadyOnPublishedFirmware) return;
       if (mode === 'usb' && !usbInspectionReady) return;
       if (!release || (mode === 'wifi' ? !softwareGrantReady : !usbConfirmed)) return;
@@ -876,11 +878,13 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
         setError('The previous USB update result is unknown. Check the exact running firmware before another update.');
         return;
       }
-      setError('');
-      setRecoveryBlocker('');
-      setPhase('preflight');
+      // A second click can arrive before React removes the start button.
+      updateInFlightRef.current = true;
       let selectedPort = null;
       try {
+        setError('');
+        setRecoveryBlocker('');
+        setPhase('preflight');
         if (mode === 'wifi') {
           const testFactory = import.meta.env.DEV && window.__LW_CREATE_FIRMWARE_UPDATER_FOR_TEST__;
           let authority = getActiveCardTransportAuthority(readiness?.host || '')
@@ -1034,6 +1038,8 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
         }
         setError(cause?.message || String(cause));
         setPhase('idle');
+      } finally {
+        updateInFlightRef.current = false;
       }
     };
 
