@@ -50,7 +50,7 @@ export function buildCardRuntimePackageFromProject({
   if (usesKaleidoscope && !compiledWiring && !wiring) {
     throw new Error('Kaleidoscope card setup requires current project wiring so its standalone mapping can be compiled safely.');
   }
-  const compiled = compiledWiring || (wiring ? compileWiring({ wiring, strips, symmetry }) : null);
+  const compiled = compiledWiring || (wiring ? compileWiring({ wiring, strips, symmetry, groupings }) : null);
   if (compiled && !compiled.ok) throw new Error(compiled.errors.map(error => error.message).join(' '));
   const totalPixels = compiled?.totalPixels ?? totalPhysicalAddresses(patchBoard, strips);
   const configuredOutputs = standaloneController?.outputs || [];
@@ -123,7 +123,7 @@ export function buildCardRuntimePackageFromProject({
   // Layout's active arrangement (lib/cardArrangement.js): layers play as one
   // line each, mirrors copy their source layer, so the wall matches the Layout
   // preview. Without one the card plays the sections exactly as before.
-  const arrangement = compiled ? arrangementCardZones({ groupings, zones: sectionZones, compiled }) : null;
+  const arrangement = compiled ? arrangementCardZones({ groupings: groupings ?? compiled.groupings ?? null, zones: sectionZones, compiled }) : null;
   const runtimeZones = arrangement ? arrangement.zones : sectionZones;
   const playlist = normalizeCardPlaylist(rawPlaylist, {
     savedLooks,

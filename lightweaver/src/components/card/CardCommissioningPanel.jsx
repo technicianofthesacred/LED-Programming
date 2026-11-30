@@ -109,6 +109,7 @@ function runtimePackageFromSnapshot(snapshot = {}, identity = {}) {
     patchBoard: snapshot.layout?.patchBoard || null,
     wiring: snapshot.layout?.wiring || null,
     symmetry: snapshot.layout?.symmetry || null, sidesMirrored: snapshot.pattern?.sidesMirrored !== false,
+    groupings: snapshot.layout?.groupings || null,
     symSettings: snapshot.symSettings || null,
     standaloneController: snapshot.devices?.standaloneController || {},
   });

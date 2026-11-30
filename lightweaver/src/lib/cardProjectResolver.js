@@ -18,6 +18,7 @@ export function cardProjectFingerprint(project) {
       wiring: project?.layout?.wiring || null,
       symmetry: project?.layout?.symmetry || null,
       sidesMirrored: project?.pattern?.sidesMirrored !== false,
+      groupings: project?.layout?.groupings || null,
       standaloneController: project?.devices?.standaloneController || {},
     }).config.projectFingerprint;
   } catch {

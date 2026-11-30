@@ -83,7 +83,7 @@ export function prepareStripReplacement({ project, status, outputs }) {
   }
   const fromOutputs = current => {
     const wiring = { ...design, outputs: current.map(output => ({ ...designById.get(output.id), pin: pinOf(output) })) };
-    const compiledWiring = compileWiring({ wiring, strips, groups: layout.layerGroups, symmetry: layout.symmetry });
+    const compiledWiring = compileWiring({ wiring, strips, groups: layout.layerGroups, symmetry: layout.symmetry, groupings: layout.groupings || null });
     return prepareCardDeployment({
       projectId: project.id, projectName: project.name,
       projectRevision: Number(status.projectRevision),
