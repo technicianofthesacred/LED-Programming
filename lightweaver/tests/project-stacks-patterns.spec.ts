@@ -245,7 +245,7 @@ test('a stack already in the playlist offers Arrange instead of adding again', a
   await page.route(/^https?:\/\/(?:lightweaver\.local|192\.168\.|10\.)/, route => route.abort());
   await page.goto('/#screen=pattern', { waitUntil: 'domcontentloaded' });
   await editStack(page, 'Used stack');
-  await expect(page.getByTestId('look-save-preset')).toHaveText('Save changes');
+  await expect(page.getByTestId('look-save-preset')).toHaveText('Update look in project');
   await expect(page.getByTestId('stack-save-add')).toHaveCount(0);
   await page.getByTestId('stack-arrange-playlist').click();
   await expect(page).toHaveURL(/#screen=playlist/);
@@ -566,5 +566,5 @@ test('returning a setting to its saved value clears dirty state with a canonical
   await expect(hue).toHaveValue('72');
   const status = page.getByTestId('look-save-status');
   await expect(status).toBeVisible();
-  await expect(status).toHaveText('Saved');
+  await expect(status).toHaveText('Saved in project');
 });

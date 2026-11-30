@@ -19,7 +19,7 @@ test.describe.configure({ timeout: 180_000 });
 let practice: InterruptionCard | null = null;
 test.afterEach(async ({ page }, info) => { await reportWords(page, practice, info); practice = null; });
 
-const ENDED = '\\bSaved\\b|has not come back|Not saved to the card|did not verify|did not take|Try saving again';
+const ENDED = '\\bSaved\\b|has not come back|Not saved to the card|did not verify|did not take|Retry card save';
 
 async function openPatternsWithEdit(page: Page, p: InterruptionCard) {
   await bootConnected(page, p, { hash: '#screen=pattern' });

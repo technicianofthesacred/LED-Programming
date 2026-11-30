@@ -120,7 +120,7 @@ test('a worker can import artwork, count and split it, choose a pattern, save, a
   await page.locator('.pm-cards .pmcard[data-pattern-id="ocean"]').click();
   await page.getByTestId('stack-return-save').click();
   await page.getByRole('textbox', { name: 'Look name' }).fill('Ocean sample');
-  await page.getByRole('button', { name: 'Save look', exact: true }).click();
+  await page.getByRole('button', { name: 'Save look in project', exact: true }).click();
   await expect(page.getByTestId('look-save-status')).toContainText('Saved');
 
   await page.getByRole('button', { name: 'Save project', exact: true }).click();
