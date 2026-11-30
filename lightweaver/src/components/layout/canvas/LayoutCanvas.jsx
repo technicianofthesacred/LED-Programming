@@ -296,6 +296,10 @@ export function LayoutCanvas({
         return {
           id: strip.id,
           path: strip.pixels.map(pixel => `M ${pixel.x - radius} ${pixel.y} ${arc}`).join(' '),
+          // One line through the strip's pixels: the selection reads as a band
+          // along the strip, not a ring around every light.
+          band: strip.pixels.map((pixel, index) => `${index ? 'L' : 'M'} ${pixel.x} ${pixel.y}`).join(' '),
+          bandWidth: radius * 2.6,
         };
       });
   }, [showLedDots, selectedStripIdSet, selectedDotRadius, annotationScale, strips, hidden]);
@@ -664,9 +668,9 @@ export function LayoutCanvas({
                   return (
                     <circle key={`${s.id}-${i}`}
                             cx={pt.x} cy={pt.y}
-                            r={vbScale * 21}
+                            r={vbScale * 16}
                             fill={lightColor}
-                            opacity={0.26}/>
+                            opacity={0.15}/>
                   );
                 }))}
               </g>
@@ -1014,12 +1018,11 @@ export function LayoutCanvas({
             ))}
 
             {/* A separate layer keeps the selection visible through bloom and changing LED colors. */}
-            {selectedLedOutlines.map(({ id, path }) => (
+            {selectedLedOutlines.map(({ id, band, bandWidth }) => (
               <g key={id} className="lw-selected-leds" data-testid={`selected-leds-${id}`}
                  fill="none" pointerEvents="none" aria-hidden="true">
-                <path d={path} stroke="var(--bg-canvas)" strokeWidth={annotationScale * 2.8}/>
-                {/* The selection colour used everywhere else on this canvas, not white. */}
-                <path d={path} stroke="var(--accent-hi)" strokeWidth={annotationScale * 1.3}/>
+                {/* The selection colour used everywhere else on this canvas, as a soft band along the strip. */}
+                <path d={band} stroke="var(--accent-hi)" strokeWidth={bandWidth} strokeLinecap="round" strokeLinejoin="round" opacity={0.3}/>
               </g>
             ))}
 
