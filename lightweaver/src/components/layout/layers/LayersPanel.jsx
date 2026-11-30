@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import './layers-panel.css';
 import { useProject } from '../../../state/ProjectContext.jsx';
 import {
-  activeGrouping, addGrouping, addLayer, canMoveNodes, findLayer, flattenGrouping, layerRef,
+  activeGrouping, addGrouping, addLayer, canMirror, canMoveNodes, findLayer, flattenGrouping, layerRef, setLayerMirror,
   duplicateLayer, moveNodes, playsOwnLook, removeGrouping, removeLayer, renameGrouping, renameLayer, seedGrouping,
   selectGrouping, stripIdsIn, stripRef, unsortedStripIds,
 } from '../../../lib/groupings.js';
@@ -72,6 +72,14 @@ function writeClosed(key, set) {
   try { window.localStorage.setItem(key, JSON.stringify([...set])); } catch { /* Kept in memory for this visit. */ }
 }
 
+const LAYERS_COLLAPSED_KEY = 'lw_layout_layers_panel_collapsed';
+function readLayersCollapsed() {
+  try { return window.localStorage.getItem(LAYERS_COLLAPSED_KEY) === '1'; } catch { return false; }
+}
+function writeLayersCollapsed(value) {
+  try { window.localStorage.setItem(LAYERS_COLLAPSED_KEY, value ? '1' : '0'); } catch { /* Kept in memory for this visit. */ }
+}
+
 const isLayerRef = ref => ref.startsWith('layer:');
 const idOfRef = ref => ref.slice(ref.indexOf(':') + 1);
 const nodeRef = node => (node.stripId ? stripRef(node.stripId) : layerRef(node.id));
@@ -109,6 +117,14 @@ export function LayersPanel({ state, actionsRef }) {
     writeClosed(key, next);
     setClosedStore({ key, set: next });
   };
+  const [treeCollapsed, setTreeCollapsedState] = useState(readLayersCollapsed);
+  const setTreeCollapsed = value => { setTreeCollapsedState(value); writeLayersCollapsed(value); };
+  // The total LEDs field: null while not being edited, so it shows the live total.
+  const [ledDraft, setLedDraft] = useState(null);
+  const [ledError, setLedError] = useState('');
+  const ledErrorTimer = useRef(null);
+  const ledEscaped = useRef(false);
+  useEffect(() => () => { clearTimeout(ledErrorTimer.current); }, []);
   const panelRef = useRef(null);
   const focusAfterRef = useRef(null);
   const seededFor = useRef(new Set());
@@ -397,16 +413,16 @@ export function LayersPanel({ state, actionsRef }) {
     return map;
   }, [grouping, strips, sectionTargets]);
 
-  // The pixel amount, with a small swatch of the pattern playing there beside it.
+  // The pixel amount, then the swatch of the pattern playing there as the last thing in the row.
   const pixelCell = (id, count, selected, ref) => {
     const effect = effects.get(ref);
     const pattern = effect?.patternId ? REAL_PATTERN_BY_ID.get(effect.patternId) : null;
     const label = pattern ? `Plays ${pattern.label}${effect.mirror ? `, mirroring ${effect.from}` : effect.own || !effect.from ? '' : `, from ${effect.from}`}` : 'No pattern yet';
     return <>
+      <span className={`lyr-pixels${selected ? ' is-selected' : ''}`} data-testid={`layer-pixels-${id}`}>{count}</span>
       <span className={`lyr-fx${pattern ? '' : ' is-empty'}${effect?.own ? ' is-own' : ''}`} title={label}
             data-testid={`layer-effect-${id}`} data-pattern={pattern ? effect.patternId : undefined}
             style={pattern ? { background: patternGradient(pattern) } : undefined}/>
-      <span className={`lyr-pixels${selected ? ' is-selected' : ''}`} data-testid={`layer-pixels-${id}`}>{count}</span>
     </>;
   };
 
@@ -522,21 +538,30 @@ export function LayersPanel({ state, actionsRef }) {
     );
   };
 
+  // The Mirror button: with two layers selected, the lower one mirrors the
+  // upper one. With one mirroring layer selected, it removes the link.
+  const mirrorAction = (() => {
+    const picked = rows.filter(row => row.type === 'layer' && liveLayerSel.includes(row.layer.id)).map(row => row.layer);
+    if (picked.length === 1 && picked[0].mirrorOf) return { kind: 'remove', copy: picked[0] };
+    if (picked.length !== 2) return null;
+    const [source, copy] = picked;
+    if (canMirror(grouping, copy.id, source.id)) return { kind: 'link', source, copy };
+    if (canMirror(grouping, source.id, copy.id)) return { kind: 'link', source: copy, copy: source };
+    return null;
+  })();
   const hasLayers = grouping.layers.length > 0;
   const onlyOneLayer = liveLayerSel.length === 1;
   const layerCount = rows.filter(row => row.type === 'layer').length;
 
-  // What the Pattern panel edits: one selected layer. A lone strip points the
-  // owner at its layer instead, since patterns go on layers.
+  // What the Pattern panel edits: one selected layer. A lone strip is passed
+  // on as a strip target; the panel keeps its swatches disabled for it for now.
   const loneStripIds = [...selectedIds].filter(id => stripById.has(id) && stripIsSelected(id));
   let patternTarget = { kind: 'none' };
-  let mirrorName = '';
   if (liveLayerSel.length === 1 && loneStripIds.length === 0) {
     const layer = findLayer(grouping, liveLayerSel[0]);
     if (layer) {
       const parentId = info.get(layerRef(layer.id))?.parentId;
       patternTarget = { kind: 'layer', layer, path: layerPath(layer.id), parentName: parentId ? findLayer(grouping, parentId)?.name || '' : '' };
-      mirrorName = layer.mirrorOf ? findLayer(grouping, layer.mirrorOf)?.name || '' : '';
     }
   } else if (liveLayerSel.length === 0 && loneStripIds.length === 1) {
     const strip = stripById.get(loneStripIds[0]);
@@ -547,12 +572,16 @@ export function LayersPanel({ state, actionsRef }) {
       : { kind: 'loose-strip', stripId: strip.id, stripName: strip.name };
   }
   const selectNewLayer = layerId => { setLayerSel(new Set([layerId])); selectStrips?.([]); };
-  const wrapStrip = stripId => {
-    update(current => {
-      const made = addLayer(current, grouping.id, { refs: [stripRef(stripId)] });
-      if (made.layerId) selectNewLayer(made.layerId);
-      return made.state;
-    });
+  const totalLeds = strips.reduce((sum, strip) => sum + (Number(strip.pixelCount) || 0), 0);
+  const commitLeds = raw => {
+    setLedDraft(null);
+    if (String(raw).trim() === String(totalLeds)) return;
+    const result = state.setTotalLedCount?.(Number(raw));
+    if (result && result.ok === false) {
+      setLedError(result.error || 'That total could not be set.');
+      clearTimeout(ledErrorTimer.current);
+      ledErrorTimer.current = setTimeout(() => setLedError(''), 4000);
+    }
   };
   const duplicateSelected = () => {
     if (liveLayerSel.length !== 1) return;
@@ -592,10 +621,18 @@ export function LayersPanel({ state, actionsRef }) {
         </button>}
       </div>
 
-      <PatternPanel grouping={grouping} groupingId={grouping.id} target={patternTarget} mirrorName={mirrorName} update={update}
-                    onSelectLayer={layerId => selectLayer(layerId, false)} onWrapStrip={wrapStrip}/>
+      <PatternPanel grouping={grouping} groupingId={grouping.id} target={patternTarget} update={update}/>
 
-      <div className="lyr-scroll">
+      <div className="pnl-bar" data-testid="layers-titlebar" title="Double-click to fold or unfold"
+           onDoubleClick={() => setTreeCollapsed(!treeCollapsed)}>
+        <button type="button" className="pnl-fold" data-testid="layers-fold" aria-expanded={!treeCollapsed} aria-controls="lyr-scroll"
+                aria-label={treeCollapsed ? 'Open the Layers panel' : 'Fold the Layers panel away'} title={treeCollapsed ? 'Open the Layers panel' : 'Fold the Layers panel away'}
+                onClick={() => setTreeCollapsed(!treeCollapsed)} onDoubleClick={event => event.stopPropagation()}>{Icon.chevron}</button>
+        <span className="pnl-title">Layers</span>
+        <span className="pnl-sub" title={grouping.name}>{grouping.name} · {layerCount === 1 ? '1 layer' : `${layerCount} layers`}</span>
+      </div>
+
+      {!treeCollapsed && <div className="lyr-scroll" id="lyr-scroll">
         {hasLayers && <div className="lyr-tree" role="tree" aria-label="Layers" aria-multiselectable="true"
                                 title="Order listed is the order it plays.">
           {visible.map(row => (row.type === 'layer' ? layerRow(row, row.depth) : (() => {
@@ -604,11 +641,10 @@ export function LayersPanel({ state, actionsRef }) {
           })()))}
         </div>}
 
-        {(unsorted.length > 0 || hasLayers) && (
+        {unsorted.length > 0 && (
           <div className="lyr-unsorted" data-layer-unsorted data-drop={drag?.allowed && drag.drop?.kind === 'unsorted' ? 'into' : undefined}>
-            {!hasLayers && unsorted.length > 0 && (
+            {!hasLayers && (
               <div className="lyr-help">
-                <p>Put strips into layers to play them as one line.</p>
                 <div>
                   <button type="button" className="btn" data-testid="layer-seed-pins" onClick={seedByPin}>One layer per GPIO pin</button>
                   <button type="button" className="btn" onClick={newLayer}>New layer</button>
@@ -618,21 +654,47 @@ export function LayersPanel({ state, actionsRef }) {
             <div className="lyr-section-head">
               <span>{hasLayers ? 'Not in a layer' : 'Strips'} · {unsorted.length}</span>
             </div>
-            {unsorted.length
-              ? <div role="tree" aria-label="Strips not in a layer" aria-multiselectable="true">{unsorted.map(strip => stripRow(strip, 0))}</div>
-              : <p className="lyr-empty">Every strip is in a layer. Drag one here to take it out.</p>}
+            <div role="tree" aria-label="Strips not in a layer" aria-multiselectable="true">{unsorted.map(strip => stripRow(strip, 0))}</div>
+          </div>
+        )}
+        {unsorted.length === 0 && hasLayers && (
+          <div className="lyr-unsorted lyr-unsorted-empty" data-layer-unsorted data-drop={drag?.allowed && drag.drop?.kind === 'unsorted' ? 'into' : undefined}>
+            <span>Not in a layer</span>
           </div>
         )}
         <div className="lyr-tail" data-layer-tail data-drop={drag?.allowed && drag.drop?.kind === 'tail' ? 'tail' : undefined}/>
-      </div>
+      </div>}
+
+      {ledError && <p className="lyr-foot-error" role="alert">{ledError}</p>}
 
       <div className="lyr-foot">
-        <span className="lyr-foot-count" data-testid="layer-totals" title="Layers in this grouping, and every LED in the project">{layerCount === 1 ? '1 layer' : `${layerCount} layers`} · {strips.reduce((sum, strip) => sum + (Number(strip.pixelCount) || 0), 0).toLocaleString('en-US')} LEDs</span>
+        <span className="lyr-foot-count" data-testid="layer-totals" title="Every LED in the project">
+          <input type="number" className="lyr-foot-leds" data-testid="layer-total-leds" aria-label="Total LEDs in the project"
+                 title="Type the total LEDs in the project. They are shared out by strip length."
+                 min={1} step={1} inputMode="numeric" value={ledDraft ?? String(totalLeds)}
+                 onFocus={event => event.target.select()}
+                 onChange={event => setLedDraft(event.target.value)}
+                 onBlur={event => { if (ledEscaped.current) { ledEscaped.current = false; return; } if (ledDraft !== null) commitLeds(event.target.value); }}
+                 onKeyDown={event => {
+                   event.stopPropagation();
+                   if (event.key === 'Enter') { event.preventDefault(); if (ledDraft !== null) commitLeds(event.currentTarget.value); }
+                   if (event.key === 'Escape') { event.preventDefault(); ledEscaped.current = true; setLedDraft(null); event.currentTarget.blur(); }
+                 }}/>
+          LEDs
+        </span>
         <button type="button" className="lyr-icon" data-layer-new data-testid="layer-new" aria-label="New layer" title="New layer"
                 data-drop={drag?.allowed && drag.drop?.kind === 'new' || undefined} onClick={newLayer}>{Icon.plus}</button>
         <button type="button" className="lyr-icon" data-testid="layer-new-sublayer" disabled={!onlyOneLayer}
                 aria-label="New sublayer" title="New sublayer inside the selected layer"
                 onClick={newSublayer}>{Icon.sublayer}</button>
+        <button type="button" className="lyr-mirror-btn" data-testid="layer-mirror" disabled={!mirrorAction}
+                aria-pressed={mirrorAction?.kind === 'remove'}
+                title={mirrorAction?.kind === 'link' ? `Make ${mirrorAction.copy.name} mirror ${mirrorAction.source.name}: it will show the same thing, top to bottom`
+                  : mirrorAction?.kind === 'remove' ? `${mirrorAction.copy.name} mirrors another layer. Press to remove the link.`
+                  : 'Mirror: select two layers. The lower one will show what the upper one shows.'}
+                onClick={() => update(current => setLayerMirror(current, grouping.id, mirrorAction.copy.id, mirrorAction.kind === 'link' ? mirrorAction.source.id : null))}>
+          {Icon.mirror}<span>Mirror</span>
+        </button>
         <button type="button" className="lyr-icon" data-testid="layer-duplicate" disabled={!onlyOneLayer}
                 aria-label="Duplicate selected layer" title="Duplicate the selected layer (structure and patterns, not strips)"
                 onClick={duplicateSelected}>{Icon.duplicate}</button>

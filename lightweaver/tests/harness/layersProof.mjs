@@ -36,12 +36,15 @@ export default async function proof(page, { out }) {
   await layer(page, 'Right wing').click({ modifiers: ['Shift'] });
   await page.getByTestId('layer-new').click();
   await name(page, 'Canopy');
-  // Mirror through Layer Options: double-click the row away from its name.
+  // Mirror from the bottom bar: select two layers, the lower mirrors the upper.
+  await layer(page, 'Left wing').click();
+  await layer(page, 'Right wing').click({ modifiers: ['Shift'] });
+  await page.getByTestId('layer-mirror').click();
+  steps.mirror = await layer(page, 'Right wing').innerText();
   const right = await layer(page, 'Right wing').boundingBox();
-  await page.mouse.dblclick(right.x + right.width - 70, right.y + right.height / 2);
+  await layer(page, 'Right wing').click();
+  await page.mouse.dblclick(right.x + right.width - 110, right.y + right.height / 2);
   await dialog(page).waitFor();
-  await dialog(page).locator('select').nth(1).selectOption({ index: 1 });
-  await page.waitForTimeout(150);
   await page.screenshot({ path: out.replace('.png', '-options.png') });
   await dialog(page).getByRole('button', { name: 'Done' }).click();
   // A pattern on the top layer, another on one sublayer.
@@ -52,11 +55,16 @@ export default async function proof(page, { out }) {
   steps.tree = await tree(page);
   // A strip's options: reverse it.
   const crown = await strip(page, 'Crown').boundingBox();
-  await page.mouse.dblclick(crown.x + crown.width - 70, crown.y + crown.height / 2);
+  await page.mouse.dblclick(crown.x + crown.width - 110, crown.y + crown.height / 2);
   await dialog(page).waitFor();
   steps.stripOptions = (await dialog(page).innerText()).split('\n').filter(Boolean).slice(0, 8);
   await page.screenshot({ path: out.replace('.png', '-strip-options.png') });
   await dialog(page).getByRole('button', { name: 'Done' }).click();
+  await page.getByTestId('layer-total-leds').fill('200');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(300);
+  steps.total = await page.getByTestId('layer-total-leds').inputValue();
+  steps.after = (await tree(page)).slice(0, 6);
   await layer(page, 'Left wing').click();
   await page.locator('[data-testid="layout-preview-play"]').click().catch(() => {});
   await page.waitForTimeout(900);

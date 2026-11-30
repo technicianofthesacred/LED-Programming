@@ -107,8 +107,8 @@
 .lyr-mark-mirror { flex-shrink: 100; }
 .lyr-mark-mirror span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
-/* The only thing on the right: the pixel count, in a fixed column. */
-.lyr-pixels { flex: none; width: 34px; color: var(--text-mid); font: 12px var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+/* On the right: the pixel count in a fixed column, then the pattern swatch last. */
+.lyr-pixels { flex: none; width: 34px; margin-left: auto; color: var(--text-mid); font: 12px var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
 .lyr-pixels.is-selected { color: var(--text-hi); }
 
 .lyr-icon { display: inline-grid; place-items: center; flex: none; width: 24px; height: 24px; padding: 0; border: 1px solid transparent; border-radius: 4px; background: transparent; color: var(--text-lo); }
@@ -134,7 +134,10 @@
 
 .lyr-section-head { display: flex; align-items: center; min-height: 26px; padding: 0 8px; border-bottom: 1px solid var(--border-hair); color: var(--text-lo); font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
 .lyr-unsorted[data-drop] { outline: 1px dashed var(--accent-hi); outline-offset: -1px; }
-.lyr-empty { margin: 0; padding: 8px 10px; border-bottom: 1px solid var(--border-hair); color: var(--text-lo); font-size: 11.5px; }
+.lyr-unsorted-empty { min-height: 28px; }
+.lyr-unsorted-empty span { display: none; }
+.lyr-unsorted-empty[data-drop] { display: flex; align-items: center; padding: 0 10px; color: var(--text-hi); font-size: 12px; }
+.lyr-unsorted-empty[data-drop] span { display: inline; }
 .lyr-help { display: grid; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--border-hair); color: var(--text-mid); font-size: 11.5px; }
 .lyr-help p { margin: 0; }
 .lyr-help div { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -144,7 +147,12 @@
 
 /* Illustrator's bottom bar: the layer count on the left, four icon buttons on the right. */
 .lyr-foot { position: sticky; bottom: 0; z-index: 3; display: flex; align-items: center; gap: 2px; height: 30px; padding: 0 6px 0 10px; border-top: 1px solid var(--border-hair); background: var(--bg-panel); }
-.lyr-foot-count { flex: 1; min-width: 0; color: var(--text-lo); font-size: 11.5px; white-space: nowrap; }
+.lyr-foot-count { display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0; color: var(--text-lo); font-size: 11.5px; white-space: nowrap; }
+.lyr-foot-leds { flex: none; width: 64px; height: 22px; padding: 0 5px; border: 1px solid var(--border); border-radius: 3px; background: var(--bg-canvas); color: var(--text-hi); font: 12px var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; appearance: textfield; -moz-appearance: textfield; }
+.lyr-foot-leds::-webkit-outer-spin-button, .lyr-foot-leds::-webkit-inner-spin-button { appearance: none; margin: 0; }
+.lyr-foot-leds:hover { border-color: var(--text-lo); }
+.lyr-foot-leds:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
+.lyr-foot-error { margin: 0; padding: 4px 10px; border-top: 1px solid var(--border-hair); background: var(--bg-panel); color: color-mix(in oklch, var(--danger) 70%, var(--text-hi)); font-size: 11.5px; }
 .lyr-foot .lyr-icon[data-drop] { border-color: var(--accent-hi); border-style: dashed; background: var(--bg-sel); color: var(--text-hi); }
 .lyr-foot .lyr-icon:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
 
@@ -187,32 +195,34 @@
 /* Layout · Pattern panel, laid out like Illustrator's Color panel. Flat, one
    block with hairlines between its parts. The only colour is the patterns' own. */
 .ptn { flex: none; border-bottom: 1px solid var(--border-hair); background: var(--bg-panel); color: var(--text-hi); font-size: 12px; }
-.ptn-tabs { display: flex; align-items: center; gap: 6px; min-height: 26px; padding: 0 8px 0 4px; border-bottom: 1px solid var(--border-hair); }
-.ptn.is-collapsed .ptn-tabs { border-bottom: 0; }
-.ptn-fold { display: inline-grid; place-items: center; flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 3px; background: transparent; color: var(--text-lo); }
-.ptn-fold:hover { background: var(--bg-elev-2); color: var(--text-hi); }
-.ptn-fold svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.12s ease-out; }
-.ptn-fold[aria-expanded="true"] svg { transform: rotate(90deg); }
-.ptn-tab { flex: none; padding: 3px 0; border-bottom: 2px solid var(--accent-hi); font-weight: 600; }
-.ptn-target { flex: 1; min-width: 0; overflow: hidden; color: var(--text-mid); text-overflow: ellipsis; white-space: nowrap; }
+/* The title bar of a panel, like an Illustrator panel tab. Double-click folds it. */
+.pnl-bar { display: flex; align-items: center; gap: 6px; flex: none; width: 100%; height: 26px; padding: 0 8px 0 4px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border-hair); background: var(--bg-elev); cursor: default; user-select: none; -webkit-user-select: none; }
+.pnl-fold { display: inline-grid; place-items: center; flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 3px; background: transparent; color: var(--text-lo); }
+.pnl-fold:hover { background: var(--bg-elev-2); color: var(--text-hi); }
+.pnl-fold:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
+.pnl-fold svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.12s ease-out; }
+.pnl-fold[aria-expanded="true"] svg { transform: rotate(90deg); }
+.pnl-title { flex: none; color: var(--text-hi); font-size: 12px; font-weight: 600; }
+.pnl-sub { flex: 1; min-width: 0; overflow: hidden; color: var(--text-mid); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 
 .ptn-recent { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-bottom: 1px solid var(--border-hair); }
 .ptn-recent-label { flex: none; color: var(--text-lo); font-size: 11px; }
-.ptn-recent-row { display: flex; flex-wrap: wrap; gap: 2px; min-width: 0; }
+.ptn-recent-row { display: flex; flex-wrap: wrap; gap: 3px; min-width: 0; }
 
-.ptn-swatches { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 2px; max-height: calc(3 * 20px + 2 * 2px + 12px); padding: 6px 8px; overflow-y: auto; border-bottom: 1px solid var(--border-hair); }
-.ptn-swatch { flex: none; width: 20px; height: 20px; padding: 0; border: 1px solid var(--border-soft); border-radius: 2px; }
+.ptn-swatches { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 3px; max-height: calc(2 * 30px + 3px + 12px); padding: 6px 8px; overflow-y: auto; border-bottom: 1px solid var(--border-hair); scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+.ptn-swatches::-webkit-scrollbar { width: 8px; }
+.ptn-swatches::-webkit-scrollbar-track { background: transparent; }
+.ptn-swatches::-webkit-scrollbar-thumb { border-radius: 4px; background: var(--border); }
+.ptn-swatch { flex: none; width: 30px; height: 30px; padding: 0; border: 1px solid var(--border-soft); border-radius: 2px; }
+.ptn-swatch-none { display: inline-grid; place-items: center; border: 1px dashed var(--border); background: transparent; }
+.ptn-swatch-none svg { width: 100%; height: 100%; fill: none; stroke: var(--text-lo); stroke-width: 1; }
 .ptn-swatch:hover:not(:disabled) { border-color: var(--text-hi); }
+.ptn-swatch-none[aria-pressed="true"] { border-style: solid; }
 .ptn-swatch[aria-pressed="true"] { border-color: var(--text-hi); outline: 2px solid var(--accent-hi); outline-offset: 0; }
 .ptn-swatch:disabled { opacity: 0.4; }
 .ptn-swatch:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
 
-.ptn-name { margin: 0; padding: 5px 8px; border-bottom: 1px solid var(--border-hair); color: var(--text-mid); font-size: 12px; overflow-wrap: anywhere; }
-.ptn-note { display: grid; justify-items: start; gap: 6px; padding: 6px 8px; border-bottom: 1px solid var(--border-hair); color: var(--text-mid); }
-.ptn-note p { margin: 0; }
-.ptn-note .btn { min-height: 24px; padding: 2px 9px; font-size: 12px; }
-.ptn-note .btn:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
-
+.ptn-name { min-height: 28px; margin: 0; padding: 5px 8px; border-bottom: 1px solid var(--border-hair); color: var(--text-mid); font-size: 12px; overflow-wrap: anywhere; }
 .ptn-preview { height: 26px; margin: 6px 8px; overflow: hidden; border: 1px solid var(--border-soft); border-radius: 3px; background: var(--bg-canvas); }
 .ptn-preview-fill { width: 100%; height: 100%; background-size: 200% 100%; animation: ptn-scroll linear infinite; }
 @keyframes ptn-scroll { from { background-position: 0 0; } to { background-position: 100% 0; } }
@@ -234,27 +244,17 @@
 .ptn-seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--text-hi); }
 .ptn-seg button:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: -2px; }
 
-.ptn-effect { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 8px; }
-.ptn-toggle { min-height: 22px; padding: 0 9px; border: 1px solid var(--border-soft); border-radius: 4px; background: transparent; color: var(--text-mid); font-size: 12px; }
-.ptn-toggle:hover:not(:disabled) { border-color: var(--border); color: var(--text-hi); }
-.ptn-toggle[aria-pressed="true"] { border-color: var(--accent-hi); background: var(--accent-soft); color: var(--text-hi); }
-.ptn-clear { min-height: 22px; padding: 0 4px; border: 0; background: transparent; color: var(--text-lo); font-size: 12px; text-decoration: underline; text-underline-offset: 2px; }
-.ptn-clear:hover:not(:disabled) { color: var(--text-hi); }
-.ptn-toggle:disabled, .ptn-clear:disabled { opacity: 0.4; }
-.ptn-toggle:focus-visible, .ptn-clear:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
-
 @media (pointer: coarse), (max-width: 600px) {
-  .ptn-tabs { min-height: 40px; }
-  .ptn-fold { width: 36px; height: 36px; }
-  .ptn-swatch { width: 28px; height: 28px; }
-  .ptn-swatches { max-height: calc(3 * 28px + 2 * 2px + 12px); }
+  .pnl-bar { height: 36px; }
+  .pnl-fold { width: 36px; height: 36px; }
   .ptn-slider, .lopt-slider { min-height: 36px; }
-  .ptn-seg button, .ptn-toggle, .ptn-clear, .ptn-note .btn { min-height: 36px; }
+  .ptn-seg button { min-height: 36px; }
+  .lyr-foot-leds { height: 32px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .ptn-preview-fill { animation: none; }
-  .ptn-fold svg { transition: none; }
+  .pnl-fold svg { transition: none; }
 }
 
 /* Layout · Layer Options dialog, laid out like Illustrator's: labels on the
@@ -294,8 +294,16 @@
   .lopt-buttons .btn, .lopt-foot .btn { min-height: 36px; }
 }
 
-/* Beside the pixel amount: a swatch of the pattern playing on that row. Full
+/* The last thing in a row: a swatch of the pattern playing there. Full
    strength on the row that owns the pattern, quieter where it is inherited. */
-.lyr-fx { flex: none; width: 22px; height: 10px; margin-left: auto; border: 1px solid var(--border-soft); border-radius: 2px; opacity: 0.5; }
+.lyr-fx { flex: none; width: 22px; height: 10px; margin-left: 4px; border: 1px solid var(--border-soft); border-radius: 2px; opacity: 0.5; }
 .lyr-fx.is-own { opacity: 1; border-color: var(--text-lo); }
 .lyr-fx.is-empty { opacity: 1; border-style: dashed; }
+
+/* Mirror, in the bottom bar: the one footer button with a word on it, because it needs explaining. */
+.lyr-mirror-btn { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px 0 6px; border: 1px solid var(--border-soft); border-radius: 4px; background: transparent; color: var(--text-hi); font-size: 12px; }
+.lyr-mirror-btn:hover:not(:disabled) { border-color: var(--border); background: var(--bg-elev-2); }
+.lyr-mirror-btn:disabled { color: var(--text-lo); opacity: 0.6; }
+.lyr-mirror-btn[aria-pressed="true"] { border-color: var(--accent-hi); background: var(--accent-soft); }
+.lyr-mirror-btn:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
+@media (pointer: coarse), (max-width: 600px) { .lyr-mirror-btn { height: 36px; } }

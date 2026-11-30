@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { findLayer, flattenGrouping, setLayerLook, setLayerLookOn } from '../../../lib/groupings.js';
+import { findLayer, flattenGrouping, setLayerLook } from '../../../lib/groupings.js';
 import { REAL_PATTERNS, REAL_PATTERN_BY_ID } from '../../../v3/v3-data.js';
 import {
   LOOK_SPEED_SLIDER_MAX, LOOK_SPEED_SLIDER_MIN, lookSpeedToSliderValue, sliderValueToLookSpeed,
@@ -8,7 +8,7 @@ import {
 // The Pattern panel, laid out like Illustrator's Color panel. The swatches are
 // light patterns instead of colours. Picking one gives the selected layer that
 // pattern; the bar under the swatches shows it moving; the sliders are its
-// speed, brightness and hue shift. Double-click the tab row to fold it away.
+// speed, brightness and hue shift. Double-click the title bar to fold it away.
 //
 // Ranges and formats match the Patterns screen (v3/lw-pattern.jsx):
 //   Brightness 0.05 to 1, step 0.01, shown as a percentage
@@ -101,7 +101,9 @@ export function applyLookChange(update, groupingId, layerId, change, { all = fal
 //   { kind: 'layer', layer, path, parentName }
 //   { kind: 'strip-in-layer', stripName, layerId, layerName }
 //   { kind: 'loose-strip', stripId, stripName }
-export function PatternPanel({ grouping, groupingId, target, mirrorName, update, onSelectLayer, onWrapStrip }) {
+// TODO(strip patterns): a strip target is handled here. Until strips can take
+// a pattern of their own, canPick stays false for them and the swatches are disabled.
+export function PatternPanel({ grouping, groupingId, target, update }) {
   const [collapsed, setCollapsedState] = useState(readCollapsed);
   const [recent, setRecent] = useState(readRecent);
   const [hoverId, setHoverId] = useState(null);
@@ -110,6 +112,7 @@ export function PatternPanel({ grouping, groupingId, target, mirrorName, update,
   const layer = target.kind === 'layer' ? target.layer : null;
   const look = layer?.look || null;
   const mirrors = Boolean(layer?.mirrorOf);
+  // TODO(strip patterns): enable picking for 'strip-in-layer' and 'loose-strip' targets here.
   const canPick = Boolean(layer) && !mirrors;
 
   const setCollapsed = value => { setCollapsedState(value); writeCollapsed(value); };
@@ -143,16 +146,15 @@ export function PatternPanel({ grouping, groupingId, target, mirrorName, update,
   const own = look ? REAL_PATTERN_BY_ID.get(look.patternId) : null;
   const hovered = canPick && hoverId ? REAL_PATTERN_BY_ID.get(hoverId) : null;
   const shown = hovered || own;
+  const clearOwn = () => {
+    if (!canPick) return;
+    update(current => setLayerLook(current, groupingId, layer.id, null));
+  };
   const targetName = layer ? target.path : target.kind === 'strip-in-layer' ? target.layerName : target.kind === 'loose-strip' ? target.stripName : '';
 
   let nameLine = '';
-  if (target.kind === 'none') nameLine = 'Select a layer to give it a pattern.';
-  else if (layer) {
-    if (hovered) nameLine = hovered.label;
-    else if (own) nameLine = layer.lookOn === false ? `${own.label} (effect off)` : own.label;
-    else if (mirrors) nameLine = '';
-    else nameLine = target.parentName ? `Plays with ${target.parentName}` : "Plays its first strip's pattern";
-  }
+  if (hovered) nameLine = hovered.label;
+  else if (layer && own) nameLine = layer.lookOn === false ? `${own.label} (effect off)` : own.label;
 
   const duration = Math.min(40, Math.max(0.6, 8 / Math.max(0.05, look?.speed ?? 1)));
   const degrees = ((look?.hueShift ?? 0) / 255) * 360;
@@ -165,15 +167,23 @@ export function PatternPanel({ grouping, groupingId, target, mirrorName, update,
             onClick={() => choose(pattern.id)}/>
   );
 
+  const noneSwatch = (
+    <button key="none" type="button" className="ptn-swatch ptn-swatch-none" disabled={!canPick}
+            aria-label="No pattern of its own" title="No pattern of its own" aria-pressed={canPick && !look}
+            data-testid="pattern-swatch-none" onClick={clearOwn}>
+      <svg viewBox="0 0 30 30" aria-hidden="true"><path d="M5 25 25 5"/></svg>
+    </button>
+  );
+
   return (
     <section className={`ptn${collapsed ? ' is-collapsed' : ''}`} data-testid="pattern-panel" aria-label="Pattern">
-      <div className="ptn-tabs" data-testid="pattern-tabs" title="Double-click to fold the panel away or open it"
+      <div className="pnl-bar" data-testid="pattern-titlebar" title="Double-click to fold or unfold"
            onDoubleClick={() => setCollapsed(!collapsed)}>
-        <button type="button" className="ptn-fold" data-testid="pattern-fold" aria-expanded={!collapsed} aria-controls="ptn-body"
+        <button type="button" className="pnl-fold" data-testid="pattern-fold" aria-expanded={!collapsed} aria-controls="ptn-body"
                 aria-label={collapsed ? 'Open the Pattern panel' : 'Fold the Pattern panel away'} title={collapsed ? 'Open the Pattern panel' : 'Fold the Pattern panel away'}
                 onClick={() => setCollapsed(!collapsed)} onDoubleClick={event => event.stopPropagation()}>{Icon.chevron}</button>
-        <span className="ptn-tab">Pattern</span>
-        <span className="ptn-target" title={targetName}>{targetName}</span>
+        <span className="pnl-title">Pattern</span>
+        <span className="pnl-sub" title={targetName}>{targetName}</span>
       </div>
 
       {!collapsed && (
@@ -195,25 +205,11 @@ export function PatternPanel({ grouping, groupingId, target, mirrorName, update,
           )}
 
           <div className="ptn-swatches" data-testid="pattern-swatches" role="group" aria-label="Patterns">
+            {noneSwatch}
             {REAL_PATTERNS.map(swatch)}
           </div>
 
-          {target.kind === 'strip-in-layer' && (
-            <div className="ptn-note">
-              <p>Patterns go on layers. This strip plays with {target.layerName}.</p>
-              <button type="button" className="btn" data-testid="pattern-select-layer" onClick={() => onSelectLayer(target.layerId)}>Select {target.layerName}</button>
-            </div>
-          )}
-          {target.kind === 'loose-strip' && (
-            <div className="ptn-note">
-              <p>Patterns go on layers.</p>
-              <button type="button" className="btn" data-testid="pattern-wrap-strip" onClick={() => onWrapStrip(target.stripId)}>Put it in a new layer</button>
-            </div>
-          )}
-
-          {(target.kind === 'none' || layer) && (
-            <p className="ptn-name" data-testid="pattern-name" aria-live="polite">{mirrors ? `This layer mirrors ${mirrorName}. Remove the mirror to give it a pattern.` : nameLine}</p>
-          )}
+          <p className="ptn-name" data-testid="pattern-name" aria-live="polite">{nameLine}</p>
 
           {layer && !mirrors && (
             <>
@@ -242,18 +238,6 @@ export function PatternPanel({ grouping, groupingId, target, mirrorName, update,
                   </div>
                 </div>
               )}
-
-              <div className="ptn-effect">
-                <button type="button" className="ptn-toggle" data-testid="pattern-effect-toggle" disabled={!look}
-                        aria-pressed={Boolean(look) && layer.lookOn !== false}
-                        title={look ? 'Off: the layer above plays this layer again. The pattern and its settings are kept.' : 'This layer has no pattern of its own'}
-                        onClick={() => update(current => setLayerLookOn(current, groupingId, layer.id, layer.lookOn === false))}>
-                  {look && layer.lookOn === false ? 'Effect off' : 'Effect on'}
-                </button>
-                <button type="button" className="ptn-clear" data-testid="pattern-clear" disabled={!look}
-                        title={look ? 'Remove this layer\'s own pattern' : 'This layer has no pattern of its own'}
-                        onClick={() => update(current => setLayerLook(current, groupingId, layer.id, null))}>Clear</button>
-              </div>
             </>
           )}
         </div>
