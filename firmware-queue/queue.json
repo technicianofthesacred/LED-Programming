@@ -1,15 +1,4 @@
 {
   "note": "Changes that are finished but are waiting for the next card update, because sending one costs a signed update to every card in a customer's home. Run \"npm run firmware:waiting\" to read this, and \"npm run firmware:release\" to carry it all at once.",
-  "waiting": [
-    {
-      "id": "firmware-wifi-receiver-reliability",
-      "what": "Let a steadily progressing Wi-Fi firmware update finish and keep lights dark if an abandoned update never took control.",
-      "why": "These receiver fixes require a new signed firmware release and physical acceptance on the shared GPIO bench.",
-      "added": "2026-11-30",
-      "source": {
-        "kind": "patch",
-        "patch": "firmware-queue/patches/firmware-wifi-receiver-reliability.patch"
-      }
-    }
-  ]
+  "waiting": []
 }
