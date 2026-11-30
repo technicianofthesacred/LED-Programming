@@ -2832,14 +2832,12 @@ test('HTTPS Studio keeps a blank replacement card config-only across an ambiguou
     initialConfigAuthority: true,
     handoffFlowId: 'flow-browser-wifi-123456789',
   });
-  // Confirming the Wi-Fi join is the LAST click an owner makes here. Public
-  // Studio finds the card again by itself, but WRITING the project to it is the
-  // owner's call and waits for this button — the write spends the one-shot
-  // blank-card authority, so it is not something Studio may decide alone.
-  // What the click proves is unchanged: one config, on the production push
-  // path, carrying the fresh status envelope.
+  // Studio verifies the station after Wi-Fi joins. The owner then opens
+  // project restoration and explicitly spends the blank card's single
+  // config write with the fresh status envelope.
   const beforeWizardPush = await page.evaluate(() => (window as any).__blankProductionPath.messageTypes.length);
-  await page.getByRole('button', { name: 'Continue Wi-Fi setup', exact: true }).click();
+  await expect(page.getByTestId('setup-continue-wifi')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Put your project back on the card', exact: true }).click();
   await page.getByRole('button', { name: 'Restore saved project', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Check lights', exact: true })).toBeVisible();
   const productionPath = await page.evaluate(async (start) => {
