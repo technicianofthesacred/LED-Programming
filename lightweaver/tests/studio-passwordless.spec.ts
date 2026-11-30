@@ -102,6 +102,7 @@ test('Google return reopens Projects and restores the edited draft and route', a
   await page.goto('/#screen=layout');
   await renameDraft(page, 'Draft before Google');
   await page.getByTestId('topbar-projects').click();
+  await page.getByRole('button', { name: 'Online library', exact: true }).click();
   await page.getByRole('button', { name: 'Continue with Google' }).click({ timeout: 3000 });
   await expect(page.getByRole('dialog', { name: 'Projects' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
@@ -116,6 +117,7 @@ test('a cancelled Google sign-in returns to the same draft with another sign-in 
   await page.goto('/#screen=layout');
   await renameDraft(page, 'Keep this draft');
   await page.getByTestId('topbar-projects').click();
+  await page.getByRole('button', { name: 'Online library', exact: true }).click();
   await page.getByRole('button', { name: 'Continue with Google' }).click({ timeout: 3000 });
   const projects = page.getByRole('dialog', { name: 'Projects' });
   await expect(projects.getByRole('alert')).toContainText('Google sign-in');
@@ -127,6 +129,7 @@ test('owners add a buyer by email without a temporary password', async ({ page }
   const requests = await installSignInFixture(page, { owner: true });
   await page.goto('/#screen=layout');
   await page.getByTestId('topbar-projects').click();
+  await page.getByRole('button', { name: 'Online library', exact: true }).click();
   const library = page.getByTestId('project-library-panel');
   await library.getByLabel('New account email').fill('buyer@example.test');
   await library.getByLabel('New account display name').fill('Artwork buyer');

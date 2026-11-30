@@ -1128,7 +1128,7 @@ test('accepted changes append immutable history and restore creates a new head',
   await call(store, {
     method: 'PUT',
     path: `/projects/${created.id}`,
-    body: { baseRevision: 1, project: portableProject({ brightness: 0.25 }) },
+    body: { baseRevision: 1, title: 'Renamed later', project: portableProject({ name: 'Renamed later', brightness: 0.25 }) },
   });
 
   const historyBefore = await call(store, { path: `/projects/${created.id}/revisions` });
@@ -1145,6 +1145,7 @@ test('accepted changes append immutable history and restore creates a new head',
 
   const opened = await call(store, { path: `/projects/${created.id}` });
   assert.equal(opened.payload.project.document.pattern.masterBrightness, 1);
+  assert.equal(opened.payload.project.title, 'Contract Project');
   const historyAfter = await call(store, { path: `/projects/${created.id}/revisions` });
   assert.deepEqual(historyAfter.payload.revisions.map(({ revision }) => revision), [3, 2, 1]);
   assert.equal(new Set(historyAfter.payload.revisions.map(item => item.hash)).size, 2);

@@ -409,7 +409,7 @@ const I = {
 };
 
 /* ---------- Top bar (wired to real project state via props) ---------- */
-function TopBar({ projectName, lifecycleLabel, hasUnsavedChanges, onRenameProject, onNew, onLoad, onDownload, onSave, saveTitle, onPreferences, showProject = true }) {
+function TopBar({ projectName, lifecycleLabel, onlineStatus, hasUnsavedChanges, onRenameProject, onNew, onLoad, onDownload, onSave, saveTitle, onPreferences, showProject = true }) {
   // In-place project rename: click the breadcrumb name → input; Enter/blur
   // commit through the SAME state path as the Preferences editor
   // (setProjectName); Escape cancels. The blur that follows an Enter/Escape
@@ -476,13 +476,16 @@ function TopBar({ projectName, lifecycleLabel, hasUnsavedChanges, onRenameProjec
             onClick={startRename}
           >{projectName}</button>
         )}
-        {hasUnsavedChanges && (
+        {hasUnsavedChanges && !onlineStatus && (
           <span className="proj-dirty" data-testid="project-dirty-dot" role="img" aria-label="Unsaved changes" title="Unsaved changes" />
         )}
-        {lifecycleLabel && (
+        {!onlineStatus && lifecycleLabel && (
           <span className="proj-status" data-testid="project-lifecycle-label">{lifecycleLabel}</span>
         )}
-      </>}</nav>
+      </>}{onlineStatus && (
+        <span className="proj-status proj-online-status" data-testid="project-online-status" role="status"
+          data-state={onlineStatus.status}>{onlineStatus.label}</span>
+      )}</nav>
       <div className="top-right">
         {action({ label: 'New project', title: 'Start a new empty project', icon: I.newProject, onClick: onNew })}
         {action({ label: 'Projects', title: 'Open a saved project or import a project file', icon: I.importProject, testId: 'topbar-projects', onClick: onLoad })}
@@ -884,6 +887,7 @@ function Shell({ offlineUpdateController = null }) {
   };
   const [googleOutcome, setGoogleOutcome] = useState(studioGoogleSignInOutcome);
   const [googleSaveProjectId] = useState(() => googleOutcome ? studioGoogleSignInSaveProject() : '');
+  const [projectsView, setProjectsView] = useState(() => googleOutcome ? 'online' : 'device');
   const [projectsPanelOpen, setProjectsPanelOpen] = useState(() => Boolean(googleOutcome && !googleSaveProjectId));
   useEffect(() => {
     if (!googleOutcome || !studioGoogleSignInOutcome()) return;
@@ -1988,6 +1992,11 @@ function Shell({ offlineUpdateController = null }) {
       } else if (result.reason === 'stale-session' || [401, 403].includes(Number(result.error?.status))) {
         showWorkspaceEvent('Your session changed. Sign in again from Projects.', { kind: 'error', persistent: true, review: true, source: 'cloud-save-session' });
       }
+      else if (['workspace-changed', 'unassociated'].includes(result.reason)) {
+        showWorkspaceEvent(result.error?.message || 'Could not save online. Open Projects to review the sync status.', {
+          kind: 'error', persistent: true, review: true, source: 'cloud-save',
+        });
+      }
       return result;
     }
     if (destination !== 'browser' && cloudLibrary.session.status === 'authenticated' && cloudLibrary.session.role !== 'customer') {
@@ -2409,14 +2418,20 @@ function Shell({ offlineUpdateController = null }) {
       showWorkspaceEvent(`Could not save the project backup. ${reason}`, { kind: 'error', persistent: true });
     }
   }, [isProjectLifecycleMarkerCurrent, markProjectPersisted, showWorkspaceEvent]);
-  const onLoad = useCallback(() => setProjectsPanelOpen(true), []);
+  const onLoad = useCallback(() => {
+    setProjectsView('device');
+    setProjectsPanelOpen(true);
+  }, []);
+  const openOnlineProjects = useCallback(() => {
+    setProjectsView('online');
+    setProjectsPanelOpen(true);
+  }, []);
   // Preferences' "Manage projects" button (and any other surface) opens the
   // panel through this event, the same pattern as the Connect panel.
   useEffect(() => {
-    const openPanel = () => setProjectsPanelOpen(true);
-    window.addEventListener(OPEN_PROJECTS_PANEL_EVENT, openPanel);
-    return () => window.removeEventListener(OPEN_PROJECTS_PANEL_EVENT, openPanel);
-  }, []);
+    window.addEventListener(OPEN_PROJECTS_PANEL_EVENT, onLoad);
+    return () => window.removeEventListener(OPEN_PROJECTS_PANEL_EVENT, onLoad);
+  }, [onLoad]);
   // Retry for the association save block: re-run the exact handoff the current
   // workspace needs; success lifts the block (the banner disappears).
   const retryAssociationSaveBlock = useCallback(async () => {
@@ -2567,6 +2582,7 @@ function Shell({ offlineUpdateController = null }) {
     persistentNotice = {
       key: `conflict:${cloudLibrary.activeRemoteProject.id}:${cloudLibrary.syncState.conflict.error?.requestId || 'active'}`,
       kind: 'conflict',
+      source: 'cloud-sync',
       message: 'Online conflict — choose which revision to keep.',
       persistent: true,
       review: true,
@@ -2576,6 +2592,7 @@ function Shell({ offlineUpdateController = null }) {
     persistentNotice = {
       key: `error:${cloudLibrary.activeRemoteProject.id}:${syncError?.code || syncError?.message || 'active'}`,
       kind: 'error',
+      source: 'cloud-sync',
       message: (['payload_too_large', 'project_media_unavailable'].includes(syncError?.code) && syncError.message)
         || 'Online save needs attention.',
       persistent: true,
@@ -2624,7 +2641,7 @@ function Shell({ offlineUpdateController = null }) {
       title: visibleWorkspaceNotice.message,
       source: visibleWorkspaceNotice.source || 'workspace',
       action: visibleWorkspaceNotice.review
-        ? { label: 'Review', onSelect: () => openCardSection('preferences') }
+        ? { label: 'Review', onSelect: visibleWorkspaceNotice.source?.startsWith('cloud-') ? openOnlineProjects : () => openCardSection('preferences') }
         : null,
       onDismiss: () => {
         if (visiblePersistentNotice) setDismissedPersistentKey(visiblePersistentNotice.key);
@@ -2637,7 +2654,9 @@ function Shell({ offlineUpdateController = null }) {
     visibleWorkspaceNotice?.message,
     visibleWorkspaceNotice?.kind,
     visibleWorkspaceNotice?.review,
+    visibleWorkspaceNotice?.source,
     visiblePersistentNotice?.key,
+    openOnlineProjects,
     openCardSection,
   ]);
 
@@ -2692,6 +2711,7 @@ function Shell({ offlineUpdateController = null }) {
         // Card Home already displays the project name in its status row.
         showProject={!(underlyingView === 'card' && ['setup', 'overview'].includes(underlyingCardRoute?.section))}
         lifecycleLabel={projectHeaderLifecycleLabel}
+        onlineStatus={cloudLibrary.activeRemoteProject ? cloudLibrary.syncState : null}
         hasUnsavedChanges={projectHasUnsavedChanges}
         onRenameProject={setProjectName}
         onNew={onNew} onLoad={onLoad} onDownload={onDownload} onSave={() => onSave('choose')}
@@ -2892,12 +2912,21 @@ function Shell({ offlineUpdateController = null }) {
       />
       <ProjectsPanel
         open={projectsPanelOpen}
+        view={projectsView}
+        onChangeView={setProjectsView}
         onClose={() => { setProjectsPanelOpen(false); setGoogleOutcome(null); }}
         onImport={onImport}
         onExport={onDownload}
         openingFile={projectFileOpening}
         googleOutcome={googleOutcome}
         onOpenBrowserProject={openBrowserProject}
+        onOpenOnlineProject={result => {
+          setProjectsPanelOpen(false);
+          setGoogleOutcome(null);
+          if (result.project?.missingRecordingNotice) {
+            showWorkspaceEvent(result.project.missingRecordingNotice, { kind: 'info', persistent: true });
+          }
+        }}
         onOpenFailure={result => showWorkspaceEvent(
           result?.error?.message || (result?.reason === 'stale-session'
             ? 'Your session changed. Sign in again from Projects.'

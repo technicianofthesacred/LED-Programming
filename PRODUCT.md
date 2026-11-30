@@ -1,4 +1,14 @@
-# Lightweaver — design context
+# Lightweaver — product context
+
+<!-- impeccable:product-schema 1 -->
+
+## Platform
+
+web
+
+## Users
+
+Studio prioritizes artists who also install their own illuminated artwork. They design layouts and looks at a computer, then work beside the piece to wire, commission, verify, and maintain it. Installers and customers also use setup and project tools. Gallery visitors use the separate scene selector served by the card.
 
 ## Product direction
 
@@ -14,10 +24,37 @@ MicroSD work and baked audio are paused. Live microphone response is deferred to
 
 Record the exact Studio and card firmware builds with the bench results. See the [roadmap](docs/roadmap.md#phase-1b-make-the-ordinary-project-journey-coherent) and the [project read-back and recovery checks](docs/deployment-checklist.md#live-erased-card-acceptance) for reference.
 
-## Design Context
+## Positioning
 
-### Users
-Artist/operator (the maker of the installation) using a desktop computer to design LED patterns and drive a gallery installation via WLED / Art-Net. Sessions happen in a daytime studio and occasionally at night next to the hardware. Later, a separate visitor UI will live inside the installation — that is a different surface with a different brief and is out of scope here.
+Lightweaver takes an illuminated artwork from its geometry and wiring through to a verified show on a standalone Lightweaver card. The artist can design against the actual piece, then leave the installed show running locally in the gallery.
+
+## Operating Context
+
+- In the studio, the artist draws or imports artwork, lays out strips, sets pixel counts and wiring, creates section-level looks, and arranges them into a timed playlist.
+- At the installation, the artist uses the web Studio to commission the card and verifies the result on the physical lights. The public Studio runs at [led.mandalacodes.com](https://led.mandalacodes.com). Card commands run over the local connection or the verified card-page bridge.
+- To resume editing on another computer, save the project to the online library and wait for Studio to confirm sync. Browser saves and portable project files provide local recovery and transfer paths.
+- In the gallery, the ESP32-S3 card runs the installed show from onboard storage and serves its own scene selector.
+
+## Capabilities and Constraints
+
+- Studio supports artwork layout, wiring, looks, timed playlists, and custom pattern authoring in Pattern Lab.
+- An online project save and an installation on the card are separate outcomes. Studio confirms each using the corresponding storage or card response.
+- The deployed playback architecture uses the standalone Lightweaver card. Raspberry Pi, WLED, and Art-Net are deferred integration paths.
+
+## Evidence on Hand
+
+- [Studio workflow and ownership](docs/roadmap.md#phase-1b-make-the-ordinary-project-journey-coherent) records the normal project journey.
+- [Deployment checklist](docs/deployment-checklist.md#live-erased-card-acceptance) records which acceptance checks need a physical card and visible lights.
+- [Project compatibility notes](docs/studio-project-compatibility.md) describe recovery behavior, portable project versions, and archived fixtures.
+
+## Product Principles
+
+1. Prioritize the workflow of the artist who designs and installs the piece.
+2. Keep gallery playback local to the installed card so it can continue without internet or an open Studio browser.
+3. Make it clear where the editable project is saved and which revision the card is running.
+4. Verify an installation on the actual lights. Record the Studio and firmware builds alongside the bench result.
+
+## Design Context
 
 ### Brand Personality
 **Artistic. Refined. High-tech.** The reference is "software that works really well, easy to read, easy to use — doesn't stand out." Function-first. Clean and polished, but the tool itself gets out of the way so the *work* (the LED art) is the focus. Think pro creative tooling (DaVinci Resolve's UI chrome, Ableton's info-density, Figma's restraint) — not marketing-site flair.
