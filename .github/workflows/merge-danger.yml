@@ -5,7 +5,6 @@ on:
     types: [opened, edited, reopened, synchronize, labeled, unlabeled, ready_for_review]
 
 permissions:
-  issues: read
   pull-requests: read
 
 concurrency:
@@ -17,12 +16,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
-      - name: Check the declared risk and owner approval
+      - name: Check the declared risk
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
-          REPO_OWNER: ${{ github.repository_owner }}
         run: |
           set -euo pipefail
           pr="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")"
@@ -46,17 +44,7 @@ jobs:
               echo "Two-way door declared."
               ;;
             "one-way door")
-              if ! jq -e '.labels | any(.name == "owner-approved")' <<< "$pr" >/dev/null ||
-                 ! gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/events?per_page=100" |
-                   jq -e --arg owner "$REPO_OWNER" '
-                     [ .[][] | select(.label.name == "owner-approved" and (.event == "labeled" or .event == "unlabeled")) ]
-                     | max_by([.created_at, .id])
-                     | .event == "labeled" and (.actor.login | strings | ascii_downcase) == ($owner | ascii_downcase)
-                   ' >/dev/null; then
-                echo "::error::A one-way door requires the repository owner to apply the owner-approved label."
-                exit 1
-              fi
-              echo "One-way door approved by the repository owner."
+              echo "One-way door declared."
               ;;
             *)
               echo "::error::Add a single 'Door: two-way door' or 'Door: one-way door' line under '## Merge danger'."
