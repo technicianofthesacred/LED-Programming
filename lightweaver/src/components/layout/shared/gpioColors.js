@@ -1,0 +1,78 @@
+// GPIO colors are schematic only. Keep the hue tied to the physical pin
+// through reorder, import and reload, and vary lightness in wire order.
+const PIN_HUES = {
+  4: 12, 5: 168, 6: 324, 7: 78, 15: 257,
+  16: 146, 17: 302, 18: 235, 21: 55,
+  38: 190, 39: 346, 40: 101, 41: 279, 42: 34, 47: 213, 48: 124,
+};
+
+function pinTone(pin, lightness) {
+  const hue = PIN_HUES[pin] ?? Math.round((pin * 137.508) % 360);
+  return `oklch(${lightness} 0.105 ${hue})`;
+}
+
+export function createGpioColors(wiring, strips) {
+  const stripById = new Map(strips.map(strip => [strip.id, strip]));
+  const runsById = new Map(wiring.runs.filter(run => run.type === 'strip').map(run => [run.id, run]));
+  const stripColors = new Map();
+  const runColors = new Map();
+  const layerPins = new Map();
+  const pathColors = new Map();
+  const groups = [];
+
+  for (const output of wiring.outputs) {
+    const runsByStrip = new Map();
+    for (const runId of output.runIds) {
+      const run = runsById.get(runId);
+      if (!run || !stripById.has(run.source.stripId)) continue;
+      const siblings = runsByStrip.get(run.source.stripId) || [];
+      siblings.push(run);
+      runsByStrip.set(run.source.stripId, siblings);
+    }
+
+    const firstStrips = [];
+    const linkedStrips = [];
+    const sectionCount = runsByStrip.size;
+    let index = 0;
+    for (const [stripId, runs] of runsByStrip) {
+      const lightness = sectionCount === 1 ? 0.78 : Number((0.88 - index * 0.23 / (sectionCount - 1)).toFixed(3));
+      const color = pinTone(output.pin, lightness);
+      index += 1;
+      const strip = stripById.get(stripId);
+      const routes = stripColors.get(stripId);
+      if (routes) linkedStrips.push(strip);
+      else firstStrips.push(strip);
+      if (routes) routes.push({ color, runs });
+      else stripColors.set(stripId, [{ color, runs }]);
+      for (const run of runs) runColors.set(run.id, color);
+
+      if (strip.sourceLayerId) {
+        const pin = layerPins.get(strip.sourceLayerId);
+        layerPins.set(strip.sourceLayerId, pin === undefined || pin === output.pin ? output.pin : null);
+        const pathId = strip.sourcePathId || strip.sourceLayerId;
+        pathColors.set(pathId, pathColors.has(pathId) ? null : color);
+      }
+    }
+    groups.push({ output, strips: firstStrips, linkedStrips, sectionCount, color: pinTone(output.pin, 0.78) });
+  }
+
+  const unassigned = strips.filter(strip => !stripColors.has(strip.id));
+  if (unassigned.length && groups[0]) {
+    groups[0].strips.push(...unassigned);
+    groups[0].sectionCount += unassigned.length;
+  }
+
+  return {
+    groups: groups.filter(group => group.sectionCount),
+    stripColors,
+    runColors,
+    pathColors,
+    layerColors: new Map([...layerPins].filter(([, pin]) => pin !== null).map(([id, pin]) => [id, pinTone(pin, 0.78)])),
+  };
+}
+
+export function schematicStripColor(strip, gpioColors) {
+  const routes = gpioColors.stripColors.get(strip.id);
+  if (routes?.length > 1) return 'var(--text-mid)';
+  return routes?.[0]?.color || strip.color || 'var(--accent)';
+}

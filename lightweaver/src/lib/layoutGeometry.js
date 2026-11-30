@@ -133,7 +133,7 @@ export function escapeAttr(value = '') {
     .replace(/>/g, '&gt;');
 }
 
-export function layerArtworkMarkup(layer) {
+export function layerArtworkMarkup(layer, gpioColors) {
   const children = (layer.subPaths?.length ? layer.subPaths : [{
     pathId: layer.layerId,
     name: layer.name,
@@ -144,7 +144,7 @@ export function layerArtworkMarkup(layer) {
       `<path id="${escapeAttr(item.pathId)}"` +
       ` data-artwork-path-id="${escapeAttr(item.pathId)}"` +
       ` d="${escapeAttr(item.pathData)}"` +
-      ` fill="none" stroke="${escapeAttr(layer._color || 'currentColor')}"` +
+      ` fill="none" stroke="${escapeAttr(gpioColors?.pathColors.get(item.pathId) || gpioColors?.layerColors.get(layer.layerId) || layer._color || 'currentColor')}"` +
       ' stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'
     ))
     .join('');

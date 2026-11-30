@@ -34,6 +34,7 @@ import {
 import { suggestBestFold, suggestSymmetry } from '../../../lib/symmetrySuggest.js';
 import { setMirrorEchoFocus, setSymmetryFocus, useSymmetryRevealRequest } from '../canvas/mirrorEcho.js';
 import { sideTint } from '../shared/sideTints.js';
+import { schematicStripColor } from '../shared/gpioColors.js';
 import { STARTER_PRIMITIVES } from '../../../lib/layoutPrimitives.js';
 import {
   LED_COUNT_MAX,
@@ -246,7 +247,7 @@ export function DrawModePanel({
     selLayer, existingStrip,
     selStripId, selLayerId, selectedStripIds,
     pathSel, pathSelName, stripSelectionName,
-    orderedStrips, selectedStrips,
+    selectedStrips, gpioColors,
     totalLeds, starterLayoutActive, usbLedMaxPixels,
     stripListRef,
     // size
@@ -562,25 +563,7 @@ export function DrawModePanel({
 
   // The Draw list is the physical wiring overview. Each GPIO gets a compact
   // group and the rows inside it are the data order from the card outward.
-  const gpioGroups = useMemo(() => {
-    const assigned = new Set();
-    const groups = wiring.outputs.map(output => {
-      // Dedupe per strip: a split strip has several runs but one physical row.
-      const seen = new Set();
-      const groupStrips = output.runIds
-        .map(runId => wiring.runs.find(run => run.id === runId))
-        .filter(run => run?.type === 'strip')
-        .map(run => stripById.get(run.source.stripId))
-        .filter(strip => strip && !seen.has(strip.id) && seen.add(strip.id));
-      const linkedStrips = groupStrips.filter(strip => assigned.has(strip.id));
-      const firstStrips = groupStrips.filter(strip => !assigned.has(strip.id));
-      groupStrips.forEach(strip => assigned.add(strip.id));
-      return { output, strips: firstStrips, linkedStrips, sectionCount: groupStrips.length };
-    });
-    const unassigned = orderedStrips.filter(strip => !assigned.has(strip.id));
-    if (unassigned.length && groups[0]) groups[0] = { ...groups[0], strips: [...groups[0].strips, ...unassigned], sectionCount: groups[0].sectionCount + unassigned.length };
-    return groups.filter(group => group.sectionCount);
-  }, [orderedStrips, stripById, wiring]);
+  const { groups: gpioGroups } = gpioColors;
   const familyLeadIds = useMemo(() => {
     const leads = new Set();
     const seen = new Set();
@@ -1145,7 +1128,7 @@ export function DrawModePanel({
                               {memberHidden ? <EyeOffIcon/> : <EyeIcon/>}
                             </button>
                             {isStripGroup && (
-                              <span className="layer-swatch" style={{ background: m.color || 'var(--accent)' }}/>
+                              <span className="layer-swatch" style={{ background: schematicStripColor({ id: memberId, color: m.color }, gpioColors) }}/>
                             )}
                             <span className="nm">{m.name}</span>
                             {isStripGroup ? (
@@ -1216,7 +1199,7 @@ export function DrawModePanel({
                             </button>
                           : <span style={{ width:16, flexShrink:0 }}/>
                         }
-                        <span className="layer-swatch" style={{ background: l._color }}/>
+                        <span className="layer-swatch" style={{ background: gpioColors.layerColors.get(l.layerId) || l._color }}/>
                         <InlineRename value={l.name} onCommit={n => renameLayer(l.layerId, n)}
                                       className="layer-name" showButton={isSel}/>
                         {hasStrip && (
@@ -1238,6 +1221,7 @@ export function DrawModePanel({
                       {isExpanded && l.subPaths?.map(sp => {
                         const spHidden = !!hidden[sp.pathId];
                         const spSel    = pathSel.some(p => p.pathId === sp.pathId);
+                        const pathTint = gpioColors.pathColors.get(sp.pathId);
                         const entry = { layerId: l.layerId, pathId: sp.pathId, pathData: sp.pathData, name: `${l.name} · ${sp.name}`, svgLength: sp.svgLength };
                         return (
                           <div key={sp.pathId}
@@ -1276,7 +1260,10 @@ export function DrawModePanel({
                               {spHidden ? <EyeOffIcon/> : <EyeIcon/>}
                             </button>
                             <InlineRename value={sp.name} onCommit={n => renameSubPath(l.layerId, sp.pathId, n)}
-                                          className="nm" style={{ color: spHidden ? 'var(--text-faint)' : 'var(--text-mid)' }}/>
+                                          className="nm" style={{
+                                            '--part-tint': pathTint,
+                                            color: spHidden ? 'var(--text-faint)' : 'var(--strip-name-ink, var(--part-tint, var(--text-mid)))',
+                                          }}/>
                             <span className="len">
                               {sp.svgLength > 0 ? `${Math.round(sp.svgLength / pxPerMm)}mm` : ''}
                             </span>
@@ -1633,7 +1620,7 @@ export function DrawModePanel({
                 <div className="la-batch-list">
                   {selectedStrips.map((s, i) => (
                     <span key={s.id} className="la-batch-chip" title={s.name}>
-                      <span className="layer-swatch" style={{ background: s.color, width: 8, height: 8 }}/>
+                      <span className="layer-swatch" style={{ background: schematicStripColor(s, gpioColors), width: 8, height: 8 }}/>
                       {i + 1}. {s.name}
                     </span>
                   ))}
@@ -1665,6 +1652,9 @@ export function DrawModePanel({
                 if (group.kind === 'own' && !groupedStrips.length && !sideDragActive) return null;
                 const groupLeds = groupedStrips.reduce((sum, strip) => sum + (Number(strip.pixelCount) || 0), 0);
                 const svgLayerCount = new Set([...groupedStrips, ...linkedStrips].map(svgLayerStripId).filter(Boolean)).size;
+                const tintStyle = sideView
+                  ? (group.kind === 'side' ? { '--side-tint': sideTint(group.sideIndex) } : undefined)
+                  : { '--gpio-tint': group.color };
                 const dropSideId = group.kind === 'side' ? group.side.id : null;
                 const acceptsStrips = event => Array.from(event.dataTransfer.types).includes('application/x-lightweaver-strip');
                 return (
@@ -1672,7 +1662,7 @@ export function DrawModePanel({
                          className={`la-gpio-group${sideView ? ` la-side-group is-${group.kind}` : ''}${stripGroupDragOver === `side:${group.key}` ? ' is-drop-target' : ''}`}
                          data-testid={sideView ? `side-group-${group.key}` : `gpio-group-${output.pin}`}
                          aria-label={sideView ? (group.side?.label || 'On its own') : undefined}
-                         style={group.kind === 'side' ? { '--side-tint': sideTint(group.sideIndex) } : undefined}
+                         style={tintStyle}
                          onDragOver={sideView ? event => {
                            if (!acceptsStrips(event)) return;
                            event.preventDefault();
@@ -1741,6 +1731,7 @@ export function DrawModePanel({
                 const densityChoices = DENSITY_OPTIONS.includes(selectedDensity)
                   ? DENSITY_OPTIONS
                   : [...DENSITY_OPTIONS, selectedDensity].sort((a, b) => a - b);
+                const partTint = schematicStripColor(s, gpioColors);
                 const run = stripRuns.get(s.id);
                 const isSplit = splitStripIds.has(s.id);
                 const svgLayerId = svgLayerStripId(s);
@@ -1933,7 +1924,7 @@ export function DrawModePanel({
                        }}
                        onMouseEnter={sideView ? () => setMirrorEchoFocus(s.id) : undefined}
                        onMouseLeave={sideView ? () => setMirrorEchoFocus(null) : undefined}
-                       style={{ '--part-tint': s.color, opacity: hidden[s.id] ? 0.4 : 1,
+                       style={{ '--part-tint': partTint, opacity: hidden[s.id] ? 0.4 : 1,
                                 outline: stripGroupDragOver === `strip:${s.id}` ? '1px solid var(--accent)' : undefined,
                                 outlineOffset: -1 }}
                        onClick={e => {
@@ -1952,7 +1943,7 @@ export function DrawModePanel({
                         {flowPosition}
                       </span> : null}
                       <InlineRename value={partName} onCommit={n => renameStrip(s.id, n)}
-                                    className="layer-name" showButton={isSel} style={{ cursor: 'pointer', flex: 1, minWidth: installerSetup ? '5rem' : 0, color: s.color }}/>
+                                    className="layer-name" showButton={isSel} style={{ cursor: 'pointer', flex: 1, minWidth: installerSetup ? '5rem' : 0, color: 'var(--strip-name-ink, var(--part-tint))' }}/>
                       {s.reversed && <span className="la-strip-rev">REV</span>}
                       {installerSetup && <span className="la-installer-strip-summary">
                         {routePins.length ? pinLabel : 'Choose a pin'} · {s.pixelCount.toLocaleString('en-US')} LEDs

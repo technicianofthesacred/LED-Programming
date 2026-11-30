@@ -377,3 +377,21 @@
     height: var(--lw-tap, 44px);
   }
 }
+
+.la .la-gpio-group:not(.la-side-group) {
+  border-color: color-mix(in oklab, var(--gpio-tint) 32%, var(--border-soft));
+}
+.la .la-gpio-group-head {
+  background: color-mix(in oklab, var(--gpio-tint) 9%, var(--bg-panel));
+}
+.la .la-gpio-group-head > span:first-child,
+.la .la-gpio-linked {
+  color: var(--gpio-label-ink, var(--gpio-tint, var(--text-faint)));
+}
+
+:root[data-theme="daylight"] .la .la-gpio-group:not(.la-side-group) {
+  --gpio-label-ink: color-mix(in oklch, var(--gpio-tint) 44%, var(--text-hi));
+}
+:root[data-theme="daylight"] .la :is(.la-strip-row .layer-name, .la-subrow .nm) {
+  --strip-name-ink: color-mix(in oklch, var(--part-tint, var(--text-mid)) 44%, var(--text-hi));
+}
