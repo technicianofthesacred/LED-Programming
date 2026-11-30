@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
-import { testPort } from './testPort.mjs';
+import { testBaseURL } from './testPort.mjs';
+import { installHttpsStudio } from './harness/bridgeTransport';
 import { MIN_TAP } from './harness/tapSize';
 
 test.beforeEach(async ({ page }) => {
@@ -2577,11 +2578,7 @@ test('HTTPS Studio keeps a blank replacement card config-only across an ambiguou
   // Serve the real Vite app at its production HTTPS origin. This keeps the
   // browser security boundary realistic while all card traffic remains the
   // postMessage-only local bridge exercised below.
-  await page.route('https://led.mandalacodes.com/**', async route => {
-    const requested = new URL(route.request().url());
-    const upstream = await page.request.fetch(`http://localhost:${testPort}${requested.pathname}${requested.search}`);
-    await route.fulfill({ response: upstream });
-  });
+  await installHttpsStudio(page, testBaseURL);
   await page.clock.install();
   await page.goto('https://led.mandalacodes.com/#screen=card&section=overview', {
     waitUntil: 'domcontentloaded',
@@ -2984,11 +2981,7 @@ test('HTTPS Studio reload proves an ambiguous initial config without replaying e
       return tab as unknown as Window;
     }) as typeof window.open;
   });
-  await page.route('https://led.mandalacodes.com/**', async route => {
-    const requested = new URL(route.request().url());
-    const upstream = await page.request.fetch(`http://localhost:${testPort}${requested.pathname}${requested.search}`);
-    await route.fulfill({ response: upstream });
-  });
+  await installHttpsStudio(page, testBaseURL);
   await page.goto('https://led.mandalacodes.com/#screen=card&section=install', {
     waitUntil: 'domcontentloaded',
   });
