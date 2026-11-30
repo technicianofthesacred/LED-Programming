@@ -4,6 +4,7 @@ import {
   validateBaseRevision,
   validateMasterBackup,
   validatePortableProject,
+  restoredProjectTitle,
   validateProjectTitle,
   validateWorkspaceAsset,
 } from './validation.js';
@@ -634,7 +635,7 @@ export function createD1R2LibraryStore(env, options = {}) {
 
   async function restoreRevision({ id, revision: sourceRevision, baseRevision, actor, idempotencyKey }) {
     await unusedKey(idempotencyKey);
-    await requireProjectHead(id, baseRevision, actor, 'update');
+    const head = await requireProjectHead(id, baseRevision, actor, 'update');
     const source = await db.prepare(`
       SELECT * FROM project_revisions WHERE project_id = ? AND revision = ?
     `).bind(id, sourceRevision).first();
@@ -649,6 +650,7 @@ export function createD1R2LibraryStore(env, options = {}) {
     const attemptId = crypto.randomUUID();
     const objectKey = `projects/${id}/revisions/${nextRevision}-${crypto.randomUUID()}.lw.json`;
     const isCustomer = actor?.role === 'customer';
+    const title = restoredProjectTitle(document, head.title);
     // Assignment can be removed while the revision body is read from R2.
     const assignmentCondition = isCustomer ? `AND draft_owner_account_id = ? AND EXISTS (
       SELECT 1 FROM project_assignments a
@@ -670,11 +672,11 @@ export function createD1R2LibraryStore(env, options = {}) {
         updatedAt, actorEmail(actor), id, baseRevision, ...assignmentValues,
       ),
       db.prepare(`
-        UPDATE projects SET current_revision = ?, current_object_key = ?, current_hash = ?,
+        UPDATE projects SET title = ?, current_revision = ?, current_object_key = ?, current_hash = ?,
           current_bytes = ?, updated_at = ?, last_editor = ?
         WHERE id = ? AND current_revision = ? AND deleted_at IS NULL ${assignmentCondition}
       `).bind(
-        nextRevision, objectKey, details.hash, details.bytes, updatedAt,
+        title, nextRevision, objectKey, details.hash, details.bytes, updatedAt,
         actorEmail(actor), id, baseRevision, ...assignmentValues,
       ),
       mutationStatement(db, {
