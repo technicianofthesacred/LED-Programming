@@ -91,8 +91,9 @@ test('the card workspace keeps its section, and defaults only when the hash name
 
 test('Setup preserves a validated journey task and discards task parameters everywhere else', () => {
   assert.deepEqual(cardRouteFromHash('#screen=card&section=setup&task=update-firmware'), {
-    section: 'setup', supportTool: '', task: 'update-firmware',
+    section: 'install', supportTool: '',
   });
+  assert.equal(reconcile('#screen=card&section=setup&task=update-firmware'), '#screen=card&section=install&intent=update-card');
   assert.deepEqual(cardRouteFromHash('#screen=card&section=setup&task=made-up'), {
     section: 'setup', supportTool: '', task: '',
   });

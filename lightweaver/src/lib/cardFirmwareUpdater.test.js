@@ -469,6 +469,11 @@ test('correlated recovery cannot clear a newer firmware session', () => {
     targetBuildId: TARGET_BUILD, targetBuildNumber: 1300, ticketSha256: TICKET_DIGEST,
     phase: 'pending-reboot', acknowledgedBytes: 8,
   }, { storage });
+  const resigned = saveFirmwareUpdateSession({
+    ...first, ticketSha256: 'f'.repeat(64),
+  }, { storage });
+  assert.equal(clearFirmwareUpdateSessionIfMatches(first, { storage }), false);
+  assert.deepEqual(readFirmwareUpdateSession({ storage }), resigned);
   const newer = saveFirmwareUpdateSession({
     ...first,
     previousBootId: 'boot-newer-session',
@@ -503,6 +508,26 @@ test('a no-LAN old card can resume USB correlation without inventing prior boot 
     cardId: CARD_ID, bootId: 'boot-after-usb', firmwareVersion: '1.2.0', buildId: TARGET_BUILD,
     capabilities: { firmwareUpdate: { version: 1, network: true } },
   }), { ok: true, terminal: true, phase: 'valid', reason: '' });
+});
+
+test('an uncertain USB transfer needs the exact running build number, boot, and preserved project', () => {
+  const session = {
+    version: 1, mode: 'usb', cardId: CARD_ID, previousBootId: OLD_BOOT,
+    expectedProjectHead: '', expectedProjectFingerprint: OLD_FINGERPRINT,
+    targetFirmwareVersion: '1.2.0', targetBuildId: TARGET_BUILD, targetBuildNumber: 1300,
+    ticketSha256: TICKET_DIGEST, phase: 'verification-unknown',
+  };
+  const runtime = {
+    cardId: CARD_ID, bootId: 'boot-after-usb', firmwareVersion: '1.2.0',
+    buildId: TARGET_BUILD, buildNumber: 1300, projectFingerprint: OLD_FINGERPRINT,
+  };
+  const idle = { phase: 'idle' };
+  assert.equal(correlateFirmwareUpdateRecovery(session, idle, runtime).ok, true);
+  for (const buildNumber of [undefined, 1301]) {
+    assert.equal(correlateFirmwareUpdateRecovery(session, idle, { ...runtime, buildNumber }).reason, 'target-mismatch');
+  }
+  assert.equal(correlateFirmwareUpdateRecovery(session, idle, { ...runtime, bootId: OLD_BOOT }).reason, 'boot-unchanged');
+  assert.equal(correlateFirmwareUpdateRecovery(session, idle, { ...runtime, projectFingerprint: 'f'.repeat(64) }).reason, 'project-changed');
 });
 
 test('a card refusal surfaces the reason the card actually sent, not a generic message', async () => {

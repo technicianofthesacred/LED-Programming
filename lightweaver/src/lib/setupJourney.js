@@ -38,6 +38,7 @@ export const SETUP_TASK_IDS = Object.freeze([
 
 export function setupTaskRoute(taskId) {
   const safeTask = SETUP_TASK_IDS.includes(taskId) ? taskId : 'connect-card';
+  if (safeTask === 'update-firmware') return '#screen=card&section=install&intent=update-card';
   return `#screen=card&section=setup&task=${safeTask}`;
 }
 

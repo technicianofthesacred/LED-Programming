@@ -79,7 +79,7 @@ test('every actionable diagnosis owns one stable Setup task and route', () => {
     [{ cardLink: { reason: 'found-unpaired' } }, 'pair-card'],
     [{ cardLink: { state: 'reconnecting', expectedCard: { id: 'lw-setup-test' } } }, 'reconnect-card'],
     [{ cardLink: { activity: 'failed', reason: 'operation-uncertain' } }, 'recover-operation'],
-    [{ commissioningFlow: { stage: 'install-safely' } }, 'update-firmware'],
+    [{ commissioningFlow: { stage: 'install-safely' } }, 'update-firmware', '#screen=card&section=install&intent=update-card'],
     [{ commissioningFlow: { stage: 'set-up-card', networkState: 'setup-required' } }, 'configure-wifi'],
     [{ cardLink: connectedCard(), commissioningFlow: { stage: 'set-up-card', networkState: 'station-detected', cardAcknowledgedAt: 'now' } }, 'install-project'],
     [{ cardLink: connectedCard(), commissioningFlow: { stage: 'check-lights' } }, 'test-and-save'],
@@ -87,11 +87,11 @@ test('every actionable diagnosis owns one stable Setup task and route', () => {
     [{ cardLink: connectedCard() }, 'discover-lights'],
   ];
 
-  for (const [input, taskId] of cases) {
+  for (const [input, taskId, route = `#screen=card&section=setup&task=${taskId}`] of cases) {
     const journey = deriveSetupJourney(input);
     assert.equal(journey.taskId, taskId);
     assert.equal(journey.nextAction.taskId, taskId);
-    assert.equal(journey.route, `#screen=card&section=setup&task=${taskId}`);
+    assert.equal(journey.route, route);
   }
 });
 

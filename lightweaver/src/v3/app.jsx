@@ -106,7 +106,7 @@ import { createStudioFreshnessMonitor } from '../lib/studioFreshness.js';
 import { beginStudioHardwareOperation, STUDIO_HARDWARE_OPERATION_EVENT, withStudioHardwareOperation } from '../lib/studioHardwareOperation.js';
 import { getRunningStudioRelease } from '../lib/studioRelease.js';
 import { bootstrapStudioCardConnection } from '../lib/studioCardBootstrap.js';
-import { CONNECTED_CARD_LINK_STATES } from '../lib/setupJourney.js';
+import { CONNECTED_CARD_LINK_STATES, setupTaskRoute } from '../lib/setupJourney.js';
 import { assembleSetupJourney } from '../lib/setupJourneyInputs.js';
 import { getCardJourneyEvidence } from '../lib/cardJourneyEvidence.js';
 import { OPEN_CONNECT_PANEL_EVENT, hasResumablePreservingUsbUpdate, openCardFlow } from '../lib/cardFlowEntry.js';
@@ -1512,7 +1512,18 @@ function Shell({ offlineUpdateController = null }) {
       project: serializeProject(),
       evidence: getCardJourneyEvidence(),
     });
-    routeStore.replace(`#screen=card&section=setup&task=${encodeURIComponent(taskId || journey.taskId)}`);
+    const session = readFirmwareUpdateSession();
+    const rememberedCardId = cardLink.expectedCard?.id || readPersistedCardIdentity()?.id;
+    const uncertainUsbRecovery = session?.mode === 'usb' && ['sending', 'verification-unknown'].includes(session.phase)
+      && (!rememberedCardId || rememberedCardId === session.cardId);
+    const nextTask = taskId || (uncertainUsbRecovery ? 'update-firmware' : journey.taskId);
+    if (nextTask === 'update-firmware') {
+      rememberCardReturnIntent({
+        hash: routeStore.read(),
+        cardId: session?.cardId || cardLink.card?.id || cardLink.readiness?.cardId,
+      });
+    }
+    routeStore.replace(setupTaskRoute(nextTask));
   }, [cardLifecycle, cardLink, flushProjectAutosave, routeStore, serializeProject]);
   const openConnectionCenter = useCallback(() => {
     setConnectPanelIntent('');

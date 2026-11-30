@@ -149,11 +149,13 @@ export function clearFirmwareUpdateSession({ storage = browserSessionStorage() }
 }
 
 const RECOVERY_IDENTITY_FIELDS = Object.freeze([
+  'mode',
   'cardId',
   'previousBootId',
   'targetFirmwareVersion',
   'targetBuildId',
   'targetBuildNumber',
+  'ticketSha256',
   'expectedProjectHead',
   'expectedProjectFingerprint',
 ]);
@@ -178,8 +180,7 @@ export function saveFirmwareUpdateSession(value, { storage = browserSessionStora
     const next = safeSession(value);
     const current = readFirmwareUpdateSession({ storage });
     if (!next?.usbWifiAttempt || !current || next.mode !== 'usb' || current.mode !== 'usb'
-      || RECOVERY_IDENTITY_FIELDS.some(field => current[field] !== next[field])
-      || current.ticketSha256 !== next.ticketSha256) {
+      || RECOVERY_IDENTITY_FIELDS.some(field => current[field] !== next[field])) {
       throw new Error('USB Wi-Fi attempt must belong to the same firmware update session.');
     }
   }
@@ -224,6 +225,7 @@ export function correlateFirmwareUpdateRecovery(rawSession, updateStatus = {}, r
     return { ok: false, terminal: false, phase: '', reason: 'project-changed' };
   }
   const reportedPhase = text(updateStatus.phase, 32);
+  const uncertainUsb = session.mode === 'usb' && ['sending', 'verification-unknown'].includes(session.phase);
   const runningTarget = text(readiness.firmwareVersion, 48) === session.targetFirmwareVersion
     && text(readiness.buildId, 40).toLowerCase() === session.targetBuildId;
   // The card keeps its rollback record in memory that survives every restart
@@ -244,7 +246,7 @@ export function correlateFirmwareUpdateRecovery(rawSession, updateStatus = {}, r
         : Number.isSafeInteger(Number(readiness.buildNumber)) ? Number(readiness.buildNumber) : null,
     };
   }
-  if (!runningTarget) {
+  if (!runningTarget || (uncertainUsb && readiness.buildNumber !== session.targetBuildNumber)) {
     return { ok: false, terminal: false, phase, reason: 'target-mismatch' };
   }
   if (phase === 'probation') return { ok: false, terminal: false, phase, reason: '' };
