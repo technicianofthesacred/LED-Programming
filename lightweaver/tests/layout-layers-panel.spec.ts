@@ -274,3 +274,87 @@ test('a new rings starter lands inside what the canvas shows, as three strips', 
     expect(edge.bottom).toBeGreaterThanOrEqual(0);
   }
 });
+
+// The placed look is a movable frame over the artwork, turned on from its own
+// line of swatches under Recent in the Pattern panel.
+test('a placed swatch puts the frame on the artwork and the status line in the panel, and a second click takes both away', async ({ page }) => {
+  await openArrange(page);
+  const swatch = page.getByTestId('placed-swatch-sweep-ember');
+  await expect(swatch).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByTestId('placed-look-frame')).toHaveCount(0);
+  await expect(page.getByTestId('placed-status')).toHaveCount(0);
+
+  await swatch.click();
+  await expect(swatch).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('placed-look-frame')).toBeVisible();
+  await expect(page.getByTestId('placed-status')).toContainText('Placed look on');
+  await expect(page.getByTestId('placed-look-picture')).toHaveAttribute('data-mode', 'sweep');
+
+  await swatch.click();
+  await expect(swatch).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByTestId('placed-look-frame')).toHaveCount(0);
+  await expect(page.getByTestId('placed-status')).toHaveCount(0);
+
+  await swatch.click();
+  await page.getByTestId('placed-off').click();
+  await expect(page.getByTestId('placed-look-frame')).toHaveCount(0);
+});
+
+test('with a placed look on, another swatch changes only its mode and colours and keeps the frame', async ({ page }) => {
+  await openArrange(page);
+  await page.getByTestId('placed-swatch-sweep-ember').click();
+  const frame = page.getByTestId('placed-look-frame');
+  await expect(frame).toBeVisible();
+  const before = await frame.evaluate((element: Element) => ({
+    x: element.getAttribute('data-x'), y: element.getAttribute('data-y'),
+    halfWidth: element.getAttribute('data-half-width'), halfHeight: element.getAttribute('data-half-height'),
+  }));
+
+  await page.getByTestId('placed-swatch-rings-tide').click();
+  await expect(page.getByTestId('placed-look-picture')).toHaveAttribute('data-mode', 'rings');
+  await expect(page.getByTestId('placed-swatch-rings-tide')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('placed-swatch-sweep-ember')).toHaveAttribute('aria-pressed', 'false');
+  await expect(frame).toHaveAttribute('data-x', before.x!);
+  await expect(frame).toHaveAttribute('data-y', before.y!);
+  await expect(frame).toHaveAttribute('data-half-width', before.halfWidth!);
+  await expect(frame).toHaveAttribute('data-half-height', before.halfHeight!);
+});
+
+test('Edit opens Placed look options over the side panel with the whole control, and Done closes it', async ({ page }) => {
+  await openArrange(page);
+  await page.getByTestId('placed-swatch-rings-moss').click();
+  await page.getByTestId('placed-edit').click();
+  const dialog = page.getByTestId('placed-options-dialog');
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toHaveAttribute('data-placement', 'side');
+  await expect(dialog.getByTestId('placed-look-record')).toBeVisible();
+  await expect(dialog.getByTestId('placed-look-width')).toBeVisible();
+
+  await dialog.getByTestId('placed-options-done').click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByTestId('placed-edit')).toBeFocused();
+});
+
+test('Strip options divides a strip into sections, and one Undo puts it back', async ({ page }) => {
+  await openArrange(page);
+  const rows = page.locator('.lyr-scroll [data-testid^="layer-strip-"]');
+  await expect(rows).toHaveCount(1);
+  await rows.first().locator('.lyr-tab').dblclick();
+  await page.getByTestId('lopt-divide-count').fill('3');
+  await page.getByTestId('lopt-divide').click();
+  await page.getByTestId('lopt-done').click();
+  await expect(rows).toHaveCount(3);
+
+  await page.getByTitle(/Undo/).first().click();
+  await expect(rows).toHaveCount(1);
+});
+
+test('Strip options duplicates a strip', async ({ page }) => {
+  await openArrange(page);
+  const rows = page.locator('.lyr-scroll [data-testid^="layer-strip-"]');
+  await expect(rows).toHaveCount(1);
+  await rows.first().locator('.lyr-tab').dblclick();
+  await page.getByTestId('lopt-duplicate-strip').click();
+  await page.getByTestId('lopt-done').click();
+  await expect(rows).toHaveCount(2);
+});

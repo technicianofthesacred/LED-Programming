@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   PLACED_LOOK_MAX_BYTES,
   PLACED_LOOK_PALETTES,
@@ -107,11 +107,13 @@ function usePlacedLookLive({ enabled, look, strips, compiledWiring, symmetry, ho
   return status;
 }
 
-function Dial({ id, label, min, max, step = 1, value, onChange }) {
+// `uid` keeps the DOM id unique when the control is mounted twice (the Advanced
+// inspector and Placed look options); the test id stays the plain name.
+function Dial({ uid, id, label, min, max, step = 1, value, onChange }) {
   return (
-    <label className="la-placed-dial" htmlFor={id}>
+    <label className="la-placed-dial" htmlFor={`${uid}-${id}`}>
       <span>{label}</span>
-      <input id={id} data-testid={id} type="range" min={min} max={max} step={step} value={value}
+      <input id={`${uid}-${id}`} data-testid={id} type="range" min={min} max={max} step={step} value={value}
              onChange={event => onChange(Number(event.target.value))}/>
     </label>
   );
@@ -121,6 +123,7 @@ function Dial({ id, label, min, max, step = 1, value, onChange }) {
 // how the piece plays, not a screen of its own. Turning it on puts a frame on
 // the artwork; the dials here and the frame there edit the same look.
 export function PlacedLookControl({ strips, hidden = {}, symmetry = null, compiledWiring = null, artworkCentre = null }) {
+  const uid = useId();
   const look = usePlacedLookPreview();
   const symmetryFocus = useSymmetryFocus();
   const { standaloneController, setStandaloneController, projectId } = useProject();
@@ -183,8 +186,8 @@ export function PlacedLookControl({ strips, hidden = {}, symmetry = null, compil
   };
   return (
     <section className="la-placed" data-testid="layout-placed-look" aria-label="Placed look">
-      <span className="la-symmetry-k" id="layout-placed-look-label">Placed look</span>
-      <div className="la-symmetry-seg is-pair" role="group" aria-labelledby="layout-placed-look-label">
+      <span className="la-symmetry-k" id={`${uid}-label`}>Placed look</span>
+      <div className="la-symmetry-seg is-pair" role="group" aria-labelledby={`${uid}-label`}>
         <button type="button" className="btn" aria-pressed={!look} data-testid="placed-look-off"
                 onClick={() => setPlacedLookPreview(null)}>None</button>
         <button type="button" className="btn" aria-pressed={Boolean(look)} data-testid="placed-look-on"
@@ -199,8 +202,8 @@ export function PlacedLookControl({ strips, hidden = {}, symmetry = null, compil
             Drag the frame on the artwork to move it, or a corner to size it. It is a try-out until you save it as a look.
           </p>
           <div className="la-placed-field">
-            <span className="la-symmetry-k" id="placed-look-mode-label">This look moves as</span>
-            <div className="la-symmetry-seg is-pair" role="group" aria-labelledby="placed-look-mode-label">
+            <span className="la-symmetry-k" id={`${uid}-mode-label`}>This look moves as</span>
+            <div className="la-symmetry-seg is-pair" role="group" aria-labelledby={`${uid}-mode-label`}>
               <button type="button" className="btn" aria-pressed={look.mode === 'sweep'} data-testid="placed-look-sweep"
                       onClick={() => set({ mode: 'sweep' })}>A sweep</button>
               <button type="button" className="btn" aria-pressed={look.mode === 'rings'} data-testid="placed-look-rings"
@@ -208,8 +211,8 @@ export function PlacedLookControl({ strips, hidden = {}, symmetry = null, compil
             </div>
           </div>
           <div className="la-placed-field">
-            <span className="la-symmetry-k" id="placed-look-colours-label">Colours</span>
-            <div className="la-symmetry-seg is-three" role="group" aria-labelledby="placed-look-colours-label">
+            <span className="la-symmetry-k" id={`${uid}-colours-label`}>Colours</span>
+            <div className="la-symmetry-seg is-three" role="group" aria-labelledby={`${uid}-colours-label`}>
               {Object.entries(PLACED_LOOK_PALETTES).map(([key, colours]) => (
                 <button key={key} type="button" className="btn" aria-pressed={sameColours(look.colours, colours)}
                         data-testid={`placed-look-colours-${key}`}
@@ -218,15 +221,15 @@ export function PlacedLookControl({ strips, hidden = {}, symmetry = null, compil
             </div>
           </div>
           <div className="la-placed-field">
-            <Dial id="placed-look-width" label="Width" min={5} max={90} value={Math.round(look.width * 100)}
+            <Dial uid={uid} id="placed-look-width" label="Width" min={5} max={90} value={Math.round(look.width * 100)}
                   onChange={value => set({ width: value / 100 })}/>
-            <Dial id="placed-look-softness" label="Softness" min={0} max={100} value={Math.round(look.softness * 100)}
+            <Dial uid={uid} id="placed-look-softness" label="Softness" min={0} max={100} value={Math.round(look.softness * 100)}
                   onChange={value => set({ softness: value / 100 })}/>
-            <Dial id="placed-look-repeat" label="Repeat" min={1} max={6} value={look.repeat}
+            <Dial uid={uid} id="placed-look-repeat" label="Repeat" min={1} max={6} value={look.repeat}
                   onChange={value => set({ repeat: value })}/>
-            <Dial id="placed-look-speed" label="Speed" min={0} max={100} value={Math.round(look.speed * 100)}
+            <Dial uid={uid} id="placed-look-speed" label="Speed" min={0} max={100} value={Math.round(look.speed * 100)}
                   onChange={value => set({ speed: value / 100 })}/>
-            <Dial id="placed-look-turn" label="Turn" min={-180} max={180} value={Math.round(look.frame.turn)}
+            <Dial uid={uid} id="placed-look-turn" label="Turn" min={-180} max={180} value={Math.round(look.frame.turn)}
                   onChange={value => set({ frame: { ...look.frame, turn: value } })}/>
           </div>
           <div className="la-placed-field">
