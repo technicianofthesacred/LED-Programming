@@ -4,7 +4,7 @@ import { AccountAccessPanel } from './AccountAccessPanel.jsx';
 import { CloudLibraryDialogPortal } from './ProjectHistoryDialog.jsx';
 import { useStudioSignInMethods } from './useStudioSignInMethods.js';
 
-export function ProjectSaveDialog({ projectName, projectId, googleOutcome, skipDestination, onSaveBrowser, onSaveOnline, onClose }) {
+export function ProjectSaveDialog({ projectName, projectId, googleOutcome, skipDestination, onSaveBrowser, onSaveOnline, onOpenOnlineLibrary, onClose }) {
   const library = useCloudLibrary();
   const [signingIn, setSigningIn] = useState(Boolean(googleOutcome));
   const [title, setTitle] = useState(projectName || 'Untitled project');
@@ -16,6 +16,7 @@ export function ProjectSaveDialog({ projectName, projectId, googleOutcome, skipD
   const authenticated = library.session.status === 'authenticated';
   const onlineProject = library.activeRemoteProject;
   const checkingOnlineProject = authenticated && !onlineProject && library.restoringOnlineProject;
+  const needsOnlineProject = authenticated && !onlineProject && !checkingOnlineProject && library.session.role === 'customer';
   const { methods, methodsError, retryMethods } = useStudioSignInMethods(signingIn && !authenticated);
 
   const save = async event => {
@@ -64,10 +65,11 @@ export function ProjectSaveDialog({ projectName, projectId, googleOutcome, skipD
                 <AccountAccessPanel {...{ googleOutcome, methods, methodsError, retryMethods }} saveProjectId={projectId} />
               )}
               {checkingOnlineProject && <p role="status">Checking the existing online project…</p>}
-              {authenticated && !onlineProject && !checkingOnlineProject && <p>Open an assigned project to save online.</p>}
+              {needsOnlineProject && <p>Open an online project to save changes to your draft.</p>}
               <div className="set-actions">
                 <button type="button" className="btn" disabled={saving} onClick={onSaveBrowser}>Save in browser</button>
                 {authenticated && onlineProject && <button type="button" className="btn primary" onClick={onSaveOnline}>Save online</button>}
+                {needsOnlineProject && <button type="button" className="btn primary" onClick={onOpenOnlineLibrary}>Open online library</button>}
                 {!authenticated && !signingIn && <button type="button" className="btn primary" onClick={() => setSigningIn(true)}>Save online</button>}
               </div>
             </>

@@ -56,7 +56,7 @@ function PasswordChange({ library, onCancel, onDone }) {
 
 const EMPTY_ACCOUNT = { username: '', email: '', displayName: '', role: 'worker', temporaryPassword: '' };
 
-function OwnerAccounts({ library, passwordless = false }) {
+export function OwnerAccounts({ library, passwordless = false, headingRef }) {
   const [accounts, setAccounts] = useState([]);
   const [assignments, setAssignments] = useState({});
   const [form, setForm] = useState(EMPTY_ACCOUNT);
@@ -120,8 +120,7 @@ function OwnerAccounts({ library, passwordless = false }) {
   return (
     <section className="cloud-account-admin" aria-labelledby="cloud-account-admin-title">
       <div>
-        <span className="cloud-kicker">Owner controls</span>
-        <h4 id="cloud-account-admin-title">Accounts</h4>
+        <h4 id="cloud-account-admin-title" ref={headingRef} tabIndex={-1}>Accounts</h4>
       </div>
       <form className={`cloud-account-create${passwordless ? ' is-passwordless' : ''}`} onSubmit={create}>
         {passwordless
@@ -188,7 +187,6 @@ export function AccountAccessPanel({ googleOutcome, methods, methodsError, retry
   const [changingPassword, setChangingPassword] = useState(false);
   const authenticated = library.session.status === 'authenticated';
   const sessionBoundary = `${library.session.status}:${library.session.username || library.session.email || ''}:${library.session.role || ''}:${library.session.mustChangePassword ? 'forced' : 'ready'}`;
-  const nativeOwner = authenticated && library.session.role === 'owner' && Boolean(library.session.username);
   const roleLabel = useMemo(() => library.session.role ? `${library.session.role[0].toUpperCase()}${library.session.role.slice(1)}` : '', [library.session.role]);
 
   useEffect(() => {
@@ -207,6 +205,17 @@ export function AccountAccessPanel({ googleOutcome, methods, methodsError, retry
     setBusy(false);
     if (!result.ok) setNotice(result.error?.code === 'invalid_credentials' ? 'Invalid username or password.' : 'Sign in could not be completed.');
     else setLogin({ username: '', password: '' });
+  };
+
+  const signOut = async () => {
+    setBusy(true);
+    setNotice('');
+    try {
+      const result = await library.logout();
+      if (!result.ok && result.reason !== 'stale-session') setNotice('Couldn’t sign out. Try again.');
+    } finally {
+      setBusy(false);
+    }
   };
 
   const createOwner = async event => {
@@ -269,12 +278,12 @@ export function AccountAccessPanel({ googleOutcome, methods, methodsError, retry
   return (
     <>
       <div className="cloud-account-session">
-        <div className="cloud-identity"><strong>{library.session.displayName}</strong><span>@{library.session.username}</span><span>{roleLabel}</span></div>
+        <div className="cloud-identity"><strong title={library.session.displayName}>{library.session.displayName}</strong><span title={`@${library.session.username}`}>@{library.session.username}</span><span>{roleLabel}</span></div>
         {methods?.enabled === false && <button type="button" className="btn ghost-sm" onClick={() => setChangingPassword(true)}>Change password</button>}
-        <button type="button" className="btn ghost-sm" onClick={library.logout}>Sign out</button>
+        <button type="button" className="btn ghost-sm" disabled={busy} onClick={signOut}>{busy ? 'Signing out…' : 'Sign out'}</button>
       </div>
       {methods?.enabled === false && changingPassword && <PasswordChange key={`personal:${sessionBoundary}`} library={library} onCancel={() => setChangingPassword(false)} onDone={() => setChangingPassword(false)} />}
-      {nativeOwner && methods && <OwnerAccounts key={sessionBoundary} library={library} passwordless={methods.enabled} />}
+      {notice && <p className="cloud-account-error" role="alert">{notice}</p>}
     </>
   );
 }

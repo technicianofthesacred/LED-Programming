@@ -11,7 +11,8 @@ export function PasswordlessSignIn({ methods, googleOutcome, onSignedIn, savePro
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(googleOutcome === 'error'
-    ? 'Google sign-in didn’t complete. Try again or use an email code.' : '');
+    ? (methods.email ? 'Google sign-in didn’t complete. Try again or use an email code.' : 'Google sign-in didn’t complete. Try again.')
+    : '');
   const codeField = useRef(null);
 
   useEffect(() => {

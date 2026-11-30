@@ -877,6 +877,7 @@ function Shell({ offlineUpdateController = null }) {
   const [googleOutcome, setGoogleOutcome] = useState(studioGoogleSignInOutcome);
   const [googleSaveProjectId] = useState(() => googleOutcome ? studioGoogleSignInSaveProject() : '');
   const [projectsPanelOpen, setProjectsPanelOpen] = useState(() => Boolean(googleOutcome && !googleSaveProjectId));
+  const [projectsPanelOnline, setProjectsPanelOnline] = useState(() => Boolean(googleOutcome && !googleSaveProjectId));
   useEffect(() => {
     if (!googleOutcome || !studioGoogleSignInOutcome()) return;
     const returnHash = clearStudioGoogleSignInReturn();
@@ -2832,7 +2833,8 @@ function Shell({ offlineUpdateController = null }) {
       />
       <ProjectsPanel
         open={projectsPanelOpen}
-        onClose={() => { setProjectsPanelOpen(false); setGoogleOutcome(null); }}
+        startInOnlineLibrary={projectsPanelOnline}
+        onClose={() => { setProjectsPanelOpen(false); setProjectsPanelOnline(false); setGoogleOutcome(null); }}
         onImport={onImport}
         onExport={onDownload}
         openingFile={projectFileOpening}
@@ -2855,6 +2857,11 @@ function Shell({ offlineUpdateController = null }) {
           skipDestination={saveDialogMode === 'online'}
           onSaveBrowser={() => { setSaveDialogMode(null); void onSave('browser'); }}
           onSaveOnline={() => { setSaveDialogMode(null); void onSave('online'); }}
+          onOpenOnlineLibrary={() => {
+            setSaveDialogMode(null);
+            setProjectsPanelOnline(true);
+            setProjectsPanelOpen(true);
+          }}
           onClose={result => {
             setSaveDialogMode(null);
             if (result?.saved) showWorkspaceEvent('Saved online');

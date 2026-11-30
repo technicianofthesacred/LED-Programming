@@ -85,23 +85,24 @@ function formatRevisionTime(value) {
   });
 }
 
-export function ProjectHistoryDialog({ project, revisions, loading, onClose, onRestore }) {
+export function ProjectHistoryDialog({ project, revisions, loading, restoring, error, onClose, onRestore }) {
   const closeRef = useRef(null);
   const dialogRef = useRef(null);
 
   if (!project) return null;
   return (
-    <CloudLibraryDialogPortal dialogRef={dialogRef} initialFocusRef={closeRef} onClose={onClose}>
+    <CloudLibraryDialogPortal dialogRef={dialogRef} initialFocusRef={closeRef} onClose={() => { if (!restoring) onClose(); }}>
       <div className="cloud-library-backdrop">
         <section ref={dialogRef} className="cloud-library-dialog" role="dialog" aria-modal="true" aria-labelledby="cloud-history-title">
         <div className="cloud-dialog-heading">
           <div>
-            <span className="cloud-kicker">Immutable revisions</span>
             <h2 id="cloud-history-title">Project history</h2>
             <p>{project.title}</p>
           </div>
-          <button ref={closeRef} type="button" className="btn ghost-sm" onClick={onClose}>Close</button>
+          <button ref={closeRef} type="button" className="btn ghost-sm" disabled={restoring} onClick={onClose}>Close</button>
         </div>
+        {restoring && <p role="status">Restoring revision…</p>}
+        {error && <p className="cloud-account-error" role="alert">{error}</p>}
         {loading ? <p role="status">Loading history…</p> : (
           <div className="cloud-history-list">
             {revisions.map(revision => (
@@ -113,7 +114,7 @@ export function ProjectHistoryDialog({ project, revisions, loading, onClose, onR
                 {onRestore && <button
                   type="button"
                   className="btn ghost-sm"
-                  disabled={revision.revision === project.revision}
+                  disabled={restoring || revision.revision === project.revision}
                   onClick={() => onRestore(revision.revision)}
                 >
                   {revision.revision === project.revision ? 'Current' : 'Restore'}

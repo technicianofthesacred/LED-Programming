@@ -61,6 +61,7 @@ function describeAssociation({ project, activeRemoteProject, browserRecord, pers
 
 export function ProjectsPanel({
   open,
+  startInOnlineLibrary,
   onClose,
   onOpenBrowserProject,
   onOpenFailure,
@@ -124,7 +125,12 @@ export function ProjectsPanel({
     if (!open) return undefined;
     const previousFocus = typeof document !== 'undefined' ? document.activeElement : null;
     const frame = window.requestAnimationFrame(() => {
-      (searchRef.current || closeRef.current)?.focus();
+      if (startInOnlineLibrary) {
+        onlineHeadingRef.current?.focus({ preventScroll: true });
+        onlineHeadingRef.current?.scrollIntoView({ block: 'start' });
+      } else {
+        (searchRef.current || closeRef.current)?.focus();
+      }
     });
     return () => {
       window.cancelAnimationFrame(frame);
@@ -132,7 +138,7 @@ export function ProjectsPanel({
         if (previousFocus?.isConnected) previousFocus.focus?.();
       });
     };
-  }, [open]);
+  }, [open, startInOnlineLibrary]);
 
   // Escape closes the panel while focus is inside it. Deliberately NOT a
   // window listener: the panel is non-modal, so an Escape aimed at the
@@ -221,6 +227,13 @@ export function ProjectsPanel({
     </section>
   );
 
+  const onlineLibrary = (
+    <div className="projects-online">
+      <ProjectLibraryPanel googleOutcome={googleOutcome} methods={signInMethods} methodsError={signInMethodsError}
+        retryMethods={retryMethods} headingRef={onlineHeadingRef} />
+    </div>
+  );
+
   return (
     <section
       ref={sectionRef}
@@ -266,6 +279,8 @@ export function ProjectsPanel({
           })}
         </span>
       </div>
+
+      {startInOnlineLibrary && onlineLibrary}
 
       {!records.length && projectFileActions}
 
@@ -366,10 +381,7 @@ export function ProjectsPanel({
         </div>
       </div>
 
-      <div className="projects-online">
-        <ProjectLibraryPanel googleOutcome={googleOutcome} methods={signInMethods} methodsError={signInMethodsError}
-          retryMethods={retryMethods} headingRef={onlineHeadingRef} />
-      </div>
+      {!startInOnlineLibrary && onlineLibrary}
     </section>
   );
 }

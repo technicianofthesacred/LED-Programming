@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { isLibraryBackup } from '../../lib/libraryBackup.js';
 import { useCloudLibrary } from '../../state/CloudLibraryContext.jsx';
-import { AccountAccessPanel } from './AccountAccessPanel.jsx';
+import { AccountAccessPanel, OwnerAccounts } from './AccountAccessPanel.jsx';
 import { CloudLibraryDialogPortal, ProjectHistoryDialog } from './ProjectHistoryDialog.jsx';
 
 const MAX_PROJECT_FILE_BYTES = 2 * 1024 * 1024;
@@ -41,6 +41,7 @@ export function ProjectLibraryPanel({ googleOutcome, methods, methodsError, retr
   const [historyLoading, setHistoryLoading] = useState(false);
   const [draftReview, setDraftReview] = useState(null);
   const projectImportRef = useRef(null);
+  const accountsHeadingRef = useRef(null);
   const masterRestoreRef = useRef(null);
   const deleteDialogRef = useRef(null);
   const deleteCancelRef = useRef(null);
@@ -99,11 +100,15 @@ export function ProjectLibraryPanel({ googleOutcome, methods, methodsError, retr
   };
 
   const beginHistory = async project => {
+    setNotice('');
     setHistoryProject(project);
     setHistoryLoading(true);
     setHistory([]);
     try {
-      setHistory(await library.listHistory(project));
+      const revisions = await library.listHistory(project);
+      setHistory(revisions);
+      setHistoryProject(current => current?.id === project.id && revisions[0]
+        ? { ...current, revision: revisions[0].revision } : current);
     } catch (error) {
       setNotice(error?.message || 'Project history could not be loaded.');
       setHistoryProject(null);
@@ -114,8 +119,11 @@ export function ProjectLibraryPanel({ googleOutcome, methods, methodsError, retr
 
   const restoreRevision = async revision => {
     const project = historyProject;
-    const result = await run(`restore-${revision}`, () => library.restoreHistory(project, revision), `Restored revision ${revision} as a new online revision.`);
+    const result = await run('restore', () => library.restoreHistory(project, revision), `Restored revision ${revision} as a new online revision.`);
     if (result?.ok) setHistoryProject(null);
+    else if (result?.error?.code === 'revision_conflict') {
+      setNotice('A newer revision is available. Reopen History to refresh before restoring.');
+    }
   };
 
   const importIndividual = async event => {
@@ -204,9 +212,14 @@ export function ProjectLibraryPanel({ googleOutcome, methods, methodsError, retr
     <div className="cloud-library" data-testid="project-library-panel">
       <div className="cloud-library-heading">
         <div>
-          <span className="cloud-kicker">Private workspace</span>
           <h3 ref={headingRef} tabIndex={-1}>Online project library</h3>
         </div>
+        {nativeOwner && methods && (
+          <button type="button" className="btn ghost-sm cloud-manage-accounts" onClick={() => {
+            accountsHeadingRef.current?.focus({ preventScroll: true });
+            accountsHeadingRef.current?.scrollIntoView({ block: 'start' });
+          }}>Manage accounts</button>
+        )}
       </div>
       <AccountAccessPanel googleOutcome={googleOutcome} methods={methods} methodsError={methodsError}
         retryMethods={retryMethods} />
@@ -305,7 +318,8 @@ export function ProjectLibraryPanel({ googleOutcome, methods, methodsError, retr
               {draftReview.drafts.length === 0 ? <p>No customer drafts for this project.</p> : draftReview.drafts.map(draft => <div className="cloud-history-row" key={draft.id}><div><strong>{draft.customer?.displayName || 'Customer'} · revision {draft.revision}</strong><span>@{draft.customer?.username || 'customer'} · based on assigned project</span></div><div className="cloud-project-actions"><button type="button" className="btn ghost-sm" onClick={() => run(`open-draft-${draft.id}`, () => library.openProject(draft))}>Open draft</button><button type="button" className="btn primary ghost-sm" disabled={busy === `promote-${draft.id}`} onClick={() => promoteDraft(draft)}>Apply to main as new revision</button></div></div>)}
             </section>
           )}
-          {notice && <p className="cloud-library-notice" role="status">{notice}</p>}
+          {notice && !historyProject && <p className="cloud-library-notice" role="status">{notice}</p>}
+          {nativeOwner && methods && <OwnerAccounts key={sessionBoundary} library={library} passwordless={methods.enabled} headingRef={accountsHeadingRef} />}
         </>
       )}
 
@@ -314,7 +328,9 @@ export function ProjectLibraryPanel({ googleOutcome, methods, methodsError, retr
           project={historyProject}
           revisions={history}
           loading={historyLoading}
-          onClose={() => setHistoryProject(null)}
+          restoring={busy === 'restore'}
+          error={notice}
+          onClose={() => { setHistoryProject(null); setNotice(''); }}
           onRestore={library.session.role !== 'customer' || historyProject.draftOfProjectId ? restoreRevision : null}
         />
       )}
