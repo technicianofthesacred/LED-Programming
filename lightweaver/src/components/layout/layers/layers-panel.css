@@ -108,7 +108,7 @@
 .lyr-mark-mirror span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 /* The only thing on the right: the pixel count, in a fixed column. */
-.lyr-pixels { flex: none; width: 44px; margin-left: auto; color: var(--text-mid); font: 12px var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.lyr-pixels { flex: none; width: 34px; color: var(--text-mid); font: 12px var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
 .lyr-pixels.is-selected { color: var(--text-hi); }
 
 .lyr-icon { display: inline-grid; place-items: center; flex: none; width: 24px; height: 24px; padding: 0; border: 1px solid transparent; border-radius: 4px; background: transparent; color: var(--text-lo); }
@@ -293,3 +293,9 @@
   .lopt-check input { width: 20px; height: 20px; }
   .lopt-buttons .btn, .lopt-foot .btn { min-height: 36px; }
 }
+
+/* Beside the pixel amount: a swatch of the pattern playing on that row. Full
+   strength on the row that owns the pattern, quieter where it is inherited. */
+.lyr-fx { flex: none; width: 22px; height: 10px; margin-left: auto; border: 1px solid var(--border-soft); border-radius: 2px; opacity: 0.5; }
+.lyr-fx.is-own { opacity: 1; border-color: var(--text-lo); }
+.lyr-fx.is-empty { opacity: 1; border-style: dashed; }

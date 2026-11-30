@@ -77,7 +77,7 @@ const idOfRef = ref => ref.slice(ref.indexOf(':') + 1);
 const nodeRef = node => (node.stripId ? stripRef(node.stripId) : layerRef(node.id));
 
 export function LayersPanel({ state, actionsRef }) {
-  const { projectId, selectStrips } = useProject();
+  const { projectId, selectStrips, sectionTargets } = useProject();
   const {
     strips, gpioColors, hidden, setHidden, layers: vectorLayers, selStripId, selectedStripIds, selectStrip, toggleStripSel, renameStrip,
   } = state;
@@ -358,9 +358,57 @@ export function LayersPanel({ state, actionsRef }) {
   };
 
   const rowTitle = name => `${name}. Double-click for options.`;
-  const pixelCell = (id, count, selected) => (
-    <span className={`lyr-pixels${selected ? ' is-selected' : ''}`} data-testid={`layer-pixels-${id}`}>{count}</span>
-  );
+
+  // What each row is actually playing, and where that comes from: its own
+  // pattern, the layer above that plays it, or the layer it mirrors.
+  const effects = useMemo(() => {
+    const map = new Map();
+    const sectionPattern = stripId => (sectionTargets || []).find(item => item.kind === 'section' && item.stripId === stripId)?.look?.patternId || '';
+    const mirrors = [];
+    const walk = (layer, inherited) => {
+      let own = inherited;
+      if (layer.mirrorOf) { own = null; mirrors.push(layer); }
+      else if (playsOwnLook(layer)) own = { patternId: layer.look.patternId, from: layer.name, ownerId: layer.id };
+      else if (!inherited) {
+        // A top layer with no pattern of its own plays what its first strip already had.
+        const first = stripIdsIn(layer)[0];
+        own = first ? { patternId: sectionPattern(first), from: layer.name, ownerId: layer.id } : null;
+      }
+      map.set(layerRef(layer.id), own ? { ...own, own: own.ownerId === layer.id } : null);
+      for (const node of layer.children) {
+        if (node.stripId) map.set(stripRef(node.stripId), own ? { ...own, own: false } : null);
+        else walk(node, own);
+      }
+    };
+    grouping.layers.forEach(layer => walk(layer, null));
+    for (const layer of mirrors) {
+      const source = findLayer(grouping, layer.mirrorOf);
+      const shown = source ? map.get(layerRef(source.id)) : null;
+      const effect = shown ? { patternId: shown.patternId, from: source.name, own: false, mirror: true } : null;
+      const fill = node => {
+        if (node.stripId) map.set(stripRef(node.stripId), effect);
+        else { map.set(layerRef(node.id), effect); node.children.forEach(fill); }
+      };
+      fill(layer);
+    }
+    for (const strip of strips) {
+      if (!map.has(stripRef(strip.id))) map.set(stripRef(strip.id), { patternId: sectionPattern(strip.id), from: '', own: true });
+    }
+    return map;
+  }, [grouping, strips, sectionTargets]);
+
+  // The pixel amount, with a small swatch of the pattern playing there beside it.
+  const pixelCell = (id, count, selected, ref) => {
+    const effect = effects.get(ref);
+    const pattern = effect?.patternId ? REAL_PATTERN_BY_ID.get(effect.patternId) : null;
+    const label = pattern ? `Plays ${pattern.label}${effect.mirror ? `, mirroring ${effect.from}` : effect.own || !effect.from ? '' : `, from ${effect.from}`}` : 'No pattern yet';
+    return <>
+      <span className={`lyr-fx${pattern ? '' : ' is-empty'}${effect?.own ? ' is-own' : ''}`} title={label}
+            data-testid={`layer-effect-${id}`} data-pattern={pattern ? effect.patternId : undefined}
+            style={pattern ? { background: patternGradient(pattern) } : undefined}/>
+      <span className={`lyr-pixels${selected ? ' is-selected' : ''}`} data-testid={`layer-pixels-${id}`}>{count}</span>
+    </>;
+  };
 
   const stripRow = (strip, depth) => {
     const ref = stripRef(strip.id);
@@ -398,14 +446,13 @@ export function LayersPanel({ state, actionsRef }) {
           : <span className="lyr-tab" style={{ background: schematicStripColor(strip, gpioColors) }} title={`GPIO ${pin}`} aria-hidden="true">{pin}</span>}
         <span className="lyr-indent" aria-hidden="true"/>
         <span className="lyr-arrow-gap" aria-hidden="true"/>
-        <span className="lyr-thumb" aria-hidden="true"/>
         {isRenaming
           ? <NameField value={strip.name} label={`New name for ${strip.name}`}
                        onCommit={name => renameStrip(strip.id, name)} onDone={() => setRenaming(null)}/>
           : <span className="lyr-name"
                   onDoubleClick={event => { event.stopPropagation(); setRenaming({ kind: 'strip', id: strip.id }); }}>{strip.name}</span>}
         {flip.flipped && <span className="lyr-mark" title="Reversed: fed from the far end">{Icon.flip}</span>}
-        {pixelCell(strip.id, strip.pixelCount, selected)}
+        {pixelCell(strip.id, strip.pixelCount, selected, stripRef(strip.id))}
       </div>
     );
   };
@@ -427,8 +474,6 @@ export function LayersPanel({ state, actionsRef }) {
       if (suppressClickRef.current) return;
       selectLayer(layer.id, event.shiftKey || event.metaKey || event.ctrlKey);
     };
-    const hasOwnLook = Boolean(layer.look) && !layer.mirrorOf;
-    const pattern = hasOwnLook ? REAL_PATTERN_BY_ID.get(layer.look.patternId) : null;
     return (
       <div key={ref} className="lyr-node">
         <div {...rowProps(ref, depth, layer.name, selected, allHidden, open)}
@@ -465,16 +510,13 @@ export function LayersPanel({ state, actionsRef }) {
           <button type="button" className="lyr-arrow" data-no-drag data-testid={`layer-arrow-${layer.id}`} tabIndex={-1}
                   aria-label={`${open ? 'Close' : 'Open'} ${layer.name}`} title={open ? 'Close this layer' : 'Open this layer'}
                   onClick={event => { event.stopPropagation(); toggleOpen(layer.id); }}>{Icon.chevron}</button>
-          <span className="lyr-thumb" data-testid={hasOwnLook ? `layer-look-${layer.id}` : undefined} aria-hidden="true"
-                title={pattern?.label || undefined}
-                style={pattern ? { background: patternGradient(pattern), opacity: playsOwnLook(layer) ? 1 : 0.35 } : undefined}/>
           {isRenaming
             ? <NameField value={layer.name} label={`New name for ${layer.name}`}
                          onCommit={name => update(current => renameLayer(current, grouping.id, layer.id, name))} onDone={() => setRenaming(null)}/>
             : <span className="lyr-name lyr-layer-name"
                     onDoubleClick={event => { event.stopPropagation(); setRenaming({ kind: 'layer', id: layer.id }); }}>{layer.name}</span>}
           {source && <span className="lyr-mark lyr-mark-mirror" title={`Mirrors ${source.name}`}>{Icon.mirror}<span>{source.name}</span></span>}
-          {pixelCell(layer.id, pixels, selected)}
+          {pixelCell(layer.id, pixels, selected, layerRef(layer.id))}
         </div>
       </div>
     );
@@ -585,7 +627,7 @@ export function LayersPanel({ state, actionsRef }) {
       </div>
 
       <div className="lyr-foot">
-        <span className="lyr-foot-count">{layerCount === 1 ? '1 layer' : `${layerCount} layers`}</span>
+        <span className="lyr-foot-count" data-testid="layer-totals" title="Layers in this grouping, and every LED in the project">{layerCount === 1 ? '1 layer' : `${layerCount} layers`} · {strips.reduce((sum, strip) => sum + (Number(strip.pixelCount) || 0), 0).toLocaleString('en-US')} LEDs</span>
         <button type="button" className="lyr-icon" data-layer-new data-testid="layer-new" aria-label="New layer" title="New layer"
                 data-drop={drag?.allowed && drag.drop?.kind === 'new' || undefined} onClick={newLayer}>{Icon.plus}</button>
         <button type="button" className="lyr-icon" data-testid="layer-new-sublayer" disabled={!onlyOneLayer}
