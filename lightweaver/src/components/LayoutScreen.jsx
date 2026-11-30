@@ -790,7 +790,7 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
               {TbIcon.grid}LEDs
             </button>
           </div>
-          {!phone && <div className="la-toolbar-end la-install-actions">
+          {!phone && !installerSetup && <div className="la-toolbar-end la-install-actions">
             <button type="button" className="btn la-icon-btn" data-testid="layout-tab-details" aria-pressed={detailsPressed}
                     aria-label="Advanced" title="Advanced: drawing settings, artwork layers, divide, first light, reflection points, symmetry and placed looks"
                     onClick={openDetails}>{Icon.details}</button>
@@ -833,7 +833,7 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
               ? <InstallerSetupProgress step={showInstallerSheet ? 'done' : 'strips'} compact />
               : <><span aria-hidden="true"/><strong>Inspector</strong></>}
           </button>
-          {phone && <div className="la-install-actions">
+          {(phone || installerSetup) && <div className="la-install-actions">
             {renderSideActions(false)}
           </div>}
           {showInstallerSheet && <div className="la-installer-complete">
