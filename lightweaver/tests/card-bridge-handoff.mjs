@@ -37,7 +37,7 @@ globalThis.window = {
   },
   opener: {},
   localStorage: {
-    getItem: () => 'lightweaver.local',
+    getItem: key => key === 'lw_chip_card_host' ? 'lightweaver.local' : null,
     setItem: () => {},
   },
   addEventListener: () => {},
@@ -261,7 +261,7 @@ globalThis.window = {
   opener: null,
   parent: retryParentBridge,
   localStorage: {
-    getItem: () => '192.168.18.70',
+    getItem: key => key === 'lw_chip_card_host' ? '192.168.18.70' : null,
     setItem: () => {},
   },
   addEventListener(type, listener) {
@@ -315,7 +315,10 @@ globalThis.window = {
   opener: null,
   parent: wiringRetryParent,
   localStorage: {
-    getItem: key => key === 'lw_card_identity_v1' ? JSON.stringify({ version: 1, id: 'lw-handoff-test' }) : '192.168.18.70',
+    getItem: key => ({
+      lw_card_identity_v1: JSON.stringify({ version: 1, id: 'lw-handoff-test' }),
+      lw_chip_card_host: '192.168.18.70',
+    })[key] ?? null,
     setItem: () => {},
   },
   addEventListener(type, listener) { wiringRetryListeners.set(type, listener); },
