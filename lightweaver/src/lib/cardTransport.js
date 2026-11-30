@@ -236,10 +236,15 @@ export function createTransportAuthority({
       revoked = true;
       return true;
     },
-    async revalidate() {
+    async revalidate({ signal } = {}) {
+      signal?.throwIfAborted();
       assertCurrent();
-      const response = await doFetch(`${baseUrl}/api/status`, { method: 'GET', cache: 'no-store', credentials: 'omit', targetAddressSpace: transport === CARD_TRANSPORTS.DIRECT ? 'local' : undefined });
+      const response = await doFetch(`${baseUrl}/api/status`, {
+        method: 'GET', cache: 'no-store', credentials: 'omit', signal,
+        targetAddressSpace: transport === CARD_TRANSPORTS.DIRECT ? 'local' : undefined,
+      });
       const nextStatus = await parseJsonResponse(response);
+      signal?.throwIfAborted();
       const exact = exactStatus(nextStatus, { expectedCardId: immutableSnapshot.cardId, host: normalizedHost });
       // A live probe answering as the wrong card, or not answering as a valid
       // card at all, is a genuine identity problem: keep the vocabulary

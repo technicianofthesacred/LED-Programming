@@ -3,7 +3,9 @@ export const FIRMWARE_UPDATE_CHUNK_BYTES = 32 * 1024;
 export const FIRMWARE_UPDATE_SESSION_KEY = 'lw_firmware_update_session_v1';
 // Leave time for the longest observed card reply gaps (12.8 s) while
 // detecting a dead transfer before the card's 15 s idle lease expires.
-const UPDATE_CHUNK_TIMEOUT_MS = 13_000;
+const UPDATE_REQUEST_TIMEOUT_MS = 13_000;
+// Commit verifies the full image and reads the OTA partition back before reboot.
+const UPDATE_COMMIT_TIMEOUT_MS = 30_000;
 
 const CARD_ID = /^lw-[A-Za-z0-9][A-Za-z0-9._:-]{0,60}$/;
 const BUILD_ID = /^[a-f0-9]{40}$/;
@@ -219,14 +221,23 @@ export function correlateFirmwareUpdateRecovery(rawSession, updateStatus = {}, r
   }
   const bootId = text(readiness.bootId, 96);
   if (!bootId) return { ok: false, terminal: false, phase: '', reason: 'boot-missing' };
+  const projectHeadMustMatch = session.mode !== 'usb' || Boolean(session.expectedProjectHead);
+  const projectMatches = (!projectHeadMustMatch || exactProjectHead(readiness.projectHead) === session.expectedProjectHead)
+    && (!session.expectedProjectFingerprint
+      || text(readiness.projectFingerprint, 64).toLowerCase() === session.expectedProjectFingerprint);
   if (session.previousBootId && bootId === session.previousBootId) {
+    // A lost commit reply is safe to retry only when the same running card
+    // confirms it abandoned this target and scheduled no reboot.
+    const lastError = text(updateStatus.lastError, 200);
+    if (session.mode !== 'usb' && session.phase === 'commit-pending' && projectMatches
+      && updateStatus.phase === 'failed' && updateStatus.expectedBuildId === session.targetBuildId
+      && lastError && updateStatus.receivedBytes === 0
+      && updateStatus.pendingSlot === '' && updateStatus.rebootCorrelation === '') {
+      return { ok: false, terminal: true, phase: 'commit-rejected', reason: lastError };
+    }
     return { ok: false, terminal: false, phase: '', reason: 'boot-unchanged' };
   }
-  const projectHeadMustMatch = session.mode !== 'usb' || Boolean(session.expectedProjectHead);
-  if ((projectHeadMustMatch
-      && exactProjectHead(readiness.projectHead) !== session.expectedProjectHead)
-    || (session.expectedProjectFingerprint
-      && text(readiness.projectFingerprint, 64).toLowerCase() !== session.expectedProjectFingerprint)) {
+  if (!projectMatches) {
     return { ok: false, terminal: false, phase: '', reason: 'project-changed' };
   }
   const reportedPhase = text(updateStatus.phase, 32);
@@ -287,9 +298,13 @@ export function correlateFirmwareUpdateRecovery(rawSession, updateStatus = {}, r
   return { ok: true, terminal: true, phase, reason: '' };
 }
 
-export async function readFirmwareUpdateStatus(authority) {
+export async function readFirmwareUpdateStatus(authority, { signal } = {}) {
   if (typeof authority?.request !== 'function') throw new Error('The card update status route is unavailable.');
-  const result = await authority.request('/api/update/status', { method: 'GET' });
+  const deadline = AbortSignal.timeout(UPDATE_REQUEST_TIMEOUT_MS);
+  const requestSignal = signal ? AbortSignal.any([signal, deadline]) : deadline;
+  requestSignal.throwIfAborted();
+  const result = await authority.request('/api/update/status', { method: 'GET', signal: requestSignal });
+  requestSignal.throwIfAborted();
   if (!result || result.ok === false) throw new Error(result?.message || 'The card update status could not be read.');
   return result;
 }
@@ -333,9 +348,16 @@ export function createCardFirmwareUpdater({
     acknowledgedBytes,
     transferFailure,
   }, storage);
-  const request = async (path, init = {}) => {
+  const request = async (path, init = {}, timeoutMs = UPDATE_REQUEST_TIMEOUT_MS) => {
     assertCurrent();
-    const result = await authority.request(path, init);
+    const signal = AbortSignal.timeout(timeoutMs);
+    let result;
+    try {
+      result = await authority.request(path, { ...init, signal });
+    } finally {
+      // Some browsers report a generic fetch error after the timeout aborts.
+      signal.throwIfAborted();
+    }
     assertCurrent();
     if (result?.ok === false) {
       // The card never sends `message` — its refusal reason travels in the 409
@@ -346,6 +368,7 @@ export function createCardFirmwareUpdater({
       const cardReason = text(result.detail, 200) || text(result.projectRepositoryMessage, 200);
       const error = new Error(cardReason || `Card refused firmware update at ${path}.`);
       error.reason = result.reason || result.error || 'update-refused';
+      error.cardRefusal = true;
       throw error;
     }
     return result || {};
@@ -397,7 +420,6 @@ export function createCardFirmwareUpdater({
             method: 'POST',
             headers: mutationHeaders(exactBinding),
             body: body({ leaseId, sequence, offset, data: base64(chunk), updateCapability }),
-            signal: AbortSignal.timeout(UPDATE_CHUNK_TIMEOUT_MS),
           });
           const next = Number(result.receivedBytes);
           if (next !== offset + chunk.byteLength) throw new Error('Card update acknowledgement did not match the sent bytes.');
@@ -423,21 +445,47 @@ export function createCardFirmwareUpdater({
       return { ok: true, receivedBytes: acknowledgedBytes };
     },
     async commit() {
-      if (!leaseId || acknowledgedBytes !== release.imageBytes.byteLength) throw new Error('Firmware update is not fully acknowledged.');
-      const result = await request('/api/update/commit', {
-        method: 'POST', headers: mutationHeaders(exactBinding), body: body({ leaseId, updateCapability }),
-      });
-      phase = 'restarting'; session(phase); return result;
+      if (phase !== 'sending' || !leaseId || acknowledgedBytes !== release.imageBytes.byteLength) {
+        throw new Error('Firmware update has no fully acknowledged transfer to commit.');
+      }
+      assertCurrent();
+      // The card can finish verifying and reboot before Studio receives its reply.
+      // Save the exact target first so a reload can verify it without sending again.
+      const pending = session('commit-pending');
+      phase = pending.phase;
+      const finishCommit = nextPhase => {
+        const current = readFirmwareUpdateSession({ storage });
+        if (current?.phase === pending.phase
+          && current.mode === pending.mode && current.ticketSha256 === pending.ticketSha256
+          && current.acknowledgedBytes === pending.acknowledgedBytes
+          && RECOVERY_IDENTITY_FIELDS.every(field => current[field] === pending[field])) {
+          session(nextPhase);
+        }
+        phase = nextPhase;
+      };
+      try {
+        const result = await request('/api/update/commit', {
+          method: 'POST', headers: mutationHeaders(exactBinding), body: body({ leaseId, updateCapability }),
+        }, UPDATE_COMMIT_TIMEOUT_MS);
+        if (result.ok !== true) throw new Error('The card did not confirm the firmware commit.');
+        finishCommit('restarting');
+        return result;
+      } catch (cause) {
+        if (cause?.cardRefusal === true || (cause?.reason === 'http' && cause?.details?.ok === false)) {
+          finishCommit('commit-rejected');
+          throw cause;
+        }
+        const error = new Error('Studio could not confirm the firmware commit. Check the running firmware on this card before trying another update.', { cause });
+        error.code = 'wifi-commit-verification-unknown';
+        throw error;
+      } finally {
+        stopWatching();
+      }
     },
     async readStatus() {
-      const result = await readFirmwareUpdateStatus(authority);
-      if (Number.isSafeInteger(result.receivedBytes) && result.receivedBytes >= acknowledgedBytes) {
-        acknowledgedBytes = result.receivedBytes;
-      }
-      phase = text(result.phase, 32) || phase;
-      session(phase);
-      onProgress?.({ phase, acknowledgedBytes, totalBytes: release.imageBytes.byteLength });
-      return result;
+      // Only local operations can write the recovery record. A delayed status
+      // read can arrive after recovery clears the record or after a new attempt.
+      return readFirmwareUpdateStatus(authority);
     },
     async cancel() {
       try {

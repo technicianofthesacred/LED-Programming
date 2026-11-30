@@ -4,6 +4,7 @@ import test from 'node:test';
 import {
   FIRMWARE_UPDATE_CHUNK_BYTES,
   FIRMWARE_UPDATE_SESSION_KEY,
+  clearFirmwareUpdateSession,
   clearFirmwareUpdateSessionIfMatches,
   correlateFirmwareUpdateRecovery,
   correlateFirmwareUpdateReconnect,
@@ -72,6 +73,7 @@ test('Wi-Fi updater binds preflight and monotonic 32 KiB chunks to exact authori
   assert.deepEqual(calls.map(call => call.path.split('?')[0]), [
     '/api/update/preflight', '/api/update/begin', '/api/update/chunk', '/api/update/chunk',
   ]);
+  assert.ok(calls.every(({ init }) => init.signal instanceof AbortSignal));
   const preflight = calls[0].init.body;
   assert.deepEqual({
     cardId: preflight.cardId,
@@ -127,6 +129,7 @@ test('software grant is consumed once and only its update capability authorizes 
   await updater.begin();
   await updater.send();
   await updater.commit();
+  assert.equal(updater.phase, 'restarting');
 
   assert.equal(calls[0].init.body.grantPayload, '{"exact":"card-challenge"}');
   assert.equal(calls[0].init.body.grantSignature, 'A'.repeat(86));
@@ -137,6 +140,169 @@ test('software grant is consumed once and only its update capability authorizes 
     assert.equal(call.init.body.grantSignature, undefined);
     assert.equal(call.init.body.capability, '');
     assert.equal(call.init.body.physicalConfirmationNonce, '');
+  }
+});
+
+async function updateReadyToCommit(commitResponse) {
+  const data = new Map();
+  const storage = {
+    getItem: key => data.get(key) || null,
+    setItem: (key, value) => data.set(key, value),
+    removeItem: key => data.delete(key),
+  };
+  const calls = [];
+  const card = authority(calls, {
+    '/api/update/begin': { ok: true, leaseId: 'update-1', receivedBytes: 0 },
+    '/api/update/chunk': { ok: true, receivedBytes: 8 },
+  });
+  const request = card.request;
+  card.request = (path, init) => {
+    if (path === '/api/update/commit') {
+      calls.push({ path, init });
+      return commitResponse({ init, storage });
+    }
+    return request(path, init);
+  };
+  const updater = createCardFirmwareUpdater({
+    authority: card, release: release(8), physicalConfirmation: 'owner-confirmation', storage,
+  });
+  await updater.preflight();
+  await updater.begin();
+  await updater.send();
+  return { updater, storage, calls, card };
+}
+
+test('an elapsed chunk deadline takes precedence over a generic fetch error', async context => {
+  let deadline;
+  context.mock.method(AbortSignal, 'timeout', () => {
+    deadline = new AbortController();
+    return deadline.signal;
+  });
+  let saved;
+  const storage = {
+    getItem: () => saved,
+    setItem: (_key, value) => { saved = value; },
+  };
+  const card = authority([], { '/api/update/begin': { ok: true, leaseId: 'update-1' } });
+  const request = card.request;
+  card.request = (path, init) => {
+    if (path !== '/api/update/chunk') return request(path, init);
+    deadline.abort(new DOMException('Timed out', 'TimeoutError'));
+    throw new TypeError('Failed to fetch');
+  };
+  const updater = createCardFirmwareUpdater({
+    authority: card, release: release(8), physicalConfirmation: 'owner-confirmation', storage,
+  });
+  await updater.preflight();
+  await updater.begin();
+  await assert.rejects(updater.send(), /the card stopped responding/i);
+  assert.equal(readFirmwareUpdateSession({ storage }).transferFailure, 'timeout');
+});
+
+test('Wi-Fi commit saves verification evidence before dispatch and advances after an acknowledgement', async () => {
+  const { updater, storage } = await updateReadyToCommit(async ({ init, storage }) => {
+    assert.ok(init.signal instanceof AbortSignal);
+    const session = readFirmwareUpdateSession({ storage });
+    assert.equal(session.phase, 'commit-pending');
+    assert.equal(session.acknowledgedBytes, 8);
+    return { ok: true };
+  });
+  await updater.commit();
+  assert.equal(readFirmwareUpdateSession({ storage }).phase, 'restarting');
+});
+
+test('losing a Wi-Fi commit response leaves a durable read-only recovery and cannot replay the commit', async () => {
+  const { updater, storage, calls } = await updateReadyToCommit(async () => {
+    throw new DOMException('Timed out', 'TimeoutError');
+  });
+  await assert.rejects(updater.commit(), { code: 'wifi-commit-verification-unknown' });
+  assert.equal(readFirmwareUpdateSession({ storage }).phase, 'commit-pending');
+  await assert.rejects(updater.commit());
+  assert.equal(calls.filter(call => call.path === '/api/update/commit').length, 1);
+});
+
+test('an unreadable commit response stays uncertain while an explicit card refusal remains actionable', async () => {
+  const ambiguous = await updateReadyToCommit(async () => ({}));
+  await assert.rejects(ambiguous.updater.commit(), { code: 'wifi-commit-verification-unknown' });
+  assert.equal(readFirmwareUpdateSession({ storage: ambiguous.storage }).phase, 'commit-pending');
+
+  const refused = await updateReadyToCommit(async () => {
+    throw Object.assign(new Error('image digest mismatch'), {
+      reason: 'http', status: 409, details: { ok: false, error: 'digest-mismatch' },
+    });
+  });
+  await assert.rejects(refused.updater.commit(), /image digest mismatch/);
+  assert.equal(readFirmwareUpdateSession({ storage: refused.storage }).phase, 'commit-rejected');
+});
+
+test('a late commit result leaves cleared or replaced update recovery alone', async () => {
+  const refusal = { ok: false, error: 'digest-mismatch', detail: 'image digest mismatch' };
+  for (const response of [{ ok: true }, refusal]) {
+    for (const replacement of [null, { mode: 'usb' }, { ticketSha256: 'f'.repeat(64) }, { phase: 'restarting' }]) {
+      let expected;
+      const { updater, storage } = await updateReadyToCommit(async ({ storage }) => {
+        const pending = readFirmwareUpdateSession({ storage });
+        expected = replacement
+          ? saveFirmwareUpdateSession({ ...pending, ...replacement }, { storage })
+          : null;
+        if (!replacement) clearFirmwareUpdateSession({ storage });
+        return response;
+      });
+      if (response.ok) await updater.commit();
+      else await assert.rejects(updater.commit(), /image digest mismatch/);
+      assert.deepEqual(readFirmwareUpdateSession({ storage }), expected);
+    }
+  }
+});
+
+test('a late card status read cannot recreate firmware recovery after it was cleared', async () => {
+  const { updater, storage, card } = await updateReadyToCommit(async () => ({ ok: true }));
+  await updater.commit();
+  let reply;
+  card.request = (_path, init) => {
+    assert.ok(init.signal instanceof AbortSignal);
+    return new Promise(resolve => { reply = resolve; });
+  };
+  const reading = updater.readStatus();
+  clearFirmwareUpdateSession({ storage });
+  reply?.({ ok: true, phase: 'pending-reboot', receivedBytes: 8 });
+  await reading;
+  assert.equal(readFirmwareUpdateSession({ storage }), null);
+});
+
+test('only explicit same-boot failure evidence can unlock an uncertain Wi-Fi commit', async () => {
+  const { updater, storage } = await updateReadyToCommit(async () => {
+    throw new TypeError('Failed to fetch');
+  });
+  await assert.rejects(updater.commit(), { code: 'wifi-commit-verification-unknown' });
+  const session = readFirmwareUpdateSession({ storage });
+  const readiness = { cardId: CARD_ID, bootId: OLD_BOOT, projectHead: OLD_HEAD };
+  const failure = {
+    phase: 'failed', expectedBuildId: TARGET_BUILD, lastError: 'image digest mismatch',
+    receivedBytes: 0, pendingSlot: '', rebootCorrelation: '',
+  };
+  assert.deepEqual(correlateFirmwareUpdateRecovery(session, failure, readiness), {
+    ok: false, terminal: true, phase: 'commit-rejected', reason: 'image digest mismatch',
+  });
+  for (const changes of [
+    { phase: 'receiving' }, { expectedBuildId: 'f'.repeat(40) }, { lastError: '' },
+    { receivedBytes: '0' }, { receivedBytes: 8 }, { pendingSlot: 'ota_1' },
+    { pendingSlot: undefined }, { rebootCorrelation: 'reboot-1' }, { rebootCorrelation: undefined },
+  ]) {
+    assert.equal(correlateFirmwareUpdateRecovery(session, { ...failure, ...changes }, readiness).terminal, false);
+  }
+  for (const changes of [
+    { cardId: 'lw-wrong' }, { bootId: 'boot-other' }, { projectHead: 'f'.repeat(64) },
+  ]) {
+    assert.notEqual(correlateFirmwareUpdateRecovery(session, failure, { ...readiness, ...changes }).phase, 'commit-rejected');
+  }
+  const withFingerprint = { ...session, expectedProjectFingerprint: OLD_FINGERPRINT };
+  assert.equal(correlateFirmwareUpdateRecovery(withFingerprint, failure, readiness).terminal, false);
+  assert.equal(correlateFirmwareUpdateRecovery(withFingerprint, failure, {
+    ...readiness, projectFingerprint: OLD_FINGERPRINT,
+  }).phase, 'commit-rejected');
+  for (const otherSession of [{ ...session, mode: 'usb' }, { ...session, phase: 'restarting' }]) {
+    assert.equal(correlateFirmwareUpdateRecovery(otherSession, failure, readiness).terminal, false);
   }
 });
 
@@ -572,8 +738,37 @@ test('reload status is read through the real card route without restoring mutati
   const status = await readFirmwareUpdateStatus({
     async request(path, init) { calls.push({ path, init }); return { ok: true, phase: 'probation' }; },
   });
-  assert.deepEqual(calls, [{ path: '/api/update/status', init: { method: 'GET' } }]);
+  assert.equal(calls.length, 1);
+  const { signal, ...init } = calls[0].init;
+  assert.ok(signal instanceof AbortSignal);
+  assert.deepEqual({ path: calls[0].path, init }, { path: '/api/update/status', init: { method: 'GET' } });
   assert.equal(status.phase, 'probation');
+});
+
+test('the coordinator and status deadline can each abort the HTTP status read', async context => {
+  let deadline;
+  context.mock.method(AbortSignal, 'timeout', () => {
+    deadline = new AbortController();
+    return deadline.signal;
+  });
+  for (const abortFrom of ['coordinator', 'deadline']) {
+    const coordinator = new AbortController();
+    const status = readFirmwareUpdateStatus({
+      async request(_path, { signal }) {
+        assert.ok(signal instanceof AbortSignal);
+        await new Promise((resolve, reject) => {
+          queueMicrotask(() => {
+            if (abortFrom === 'coordinator') coordinator.abort();
+            else deadline.abort();
+            resolve();
+          });
+          signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+        });
+        return { ok: true };
+      },
+    }, { signal: coordinator.signal });
+    await assert.rejects(status, { name: 'AbortError' });
+  }
 });
 
 test('Wi-Fi updater: an old card needs the owner confirmation, a card that reports ownerNoTouch does not', async () => {

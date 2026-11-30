@@ -379,6 +379,29 @@ test('re-acquiring without an expected card id refuses instead of adopting whoev
 // on the identity vocabulary already produced for a first connect — never the
 // invented 'identity-changed'.
 
+test('cancelling revalidation aborts the exact-card HTTP read without revoking the authority', async () => {
+  const card = readyStatus();
+  const controller = new AbortController();
+  let first = true;
+  const authority = await connectCardTransport({
+    host: '192.168.18.70', expectedCardId: card.cardId, link: linkFor(card),
+    fetchImpl: async (_url, init) => {
+      if (first) {
+        first = false;
+        return response(card);
+      }
+      assert.equal(init.signal, controller.signal);
+      return new Promise((resolve, reject) => {
+        init.signal.addEventListener('abort', () => reject(init.signal.reason), { once: true });
+      });
+    },
+  });
+  const reading = assert.rejects(authority.revalidate({ signal: controller.signal }), { name: 'AbortError' });
+  controller.abort();
+  await reading;
+  assert.equal(authority.revoked, false);
+});
+
 test('revalidate() rejects a rebooted card with card-restarted, not identity-changed', async () => {
   const status = readyStatus();
   const link = linkFor(status);

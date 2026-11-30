@@ -2,6 +2,7 @@ import * as firmwareReleaseCore from './firmwareRelease.js';
 
 const BUILD_ID = /^[a-f0-9]{40}$/;
 const SHA256 = /^[a-f0-9]{64}$/;
+const FIRMWARE_DOWNLOAD_TIMEOUT_MS = 45_000;
 
 function bytes(value) {
   if (value instanceof Uint8Array) return value;
@@ -25,11 +26,19 @@ function signaturePresent(value) {
 
 export async function loadVerifiedFirmwareUpdateRelease({
   loadRelease = firmwareReleaseCore.loadProductionFirmwareUpdateRelease,
+  fetchImpl = globalThis.fetch,
 } = {}) {
   if (typeof loadRelease !== 'function') {
     throw new Error('The shared installer core does not yet export loadProductionFirmwareUpdateRelease.');
   }
-  const loaded = await loadRelease();
+  const signal = AbortSignal.timeout(FIRMWARE_DOWNLOAD_TIMEOUT_MS);
+  let loaded;
+  try {
+    loaded = await loadRelease((url, init) => fetchImpl(url, { ...init, signal }));
+  } catch (cause) {
+    if (!signal.aborted) throw cause;
+    throw new Error('The signed firmware download timed out. Check the connection and retry.', { cause });
+  }
   const manifest = loaded?.manifest;
   const ticket = loaded?.ticket;
   const ticketBytes = bytes(loaded?.ticketBytes);
