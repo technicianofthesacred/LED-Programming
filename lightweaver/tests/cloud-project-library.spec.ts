@@ -931,10 +931,17 @@ class LibraryFixture {
   }
 }
 
+async function openTopBarOnlineLibrary(page: Page) {
+  await page.getByRole('button', { name: 'Projects', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Projects' });
+  await dialog.getByRole('button', { name: 'Online library', exact: true }).click();
+  return dialog;
+}
+
 async function openLibrary(page: Page) {
   await page.goto('/#screen=card&section=preferences', { waitUntil: 'domcontentloaded' });
-  await page.getByRole('button', { name: 'Projects', exact: true }).click();
-  await expect(page.getByTestId('project-library-panel')).toBeVisible();
+  const dialog = await openTopBarOnlineLibrary(page);
+  await expect(dialog.getByTestId('project-library-panel')).toBeVisible();
 }
 
 async function waitForAuthenticatedAssets(page: Page) {
@@ -982,8 +989,7 @@ test('top-bar Projects lists only active online projects, filters them, and open
   await fixture.install(page);
   await page.goto('/#screen=layout', { waitUntil: 'domcontentloaded' });
 
-  await page.getByRole('button', { name: 'Projects', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Projects' });
+  const dialog = await openTopBarOnlineLibrary(page);
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText('Amber Canopy', { exact: true })).toBeVisible();
   await expect(dialog.getByText('Blue Current', { exact: true })).toBeVisible();
@@ -1021,8 +1027,7 @@ test('signed-out Projects panel offers sign-in without exposing online projects'
   await fixture.install(page);
   await page.goto('/#screen=layout', { waitUntil: 'domcontentloaded' });
 
-  await page.getByRole('button', { name: 'Projects', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Projects' });
+  const dialog = await openTopBarOnlineLibrary(page);
   await expect(dialog.getByText('Sign in to use the online project library')).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Sign in' })).toBeVisible();
   await expect(dialog.getByText('Private Online Project', { exact: true })).toHaveCount(0);
@@ -1449,14 +1454,16 @@ test('a failed online project read is reported persistently in the Projects pane
   await fixture.install(page);
   await page.goto('/#screen=layout', { waitUntil: 'domcontentloaded' });
 
-  await page.getByRole('button', { name: 'Projects', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Projects' });
+  const dialog = await openTopBarOnlineLibrary(page);
   await dialog.getByRole('button', { name: 'Open Unavailable Project' }).click();
 
   const notice = dialog.locator('.cloud-library-notice');
   await expect(notice).toContainText('Fixture read failure 503.');
   await page.waitForTimeout(2400);
   await expect(notice).toBeVisible();
+  await dialog.getByRole('button', { name: 'Open Unavailable Project' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByTestId('project-name-edit')).toHaveText('Unavailable Project');
 });
 
 test('first authenticated top-bar Save prompts for a title and creates an associated online project', async ({ page }) => {
@@ -1477,6 +1484,74 @@ test('first authenticated top-bar Save prompts for a title and creates an associ
   await expect(page).toHaveURL(/#screen=layout/);
   await expect.poll(() => [...fixture.projects.values()].map(project => project.title)).toEqual(['Top-bar Gallery']);
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('lw_cloud_active_project_v1') || 'null')?.revision)).toBe(1);
+});
+
+test('saves a browser draft online, syncs an offline edit, and reopens it after signing in on another computer', async ({ page, context, browser, baseURL }) => {
+  const fixture = new LibraryFixture('worker');
+  const draft = portable('Gallery handoff');
+  await fixture.install(page);
+  await page.addInitScript(project => {
+    localStorage.setItem('lw_autosave_v3', JSON.stringify(project));
+  }, draft);
+  const sessionResponse = page.waitForResponse('**/api/account/session');
+  await page.goto('/#screen=layout', { waitUntil: 'domcontentloaded' });
+  await sessionResponse;
+  await expect(page.getByTestId('project-name-edit')).toHaveText(draft.name);
+
+  await page.getByRole('button', { name: 'Save project', exact: true }).click();
+  const saveDialog = page.getByRole('dialog', { name: 'Save project' });
+  await expect(saveDialog.getByLabel('Project title')).toHaveValue(draft.name);
+  await saveDialog.getByRole('button', { name: 'Save online' }).click();
+  const syncStatus = page.getByTestId('project-online-status');
+  await expect(syncStatus).toHaveText('Saved online');
+
+  await context.setOffline(true);
+  await page.getByTestId('layout-primitive-picker').getByRole('button', { name: 'Create line' }).click();
+  await expect(page.locator('.la-strip-row')).toHaveCount(1);
+  await expect(syncStatus).toContainText('Waiting to save online');
+  expect([...fixture.projects.values()][0].revision).toBe(1);
+
+  fixture.holdNextUpdate();
+  await context.setOffline(false);
+  await fixture.delayedUpdateStarted;
+  await expect(syncStatus).toHaveText('Saving online');
+  fixture.releaseUpdate();
+  await expect(syncStatus).toHaveText('Saved online');
+  expect([...fixture.projects.values()][0].revision).toBe(2);
+  await page.close();
+
+  fixture.username = null;
+  fixture.role = null;
+  const secondComputer = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 } });
+  try {
+    const secondPage = await secondComputer.newPage();
+    await fixture.install(secondPage);
+    await secondPage.route('**/api/account/methods', route => json(route, { enabled: true, google: true, email: true }));
+    await secondPage.route('**/api/account/google/start', route => {
+      fixture.username = 'worker';
+      fixture.role = 'worker';
+      return route.fulfill({ status: 302, headers: { location: '/?lwSignIn=success' } });
+    });
+    await secondPage.goto('/#screen=layout', { waitUntil: 'domcontentloaded' });
+    await secondPage.getByRole('button', { name: 'Projects', exact: true }).click();
+    const dialog = secondPage.getByRole('dialog', { name: 'Projects' });
+    const onlineLibrary = dialog.getByRole('button', { name: 'Online library', exact: true });
+    await expect(onlineLibrary).toHaveAttribute('aria-pressed', 'false');
+    await onlineLibrary.click();
+    await expect(onlineLibrary).toHaveAttribute('aria-pressed', 'true');
+    const openProject = dialog.getByRole('button', { name: `Open ${draft.name}` });
+    await expect(openProject).toHaveCount(0);
+    await dialog.getByRole('button', { name: 'Continue with Google' }).click();
+    await expect(onlineLibrary).toHaveAttribute('aria-pressed', 'true');
+    await openProject.click();
+    await expect(dialog).toHaveCount(0);
+
+    await expect(secondPage.getByTestId('project-name-edit')).toHaveText(draft.name);
+    await expect(secondPage.locator('.la-strip-row')).toHaveCount(1);
+    await expect(secondPage.getByTestId('project-online-status')).toHaveText('Saved online');
+  } finally {
+    await secondComputer.close();
+  }
 });
 
 test('Save project resumes after Google sign-in and keeps separate editable cloud revisions', async ({ page }, testInfo) => {
@@ -1528,7 +1603,7 @@ test('Save project resumes after Google sign-in and keeps separate editable clou
   await expect.poll(() => saved.revisions.map(revision => revision.document.name))
     .toEqual(['Cloud save test', 'Second cloud revision']);
   expect(fixture.projects.size).toBe(1);
-  await page.getByTestId('topbar-projects').click();
+  await openTopBarOnlineLibrary(page);
   await page.getByRole('button', { name: 'History', exact: true }).click();
   await expect(page.getByTestId('history-revision-1')).toBeVisible();
   await expect(page.getByTestId('history-revision-2')).toBeVisible();
@@ -1560,7 +1635,7 @@ test('first online Save explains a session change while keeping the dialog usabl
   const fixture = new LibraryFixture('worker');
   await fixture.install(page);
   await page.goto('/#screen=layout', { waitUntil: 'domcontentloaded' });
-  await page.getByRole('button', { name: 'Projects', exact: true }).click();
+  await openTopBarOnlineLibrary(page);
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
 
   fixture.holdNextCreate();
@@ -1587,8 +1662,8 @@ test('top-bar Save writes an associated authenticated project through the online
   const remote = fixture.seed('Associated Project');
   await fixture.install(page);
   await page.goto('/#screen=layout', { waitUntil: 'domcontentloaded' });
-  await page.getByRole('button', { name: 'Projects', exact: true }).click();
-  await page.getByRole('dialog', { name: 'Projects' }).getByRole('button', { name: 'Open Associated Project' }).click();
+  const projectsDialog = await openTopBarOnlineLibrary(page);
+  await projectsDialog.getByRole('button', { name: 'Open Associated Project' }).click();
   await page.getByLabel('Preferences').first().click();
   await page.getByLabel('Project name').fill('Associated Project Revised');
   await page.getByRole('button', { name: 'Save project', exact: true }).click();
@@ -1605,8 +1680,8 @@ test('associated Save error dismissal and recovery do not reveal a stale workspa
   const remote = fixture.seed('Recoverable Save');
   await fixture.install(page);
   await page.goto('/#screen=layout', { waitUntil: 'domcontentloaded' });
-  await page.getByRole('button', { name: 'Projects', exact: true }).click();
-  await page.getByRole('dialog', { name: 'Projects' }).getByRole('button', { name: 'Open Recoverable Save' }).click();
+  const projectsDialog = await openTopBarOnlineLibrary(page);
+  await projectsDialog.getByRole('button', { name: 'Open Recoverable Save' }).click();
   await page.getByLabel('Preferences').first().click();
   await page.getByLabel('Project name').fill('Recoverable Save Revised');
   fixture.updateFailures.push(400);
@@ -1618,12 +1693,11 @@ test('associated Save error dismissal and recovery do not reveal a stale workspa
   await notice.getByRole('button', { name: 'Dismiss notice' }).click();
   await expect(notice).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Save project', exact: true }).click();
-  await page.getByRole('button', { name: 'Save online', exact: true }).click();
+  const library = await openTopBarOnlineLibrary(page);
+  await library.getByRole('button', { name: 'Retry sync', exact: true }).click();
   await expect.poll(() => fixture.projects.get(remote.id)?.revision).toBe(2);
-  await expect(notice).toContainText('Saved online');
-  await expect(notice).not.toContainText('Online save failed');
-  await expect(notice).toHaveCount(0, { timeout: 3500 });
+  await expect(library.getByTestId('cloud-sync-status')).toHaveText('Saved online');
+  await expect(notice).toHaveCount(0);
 });
 
 test('associated Save reports a queued transient failure until its automatic retry succeeds', async ({ page }) => {
@@ -1631,8 +1705,8 @@ test('associated Save reports a queued transient failure until its automatic ret
   const remote = fixture.seed('Transient Save');
   await fixture.install(page);
   await page.goto('/#screen=layout', { waitUntil: 'domcontentloaded' });
-  await page.getByRole('button', { name: 'Projects', exact: true }).click();
-  await page.getByRole('dialog', { name: 'Projects' }).getByRole('button', { name: 'Open Transient Save' }).click();
+  const projectsDialog = await openTopBarOnlineLibrary(page);
+  await projectsDialog.getByRole('button', { name: 'Open Transient Save' }).click();
   await page.getByLabel('Preferences').first().click();
   await page.getByLabel('Project name').fill('Transient Save Revised');
   fixture.updateFailures.push(503);
@@ -1652,8 +1726,8 @@ test('associated Save authentication rejection reports a persistent sign-in erro
   fixture.seed('Expired Save');
   await fixture.install(page);
   await page.goto('/#screen=layout', { waitUntil: 'domcontentloaded' });
-  await page.getByRole('button', { name: 'Projects', exact: true }).click();
-  await page.getByRole('dialog', { name: 'Projects' }).getByRole('button', { name: 'Open Expired Save' }).click();
+  const projectsDialog = await openTopBarOnlineLibrary(page);
+  await projectsDialog.getByRole('button', { name: 'Open Expired Save' }).click();
   await page.getByLabel('Preferences').first().click();
   await page.getByLabel('Project name').fill('Expired Save Revised');
   fixture.updateFailures.push(401);
@@ -1739,8 +1813,8 @@ test('customer top-bar Save keeps unassociated work in browser and saves only an
   expect(official.revision).toBe(officialRevision);
   expect(draft.revision).toBe(1);
 
-  await page.getByRole('button', { name: 'Projects', exact: true }).click();
-  await page.getByRole('dialog', { name: 'Projects' }).getByRole('button', { name: 'Open Official Installation' }).click();
+  const projectsDialog = await openTopBarOnlineLibrary(page);
+  await projectsDialog.getByRole('button', { name: 'Open Official Installation' }).click();
   await page.getByLabel('Preferences').first().click();
   await page.getByLabel('Project name').fill('Customer Draft Revision');
   await page.getByRole('button', { name: 'Save project', exact: true }).click();
@@ -1792,13 +1866,13 @@ test('recovery is told once by the lifecycle badge, never by a notice or a passi
   await expect(page.getByTestId('workspace-notice').filter({ hasText: 'Restored from recovery copy' })).toHaveCount(0);
 });
 
-test('conflict notice persists until dismissed and offers Preferences review', async ({ page }) => {
+test('conflict notice persists until dismissed and opens the online library for review', async ({ page }) => {
   const fixture = new LibraryFixture('worker');
   fixture.seed('Conflict Notice Project');
   await fixture.install(page);
   await page.goto('/#screen=layout', { waitUntil: 'domcontentloaded' });
-  await page.getByRole('button', { name: 'Projects', exact: true }).click();
-  await page.getByRole('dialog', { name: 'Projects' }).getByRole('button', { name: 'Open Conflict Notice Project' }).click();
+  const projectsDialog = await openTopBarOnlineLibrary(page);
+  await projectsDialog.getByRole('button', { name: 'Open Conflict Notice Project' }).click();
   await page.getByLabel('Preferences').first().click();
   fixture.forceNextConflict = true;
   await page.getByLabel('Project name').fill('Conflicting local revision');
@@ -1821,8 +1895,8 @@ test('offline and error notices persist, remember dismissal, and reappear after 
   fixture.seed('Persistent Notice Project');
   await fixture.install(page);
   await page.goto('/#screen=layout', { waitUntil: 'domcontentloaded' });
-  await page.getByRole('button', { name: 'Projects', exact: true }).click();
-  await page.getByRole('dialog', { name: 'Projects' }).getByRole('button', { name: 'Open Persistent Notice Project' }).click();
+  const projectsDialog = await openTopBarOnlineLibrary(page);
+  await projectsDialog.getByRole('button', { name: 'Open Persistent Notice Project' }).click();
 
   await context.setOffline(true);
   const notice = page.getByTestId('workspace-notice');
@@ -1917,12 +1991,12 @@ for (const width of [320, 390]) {
   test(`${width}px signed-in Load keeps search and project controls touch-sized`, async ({ page }) => {
     const fixture = new LibraryFixture('worker');
     fixture.seed('Touch Target Project');
+    for (let index = 0; index < 10; index += 1) fixture.seed(`Project ${index + 1}`);
     await fixture.install(page);
     await page.setViewportSize({ width, height: 760 });
     await page.goto('/#screen=layout', { waitUntil: 'domcontentloaded' });
 
-    await page.getByRole('button', { name: 'Projects', exact: true }).click();
-    const dialog = page.getByRole('dialog', { name: 'Projects' });
+    const dialog = await openTopBarOnlineLibrary(page);
     const controls = [
       dialog.getByRole('searchbox', { name: 'Search online projects' }),
       dialog.getByRole('button', { name: 'Open Touch Target Project' }),
@@ -1933,6 +2007,16 @@ for (const width of [320, 390]) {
       expect(box).not.toBeNull();
       expect(box!.height).toBeGreaterThanOrEqual(MIN_TAP);
     }
+
+    const scrollOffset = await dialog.locator('.projects-content').evaluate(element => {
+      element.scrollTop = element.scrollHeight;
+      return element.scrollTop;
+    });
+    expect(scrollOffset).toBeGreaterThan(0);
+    const close = dialog.getByRole('button', { name: 'Close Projects' });
+    await expect(close).toBeInViewport();
+    await close.click();
+    await expect(dialog).toHaveCount(0);
   });
 }
 
@@ -2187,13 +2271,13 @@ test('native sign-in offers an explicit Access handoff, preserves recovery, and 
 
   await page.getByRole('button', { name: 'Close Projects' }).click();
   await page.getByLabel('Project name').fill('Unsaved before secure sign-in');
-  await page.getByRole('button', { name: 'Projects', exact: true }).click();
+  await openTopBarOnlineLibrary(page);
   await page.getByRole('button', { name: 'Continue to secure library' }).click();
 
   await expect.poll(() => fixture.signInNavigations).toEqual(['/#screen=card&section=preferences']);
   await expect(page).toHaveURL(/#screen=card&section=preferences$/);
   await expect(page.getByLabel('Project name')).toHaveValue('Unsaved before secure sign-in');
-  await page.getByRole('button', { name: 'Projects', exact: true }).click();
+  await openTopBarOnlineLibrary(page);
   await expect(page.getByText('@worker')).toBeVisible();
   await expect(page.getByText('Assigned worker project', { exact: true })).toBeVisible();
 });
@@ -2431,7 +2515,7 @@ test('customer saves and restores their assigned draft without access to shared-
   await page.waitForTimeout(100);
   expect(fixture.assetRequestCount).toBe(0);
   await page.getByRole('button', { name: 'Open' }).click();
-  await expect(page.getByTestId('cloud-sync-status')).toHaveText('Saved online');
+  await expect(page.getByTestId('project-online-status')).toHaveText('Saved online');
   await page.getByLabel('Project name').fill('Customer draft edit');
   await page.getByRole('button', { name: 'Save project', exact: true }).click();
   await page.getByRole('button', { name: 'Save online', exact: true }).click();
@@ -2444,6 +2528,7 @@ test('customer saves and restores their assigned draft without access to shared-
     fetch(`/api/library/projects/${draftId}/duplicate`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).then(response => response.status),
   ]), { officialId: assigned.id, draftId: draft.id });
   expect(denied).toEqual([403, 403, 403, 404, 403]);
+  await openTopBarOnlineLibrary(page);
   const historyButton = page.getByRole('button', { name: 'History', exact: true });
   const historyDialog = page.getByRole('dialog', { name: 'Project history' });
   await historyButton.click();
@@ -2989,6 +3074,7 @@ test('ignores superseded reads and confirms before a late read can replace inter
   await page.waitForTimeout(200);
   await expect(page.getByLabel('Project name')).toHaveValue('Fast second');
 
+  await openTopBarOnlineLibrary(page);
   fixture.holdRead(first.id);
   await page.getByTestId('cloud-project-row').filter({ hasText: 'Slow first' }).getByRole('button', { name: 'Open' }).click();
   await fixture.delayedReadStarted;
@@ -3006,7 +3092,8 @@ test('retries transient saves with one request ID, waits exactly, and demotes re
   await fixture.install(page);
   await openLibrary(page);
   await page.getByTestId('cloud-project-row').getByRole('button', { name: 'Open' }).click();
-  await expect(page.getByTestId('cloud-sync-status')).toHaveText('Saved online');
+  await expect(page.getByTestId('project-online-status')).toHaveText('Saved online');
+  await openTopBarOnlineLibrary(page);
 
   fixture.updateFailures.push(503);
   await page.getByLabel('Project name').fill('Retry once');
@@ -3035,7 +3122,8 @@ test('reconnect replays a committed save with its original request ID and reconc
   await fixture.install(page);
   await openLibrary(page);
   await page.getByTestId('cloud-project-row').getByRole('button', { name: 'Open' }).click();
-  await expect(page.getByTestId('cloud-sync-status')).toHaveText('Saved online');
+  await expect(page.getByTestId('project-online-status')).toHaveText('Saved online');
+  await openTopBarOnlineLibrary(page);
 
   fixture.loseNextUpdateResponse = true;
   await page.getByLabel('Project name').fill('Recovered after reconnect');
@@ -3059,7 +3147,8 @@ test('same-project rename wins over an in-flight stale replay without creating a
   await fixture.install(page);
   await openLibrary(page);
   await page.getByTestId('cloud-project-row').getByRole('button', { name: 'Open' }).click();
-  await expect(page.getByTestId('cloud-sync-status')).toHaveText('Saved online');
+  await expect(page.getByTestId('project-online-status')).toHaveText('Saved online');
+  await openTopBarOnlineLibrary(page);
 
   await page.getByLabel('Project name').fill('Pending before rename');
   await expect.poll(() => fixture.updateCount).toBe(1);
@@ -3089,7 +3178,8 @@ test('same-project archive wins over an in-flight stale replay and saves the pen
   await fixture.install(page);
   await openLibrary(page);
   await page.getByTestId('cloud-project-row').getByRole('button', { name: 'Open' }).click();
-  await expect(page.getByTestId('cloud-sync-status')).toHaveText('Saved online');
+  await expect(page.getByTestId('project-online-status')).toHaveText('Saved online');
+  await openTopBarOnlineLibrary(page);
 
   await page.getByLabel('Project name').fill('Pending through archive');
   await expect.poll(() => fixture.updateCount).toBe(1);
@@ -3118,7 +3208,8 @@ test('same-project history restore wins over an in-flight stale replay so later 
   await openLibrary(page);
   const row = page.getByTestId('cloud-project-row').filter({ hasText: 'Restore retry project' });
   await row.getByRole('button', { name: 'Open' }).click();
-  await expect(page.getByTestId('cloud-sync-status')).toHaveText('Saved online');
+  await expect(page.getByTestId('project-online-status')).toHaveText('Saved online');
+  await openTopBarOnlineLibrary(page);
 
   await page.getByLabel('Project name').fill('Pending before restore');
   await expect.poll(() => fixture.updateCount).toBe(1);
@@ -3144,7 +3235,8 @@ test('demotes a forbidden authenticated session without retrying', async ({ page
   await fixture.install(page);
   await openLibrary(page);
   await page.getByTestId('cloud-project-row').getByRole('button', { name: 'Open' }).click();
-  await expect(page.getByTestId('cloud-sync-status')).toHaveText('Saved online');
+  await expect(page.getByTestId('project-online-status')).toHaveText('Saved online');
+  await openTopBarOnlineLibrary(page);
   fixture.updateFailures.push(403);
   await page.getByLabel('Project name').fill('Forbidden edit');
   await expect(page.getByText('The online library is unavailable')).toBeVisible();
@@ -3217,6 +3309,7 @@ test('opens, renames, duplicates, archives, restores history, and unarchives pro
   const row = page.getByTestId('cloud-project-row').filter({ hasText: 'Current sculpture' });
   await row.getByRole('button', { name: 'Open' }).click();
   await expect(page.getByLabel('Project name')).toHaveValue('Current sculpture');
+  await openTopBarOnlineLibrary(page);
   await row.getByRole('button', { name: 'Rename', exact: true }).click();
   await page.getByLabel('Rename project').fill('Temple sculpture');
   await page.getByRole('button', { name: 'Save name' }).click();
@@ -3249,7 +3342,8 @@ test('preserves both sides of a conflict with Open latest and Save as copy', asy
   await fixture.install(page);
   await openLibrary(page);
   await page.getByTestId('cloud-project-row').getByRole('button', { name: 'Open' }).click();
-  await expect(page.getByTestId('cloud-sync-status')).toHaveText('Saved online');
+  await expect(page.getByTestId('project-online-status')).toHaveText('Saved online');
+  await openTopBarOnlineLibrary(page);
 
   fixture.forceNextConflict = true;
   await page.getByLabel('Project name').fill('My unsent version');

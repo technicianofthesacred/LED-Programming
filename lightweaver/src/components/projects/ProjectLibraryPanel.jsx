@@ -26,13 +26,14 @@ async function readJsonFile(file) {
   return JSON.parse(await file.text());
 }
 
-export function ProjectLibraryPanel({ googleOutcome, methods, methodsError, retryMethods, headingRef }) {
+export function ProjectLibraryPanel({ googleOutcome, methods, methodsError, retryMethods, onProjectOpened }) {
   const library = useCloudLibrary();
   const [view, setView] = useState('active');
   const [query, setQuery] = useState('');
   const [newTitle, setNewTitle] = useState('');
   const [busy, setBusy] = useState('');
   const [notice, setNotice] = useState('');
+  const [openError, setOpenError] = useState(null);
   const [rename, setRename] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleteConfirmation, setDeleteConfirmation] = useState('');
@@ -55,6 +56,7 @@ export function ProjectLibraryPanel({ googleOutcome, methods, methodsError, retr
     setNewTitle('');
     setBusy('');
     setNotice('');
+    setOpenError(null);
     setRename(null);
     setDeleteTarget(null);
     setDeleteConfirmation('');
@@ -73,13 +75,14 @@ export function ProjectLibraryPanel({ googleOutcome, methods, methodsError, retr
     return sourceProjects.filter(project => project.title.toLocaleLowerCase().includes(normalized));
   }, [query, sourceProjects]);
 
-  const run = async (key, action, success) => {
+  const run = async (key, action, success, reportError = setNotice) => {
     setBusy(key);
     setNotice('');
     try {
       const result = await action();
       if (result?.ok === false) {
-        setNotice(result.reason === 'invalid'
+        if (['cancelled', 'superseded'].includes(result.reason)) return result;
+        reportError(result.reason === 'invalid'
           ? 'That file is not a supported Lightweaver project or master backup.'
           : result.error?.message || 'The online library could not complete that action.');
         return result;
@@ -87,6 +90,9 @@ export function ProjectLibraryPanel({ googleOutcome, methods, methodsError, retr
       if (result?.project?.missingRecordingNotice) setNotice(result.project.missingRecordingNotice);
       else if (success) setNotice(typeof success === 'function' ? success(result) : success);
       return result;
+    } catch (error) {
+      reportError(error?.message || 'The online library could not complete that action. Try again.');
+      return { ok: false, error };
     } finally {
       setBusy('');
     }
@@ -96,6 +102,13 @@ export function ProjectLibraryPanel({ googleOutcome, methods, methodsError, retr
     const result = await run('create', () => library.createProject(newTitle), created => `Created ${created.project.title} online.`);
     if (result?.ok) setNewTitle('');
     if (result?.reason === 'title-required') setNotice('Give the project a useful title before saving it online.');
+  };
+
+  const openProject = async project => {
+    setOpenError(null);
+    const result = await run(`open-${project.id}`, () => library.openProject(project), undefined,
+      message => setOpenError({ id: project.id, message }));
+    if (result?.ok) onProjectOpened?.(result);
   };
 
   const beginHistory = async project => {
@@ -202,57 +215,38 @@ export function ProjectLibraryPanel({ googleOutcome, methods, methodsError, retr
 
   return (
     <div className="cloud-library" data-testid="project-library-panel">
-      <div className="cloud-library-heading">
-        <div>
-          <span className="cloud-kicker">Private workspace</span>
-          <h3 ref={headingRef} tabIndex={-1}>Online project library</h3>
-        </div>
-      </div>
-      <AccountAccessPanel googleOutcome={googleOutcome} methods={methods} methodsError={methodsError}
-        retryMethods={retryMethods} />
+      {library.session.status !== 'authenticated' && (
+        <>
+          <p className="project-library-intro">Sign in to open projects saved online on any computer.</p>
+          <AccountAccessPanel googleOutcome={googleOutcome} methods={methods} methodsError={methodsError}
+            retryMethods={retryMethods} />
+        </>
+      )}
 
       {library.session.status === 'authenticated' && (
         <>
-          <div className={`cloud-sync cloud-sync-${library.syncState.status}`} data-testid="cloud-sync-status" role="status">
-            <span className="cloud-sync-dot" />
-            <strong>{library.syncState.label}</strong>
-            {!library.syncState.online && <span>Browser recovery continues while offline.</span>}
-          </div>
+          {library.activeRemoteProject && (
+            <div className="cloud-sync-line">
+              <div className={`cloud-sync cloud-sync-${library.syncState.status}`} data-testid="cloud-sync-status" role="status">
+                <span className="cloud-sync-dot" />
+                <strong>{library.syncState.label}</strong>
+                {!library.syncState.online && <span>Sync resumes when you reconnect.</span>}
+              </div>
+              {library.syncState.status === 'error' && library.syncState.online && (
+                <button type="button" className="btn" onClick={() => run('retry-sync', () => library.saveNow())}>Retry sync</button>
+              )}
+            </div>
+          )}
 
           {library.syncState.conflict && (
             <div className="cloud-conflict">
-              <div><strong>Both versions are safe.</strong><span>Choose which version to open; nothing will be overwritten silently.</span></div>
+              <div><strong>Both versions are safe.</strong><span>Open the online version or save your current edits as a separate project.</span></div>
               <div className="set-actions">
                 <button type="button" className="btn" onClick={() => run('open-latest', () => library.resolveConflict('open-latest'))}>Open latest</button>
                 <button type="button" className="btn primary" onClick={() => run('save-copy', () => library.resolveConflict('save-copy'))}>Save as copy</button>
               </div>
             </div>
           )}
-
-          {library.session.role !== 'customer' && <div className="cloud-create-row">
-            <label htmlFor="cloud-new-project-title">Save this artwork online</label>
-            <input
-              id="cloud-new-project-title"
-              className="pm-input"
-              aria-label="Online project title"
-              value={newTitle}
-              onChange={event => setNewTitle(event.target.value)}
-              placeholder="Artwork title"
-              maxLength={160}
-            />
-            <button type="button" className="btn primary" disabled={busy === 'create'} onClick={create}>Create online project</button>
-          </div>}
-
-          {library.session.role !== 'customer' && <div className="cloud-library-tools">
-            <button type="button" className="btn" onClick={() => projectImportRef.current?.click()}>Import project</button>
-            <input ref={projectImportRef} data-testid="cloud-project-import" type="file" accept=".lw.json,.lwproj.json,.json" hidden onChange={importIndividual} />
-            <button type="button" className="btn" onClick={library.exportMaster}>Download master backup</button>
-            <button type="button" className="btn" onClick={() => masterRestoreRef.current?.click()}>Restore master backup</button>
-            <input ref={masterRestoreRef} data-testid="cloud-master-restore" type="file" accept=".lw-library.json,.json" hidden onChange={restoreMaster} />
-            {library.browserProjects.length > 0 && (
-              <button type="button" className="btn" disabled={busy === 'claim'} onClick={claimBrowserProjects}>Bring browser projects online</button>
-            )}
-          </div>}
 
           <div className="cloud-library-filter">
             {library.session.role !== 'customer' && <div className="mini-seg" role="group" aria-label="Project state">
@@ -264,7 +258,10 @@ export function ProjectLibraryPanel({ googleOutcome, methods, methodsError, retr
 
           <div className="cloud-project-list">
             {shownProjects.length === 0 ? (
-              <div className="set-lib-empty">{query ? 'No projects match this search.' : `No ${view} projects online yet.`}</div>
+              <div className="set-lib-empty">{query ? 'No projects match this search.'
+                : view === 'archived' ? 'No archived projects.'
+                  : library.session.role === 'customer' ? 'Projects shared with you will appear here.'
+                    : 'Projects you save online will appear here.'}</div>
             ) : shownProjects.map(project => (
               <article className={`cloud-project-row${library.activeRemoteProject?.id === project.id ? ' is-active' : ''}`} data-testid="cloud-project-row" key={project.id}>
                 <div className="cloud-project-main">
@@ -276,10 +273,13 @@ export function ProjectLibraryPanel({ googleOutcome, methods, methodsError, retr
                     </div>
                   ) : <strong>{project.title}</strong>}
                   {library.session.role === 'customer' && <em className="cloud-draft-label">Editing your draft</em>}
-                  <span>{formatTime(project.updatedAt)}{library.session.role === 'customer' ? '' : ` · ${project.lastEditor || 'Unknown editor'}`} · revision {project.revision}</span>
+                  <span>{formatTime(project.updatedAt)} · revision {project.revision}</span>
                 </div>
+                <button type="button" className="btn cloud-project-open" aria-label={`Open ${project.title}`}
+                    disabled={busy.startsWith('open-')} onClick={() => openProject(project)}>
+                  {busy === `open-${project.id}` ? 'Opening…' : 'Open'}
+                </button>
                 <div className="cloud-project-actions">
-                  <button type="button" className="btn ghost-sm" aria-label={`Open ${project.title}`} onClick={() => run(`open-${project.id}`, () => library.openProject(project))}>Open</button>
                   {library.session.role !== 'customer' && <button type="button" className="btn ghost-sm" onClick={() => setRename({ project, title: project.title })}>Rename</button>}
                   {library.session.role !== 'customer' && <button type="button" className="btn ghost-sm" onClick={() => run(`duplicate-${project.id}`, () => library.duplicateProject(project))}>Duplicate</button>}
                   <button type="button" className="btn ghost-sm" onClick={() => beginHistory(project)}>History</button>
@@ -294,6 +294,7 @@ export function ProjectLibraryPanel({ googleOutcome, methods, methodsError, retr
                     <button type="button" className="btn ghost-sm danger" onClick={() => { setDeleteTarget(project); setDeleteConfirmation(''); }}>Delete permanently</button>
                   )}
                 </div>
+                {openError?.id === project.id && <p className="cloud-library-notice cloud-open-error" role="alert">{openError.message}</p>}
               </article>
             ))}
           </div>
@@ -304,6 +305,35 @@ export function ProjectLibraryPanel({ googleOutcome, methods, methodsError, retr
             </section>
           )}
           {notice && <p className="cloud-library-notice" role="status">{notice}</p>}
+          <section className="project-library-management" aria-label="Manage the online library">
+            {library.session.role !== 'customer' && <div className="cloud-create-row">
+              <label htmlFor="cloud-new-project-title">Save this artwork online</label>
+              <input
+                id="cloud-new-project-title"
+                className="pm-input"
+                aria-label="Online project title"
+                value={newTitle}
+                onChange={event => setNewTitle(event.target.value)}
+                placeholder="Artwork title"
+                maxLength={160}
+              />
+              <button type="button" className="btn primary" disabled={busy === 'create'} onClick={create}>Create online project</button>
+            </div>}
+
+            {library.session.role !== 'customer' && <div className="cloud-library-tools">
+              <button type="button" className="btn" onClick={() => projectImportRef.current?.click()}>Import project</button>
+              <input ref={projectImportRef} data-testid="cloud-project-import" type="file" accept=".lw.json,.lwproj.json,.json" hidden onChange={importIndividual} />
+              <button type="button" className="btn" onClick={library.exportMaster}>Download master backup</button>
+              <button type="button" className="btn" onClick={() => masterRestoreRef.current?.click()}>Restore master backup</button>
+              <input ref={masterRestoreRef} data-testid="cloud-master-restore" type="file" accept=".lw-library.json,.json" hidden onChange={restoreMaster} />
+              {library.browserProjects.length > 0 && (
+                <button type="button" className="btn" disabled={busy === 'claim'} onClick={claimBrowserProjects}>Bring browser projects online</button>
+              )}
+            </div>}
+
+            <AccountAccessPanel googleOutcome={googleOutcome} methods={methods} methodsError={methodsError}
+              retryMethods={retryMethods} />
+          </section>
         </>
       )}
 

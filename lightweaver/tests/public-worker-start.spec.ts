@@ -81,7 +81,7 @@ for (const viewport of [
       await press('Open saved work');
       await expect(page.getByRole('heading', { name: 'Projects' })).toBeVisible();
       await expect(page.getByText('On this device', { exact: true })).toBeVisible();
-      await expect(page.getByText('Online project library', { exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Online library', exact: true })).toBeVisible();
     });
   });
 }
