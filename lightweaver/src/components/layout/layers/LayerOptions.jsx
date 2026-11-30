@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  duplicateLayer, findLayer, insertStripAfter, mirrorChoices, renameLayer, setLayerLook, setLayerLookOn, setLayerMirror, stripIdsIn,
+  duplicateLayer, findLayer, flattenGrouping, insertStripAfter, mirrorChoices, parentOf, renameLayer, setLayerLook, setLayerLookOn,
+  setLayerMirror, setStripLook, stripIdsIn, stripLookOf,
 } from '../../../lib/groupings.js';
 import { REAL_PATTERNS } from '../../../v3/v3-data.js';
 import { schematicStripColor } from '../shared/gpioColors.js';
@@ -132,6 +133,28 @@ export function LayerOptions({
     });
     onClose();
   };
+  // A strip's own pattern. Inside a mirror layer (any depth) it cannot hold one: it shows the mirror's source.
+  const stripRow = isLayer ? null : flattenGrouping(grouping).find(row => row.type === 'strip' && row.stripId === strip.id) || null;
+  const stripInLayer = Boolean(stripRow?.parentId);
+  const stripLook = isLayer ? null : stripLookOf(grouping, strip.id);
+  let stripMirrorSource = null;
+  if (stripInLayer) {
+    let chain = [stripRow.parentId];
+    for (let id = parentOf(grouping, stripRow.parentId)?.id; id; id = parentOf(grouping, id)?.id) chain.push(id);
+    for (let hop = 0; hop < 6; hop += 1) {
+      const mirrorId = [...chain].reverse().find(id => findLayer(grouping, id)?.mirrorOf);
+      const next = mirrorId ? findLayer(grouping, findLayer(grouping, mirrorId).mirrorOf) : null;
+      if (!next || next.id === stripMirrorSource?.id) break;
+      stripMirrorSource = next;
+      chain = [next.id];
+      for (let id = parentOf(grouping, next.id)?.id; id; id = parentOf(grouping, id)?.id) chain.push(id);
+    }
+  }
+  const setStripPattern = patternId => {
+    if (!patternId) { update(current => setStripLook(current, groupingId, strip.id, null)); return; }
+    update(current => setStripLook(current, groupingId, strip.id, { ...(stripLook || DEFAULT_LOOK), patternId }));
+  };
+  const changeStripLook = change => { if (stripLook) update(current => setStripLook(current, groupingId, strip.id, { ...stripLook, ...change })); };
   const flip = isLayer ? null : actions.flipInfo?.(strip.id) || { flipped: false, reason: '' };
   const splitReason = isLayer ? '' : actions.splitReason?.(strip.id) || '';
   const split = () => {
@@ -200,6 +223,24 @@ export function LayerOptions({
                        onChange={() => { actions.flip?.(strip.id); refresh(); }}/>
                 {flip.reason && <span className="lopt-hint">{flip.reason}</span>}
               </span>
+
+              {stripMirrorSource ? (
+                <p className="lopt-note" data-testid="lopt-strip-mirrored">This strip is in a mirrored layer. It shows what {stripMirrorSource.name} shows.</p>
+              ) : (
+                <>
+                  <label className="lopt-label" htmlFor="lopt-strip-pattern">Pattern</label>
+                  <select id="lopt-strip-pattern" className="lopt-input" data-testid="lopt-strip-pattern" value={stripLook?.patternId || ''}
+                          onChange={event => setStripPattern(event.target.value)}>
+                    <option value="">{stripInLayer ? 'None, plays with its layer' : 'None, plays on its own'}</option>
+                    {REAL_PATTERNS.map(pattern => <option key={pattern.id} value={pattern.id}>{pattern.label}</option>)}
+                  </select>
+
+                  <span className="lopt-label">Look</span>
+                  <div className="lopt-sliders">
+                    <LookSliders prefix="lopt" look={stripLook} disabled={!stripLook} testIds={false} onChange={changeStripLook}/>
+                  </div>
+                </>
+              )}
             </>
           )}
         </div>

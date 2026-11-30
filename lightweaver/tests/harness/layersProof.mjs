@@ -22,6 +22,7 @@ const dialog = page => page.getByTestId('layer-options-dialog');
 
 export default async function proof(page, { out }) {
   const steps = {};
+  await page.getByTestId('mode-arrange').click();
   await strip(page, 'Crown').click();
   await strip(page, 'East leaves').click({ modifiers: ['Shift'] });
   await strip(page, 'Low leaves').click({ modifiers: ['Shift'] });
@@ -48,10 +49,24 @@ export default async function proof(page, { out }) {
   await page.screenshot({ path: out.replace('.png', '-options.png') });
   await dialog(page).getByRole('button', { name: 'Done' }).click();
   // A pattern on the top layer, another on one sublayer.
-  await layer(page, 'Canopy').click();
-  await page.getByTestId('pattern-swatch-ocean').click();
-  await layer(page, 'Left wing').click();
-  await page.getByTestId('pattern-swatch-fire').click();
+  // Patterns are dragged from the swatches onto rows.
+  const dragSwatch = async (id, target, shot) => {
+    const a = await page.getByTestId(`pattern-swatch-${id}`).boundingBox();
+    const b = await target.boundingBox();
+    await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(a.x + a.width / 2 + 9, a.y + a.height / 2 + 9, { steps: 3 });
+    await page.mouse.move(b.x + 150, b.y + b.height / 2, { steps: 10 });
+    if (shot) { await page.waitForTimeout(120); await page.screenshot({ path: out.replace('.png', `-${shot}.png`) }); }
+    await page.mouse.up();
+    await page.waitForTimeout(shot ? 140 : 700);
+    if (shot) { await page.screenshot({ path: out.replace('.png', `-${shot}-landed.png`) }); await page.waitForTimeout(600); }
+  };
+  await dragSwatch('ocean', layer(page, 'Canopy'));
+  await dragSwatch('fire', strip(page, 'West leaves'));          // a loose strip takes its own pattern
+  await dragSwatch('aurora', layer(page, 'Right wing'), 'drag'); // a mirror layer: its source takes it, both sides change
+  steps.effects = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('[data-testid^="layer-effect-"]')].slice(0, 11)
+    .map(node => [node.closest('[data-layer-ref]').querySelector('.lyr-name')?.textContent, node.dataset.pattern || null])));
   steps.tree = await tree(page);
   // A strip's options: reverse it.
   const crown = await strip(page, 'Crown').boundingBox();

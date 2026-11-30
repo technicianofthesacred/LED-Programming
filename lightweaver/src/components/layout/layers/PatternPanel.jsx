@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { findLayer, flattenGrouping, setLayerLook } from '../../../lib/groupings.js';
+import { findLayer, flattenGrouping, setLayerLook, setStripLook, stripLookOf } from '../../../lib/groupings.js';
 import { REAL_PATTERNS, REAL_PATTERN_BY_ID } from '../../../v3/v3-data.js';
 import {
   LOOK_SPEED_SLIDER_MAX, LOOK_SPEED_SLIDER_MIN, lookSpeedToSliderValue, sliderValueToLookSpeed,
@@ -55,6 +55,20 @@ function writeSwatchH(value) {
 }
 function writeRecent(list) {
   try { window.localStorage.setItem(RECENT_KEY, JSON.stringify(list)); } catch { /* Kept in memory for this visit. */ }
+}
+
+// The recently used patterns, newest first. It lives in the hook so the Layers
+// panel can record a pattern dropped on a row as well as one clicked here.
+export function useRecentPatterns() {
+  const [recent, setRecent] = useState(readRecent);
+  const push = patternId => {
+    setRecent(current => {
+      const next = [patternId, ...current.filter(id => id !== patternId)].slice(0, RECENT_MAX);
+      writeRecent(next);
+      return next;
+    });
+  };
+  return [recent, push];
 }
 
 const Icon = {
@@ -116,13 +130,15 @@ export function applyLookChange(update, groupingId, layerId, change, { all = fal
 // target is one of:
 //   { kind: 'none' }                      nothing, or several things, selected
 //   { kind: 'layer', layer, path, parentName }
-//   { kind: 'strip-in-layer', stripName, layerId, layerName }
-//   { kind: 'loose-strip', stripId, stripName }
-// TODO(strip patterns): a strip target is handled here. Until strips can take
-// a pattern of their own, canPick stays false for them and the swatches are disabled.
-export function PatternPanel({ grouping, groupingId, target, update }) {
+//   { kind: 'strip-in-layer', stripId, stripName, layerId, layerName, look, mirrorSource }
+//   { kind: 'loose-strip', stripId, stripName, look, mirrorSource: null }
+// A strip takes a pattern of its own (look). A strip inside a mirror layer cannot:
+// mirrorSource is the layer it shows, and picking a pattern applies to that layer.
+//
+// swatchDrag, from the Layers panel: { handlers(patternId, label), suppressClickRef, draggingId }.
+// A swatch can be dragged onto a row; the Layers panel owns that drag.
+export function PatternPanel({ grouping, groupingId, target, update, recent = [], onPicked, swatchDrag }) {
   const [collapsed, setCollapsedState] = useState(readCollapsed);
-  const [recent, setRecent] = useState(readRecent);
   const [hoverId, setHoverId] = useState(null);
   const [applyState, setApplyState] = useState({ layerId: null, all: false });
   const [swatchH, setSwatchHState] = useState(readSwatchH);
@@ -133,38 +149,53 @@ export function PatternPanel({ grouping, groupingId, target, update }) {
     if (save) writeSwatchH(next);
   };
 
-  const layer = target.kind === 'layer' ? target.layer : null;
-  const look = layer?.look || null;
-  const mirrors = Boolean(layer?.mirrorOf);
-  // TODO(strip patterns): enable picking for 'strip-in-layer' and 'loose-strip' targets here.
-  const canPick = Boolean(layer) && !mirrors;
+  const isStrip = target.kind === 'strip-in-layer' || target.kind === 'loose-strip';
+  const mirrorSource = isStrip ? target.mirrorSource || null : null;
+  // The layer being edited: the selected layer, or the layer a mirrored strip shows.
+  const layer = target.kind === 'layer' ? target.layer : mirrorSource;
+  // The strip being edited, when it can hold a pattern of its own.
+  const stripId = isStrip && !mirrorSource ? target.stripId : null;
+  const look = layer ? layer.look || null : isStrip ? target.look || null : null;
+  const mirrors = target.kind === 'layer' && Boolean(target.layer.mirrorOf);
+  const canPick = target.kind === 'layer' ? !mirrors : isStrip;
 
   const setCollapsed = value => { setCollapsedState(value); writeCollapsed(value); };
 
-  // The other layers that play this same pattern as their own.
+  // The other layers that play this same pattern as their own. Layers only.
   const sharing = useMemo(() => {
-    if (!look) return [];
+    if (!look || !layer || isStrip) return [];
     return flattenGrouping(grouping)
       .filter(row => row.type === 'layer' && row.layer.id !== layer.id && row.layer.look?.patternId === look.patternId)
       .map(row => row.layer.id);
-  }, [grouping, layer, look]);
+  }, [grouping, layer, look, isStrip]);
   const showApply = sharing.length > 0;
   // Resets to "This layer" whenever another layer is selected.
   const applyAll = showApply && applyState.layerId === layer.id && applyState.all;
 
   // A hover left behind by a swatch that went away must not stick.
-  useEffect(() => { setHoverId(null); }, [layer?.id]);
+  const hoverKey = layer?.id || stripId || '';
+  useEffect(() => { setHoverId(null); }, [hoverKey]);
 
+  // One write for every kind of target: a layer (with "All"), or a strip's own look.
+  const writeLook = change => {
+    if (layer) {
+      applyLookChange(update, groupingId, layer.id, change, { all: applyAll, matchId: look?.patternId });
+    } else if (stripId) {
+      update(current => {
+        const group = current.groupings.find(item => item.id === groupingId);
+        const base = stripLookOf(group, stripId) || { patternId: '', ...DEFAULT_LOOK };
+        return setStripLook(current, groupingId, stripId, { ...base, ...change });
+      });
+    }
+  };
   const choose = patternId => {
     if (!canPick) return;
-    applyLookChange(update, groupingId, layer.id, { patternId }, { all: applyAll, matchId: look?.patternId });
-    const next = [patternId, ...recent.filter(id => id !== patternId)].slice(0, RECENT_MAX);
-    setRecent(next);
-    writeRecent(next);
+    writeLook({ patternId });
+    onPicked?.(patternId);
   };
   const changeLook = change => {
-    if (!layer || !look) return;
-    applyLookChange(update, groupingId, layer.id, change, { all: applyAll, matchId: look.patternId });
+    if (!look) return;
+    writeLook(change);
   };
 
   const own = look ? REAL_PATTERN_BY_ID.get(look.patternId) : null;
@@ -172,23 +203,37 @@ export function PatternPanel({ grouping, groupingId, target, update }) {
   const shown = hovered || own;
   const clearOwn = () => {
     if (!canPick) return;
-    update(current => setLayerLook(current, groupingId, layer.id, null));
+    if (layer) update(current => setLayerLook(current, groupingId, layer.id, null));
+    else if (stripId) update(current => setStripLook(current, groupingId, stripId, null));
   };
-  const targetName = layer ? target.path : target.kind === 'strip-in-layer' ? target.layerName : target.kind === 'loose-strip' ? target.stripName : '';
+  const targetName = target.kind === 'layer' ? target.path : isStrip ? target.stripName : '';
 
   let nameLine = '';
   if (hovered) nameLine = hovered.label;
   else if (layer && own) nameLine = layer.lookOn === false ? `${own.label} (effect off)` : own.label;
+  else if (own) nameLine = own.label;
 
   const duration = Math.min(40, Math.max(0.6, 8 / Math.max(0.05, look?.speed ?? 1)));
   const degrees = ((look?.hueShift ?? 0) / 255) * 360;
+  // A swatch is picked by a click and lifted by a drag. It stays a real target
+  // for a drag when nothing is selected, so it is marked, not disabled.
+  const swatchProps = (pattern, label) => ({
+    type: 'button',
+    'aria-disabled': canPick ? undefined : true,
+    title: canPick ? pattern.label : `${pattern.label}. Drag it onto a layer or a strip.`,
+    'aria-pressed': look?.patternId === pattern.id,
+    'data-dragging': swatchDrag?.draggingId === pattern.id ? 'true' : undefined,
+    draggable: false,
+    onMouseEnter: () => setHoverId(pattern.id),
+    onMouseLeave: () => setHoverId(null),
+    onFocus: () => setHoverId(pattern.id),
+    onBlur: () => setHoverId(null),
+    onClick: () => { if (swatchDrag?.suppressClickRef.current) return; choose(pattern.id); },
+    ...(swatchDrag?.handlers(pattern.id, label) || {}),
+  });
   const swatch = pattern => (
-    <button key={pattern.id} type="button" className="ptn-swatch" disabled={!canPick}
-            aria-label={pattern.label} title={pattern.label} aria-pressed={look?.patternId === pattern.id}
-            data-testid={`pattern-swatch-${pattern.id}`} style={{ background: patternGradient(pattern) }}
-            onMouseEnter={() => setHoverId(pattern.id)} onMouseLeave={() => setHoverId(null)}
-            onFocus={() => setHoverId(pattern.id)} onBlur={() => setHoverId(null)}
-            onClick={() => choose(pattern.id)}/>
+    <button key={pattern.id} {...swatchProps(pattern, pattern.label)} className="ptn-swatch"
+            aria-label={pattern.label} data-testid={`pattern-swatch-${pattern.id}`} style={{ background: patternGradient(pattern) }}/>
   );
 
   const noneSwatch = (
@@ -217,12 +262,9 @@ export function PatternPanel({ grouping, groupingId, target, update }) {
             {recent.length > 0 && (
               <span className="ptn-recent" data-testid="pattern-recent" role="group" aria-label="Recent patterns">
                 {recent.map(id => REAL_PATTERN_BY_ID.get(id)).filter(Boolean).map(pattern => (
-                  <button key={pattern.id} type="button" className="ptn-swatch" disabled={!canPick}
-                          aria-label={`Recent: ${pattern.label}`} title={pattern.label} aria-pressed={look?.patternId === pattern.id}
-                          data-testid={`pattern-recent-${pattern.id}`} style={{ background: patternGradient(pattern) }}
-                          onMouseEnter={() => setHoverId(pattern.id)} onMouseLeave={() => setHoverId(null)}
-                          onFocus={() => setHoverId(pattern.id)} onBlur={() => setHoverId(null)}
-                          onClick={() => choose(pattern.id)}/>
+                  <button key={pattern.id} {...swatchProps(pattern, pattern.label)} className="ptn-swatch"
+                          aria-label={`Recent: ${pattern.label}`} data-testid={`pattern-recent-${pattern.id}`}
+                          style={{ background: patternGradient(pattern) }}/>
                 ))}
                 <span className="ptn-divider" aria-hidden="true"/>
               </span>
@@ -231,7 +273,7 @@ export function PatternPanel({ grouping, groupingId, target, update }) {
             {REAL_PATTERNS.map(swatch)}
           </div>
 
-          {layer && !mirrors && (
+          {canPick && (
             <>
               <div className="ptn-preview" data-testid="pattern-preview-strip">
                 {shown && (
@@ -248,7 +290,7 @@ export function PatternPanel({ grouping, groupingId, target, update }) {
                 <LookSliders prefix="ptn" look={look} disabled={!look} onChange={changeLook}/>
               </div>
 
-              {showApply && (
+              {showApply && !isStrip && (
                 <div className="ptn-apply">
                   <span className="ptn-apply-text">{own?.label || look.patternId} is also on {sharing.length} other layer{sharing.length === 1 ? '' : 's'}</span>
                   <div className="ptn-seg" role="group" aria-label="Apply changes to">

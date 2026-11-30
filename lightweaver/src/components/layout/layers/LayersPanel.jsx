@@ -4,14 +4,14 @@ import { useProject } from '../../../state/ProjectContext.jsx';
 import {
   activeGrouping, addGrouping, addLayer, canMirror, canMoveNodes, findLayer, flattenGrouping, layerRef, setLayerMirror,
   duplicateLayer, moveNodes, playsOwnLook, removeGrouping, removeLayer, renameGrouping, renameLayer, seedGrouping,
-  selectGrouping, stripIdsIn, stripRef, unsortedStripIds,
+  selectGrouping, setLayerLook, setLayerLookOn, setStripLook, stripIdsIn, stripLookOf, stripRef, unsortedStripIds,
 } from '../../../lib/groupings.js';
 import { REAL_PATTERN_BY_ID } from '../../../v3/v3-data.js';
 import { svgLayerStripId } from '../../../lib/svgLayerWiring.js';
 import { schematicStripColor } from '../shared/gpioColors.js';
 import { useGroupings } from '../hooks/useGroupings.js';
 import { usePointerDrag } from './usePointerDrag.js';
-import { PatternPanel, patternGradient } from './PatternPanel.jsx';
+import { DEFAULT_LOOK, PatternPanel, patternGradient, useRecentPatterns } from './PatternPanel.jsx';
 import { LayerOptions } from './LayerOptions.jsx';
 import { LedTotal, NameField, WiringPanel, useTimedMessage } from './WiringPanel.jsx';
 
@@ -90,6 +90,9 @@ function writeLocked(projectId, locked) {
   try { if (locked) window.localStorage.setItem(lockKey(projectId), '1'); else window.localStorage.removeItem(lockKey(projectId)); } catch { /* Kept in memory for this visit. */ }
 }
 
+const SWATCH_DRAG_PX = 6;
+const LANDED_MS = 520;
+
 const isLayerRef = ref => ref.startsWith('layer:');
 const idOfRef = ref => ref.slice(ref.indexOf(':') + 1);
 const nodeRef = node => (node.stripId ? stripRef(node.stripId) : layerRef(node.id));
@@ -147,6 +150,30 @@ export function LayersPanel({ state, actionsRef }) {
   };
   const panelRef = useRef(null);
   const focusAfterRef = useRef(null);
+  // A pattern swatch dragged from the Pattern panel onto a row, and the rows whose pattern just landed.
+  const [recent, pushRecent] = useRecentPatterns();
+  const [swatchDrag, setSwatchDrag] = useState(null); // { patternId, label, gradient, x, y, rowRef, effective, also }
+  const [landed, setLanded] = useState({}); // ref -> { phase, gradient }, for LANDED_MS
+  const swatchPending = useRef(null);
+  const swatchSuppressClick = useRef(false);
+  const landTimers = useRef(new Map());
+  const swatchDragging = Boolean(swatchDrag);
+  useEffect(() => {
+    const timers = landTimers.current;
+    return () => { timers.forEach(timer => window.clearTimeout(timer)); timers.clear(); };
+  }, []);
+  // Escape puts a lifted swatch back.
+  useEffect(() => {
+    if (!swatchDragging) return undefined;
+    const onKey = event => {
+      if (event.key !== 'Escape') return;
+      event.stopPropagation();
+      if (swatchPending.current) swatchPending.current.cancelled = true;
+      setSwatchDrag(null);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [swatchDragging]);
   const seededFor = useRef(new Set());
   const actions = () => actionsRef?.current || {};
 
@@ -372,11 +399,22 @@ export function LayersPanel({ state, actionsRef }) {
     const lifted = drag?.ids.includes(ref);
     const mark = dropAttr(ref);
     const markDepth = dropDepth(ref);
+    const pointedAt = swatchDrag?.rowRef === ref;
+    const alsoChanges = !pointedAt && swatchDrag?.also.includes(ref);
+    const landing = landed[ref];
     return {
       className: `lyr-row${selected ? ' is-selected' : ''}${isHidden ? ' is-hidden' : ''}${lifted ? ' is-lifted' : ''}`,
       role: 'treeitem', 'aria-level': depth + 1, 'aria-selected': selected, 'aria-expanded': expanded,
       tabIndex: 0, 'data-layer-ref': ref, 'data-drop': mark,
-      style: { '--depth': depth, ...(markDepth != null ? { '--drop-depth': markDepth } : {}) },
+      'data-pattern-drop': pointedAt ? 'true' : undefined,
+      'data-pattern-drop-also': alsoChanges ? 'true' : undefined,
+      'data-pattern-landed': landing?.phase,
+      style: {
+        '--depth': depth,
+        ...(markDepth != null ? { '--drop-depth': markDepth } : {}),
+        ...(pointedAt ? { '--ptn-drop': swatchDrag.gradient } : {}),
+        ...(landing ? { '--landed': landing.gradient } : {}),
+      },
       ...handlers('node', dragIdsFor(ref), name),
     };
   };
@@ -403,6 +441,136 @@ export function LayersPanel({ state, actionsRef }) {
     return map;
   }, [rows]);
 
+  // The layer a row really takes its pattern from when it sits in a mirror layer (at any
+  // depth, or is one), following the links to the end. Null when no mirror is involved.
+  const mirrorSourceOfRef = ref => {
+    const chainFor = from => (isLayerRef(from) ? [idOfRef(from), ...ancestorLayerIds(from)] : ancestorLayerIds(from));
+    let source = null;
+    let chain = chainFor(ref);
+    for (let hop = 0; hop < 6; hop += 1) {
+      const mirrorId = [...chain].reverse().find(id => findLayer(grouping, id)?.mirrorOf);
+      const next = mirrorId ? findLayer(grouping, findLayer(grouping, mirrorId).mirrorOf) : null;
+      if (!next || next.id === source?.id) break;
+      source = next;
+      chain = chainFor(layerRef(next.id));
+    }
+    return source;
+  };
+  // Where a pattern dropped on this row really goes: a layer or a strip.
+  const effectiveTargetOf = ref => {
+    if (!info.get(ref)) return null;
+    const source = mirrorSourceOfRef(ref);
+    if (source) return { kind: 'layer', id: source.id };
+    return isLayerRef(ref) ? { kind: 'layer', id: idOfRef(ref) } : { kind: 'strip', id: idOfRef(ref) };
+  };
+  // The rows that show the result: the target, and every layer mirroring it.
+  const landingRefsOf = effective => (effective.kind === 'layer'
+    ? [layerRef(effective.id), ...(mirroredBy.get(effective.id) || []).map(copy => layerRef(copy.id))]
+    : [stripRef(effective.id)]);
+  const patternNowOn = effective => {
+    if (effective.kind === 'layer') {
+      const layer = findLayer(grouping, effective.id);
+      return layer && playsOwnLook(layer) ? layer.look.patternId : null;
+    }
+    return stripLookOf(grouping, effective.id)?.patternId ?? null;
+  };
+
+  // Plays the landing animation on these rows. A second landing on the same row
+  // swaps the animation name (a / b), so it restarts even inside the first one.
+  const land = (refs, patternId) => {
+    const gradient = patternGradient(REAL_PATTERN_BY_ID.get(patternId));
+    if (!gradient) return;
+    setLanded(current => {
+      const next = { ...current };
+      for (const ref of refs) next[ref] = { phase: current[ref]?.phase === 'a' ? 'b' : 'a', gradient };
+      return next;
+    });
+    for (const ref of refs) {
+      window.clearTimeout(landTimers.current.get(ref));
+      landTimers.current.set(ref, window.setTimeout(() => {
+        landTimers.current.delete(ref);
+        setLanded(current => {
+          if (!(ref in current)) return current;
+          const { [ref]: _done, ...rest } = current;
+          return rest;
+        });
+      }, LANDED_MS));
+    }
+  };
+
+  // The swatch click path: the Pattern panel has applied it to the target it shows.
+  const patternClicked = patternId => {
+    const effective = patternTarget.kind === 'layer'
+      ? { kind: 'layer', id: patternTarget.layer.id }
+      : patternTarget.kind === 'none' ? null
+        : patternTarget.mirrorSource ? { kind: 'layer', id: patternTarget.mirrorSource.id } : { kind: 'strip', id: patternTarget.stripId };
+    pushRecent(patternId);
+    if (effective && patternNowOn(effective) !== patternId) land(landingRefsOf(effective), patternId);
+  };
+
+  // A swatch dropped on a row: the pattern goes to the effective target, keeping
+  // that target's speed, brightness and hue shift, and the effect is switched on.
+  const dropPattern = (effective, patternId) => {
+    const was = patternNowOn(effective);
+    update(current => {
+      const group = current.groupings.find(item => item.id === grouping.id);
+      if (!group) return current;
+      if (effective.kind === 'layer') {
+        const layer = findLayer(group, effective.id);
+        if (!layer) return current;
+        return setLayerLookOn(setLayerLook(current, group.id, layer.id, { ...(layer.look || DEFAULT_LOOK), patternId }), group.id, layer.id, true);
+      }
+      return setStripLook(current, group.id, effective.id, { ...(stripLookOf(group, effective.id) || DEFAULT_LOOK), patternId });
+    });
+    pushRecent(patternId);
+    if (was !== patternId) land(landingRefsOf(effective), patternId);
+    if (effective.kind === 'layer') selectLayer(effective.id, false); else selectStripRow(effective.id, false);
+  };
+
+  const resolveSwatchRow = (x, y) => {
+    const element = document.elementFromPoint(x, y);
+    if (!element || !panelRef.current?.contains(element)) return null;
+    const ref = element.closest('[data-layer-ref]')?.dataset.layerRef;
+    const effective = ref ? effectiveTargetOf(ref) : null;
+    if (!effective) return null;
+    const also = effective.kind === 'layer' ? landingRefsOf(effective).filter(other => other !== ref) : [];
+    return { rowRef: ref, effective, also };
+  };
+  const endSwatchDrag = (event, cancelled) => {
+    const current = swatchPending.current;
+    if (!current || current.pointerId !== event.pointerId) return;
+    swatchPending.current = null;
+    if (!current.active) return;
+    swatchSuppressClick.current = true;
+    window.setTimeout(() => { swatchSuppressClick.current = false; }, 0);
+    setSwatchDrag(null);
+    if (cancelled || current.cancelled) return;
+    const hit = resolveSwatchRow(event.clientX, event.clientY);
+    if (hit) dropPattern(hit.effective, current.patternId);
+  };
+  const swatchHandlers = (patternId, label) => ({
+    onPointerDown: event => {
+      if (event.button !== 0) return;
+      swatchPending.current = { patternId, label, startX: event.clientX, startY: event.clientY, active: false, cancelled: false, pointerId: event.pointerId, element: event.currentTarget };
+    },
+    onPointerMove: event => {
+      const current = swatchPending.current;
+      if (!current || current.pointerId !== event.pointerId || current.cancelled) return;
+      if (!current.active) {
+        if (Math.hypot(event.clientX - current.startX, event.clientY - current.startY) < SWATCH_DRAG_PX) return;
+        current.active = true;
+        try { current.element.setPointerCapture(event.pointerId); } catch { /* Pointer already gone. */ }
+      }
+      const hit = resolveSwatchRow(event.clientX, event.clientY);
+      setSwatchDrag({
+        patternId: current.patternId, label: current.label, gradient: patternGradient(REAL_PATTERN_BY_ID.get(current.patternId)),
+        x: event.clientX, y: event.clientY, rowRef: hit?.rowRef ?? null, effective: hit?.effective ?? null, also: hit?.also ?? [],
+      });
+    },
+    onPointerUp: event => endSwatchDrag(event, false),
+    onPointerCancel: event => endSwatchDrag(event, true),
+  });
+
   // What each row is actually playing, and where that comes from: its own
   // pattern, the layer above that plays it, or the layer it mirrors.
   const effects = useMemo(() => {
@@ -420,8 +588,11 @@ export function LayersPanel({ state, actionsRef }) {
       }
       map.set(layerRef(layer.id), own ? { ...own, own: own.ownerId === layer.id } : null);
       for (const node of layer.children) {
-        if (node.stripId) map.set(stripRef(node.stripId), own ? { ...own, own: false } : null);
-        else walk(node, own);
+        if (node.stripId) {
+          // A strip with a pattern of its own plays it itself, whatever its layer plays.
+          const strip = stripLookOf(grouping, node.stripId);
+          map.set(stripRef(node.stripId), strip ? { patternId: strip.patternId, from: '', own: true } : own ? { ...own, own: false } : null);
+        } else walk(node, own);
       }
     };
     grouping.layers.forEach(layer => walk(layer, null));
@@ -436,7 +607,9 @@ export function LayersPanel({ state, actionsRef }) {
       fill(layer);
     }
     for (const strip of strips) {
-      if (!map.has(stripRef(strip.id))) map.set(stripRef(strip.id), { patternId: sectionPattern(strip.id), from: '', own: true });
+      if (map.has(stripRef(strip.id))) continue;
+      const own = stripLookOf(grouping, strip.id);
+      map.set(stripRef(strip.id), { patternId: own ? own.patternId : sectionPattern(strip.id), from: '', own: true });
     }
     return map;
   }, [grouping, strips, sectionTargets]);
@@ -590,8 +763,8 @@ export function LayersPanel({ state, actionsRef }) {
   const onlyOneLayer = liveLayerSel.length === 1;
   const layerCount = rows.filter(row => row.type === 'layer').length;
 
-  // What the Pattern panel edits: one selected layer. A lone strip is passed
-  // on as a strip target; the panel keeps its swatches disabled for it for now.
+  // What the Pattern panel edits: one selected layer, or else one selected strip.
+  // A strip inside a mirror layer cannot hold a pattern: it carries the layer it shows instead.
   const loneStripIds = [...selectedIds].filter(id => stripById.has(id) && stripIsSelected(id));
   let patternTarget = { kind: 'none' };
   if (liveLayerSel.length === 1 && loneStripIds.length === 0) {
@@ -604,9 +777,11 @@ export function LayersPanel({ state, actionsRef }) {
     const strip = stripById.get(loneStripIds[0]);
     const node = info.get(stripRef(strip.id));
     const owner = node && !node.unsorted && node.parentId ? findLayer(grouping, node.parentId) : null;
+    const mirrorSource = mirrorSourceOfRef(stripRef(strip.id));
+    const look = stripLookOf(grouping, strip.id);
     patternTarget = owner
-      ? { kind: 'strip-in-layer', stripName: strip.name, layerId: owner.id, layerName: owner.name }
-      : { kind: 'loose-strip', stripId: strip.id, stripName: strip.name };
+      ? { kind: 'strip-in-layer', stripId: strip.id, stripName: strip.name, layerId: owner.id, layerName: owner.name, look, mirrorSource }
+      : { kind: 'loose-strip', stripId: strip.id, stripName: strip.name, look, mirrorSource: null };
   }
   const selectNewLayer = layerId => { setLayerSel(new Set([layerId])); selectStrips?.([]); };
   const duplicateSelected = () => {
@@ -641,7 +816,7 @@ export function LayersPanel({ state, actionsRef }) {
   }
 
   return (
-    <section ref={panelRef} className={`lyr${drag ? ' is-dragging' : ''}`} data-testid="layers-panel" aria-label="Layers">
+    <section ref={panelRef} className={`lyr${drag || swatchDrag ? ' is-dragging' : ''}`} data-testid="layers-panel" aria-label="Layers">
       {modeBar}
 
       <div className="lyr-arr" data-testid="arrangements">
@@ -684,7 +859,9 @@ export function LayersPanel({ state, actionsRef }) {
         )}
       </div>
 
-      <PatternPanel grouping={grouping} groupingId={grouping.id} target={patternTarget} update={update}/>
+      <PatternPanel grouping={grouping} groupingId={grouping.id} target={patternTarget} update={update}
+                    recent={recent} onPicked={patternClicked}
+                    swatchDrag={{ handlers: swatchHandlers, suppressClickRef: swatchSuppressClick, draggingId: swatchDrag?.patternId }}/>
 
       <div className="pnl-bar" data-testid="layers-titlebar" title="Double-click to fold or unfold"
            onDoubleClick={() => setTreeCollapsed(!treeCollapsed)}>
@@ -758,6 +935,16 @@ export function LayersPanel({ state, actionsRef }) {
                       stripById={stripById} pinOf={pinOf} gpioColors={gpioColors} hidden={hidden} setHidden={setHidden} wiringLocked={wiringLocked}
                       actionsRef={actionsRef} renameStrip={renameStrip} layerPath={layerPath} onDuplicated={selectNewLayer}/>
       )}
+
+      {swatchDrag && (() => {
+        const pattern = REAL_PATTERN_BY_ID.get(swatchDrag.patternId);
+        return (
+          <div className="ptn-ghost" data-testid="pattern-drag-ghost" style={{ left: swatchDrag.x + 10, top: swatchDrag.y + 10 }} aria-hidden="true">
+            <span className="ptn-ghost-chip" style={pattern?.pal?.length ? { background: `linear-gradient(90deg, ${[...pattern.pal, ...pattern.pal].join(', ')})` } : undefined}/>
+            <span className="ptn-ghost-name">{swatchDrag.label}</span>
+          </div>
+        );
+      })()}
 
       {drag && <div className={`lyr-ghost${drag.allowed ? '' : ' is-blocked'}`} style={{ left: drag.x, top: drag.y }} aria-hidden="true">
         {drag.label}{drag.ids.length > 1 ? ` +${drag.ids.length - 1}` : ''}

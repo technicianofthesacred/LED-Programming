@@ -237,6 +237,8 @@
 .ptn-swatch-none[aria-pressed="true"] { border-style: solid; }
 .ptn-swatch[aria-pressed="true"] { border-color: var(--text-hi); outline: 2px solid var(--accent-hi); outline-offset: 0; }
 .ptn-swatch:disabled { opacity: 0.4; }
+.ptn-swatch:not(:disabled) { cursor: grab; user-select: none; -webkit-user-select: none; }
+.ptn-swatch[data-dragging] { opacity: 0.4; }
 .ptn-swatch:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
 
 .ptn-preview { position: relative; height: 26px; margin: 6px 8px; overflow: hidden; border: 1px solid var(--border-soft); border-radius: 3px; background: var(--bg-canvas); }
@@ -311,6 +313,7 @@
 .lopt-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
 .lopt-buttons .btn, .lopt-foot .btn { min-height: 24px; padding: 2px 9px; font-size: 12px; }
 .lopt-buttons .btn:focus-visible, .lopt-foot .btn:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
+.lopt-note { grid-column: 1 / -1; margin: 0; color: var(--text-lo); font-size: 11.5px; }
 .lopt-help { margin: 6px 0 0; color: var(--text-lo); font-size: 11.5px; }
 .lopt-error { margin: 0; padding: 6px 12px; border-top: 1px solid var(--border-hair); color: color-mix(in oklch, var(--danger) 70%, var(--text-hi)); font-size: 11.5px; }
 .lopt-foot { display: flex; justify-content: flex-end; padding: 8px 12px; border-top: 1px solid var(--border-hair); }
@@ -324,7 +327,7 @@
 
 /* The last thing in a row: a swatch of the pattern playing there. Full
    strength on the row that owns the pattern, quieter where it is inherited. */
-.lyr-fx { flex: none; width: 22px; height: 10px; margin-left: 4px; border: 1px solid var(--border-soft); border-radius: 2px; opacity: 0.5; }
+.lyr-fx { flex: none; width: 14px; height: 14px; margin-left: 3px; border: 1px solid var(--border-soft); border-radius: 2px; opacity: 0.5; }
 .lyr-fx.is-own { opacity: 1; border-color: var(--text-lo); }
 .lyr-fx.is-empty { opacity: 1; border-style: dashed; }
 
@@ -380,4 +383,32 @@
   .lyr-wire-px { height: 32px; }
   .lyr-wire-chip { height: 36px; min-width: 36px; }
   .lyr-lock-btn { height: 36px; }
+}
+
+/* Dragging a pattern swatch onto a row. The ghost follows the pointer, the row
+   under it takes a tint of the pattern, and a mirror's other side is outlined. */
+.ptn-ghost { position: fixed; z-index: 90; display: grid; justify-items: start; gap: 3px; pointer-events: none; }
+.ptn-ghost-chip { width: 30px; height: 30px; box-sizing: border-box; border: 1px solid var(--text-hi); border-radius: 2px; background-size: 200% 100%; box-shadow: 0 6px 16px oklch(0.05 0.005 60 / 0.45); animation: ptn-scroll 3s linear infinite; }
+.ptn-ghost-name { max-width: 160px; padding: 1px 5px; overflow: hidden; border-radius: 3px; background: color-mix(in oklch, var(--bg-canvas) 78%, transparent); color: var(--text-hi); font-size: 11px; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+
+.lyr-row[data-pattern-drop], .lyr-row[data-pattern-landed] { isolation: isolate; }
+.lyr-row[data-pattern-drop]::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--ptn-drop); opacity: 0.28; pointer-events: none; }
+.lyr-row[data-pattern-drop], .lyr-row[data-pattern-drop-also] { box-shadow: inset 0 0 0 1px var(--accent-hi); }
+
+/* The landing: the row's square pops, and the pattern sweeps across the row and away to the right.
+   Two copies of each animation (a, b) so a second landing inside the first one restarts it. */
+.lyr-row[data-pattern-landed]::after { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--landed); opacity: 0.5; clip-path: inset(0 0 0 100%); pointer-events: none; }
+.lyr-row[data-pattern-landed="a"]::after { animation: ptn-wipe-a 480ms ease-out both; }
+.lyr-row[data-pattern-landed="b"]::after { animation: ptn-wipe-b 480ms ease-out both; }
+.lyr-row[data-pattern-landed="a"] .lyr-fx { animation: ptn-pop-a 420ms cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+.lyr-row[data-pattern-landed="b"] .lyr-fx { animation: ptn-pop-b 420ms cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+@keyframes ptn-wipe-a { from { clip-path: inset(0 0 0 0); } to { clip-path: inset(0 0 0 100%); } }
+@keyframes ptn-wipe-b { from { clip-path: inset(0 0 0 0); } to { clip-path: inset(0 0 0 100%); } }
+@keyframes ptn-pop-a { from { transform: scale(1.9); } to { transform: scale(1); } }
+@keyframes ptn-pop-b { from { transform: scale(1.9); } to { transform: scale(1); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .ptn-ghost-chip { animation: none; }
+  .lyr-row[data-pattern-landed]::after { display: none; animation: none; }
+  .lyr-row[data-pattern-landed] .lyr-fx { animation: none; }
 }
