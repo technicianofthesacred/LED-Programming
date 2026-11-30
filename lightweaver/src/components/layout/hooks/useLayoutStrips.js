@@ -157,7 +157,19 @@ export function useLayoutStrips(ctx) {
     setStrips(newStrips);
   };
 
-  const renameStrip = (id, name) => updateStrip(id, { name });
+  // A strip's section carries the strip's name into Patterns, the playlist and
+  // the card. Renaming the strip renames that section too, as long as the
+  // section still has the strip's old name (one named separately keeps its own).
+  const renameStrip = (id, name) => {
+    const previous = strips.find(strip => strip.id === id)?.name;
+    updateStrip(id, { name });
+    if (!name || name === previous) return;
+    setPatchBoard(current => {
+      const follows = patch => patch?.source?.type === 'strip' && patch.source.stripId === id && patch.name === previous;
+      if (!current?.patches?.some(follows)) return current;
+      return { ...current, patches: current.patches.map(patch => follows(patch) ? { ...patch, name } : patch) };
+    });
+  };
 
   const duplicateStrip = useCallback((id) => {
     const s = strips.find(st => st.id === id);
@@ -773,8 +785,15 @@ export function useLayoutStrips(ctx) {
   const setConnectedFamilyDensity = useCallback((familyId, requestedDensity) => {
     const nextDensity = Number(requestedDensity);
     if (!Number.isFinite(nextDensity) || nextDensity <= 0) return { ok: false, error: 'Choose a valid reel density.' };
-    const context = familyMutationContext(familyId);
-    if (!context.ok) return context;
+    // Several divided strips can be set in one go (a whole GPIO): one table
+    // write and one scale, so a later family cannot undo an earlier one.
+    const memberIds = [];
+    for (const id of (Array.isArray(familyId) ? familyId : [familyId])) {
+      const context = familyMutationContext(id);
+      if (!context.ok) return context;
+      memberIds.push(...context.family.memberIds);
+    }
+    const context = { family: { memberIds } };
     const nextDensities = { ...stripDensities };
     context.family.memberIds.forEach(id => { nextDensities[id] = nextDensity; });
     const nextScale = derivePxPerMmFromCounts(strips, { defaultDensity: density, stripDensities: nextDensities });
@@ -783,7 +802,7 @@ export function useLayoutStrips(ctx) {
     setStripCountOverrides(current => ({ ...current,
       ...Object.fromEntries(context.family.memberIds.map(id => [id, true])),
     }));
-    setStripDensities(nextDensities);
+    setStripDensities(current => ({ ...current, ...Object.fromEntries(memberIds.map(id => [id, nextDensity])) }));
     setPxPerMm(nextScale);
     return { ok: true };
   }, [familyMutationContext, stripDensities, strips, density, pushLayoutHistory,

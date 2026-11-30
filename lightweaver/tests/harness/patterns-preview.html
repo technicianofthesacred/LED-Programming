@@ -26,7 +26,8 @@
     const piece = new URLSearchParams(location.search).get('piece');
     if (PATTERNS_FIXTURES[piece]) {
       localStorage.setItem('lw_autosave_v3', JSON.stringify(PATTERNS_FIXTURES[piece]()));
-      location.replace('/#screen=pattern');
+      if (new URLSearchParams(location.search).get('screen') === 'layout') localStorage.setItem('lw_layout_side_tab', 'layers');
+      location.replace(new URLSearchParams(location.search).get('screen') === 'layout' ? '/#screen=layout' : '/#screen=pattern');
     }
   </script>
 </body>

@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
+
 const artwork = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 500">${Array.from({ length: 8 }, (_, i) => `<g id="r${i}" data-name="Ribbon ${i + 1}"><path d="M 30 ${30 + i * 55} L 550 ${30 + i * 55}" stroke="white" fill="none"/></g>`).join('')}</svg>`;
 
 test('eight strips retain a compact overview and keyboard-accessible secondary actions', async ({ page }, testInfo) => {

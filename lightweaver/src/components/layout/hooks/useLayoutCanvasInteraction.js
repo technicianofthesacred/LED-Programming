@@ -30,6 +30,9 @@ import { normalizeProjectRenderStrips } from '../../../lib/renderGeometry.js';
 import { buildPatternPreviewSegments, resolvePreviewPatternId } from '../../../lib/patternPiecePreview.js';
 import { useIsolatedLayoutFrame } from './useIsolatedLayoutFrame.js';
 import { REAL_PATTERN_BY_ID } from '../../../v3/v3-data.js';
+import { resolvedActiveGrouping } from '../../../lib/groupings.js';
+import { applyGroupingToPreviewSegments } from '../../../lib/groupingPreview.js';
+import { useGroupings } from './useGroupings.js';
 
 // Wire drawing — deep-linked via `#screen=layout&mode=draw`.
 // Old `mode=wire` is a Card install entrance, not a Layout mode.
@@ -702,7 +705,17 @@ export function useLayoutCanvasInteraction(ctx, deps) {
   // A side compiles to one card zone that runs through its strips in order,
   // so its preview segment already spans them. When the sides mirror, only
   // side 1 has a segment; its colours are copied onto the other sides below.
-  const renderSegments = previewSegments;
+  // The grouping being looked at decides how the preview plays: each folder is
+  // one line through its strips, in folder order.
+  const { projectId } = useProject();
+  const [groupingState] = useGroupings(projectId, strips);
+  const renderSegments = useMemo(
+    () => applyGroupingToPreviewSegments(previewSegments, resolvedActiveGrouping(groupingState), {
+      paletteForPattern: patternId => REAL_PATTERN_BY_ID.get(patternId)?.pal,
+      resolvePatternId: resolvePreviewPatternId,
+    }),
+    [previewSegments, groupingState],
+  );
   const frameStrips = useMemo(() => normalizeProjectRenderStrips(
     renderSegments.length ? renderSegments : strips, { hidden }),
   [renderSegments, strips, hidden]);

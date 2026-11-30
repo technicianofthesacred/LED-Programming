@@ -86,9 +86,7 @@ const WINGED: StripDef[] = [
 test('two sides in one click from the offer, drawn and listed by side, and Undo takes them away', async ({ page }) => {
   const ids = await seedPiece(page, WINGED);
   // Light the preview so the mirrored colours can be read off the LEDs.
-  await page.getByTitle('Light glow options').click();
-  await page.getByRole('menu').getByRole('button', { name: /Directed glow/ }).click();
-  await page.locator('.la-light-pop-backdrop').click();
+  await page.getByTitle('Turn the light preview on or off').click();
   const fills = (id: string) => page.evaluate((stripId: string) => Array.from({ length: 24 }, (_, index) =>
     document.querySelector(`[data-testid="strip-led-${stripId}-${index}"] circle`)?.getAttribute('fill')), id);
   // Both strips read in one go: the preview animates between reads.
@@ -459,7 +457,7 @@ test('with reduced motion, turning the light on shows a still frame, and Play st
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const ids = await seedPiece(page, WINGED);
   const strip = [ids['Left top']];
-  await page.getByTitle(/Toggle ambient light preview/).click();
+  await page.getByTitle('Turn the light preview on or off').click();
   await expect(playButton(page)).toHaveText('Play');
   await expect.poll(async () => new Set((await readStrips(page, strip))[0]).size).toBeGreaterThan(1);
   const still = (await readStrips(page, strip))[0];
