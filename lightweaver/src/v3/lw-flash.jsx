@@ -520,6 +520,17 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
     return Boolean(session && session.mode !== 'usb' && WIFI_READBACK_PHASES.includes(session.phase));
   }
 
+  function isFullyAcknowledgedLegacyWifiTransfer(session, release, cardId) {
+    const manifest = release?.manifest;
+    const imageSize = release?.imageBytes?.byteLength;
+    return Boolean(session?.phase === 'sending' && session.mode !== 'usb' && session.cardId === cardId
+      && manifest && session.targetBuildId === manifest.buildId
+      && session.targetBuildNumber === manifest.buildNumber
+      && session.targetFirmwareVersion === manifest.firmwareVersion
+      && session.ticketSha256 === release.ticketSha256
+      && imageSize > 0 && session.acknowledgedBytes === imageSize);
+  }
+
   const UPDATE_PHASE_LABELS = Object.freeze({
     idle: '', confirming: '', preflight: 'Preparing card', sending: 'Sending signed update',
     verifying: 'Verifying update', restarting: 'Restarting card', reconnected: 'Reconnected',
@@ -578,8 +589,10 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
       && discoveredUsbCard.buildId === target?.buildId
       && Number(discoveredUsbCard.buildNumber) === Number(target?.buildNumber);
     const savedUpdateSession = readFirmwareUpdateSession();
+    const legacyWifiReadback = mode === 'wifi' && !wifiUpdateActive
+      && isFullyAcknowledgedLegacyWifiTransfer(savedUpdateSession, release, card.id);
     const wifiReadbackRequired = mode === 'wifi' && savedUpdateSession?.cardId === card.id
-      && needsWifiFirmwareReadback(savedUpdateSession);
+      && (legacyWifiReadback || needsWifiFirmwareReadback(savedUpdateSession));
     const checkingRestartedCard = phase === 'restarting' || (wifiReadbackRequired && phase === 'probation');
     const wifiWritesBlocked = wifiUpdateActive || wifiReadbackRequired;
     const savedUsbSession = mode === 'usb' ? savedUpdateSession : null;
@@ -704,10 +717,22 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
 
     useEffect(() => {
       if (!target) return;
-      const session = readFirmwareUpdateSession();
+      let session = readFirmwareUpdateSession();
       if (!session || session.cardId !== card.id
         || session.targetBuildId !== target.buildId
         || session.targetFirmwareVersion !== target.firmwareVersion) return;
+      // Older Studio could send commit while retaining the last upload acknowledgement.
+      if (legacyWifiReadback && !activeWifiUpdateCardId
+        && isFullyAcknowledgedLegacyWifiTransfer(session, release, card.id)) {
+        try {
+          session = saveFirmwareUpdateSession({ ...session, phase: 'commit-pending' });
+          onFirmwareSession?.(session);
+        } catch {
+          setError('Studio could not save the firmware check. Keep the card powered and reopen the updater.');
+          setPhase('idle');
+          return;
+        }
+      }
       const updateStatus = readiness?.firmwareUpdate || observedUpdateStatus || {};
       const result = correlateFirmwareUpdateRecovery(session, updateStatus, readiness || {});
       if (result.phase === 'rolled-back') {
@@ -731,7 +756,8 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
         && ['restarting', 'pending-reboot', 'probation', 'valid', 'rolled-back'].includes(session.phase)) {
         setPhase(session.phase === 'probation' ? 'probation' : 'restarting');
       }
-    }, [card.id, error, observedUpdateStatus, onFirmwareRecoveryState, phase, readiness, target, wifiReadbackRequired]);
+    }, [card.id, error, legacyWifiReadback, observedUpdateStatus, onFirmwareRecoveryState, onFirmwareSession,
+      phase, readiness, release, target, wifiReadbackRequired]);
 
     useEffect(() => {
       const session = readFirmwareUpdateSession();
@@ -1372,7 +1398,8 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
     // Keep it on the preserving card-software panel and hide the Wi-Fi update
     // action; dropping this card from connectedUpdateCard below exposes the
     // destructive factory installer as soon as the signed manifest resolves.
-    const publishedManifest = updateReleaseState.state === 'ready' ? updateReleaseState.release.manifest : null;
+    const verifiedUpdateRelease = updateReleaseState.state === 'ready' ? updateReleaseState.release : null;
+    const publishedManifest = verifiedUpdateRelease?.manifest;
     const alreadyOnPublishedFirmware = Boolean(
       publishedManifest?.buildId
       && String(updateReadiness?.buildId || '').trim() === String(publishedManifest.buildId).trim(),
@@ -1441,7 +1468,9 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
     const wifiReadbackTarget = useMemo(() => targetBuildId ? {
       buildId: targetBuildId, buildNumber: targetBuildNumber, firmwareVersion: targetFirmwareVersion,
     } : null, [targetBuildId, targetBuildNumber, targetFirmwareVersion]);
-    const wifiReadbackPending = needsWifiFirmwareReadback(savedRecoverySession);
+    const recoveryCardId = (cardLinkIsConnected && connectedCardCandidate?.id) || savedRecoverySession?.cardId;
+    const wifiReadbackPending = needsWifiFirmwareReadback(savedRecoverySession) || (!wifiUpdateActive
+      && isFullyAcknowledgedLegacyWifiTransfer(savedRecoverySession, verifiedUpdateRelease, recoveryCardId));
     const recoveryCard = recoverySession && (wifiReadbackTarget
       || (recoverySession.targetBuildId === publishedManifest?.buildId
         && recoverySession.targetFirmwareVersion === publishedManifest?.firmwareVersion))

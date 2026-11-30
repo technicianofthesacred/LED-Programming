@@ -54,6 +54,7 @@ async function openPreservingFixture(page: any, mode: 'wifi' | 'usb', outcome = 
     const recovering = outcome === 'reload-valid' || outcome === 'reload-valid-blank';
     const blankRecovery = outcome === 'reload-valid-blank';
     const disconnectedRecovery = outcome === 'reload-disconnected';
+    const legacyTransfer = ['legacy-full-ack', 'legacy-mismatched-ticket'].includes(outcome);
     (window as any).__LW_PRESERVING_UPDATE_FIXTURE__ = {
       ...(disconnectedRecovery ? {} : {
       ...(mode === 'usb' ? { mode } : {}),
@@ -72,11 +73,13 @@ async function openPreservingFixture(page: any, mode: 'wifi' | 'usb', outcome = 
       },
       }),
     };
-    if (recovering || disconnectedRecovery) sessionStorage.setItem('lw_firmware_update_session_v1', JSON.stringify({
+    if (recovering || disconnectedRecovery || legacyTransfer) sessionStorage.setItem('lw_firmware_update_session_v1', JSON.stringify({
       version: 1, cardId, previousBootId: 'boot-old', expectedProjectHead: blankRecovery ? '' : head,
       expectedProjectFingerprint: blankRecovery ? '' : fingerprint, targetFirmwareVersion: '1.2.0',
-      targetBuildId: targetBuild, targetBuildNumber: 1300, ticketSha256: '4'.repeat(64),
-      phase: disconnectedRecovery ? 'valid' : 'restarting', acknowledgedBytes: 3,
+      targetBuildId: targetBuild, targetBuildNumber: 1300,
+      ticketSha256: (outcome === 'legacy-mismatched-ticket' ? '5' : '4').repeat(64),
+      phase: legacyTransfer ? 'sending' : disconnectedRecovery ? 'valid' : 'restarting',
+      acknowledgedBytes: imageBytes.byteLength,
     }));
     (window as any).__LW_LOAD_UPDATE_RELEASE_FOR_TEST__ = async () => ({
       manifest: { target: 'esp32-s3-n16r8', firmwareVersion: '1.2.0', buildId: targetBuild, buildNumber: 1300 },
@@ -92,7 +95,7 @@ async function openPreservingFixture(page: any, mode: 'wifi' | 'usb', outcome = 
       && JSON.parse(restoreInterruptedTransfer)?.phase === 'commit-pending') {
       (window as any).__LW_LOAD_UPDATE_RELEASE_FOR_TEST__ = async () => { throw new Error('Release temporarily unavailable'); };
     }
-    (window as any).__LW_PRESERVING_RECONNECT_TIMEOUT_MS__ = ['reload-disconnected', 'lost-commit-reply', 'rollback', 'in-place-disconnect'].includes(outcome) ? 800 : 75;
+    (window as any).__LW_PRESERVING_RECONNECT_TIMEOUT_MS__ = ['reload-disconnected', 'lost-commit-reply', 'rollback', 'in-place-disconnect', 'legacy-full-ack'].includes(outcome) ? 800 : 75;
     (window as any).__LW_RUN_PRESERVING_USB_BOOTSTRAP_FOR_TEST__ = async ({ onProgress }: any) => {
       onProgress({ phase: 'updating', progress: 1 });
       onProgress({ phase: 'verifying', progress: 1 });
@@ -1030,6 +1033,51 @@ test('preserving update: a lost Wi-Fi commit reply remains read-only across relo
     commits: sessionStorage.getItem('fixture-wifi-commits'),
     session: sessionStorage.getItem('lw_firmware_update_session_v1'),
   }))).toEqual({ commits: '1', session: null });
+});
+
+test('preserving update: a legacy fully acknowledged Wi-Fi transfer resumes read-only', async ({ page }) => {
+  let cardReturned = false;
+  let updateWrites = 0;
+  const restartedStatus = {
+    app: 'Lightweaver', provisioningContractVersion: 1,
+    cardId: CARD_ID, bootId: 'boot-after-commit', projectHead: HEAD, projectFingerprint: FINGERPRINT,
+    projectId: 'recovered-project', projectRevision: 7,
+    firmwareVersion: '1.2.0', buildId: TARGET_BUILD, buildNumber: 1300,
+    runtimePhase: 'ready', knownGoodProject: true, commandReady: true,
+    outputReady: true, playbackReady: true,
+  };
+  await page.route('http://lightweaver.local/api/status', route => cardReturned
+    ? route.fulfill({ json: restartedStatus }) : route.abort());
+  await page.route('http://lightweaver.local/api/update/**', route => {
+    if (route.request().method() === 'POST') updateWrites += 1;
+    return route.fulfill({ json: { phase: 'idle' } });
+  });
+
+  await openPreservingFixture(page, 'wifi', 'legacy-full-ack');
+  const panel = page.getByTestId('preserving-update-panel');
+  const recheck = panel.getByRole('button', { name: 'Check running firmware' });
+  await expect(recheck).toBeVisible();
+  await expect(panel.getByRole('button', { name: /start secure|retry wi-fi|use preserving usb|factory reset/i })).toHaveCount(0);
+  expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('lw_firmware_update_session_v1') || 'null')?.phase))
+    .toBe('commit-pending');
+
+  cardReturned = true;
+  await recheck.click();
+  await expect(panel).toContainText(`Reconnected to Card ${CARD_ID} on firmware 1.2.0 · Build 1300`);
+  expect(await page.evaluate(() => ({
+    attempts: (window as any).__LW_UPDATER_ARGUMENTS__.length,
+    session: sessionStorage.getItem('lw_firmware_update_session_v1'),
+  }))).toEqual({ attempts: 0, session: null });
+  expect(updateWrites).toBe(0);
+});
+
+test('preserving update: a legacy transfer with a different ticket stays outside commit recovery', async ({ page }) => {
+  await openPreservingFixture(page, 'wifi', 'legacy-mismatched-ticket');
+  const panel = page.getByTestId('preserving-update-panel');
+  await expect(panel.getByRole('button', { name: 'Start secure Wi-Fi update' })).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Check running firmware' })).toHaveCount(0);
+  expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('lw_firmware_update_session_v1') || 'null')?.phase))
+    .toBe('sending');
 });
 
 test('preserving update: retry requires the exact card to prove its commit failed', async ({ page }) => {
