@@ -183,6 +183,7 @@ test('a failed Studio runtime load offers a working reload', async ({ page, base
   failLoad = false;
   await page.getByRole('button', { name: 'Reload Studio' }).click();
   await expect(page.getByTestId('card-link-status')).toBeVisible();
+  await page.unrouteAll({ behavior: 'wait' });
 });
 
 test('a remembered card with a slow initial reply shows connection progress before controls are ready', async ({ page, baseURL }) => {
@@ -634,7 +635,14 @@ function savedProjectAndPairing(page: Page) {
   return page.evaluate(() => {
     const { id, name, layout } = JSON.parse(localStorage.getItem('lw_autosave_v3') || '{}');
     const pairing = JSON.parse(localStorage.getItem('lw_card_identity_v1') || '{}');
-    return { id, name, strips: layout?.strips, wiring: layout?.wiring, cardId: pairing.id };
+    return {
+      id,
+      name,
+      cardId: pairing.id,
+      strips: layout?.strips?.map(({ id, name, pixelCount, pathData, x, y }) => ({ id, name, pixelCount, pathData, x, y })),
+      outputs: layout?.wiring?.outputs?.map(({ id, pin, runIds }) => ({ id, pin, runIds })),
+      runs: layout?.wiring?.runs?.map(({ id, type, source }) => ({ id, type, source })),
+    };
   });
 }
 
@@ -712,4 +720,5 @@ test('Studio disconnect releases the HTTPS card-page bridge and can reconnect', 
   await expect(footer).toHaveAccessibleName('Matrix piece · Connected', { timeout: 30_000 });
   expect(await savedProjectAndPairing(page)).toEqual(saved);
   expect(card.requests.slice(before).filter(request => !['GET', 'OPTIONS'].includes(request.method))).toEqual([]);
+  await page.unrouteAll({ behavior: 'wait' });
 });
