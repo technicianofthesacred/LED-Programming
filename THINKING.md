@@ -684,3 +684,16 @@ nothing only because it ran on 1.2.5, before the recorder.
 **Left alone:** `runtimeRecoverLights` still lifts the limit to 0.65. It is also
 the owner's own Recover lights button, where a visible light is the point; it
 now only runs on a crash loop at boot.
+
+## 2026-11-30 — Layout arrangements play on the card through zones, plus one "source-only" zone
+
+**Topic:** Adrian asked for the card to play the Layers arrangements made in Layout, so the wall matches the preview, with no interaction from him.
+
+**Convergent answer:** Most of it needed no new firmware. A layer is a continuous zone whose ranges are its strips in listed order; the card's pixel space already runs through every GPIO, so a line crosses GPIOs, and the symmetry-sides mirror already stretches between lengths with exactly the preview's rounding. The one gap: a mirror whose source layer is drawn by several zones (a sublayer or a strip with its own look). Firmware 1.2.16 adds `zones[].sourceOnly`: a zone that draws nothing and only names the source line's pixels, so `mirrorOf` can point at it. Capability `layerArrangements`, gated in Studio. Code: `lightweaver/src/lib/cardArrangement.js`; contract in `docs/layout-layers-design.md`, "How it plays on the card".
+
+**Rejected, with reasons:**
+- **Explicit source ranges on each mirror zone.** Cleaner to read, but `ZoneConfig` is pinned at 96 bytes because it is copied per RuntimeConfig; a flag bit in the existing `symmetryFlags` byte costs nothing.
+- **Splitting a composite-source mirror into one mirror per source zone.** The stretch rounding of the parts does not equal the stretch of the whole, so the wall would drift from the preview by a pixel at the joins.
+- **Raising the 6-ranges-per-zone limit.** Same struct pin. Neighbouring ranges are joined, so a layer wired in order is one range; a layer that still needs more stops the save with a sentence.
+
+**Open:** the card plays the ACTIVE arrangement for every look; per-playlist-entry arrangements are the Layout thread's Studio work. A nested mirror inside a mirror's source is copied first on the card (it shows), where the preview leaves it dark.

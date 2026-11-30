@@ -578,7 +578,9 @@ export function ProjectProvider({ children, repository = null, initialProjectEnv
   const mapArtworkStrips = useCallback((strips, wiring, { replace = false } = {}) => {
     dispatchLayout({ type: 'layout/mapArtworkStrips', strips, wiring, replace });
   }, []);
-  const compiledWiring = useMemo(() => compileWiring({ wiring, strips, groups: layoutLayerGroups, symmetry: layoutSymmetry }), [wiring, strips, layoutLayerGroups, layoutSymmetry]);
+  // Layout's arrangements ride on the compiled wiring so every save-to-card
+  // path plays the active one (lib/cardArrangement.js).
+  const compiledWiring = useMemo(() => compileWiring({ wiring, strips, groups: layoutLayerGroups, symmetry: layoutSymmetry, groupings: layoutGroupings || null }), [wiring, strips, layoutLayerGroups, layoutSymmetry, layoutGroupings]);
 
   // Selection dispatchers (LayoutScreen's single selection model rides on these).
   const selectStrip       = useCallback(id => dispatchLayout(layoutActions.selectStrip(id)), []);

@@ -213,14 +213,17 @@ test('an arrangement saves to a blank card as layer lines and a mirror, and stay
 
   // Reload Studio and reconnect: the card's project is still the open one, so
   // every path that rebuilds the config builds the same arrangement.
-  const writesBeforeReload = writes(card).length;
+  // A live-preview stop (POST /api/control cancelStream) is not a write to the
+  // project; nothing that changes what the card holds may be sent.
+  const projectWrites = () => writes(card).filter(path => path !== '/api/control');
+  const writesBeforeReload = projectWrites().length;
   await page.goto('/#screen=card', { waitUntil: 'domcontentloaded' });
   await page.reload({ waitUntil: 'domcontentloaded' });
   await expect.poll(() => linkConnected(page), { timeout: SETTLE_MS }).toBe(true);
   await expect(page.getByTestId('setup-identity-installed')).toHaveText('Installed project', { timeout: SETTLE_MS });
   await expect(page.getByText('Your draft matches the installed project.', { exact: false })).toBeVisible();
   await expect(page.getByText(/differs/i)).toHaveCount(0);
-  expect(writes(card).length, 'reloading and reconnecting writes nothing to the card').toBe(writesBeforeReload);
+  expect(projectWrites().length, 'reloading and reconnecting writes nothing to the card').toBe(writesBeforeReload);
   expect(card.unhandled, 'the journey asked the practice card nothing it does not model').toEqual([]);
 });
 
