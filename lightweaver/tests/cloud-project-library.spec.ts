@@ -865,6 +865,7 @@ class LibraryFixture {
         const source = project.revisions.find(item => item.revision === Number(segments[3]));
         project.revision += 1;
         project.document = structuredClone(source!.document);
+        if (source!.document.name) project.title = source!.document.name;
         project.updatedAt = `2026-08-01T${String(project.revision).padStart(2, '0')}:45:00.000Z`;
         project.revisions.push({
           revision: project.revision,
@@ -2999,7 +3000,7 @@ test('creates a named online project and reports only acknowledged revisions as 
   await expect(page.getByTestId('cloud-sync-status')).toHaveText('Saved online');
   await expect(page.getByTestId('cloud-project-row').getByText('Gallery Bloom', { exact: true })).toBeVisible();
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('lw_cloud_active_project_v1') || 'null')))
-    .toEqual({ id: [...fixture.projects.values()][0].id, revision: 1 });
+    .toMatchObject({ id: [...fixture.projects.values()][0].id, revision: 1 });
 
   fixture.holdNextUpdate();
   await page.getByLabel('Project name').fill('Gallery Bloom revised');
@@ -3327,13 +3328,18 @@ test('opens, renames, duplicates, archives, restores history, and unarchives pro
   await page.getByTestId('history-revision-1').getByRole('button', { name: 'Restore' }).click();
   await expect(page.getByRole('dialog', { name: 'Project history' })).toHaveCount(0);
   await expect(page.getByLabel('Project name')).toHaveValue('First draft');
+  // The library title follows the restored name, so the list and the open
+  // project never disagree about what it is called.
+  await expect.poll(() => fixture.projects.get(seeded.id)?.title).toBe('First draft');
+  const restoredRow = page.getByTestId('cloud-project-row').filter({ has: page.getByText('First draft', { exact: true }) });
+  await expect(restoredRow).toHaveCount(1);
 
-  await page.getByTestId('cloud-project-row').filter({ has: page.getByText('Temple sculpture', { exact: true }) }).getByRole('button', { name: 'Archive', exact: true }).click();
+  await restoredRow.getByRole('button', { name: 'Archive', exact: true }).click();
   await page.getByRole('button', { name: 'Archived projects' }).click();
-  await expect(page.getByTestId('cloud-project-row').getByText('Temple sculpture', { exact: true })).toBeVisible();
-  await page.getByTestId('cloud-project-row').filter({ has: page.getByText('Temple sculpture', { exact: true }) }).getByRole('button', { name: 'Unarchive' }).click();
+  await expect(page.getByTestId('cloud-project-row').getByText('First draft', { exact: true })).toBeVisible();
+  await page.getByTestId('cloud-project-row').filter({ has: page.getByText('First draft', { exact: true }) }).getByRole('button', { name: 'Unarchive' }).click();
   await page.getByRole('button', { name: 'Active projects' }).click();
-  await expect(page.getByTestId('cloud-project-row').getByText('Temple sculpture', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('cloud-project-row').getByText('First draft', { exact: true })).toBeVisible();
 });
 
 test('preserves both sides of a conflict with Open latest and Save as copy', async ({ page }) => {
@@ -3628,4 +3634,103 @@ test('a master restore supersedes a committed PUT whose success response arrives
   });
   await expect.poll(() => fixture.assets.get('custom-patterns')?.value.customPatterns[0]?.name).toBe('Edit after restore');
   await expect(page.getByRole('alert').filter({ hasText: 'Workspace patterns changed on another device' })).toHaveCount(0);
+});
+
+for (const comeBack of ['returns to the tab', 'reloads'] as const) test(`a browser that changed nothing takes the newer revision another browser saved when it ${comeBack}`, async ({ page, browser, baseURL }) => {
+  const fixture = new LibraryFixture('worker');
+  const draft = portable('Gallery handoff');
+  await fixture.install(page);
+  await page.addInitScript(project => {
+    if (!localStorage.getItem('lw_test_seeded')) {
+      localStorage.setItem('lw_autosave_v3', JSON.stringify(project));
+      localStorage.setItem('lw_test_seeded', '1');
+    }
+  }, draft);
+  await page.goto('/#screen=layout', { waitUntil: 'domcontentloaded' });
+  await expect(page.getByTestId('project-name-edit')).toHaveText(draft.name);
+  await page.getByRole('button', { name: 'Save project', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Save project' }).getByRole('button', { name: 'Save online' }).click();
+  const status = page.getByTestId('project-online-status');
+  await expect(status).toHaveText('Saved online');
+  const stored = () => [...fixture.projects.values()][0];
+  expect(stored().revision).toBe(1);
+
+  const secondComputer = await browser.newContext({ baseURL });
+  try {
+    const second = await secondComputer.newPage();
+    await fixture.install(second);
+    await second.goto('/#screen=layout', { waitUntil: 'domcontentloaded' });
+    await second.getByRole('button', { name: 'Projects', exact: true }).click();
+    const dialog = second.getByRole('dialog', { name: 'Projects' });
+    await dialog.getByRole('button', { name: 'Online library', exact: true }).click();
+    await dialog.getByRole('button', { name: `Open ${draft.name}` }).click();
+    await expect(dialog).toHaveCount(0);
+    await second.getByTestId('layout-primitive-picker').getByRole('button', { name: 'Create line' }).click();
+    await expect(second.getByTestId('project-online-status')).toHaveText('Saved online', { timeout: 15_000 });
+    await expect.poll(() => stored().revision).toBe(2);
+  } finally {
+    await secondComputer.close();
+  }
+
+  if (comeBack === 'returns to the tab') {
+    await page.bringToFront();
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect(page.locator('.la-strip-row')).toHaveCount(1);
+    await expect(status).toHaveText('Saved online');
+    await expect(page.getByRole('button', { name: 'Review', exact: true })).toHaveCount(0);
+  }
+
+  // A reload, straight after catching up or never having caught up, opens
+  // the newer revision with no conflict.
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect(page.locator('.la-strip-row')).toHaveCount(1);
+  await expect(status).toHaveText('Saved online');
+  await expect(page.getByTestId('project-name-edit')).toHaveText(draft.name);
+  await expect(page.getByRole('button', { name: 'Review', exact: true })).toHaveCount(0);
+  expect(stored().revision).toBe(2);
+});
+
+test('a browser with its own unsaved edits still gets a conflict when another browser saved first', async ({ page, browser, baseURL }) => {
+  const fixture = new LibraryFixture('worker');
+  const draft = portable('Shared wall');
+  await fixture.install(page);
+  await page.addInitScript(project => {
+    if (!localStorage.getItem('lw_test_seeded')) {
+      localStorage.setItem('lw_autosave_v3', JSON.stringify(project));
+      localStorage.setItem('lw_test_seeded', '1');
+    }
+  }, draft);
+  await page.goto('/#screen=layout', { waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: 'Save project', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Save project' }).getByRole('button', { name: 'Save online' }).click();
+  await expect(page.getByTestId('project-online-status')).toHaveText('Saved online');
+  const stored = () => [...fixture.projects.values()][0];
+
+  // An edit here that cannot reach the library yet.
+  await page.context().setOffline(true);
+  await page.getByTestId('layout-primitive-picker').getByRole('button', { name: 'Create line' }).click();
+  await expect(page.getByTestId('project-online-status')).toContainText('Waiting to save online');
+
+  const secondComputer = await browser.newContext({ baseURL });
+  try {
+    const second = await secondComputer.newPage();
+    await fixture.install(second);
+    await second.goto('/#screen=layout', { waitUntil: 'domcontentloaded' });
+    await second.getByRole('button', { name: 'Projects', exact: true }).click();
+    const dialog = second.getByRole('dialog', { name: 'Projects' });
+    await dialog.getByRole('button', { name: 'Online library', exact: true }).click();
+    await dialog.getByRole('button', { name: `Open ${draft.name}` }).click();
+    await second.getByTestId('project-name-edit').click();
+    await second.keyboard.press('ControlOrMeta+a');
+    await second.keyboard.type('Shared wall, west');
+    await second.keyboard.press('Enter');
+    await expect.poll(() => stored().revision).toBe(2);
+  } finally {
+    await secondComputer.close();
+  }
+
+  await page.context().setOffline(false);
+  await expect(page.getByTestId('project-online-status')).toHaveText('Online conflict');
+  expect(stored().document.name).toBe('Shared wall, west');
+  await expect(page.locator('.la-strip-row')).toHaveCount(1);
 });

@@ -24,6 +24,8 @@ import {
 import { useProject } from './ProjectContext.jsx';
 
 const ACTIVE_REMOTE_KEY = 'lw_cloud_active_project_v1';
+const RETURN_REFRESH_MS = 15000;
+const SYNCED_DIGEST_LIMIT = 4;
 const BROWSER_CLAIMS_KEY = 'lw_cloud_claimed_browser_projects_v1';
 const WORKSPACE_ASSET_HEADS_KEY = 'lw_cloud_workspace_asset_heads_v1';
 const CLOUD_SAVE_DEBOUNCE_MS = 900;
@@ -53,21 +55,40 @@ function readActiveRemoteAssociation() {
         return {
           id: value.id,
           revision: Number.isInteger(value.revision) && value.revision >= 1 ? value.revision : null,
+          syncedDigests: Array.isArray(value.syncedDigests)
+            ? value.syncedDigests.filter(item => typeof item === 'string').slice(-SYNCED_DIGEST_LIMIT)
+            : [],
         };
       }
     } catch {
       // Migrate the original ID-only association below.
     }
-    return { id: String(raw), revision: null };
+    return { id: String(raw), revision: null, syncedDigests: [] };
   } catch {
     return null;
   }
 }
 
-function writeActiveRemoteAssociation(project) {
+// The digests are of documents this browser saw saved online for this
+// project, newest last. A later start can then tell "this browser has edits
+// the library never saw" (a real conflict) from "another browser saved after
+// this one" (open the newer revision). A few are kept, because the recovery
+// copy is written half a second after the screen changes and a reload can
+// land in between.
+function writeActiveRemoteAssociation(project, syncedDocument = project?.document) {
   try {
     if (project?.id && Number.isInteger(project.revision)) {
-      localStorage.setItem(ACTIVE_REMOTE_KEY, JSON.stringify({ id: project.id, revision: project.revision }));
+      const previous = readActiveRemoteAssociation();
+      const known = previous?.id === project.id ? previous.syncedDigests : [];
+      const digest = syncedDocument ? documentDigest(syncedDocument) : null;
+      const syncedDigests = digest
+        ? [...known.filter(item => item !== digest), digest].slice(-SYNCED_DIGEST_LIMIT)
+        : known;
+      localStorage.setItem(ACTIVE_REMOTE_KEY, JSON.stringify({
+        id: project.id,
+        revision: project.revision,
+        ...(syncedDigests.length ? { syncedDigests } : {}),
+      }));
     }
     else localStorage.removeItem(ACTIVE_REMOTE_KEY);
   } catch {
@@ -110,6 +131,22 @@ function canonicalJson(value) {
     return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${canonicalJson(value[key])}`).join(',')}}`;
   }
   return JSON.stringify(value);
+}
+
+// Not a security hash: a 53-bit fingerprint that says whether two documents
+// are the same, cheap enough to keep in localStorage.
+function documentDigest(document) {
+  const text = canonicalJson(document);
+  let h1 = 0xdeadbeef;
+  let h2 = 0x41c6ce57;
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index);
+    h1 = Math.imul(h1 ^ code, 2654435761);
+    h2 = Math.imul(h2 ^ code, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return `${text.length.toString(36)}-${(4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36)}`;
 }
 
 function workspaceAssetValue(snapshot, kind) {
@@ -384,6 +421,9 @@ export function CloudLibraryProvider({ children, client: suppliedClient }) {
   const onlineRef = useRef(online);
   const pendingSaveOperationRef = useRef(null);
   const performSaveRef = useRef(null);
+  const associateOpenedProjectRef = useRef(null);
+  const followRemoteRevisionRef = useRef(null);
+  const followingRemoteRef = useRef(false);
   const activeRemoteEpochRef = useRef(0);
   const workspaceAssetHeadsRef = useRef(readWorkspaceAssetHeads());
   const workspaceAssetConflictsRef = useRef(new Map());
@@ -457,7 +497,7 @@ export function CloudLibraryProvider({ children, client: suppliedClient }) {
     }
   }, []);
 
-  const setActiveRemote = useCallback((project, acknowledgedMarker = null) => {
+  const setActiveRemote = useCallback((project, acknowledgedMarker = null, syncedDocument = project?.document) => {
     const pending = pendingSaveOperationRef.current;
     const pendingWasSuperseded = Boolean(pending && project
       && pending.remoteId === project.id
@@ -470,7 +510,7 @@ export function CloudLibraryProvider({ children, client: suppliedClient }) {
     activeRemoteEpochRef.current += 1;
     activeRemoteRef.current = project;
     setActiveRemoteProject(project);
-    writeActiveRemoteAssociation(project);
+    writeActiveRemoteAssociation(project, syncedDocument);
     acknowledgedMarkerRef.current = acknowledgedMarker;
     if (pendingWasSuperseded) resumeAfterSupersededSave(acknowledgedMarker);
   }, [resumeAfterSupersededSave]);
@@ -857,6 +897,13 @@ export function CloudLibraryProvider({ children, client: suppliedClient }) {
       if (associated.revision === activeRemoteRef.current?.revision) {
         activeRemoteRef.current = associated;
         setActiveRemoteProject(associated);
+      } else if (!conflictRef.current && associated.revision > (activeRemoteRef.current?.revision || 0)
+        && !pendingSaveOperationRef.current && !inFlightRef.current && !queuedRef.current
+        && acknowledgedMarkerRef.current
+        && markerKey(acknowledgedMarkerRef.current) === markerKey(projectMarker(lifecycleRef.current))) {
+        // This tab has nothing unsaved: take the newer revision another
+        // browser saved, rather than calling it a conflict.
+        void followRemoteRevisionRef.current?.(associated);
       } else if (!conflictRef.current) {
         const nextConflict = {
           remoteId: associated.id,
@@ -972,11 +1019,20 @@ export function CloudLibraryProvider({ children, client: suppliedClient }) {
           const matchesRememberedRevision = rememberedAssociation.revision === null
             ? matchesRecoveryCopy
             : rememberedAssociation.revision === remote.revision;
-          if (matchesRecoveryCopy && matchesRememberedRevision) {
+          const unchangedSinceSync = !matchesRecoveryCopy
+            && rememberedAssociation.syncedDigests.includes(documentDigest(documentRef.current));
+          // Identical documents cannot conflict, whatever revision this
+          // browser last recorded.
+          if (matchesRecoveryCopy) {
             setCurrentConflict(null);
             setActiveRemote(remote, marker);
             markProjectPersisted('cloud', marker);
             setSyncStatus('saved');
+          } else if (unchangedSinceSync) {
+            // Another browser saved after this one and this browser changed
+            // nothing since: open the newer revision instead of a conflict.
+            await associateOpenedProjectRef.current?.(remote, { force: true });
+            if (!authEpochIsCurrent(authEpoch)) return { ok: false, reason: 'stale-session' };
           } else {
             const nextConflict = {
               remoteId: remote.id,
@@ -1034,6 +1090,25 @@ export function CloudLibraryProvider({ children, client: suppliedClient }) {
       if (authEpochIsCurrent(authEpoch)) setRestoringOnlineProject(false);
     }
   }, [authEpochIsCurrent, beginAuthTransition, client, handleLibraryError, loadWorkspaceAssets, markProjectPersisted, refreshProjects, setActiveRemote, setCurrentConflict, suppliedClient]);
+
+  // Coming back to this tab: ask once whether another browser saved the open
+  // project meanwhile, so the screen never says "Saved online" about an old
+  // revision. At most one list request per RETURN_REFRESH_MS.
+  useEffect(() => {
+    if (session.status !== 'authenticated' || !activeRemoteProject) return undefined;
+    let last = 0;
+    const onReturn = () => {
+      if (document.visibilityState === 'hidden' || Date.now() - last < RETURN_REFRESH_MS) return;
+      last = Date.now();
+      void refreshProjects().catch(() => {});
+    };
+    window.addEventListener('focus', onReturn);
+    document.addEventListener('visibilitychange', onReturn);
+    return () => {
+      window.removeEventListener('focus', onReturn);
+      document.removeEventListener('visibilitychange', onReturn);
+    };
+  }, [activeRemoteProject?.id, refreshProjects, session.status]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -1151,7 +1226,7 @@ export function CloudLibraryProvider({ children, client: suppliedClient }) {
       clearPendingOperation();
       activeRemoteRef.current = acknowledged;
       setActiveRemoteProject(acknowledged);
-      writeActiveRemoteAssociation(acknowledged);
+      writeActiveRemoteAssociation(acknowledged, operation.document);
       acknowledgedMarkerRef.current = operation.marker;
       setProjectsByState(current => ({
         active: current.active.map(item => item.id === acknowledged.id ? acknowledged : item),
@@ -1286,6 +1361,42 @@ export function CloudLibraryProvider({ children, client: suppliedClient }) {
     setSyncStatus('saved');
     return { ok: true, project: remote };
   }, [authenticatedSessionIsCurrent, captureAuthenticatedSession, markProjectPersisted, replaceProject, setActiveRemote, setCurrentConflict]);
+  associateOpenedProjectRef.current = associateOpenedProject;
+
+  // A newer revision of the open project, saved elsewhere, while this tab has
+  // nothing unsaved. Re-checked after the read: an edit made meanwhile turns
+  // it back into an ordinary conflict.
+  const followRemoteRevision = useCallback(async metadata => {
+    const authToken = captureAuthenticatedSession();
+    if (!authToken || followingRemoteRef.current) return;
+    followingRemoteRef.current = true;
+    const capturedMarker = projectMarker(lifecycleRef.current);
+    try {
+      const remote = await client.readProject(metadata.id);
+      if (!authenticatedSessionIsCurrent(authToken) || activeRemoteRef.current?.id !== remote.id) return;
+      if (remote.revision <= (activeRemoteRef.current?.revision || 0)) return;
+      if (conflictRef.current || pendingSaveOperationRef.current || inFlightRef.current
+        || markerKey(projectMarker(lifecycleRef.current)) !== markerKey(capturedMarker)) {
+        if (!conflictRef.current) {
+          setCurrentConflict({
+            remoteId: remote.id,
+            remoteRevision: remote.revision,
+            remoteDocument: structuredClone(remote.document),
+            localDocument: structuredClone(documentRef.current),
+            reason: 'remote-revision-changed',
+          });
+          setSyncStatus('conflict');
+        }
+        return;
+      }
+      await associateOpenedProject(remote, { force: true });
+    } catch (error) {
+      if (authenticatedSessionIsCurrent(authToken)) handleLibraryError(error);
+    } finally {
+      followingRemoteRef.current = false;
+    }
+  }, [associateOpenedProject, authenticatedSessionIsCurrent, captureAuthenticatedSession, client, handleLibraryError, setCurrentConflict]);
+  followRemoteRevisionRef.current = followRemoteRevision;
 
   const createProject = useCallback(async (title) => {
     const authToken = captureAuthenticatedSession();
@@ -1314,7 +1425,7 @@ export function CloudLibraryProvider({ children, client: suppliedClient }) {
         return { ok: true, project: created, associated: false };
       }
       setCurrentConflict(null);
-      setActiveRemote(created, capturedMarker);
+      setActiveRemote(created, capturedMarker, document);
       markProjectPersisted('cloud', capturedMarker);
       const currentMarker = projectMarker(lifecycleRef.current);
       if (markerKey(currentMarker) === markerKey(capturedMarker)) setSyncStatus('saved');
@@ -1506,7 +1617,7 @@ export function CloudLibraryProvider({ children, client: suppliedClient }) {
         && activeRemoteRef.current?.id === project.id
         && activeRemoteRef.current?.revision === opened.revision
         && lifecycleRef.current.generation === capturedMarker.generation) {
-        setActiveRemote(updated, capturedMarker);
+        setActiveRemote(updated, capturedMarker, { ...opened.document, name: cleanTitle });
         markProjectPersisted('cloud', capturedMarker);
         const currentMarker = projectMarker(lifecycleRef.current);
         if (markerKey(currentMarker) === markerKey(capturedMarker)) setSyncStatus('saved');

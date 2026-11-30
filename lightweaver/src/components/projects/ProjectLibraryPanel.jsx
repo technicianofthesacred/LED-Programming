@@ -276,7 +276,7 @@ export function ProjectLibraryPanel({ googleOutcome, methods, methodsError, retr
                   <span>{formatTime(project.updatedAt)} · revision {project.revision}</span>
                 </div>
                 <button type="button" className="btn cloud-project-open" aria-label={`Open ${project.title}`}
-                    disabled={busy.startsWith('open-')} onClick={() => openProject(project)}>
+                    disabled={busy === `open-${project.id}`} onClick={() => openProject(project)}>
                   {busy === `open-${project.id}` ? 'Opening…' : 'Open'}
                 </button>
                 <div className="cloud-project-actions">

@@ -170,6 +170,14 @@ export function validateProjectTitle(value) {
   return title;
 }
 
+// A restored revision brings its own project name back, and every other save
+// keeps the library title equal to that name, so a restore follows it too.
+// A name that would not pass as a title keeps the current one.
+export function restoredProjectTitle(document, currentTitle) {
+  const name = typeof document?.name === 'string' ? document.name.trim() : '';
+  return name && name.length <= 160 ? name : currentTitle;
+}
+
 export function validateBaseRevision(value) {
   if (!Number.isInteger(value) || value < 0) fail('invalid_request', 'A non-negative baseRevision is required.');
   return value;

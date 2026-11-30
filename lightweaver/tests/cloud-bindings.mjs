@@ -893,6 +893,8 @@ test('D1/R2 store implements assets, duplicate, restore, backup/import, deletion
     id: original.id, revision: 1, baseRevision: 1, actor, idempotencyKey: 'restore-head',
   });
   assert.equal(restored.revision, 2);
+  // A restore brings back that revision's name, and the library title follows.
+  assert.equal(restored.title, 'Cloud Project');
 
   const firstAsset = await store.writeAsset({
     kind: 'custom-patterns', value: { patterns: [{ id: 'wave' }] }, baseRevision: 0,
