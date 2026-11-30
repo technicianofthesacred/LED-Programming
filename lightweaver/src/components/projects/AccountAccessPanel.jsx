@@ -269,9 +269,18 @@ export function AccountAccessPanel({ googleOutcome, methods, methodsError, retry
   return (
     <>
       <div className="cloud-account-session">
-        <div className="cloud-identity"><strong>{library.session.displayName}</strong><span>@{library.session.username}</span><span>{roleLabel}</span></div>
-        {methods?.enabled === false && <button type="button" className="btn ghost-sm" onClick={() => setChangingPassword(true)}>Change password</button>}
-        <button type="button" className="btn ghost-sm" onClick={library.logout}>Sign out</button>
+        <div className="cloud-identity">
+          <strong title={library.session.displayName}>{library.session.displayName}</strong>
+          {library.session.username && <span title={library.session.username}>@{library.session.username}</span>}
+          {library.session.email && library.session.email !== library.session.displayName && (
+            <span title={library.session.email}>{library.session.email}</span>
+          )}
+          <span>{roleLabel}</span>
+        </div>
+        <div className="cloud-account-session-actions">
+          {methods?.enabled === false && <button type="button" className="btn ghost-sm" onClick={() => setChangingPassword(true)}>Change password</button>}
+          <button type="button" className="btn ghost-sm" onClick={library.logout}>Sign out</button>
+        </div>
       </div>
       {methods?.enabled === false && changingPassword && <PasswordChange key={`personal:${sessionBoundary}`} library={library} onCancel={() => setChangingPassword(false)} onDone={() => setChangingPassword(false)} />}
       {nativeOwner && methods && <OwnerAccounts key={sessionBoundary} library={library} passwordless={methods.enabled} />}

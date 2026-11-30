@@ -1323,3 +1323,8 @@ button.sb-firmware:hover { background: var(--bg-elev-2); color: var(--text-hi); 
 @media (prefers-reduced-motion: reduce) {
   .prod-progress span { transition: none; }
 }
+
+.crumb .proj-online-status { flex: none; color: var(--text-mid); }
+.crumb .proj-online-status[data-state="saved"] { color: var(--ok); }
+.crumb .proj-online-status[data-state="conflict"],
+.crumb .proj-online-status[data-state="error"] { color: var(--danger); }

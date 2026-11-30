@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useProject } from '../../state/ProjectContext.jsx';
 import {
   beginStudioGoogleSignIn, requestStudioEmailCode, verifyStudioEmailCode,
@@ -13,6 +13,8 @@ export function PasswordlessSignIn({ methods, googleOutcome, onSignedIn, savePro
   const [notice, setNotice] = useState(googleOutcome === 'error'
     ? 'Google sign-in didn’t complete. Try again or use an email code.' : '');
   const codeField = useRef(null);
+  const emailField = useRef(null);
+  const baseId = useId();
 
   useEffect(() => {
     if (recipient) codeField.current?.focus();
@@ -32,7 +34,6 @@ export function PasswordlessSignIn({ methods, googleOutcome, onSignedIn, savePro
       if (result.ok) {
         setRecipient(address);
         setCode('');
-        codeField.current?.focus();
       } else {
         setNotice(result.reason === 'rate-limited'
           ? 'Wait a moment before requesting another code.'
@@ -70,22 +71,26 @@ export function PasswordlessSignIn({ methods, googleOutcome, onSignedIn, savePro
     setRecipient('');
     setCode('');
     setNotice('');
+    requestAnimationFrame(() => emailField.current?.focus());
   }
 
   return (
-    <section className="cloud-library-guidance studio-sign-in" aria-labelledby="studio-sign-in-title">
-      <strong id="studio-sign-in-title">Sign in</strong>
+    <section className="cloud-library-guidance studio-sign-in" aria-labelledby={`${baseId}-title`}>
+      <strong id={`${baseId}-title`}>Sign in</strong>
       {methods.google && !recipient && (
         <button type="button" className="btn" disabled={busy} onClick={startGoogle}>Continue with Google</button>
+      )}
+      {methods.google && methods.email && !recipient && (
+        <span className="studio-sign-in-alternative">Or sign in by email</span>
       )}
       {methods.email && (
         <form onSubmit={submit}>
           {recipient ? (
             <>
-              <p role="status">If <strong>{recipient}</strong> has access, a code will arrive by email.</p>
-              <label htmlFor="studio-sign-in-code">Sign-in code</label>
+              <p role="status">If <b>{recipient}</b> has access, a code will arrive by email.</p>
+              <label htmlFor={`${baseId}-code`}>Sign-in code</label>
               <div className="studio-sign-in-row">
-                <input id="studio-sign-in-code" ref={codeField} className="pm-input" inputMode="numeric"
+                <input id={`${baseId}-code`} ref={codeField} className="pm-input" inputMode="numeric"
                   autoComplete="one-time-code" required pattern="[0-9]{6}" maxLength={6} disabled={busy}
                   value={code} onChange={event => setCode(event.target.value)} />
                 <button type="submit" className="btn primary" disabled={busy}>Verify code</button>
@@ -97,9 +102,9 @@ export function PasswordlessSignIn({ methods, googleOutcome, onSignedIn, savePro
             </>
           ) : (
             <>
-              <label htmlFor="studio-sign-in-email">Email address</label>
+              <label htmlFor={`${baseId}-email`}>Email address</label>
               <div className="studio-sign-in-row">
-                <input id="studio-sign-in-email" className="pm-input" type="email" autoComplete="email"
+                <input id={`${baseId}-email`} ref={emailField} className="pm-input" type="email" autoComplete="email"
                   required maxLength={254} disabled={busy} value={email} onChange={event => setEmail(event.target.value)} />
                 <button type="submit" className="btn primary" disabled={busy}>Email me a code</button>
               </div>

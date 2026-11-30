@@ -4,6 +4,7 @@ import {
   validateBaseRevision,
   validateMasterBackup,
   validatePortableProject,
+  restoredProjectTitle,
   validateProjectTitle,
   validateWorkspaceAsset,
 } from './validation.js';
@@ -362,6 +363,7 @@ export function createMemoryLibraryStore(seed = {}) {
       archived: record.archived,
     });
     record.revisions.push(next);
+    record.title = restoredProjectTitle(source.document, record.title);
     record.revision = next.revision;
     record.hash = next.hash;
     record.bytes = next.bytes;
