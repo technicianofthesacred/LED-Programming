@@ -5,7 +5,7 @@ import { GLOW_MODES, svgPt, sampleStripPixels } from '../lib/layoutGeometry.js';
 import { createPrimitiveStripDefinition } from '../lib/layoutPrimitives.js';
 import { scaleStripGeometry } from '../lib/stripScale.js';
 import { LayoutCanvas } from './layout/canvas/LayoutCanvas.jsx';
-import { LayoutSectionBoard } from './layout/board/LayoutSectionBoard.jsx';
+import { LayersPanel } from './layout/layers/LayersPanel.jsx';
 import { WireHoverDescription } from './layout/shared/WireHoverDescription.jsx';
 import { DrawModePanel } from './layout/modes/DrawModePanel.jsx';
 import { WirePlanTools } from './layout/modes/WirePlanTools.jsx';
@@ -118,8 +118,21 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
     }, 600);
     return () => clearTimeout(timer);
   }, [handoffSave, state]);
-  // The inspector owns the pin and wire-order handlers; the Sections board calls them through this.
+  // The inspector owns the pin, count, flip and split handlers; the Layers panel calls them through this.
   const wiringActionsRef = useRef(null);
+  // The side column reads two ways: Layers (strips in folders, per grouping)
+  // and Details (the full inspector). A piece with several strips opens on Layers.
+  const [sideTab, setSideTabState] = useState(() => {
+    try {
+      const kept = window.sessionStorage.getItem('lw_layout_side_tab');
+      if (kept === 'layers' || kept === 'details') return kept;
+    } catch { /* No storage. */ }
+    return 'auto';
+  });
+  const setSideTab = next => {
+    setSideTabState(next);
+    try { window.sessionStorage.setItem('lw_layout_side_tab', next); } catch { /* Optional. */ }
+  };
   const [shapesOpen, setShapesOpen] = useState(false);
   const [previewToolsOpen, setPreviewToolsOpen] = useState(false);
   const previewTrigger = useRef(null);
@@ -431,10 +444,14 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
   }, [starterGhostVisible, starterPreview, viewBox, state.density, state.pxPerMm]);
 
   const starterStripsSuppressed = state.starterLayoutActive && mode === 'draw';
+  // Anything that needs the inspector's own controls shows Details while it lasts.
+  const layersAvailable = !installerSetup && !state.starterLayoutActive && strips.length > 0;
+  const detailsNeeded = shapesOpen || drawMode || Boolean(state.pendingDraw) || Boolean(firstLedPicker)
+    || Boolean(kaleidoscopeEditor) || pathSel.length > 0 || Boolean(selLayer && !existingStrip);
+  // Until the owner picks a tab, a piece with several strips shows Layers.
+  const wantsLayers = sideTab === 'layers' || (sideTab === 'auto' && strips.length > 1);
+  const showLayers = layersAvailable && wantsLayers && !detailsNeeded;
   const canvasStrips = starterStripsSuppressed ? [] : strips;
-  // The organising board belongs to a piece that has sections to organise;
-  // the installer's guided setup keeps its own single-purpose screen.
-  const showSectionBoard = !installerSetup && !starterStripsSuppressed && strips.length > 1;
   const canvasProps = {
     refs: { svgRef, artworkRef, vpRef, spaceRef, stripDragSuppressClickRef },
     strips: canvasStrips, layers, hidden, gpioColors: state.gpioColors,
@@ -495,7 +512,7 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
 
   return (
     <div className="screen">
-      <div className={`la mode-${mode}${showSectionBoard ? ' has-section-board' : ''}${installerSetup ? ' installer-setup' : ''}${inspectorCollapsed ? ' inspector-collapsed' : ''}${specsOpen ? ' specs-open' : ''}`}>
+      <div className={`la mode-${mode}${installerSetup ? ' installer-setup' : ''}${inspectorCollapsed ? ' inspector-collapsed' : ''}${specsOpen ? ' specs-open' : ''}`}>
 
         <input ref={fileRef} type="file" accept=".svg" hidden onChange={handleFile}/>
 
@@ -630,8 +647,6 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
         {/* ── Canvas (SVG stage + overlays) ─────────────────────────── */}
         <LayoutCanvas {...canvasProps}/>
 
-        {showSectionBoard && <LayoutSectionBoard state={state} wiringActionsRef={wiringActionsRef}/>}
-
       {/* ── Right panel (mockup .side) ─────────────────────────────── */}
       <aside className={`side${inspectorCollapsed ? ' is-collapsed' : ''}`}>
         <WireHoverDescription className={`la-mode-nav${installerSetup ? ' la-installer-nav' : ''}`}>
@@ -653,6 +668,13 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
               : <><span aria-hidden="true"/><strong>Inspector</strong></>}
           </button>
           <div className="la-install-actions">
+            {/* Layers or Details, in the row that was already here: no extra height. */}
+            {layersAvailable && <div className="la-side-tabs" role="tablist" aria-label="Inspector view">
+              <button type="button" role="tab" aria-selected={showLayers && !specsOpen} data-testid="layout-tab-layers"
+                      onClick={() => { setShapesOpen(false); setSpecsOpen(false); setSideTab('layers'); }}>Layers</button>
+              <button type="button" role="tab" aria-selected={!showLayers && !specsOpen} data-testid="layout-tab-details"
+                      onClick={() => { setSpecsOpen(false); setSideTab('details'); }}>Details</button>
+            </div>}
             <button
               ref={specsButtonRef}
               type="button"
@@ -711,7 +733,8 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
           )}
         </WireHoverDescription>
         <div className="la-mode-content is-draw" id="layout-inspector-content">
-          <div className={`la-inspector-main${shapesOpen && !state.starterLayoutActive ? ' is-choosing-shape' : ''}`} hidden={specsOpen}>
+          {showLayers && !specsOpen && <LayersPanel state={state} actionsRef={wiringActionsRef}/>}
+          <div className={`la-inspector-main${shapesOpen && !state.starterLayoutActive ? ' is-choosing-shape' : ''}`} hidden={specsOpen || showLayers}>
             <DrawModePanel state={state}
                          installerSetup={installerSetup}
                          addChooserOpen={shapesOpen}

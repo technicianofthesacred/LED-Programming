@@ -1009,6 +1009,28 @@ export function DrawModePanel({
   // disagree about what is allowed.
   if (wiringActionsRef) wiringActionsRef.current = {
     assignStripGpio, moveStripsInGpioOrder, gpioChoicesForStrip, outputForStrip, pinPlace,
+    // Per-strip edits for the Layers panel: the same handlers the strip's own
+    // settings use, so a count, flip or split there obeys every existing rule.
+    setCount: (stripId, count) => {
+      if (connectedFamilyForStrip(sectionFamilies, stripId)) {
+        const result = correctConnectedSectionCount(stripId, count);
+        setConnectedError(result.ok ? '' : result.error);
+        return result.ok ? '' : result.error;
+      }
+      setStripLedCount(stripId, count);
+      return '';
+    },
+    flipInfo: stripId => {
+      const run = stripRuns.get(stripId);
+      if (!run) return { flipped: false, reason: 'Not on an output yet' };
+      const reason = splitStripIds.has(stripId) ? 'Split across runs: set direction per run in Specs'
+        : run.directionPolicy === 'fixed' ? 'This run has a fixed direction' : '';
+      return { flipped: run.physicalDirection === 'source-reverse', reason };
+    },
+    flip: stripId => { const run = stripRuns.get(stripId); if (run) toggleRunDirection(run); },
+    split: stripId => state.splitStripInTwo?.(stripId) ?? null,
+    splitReason: stripId => wiring.locked ? 'Wiring is verified. Unlock it in Specs first'
+      : (stripById.get(stripId)?.pixelCount || 0) < 2 ? 'Needs at least 2 LEDs' : '',
   };
   const newStripChoices = choicesForOutputs(addGpio, wiring.outputs.length < wiringCard.maxOutputs);
   const newStripPin = (newStripChoices.find(choice => choice.pin === addGpio && !choice.reason)
