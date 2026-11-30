@@ -114,7 +114,7 @@ export function LayoutCanvas({
   starterGhost = null,
   viewBox, computedViewBox, vbScale, svgText, artworkHTML, totalLeds,
   selection,
-  lightPreview,
+  lightPreview, liveFrameRef = null,
   wire,
   draw,
   interaction,
@@ -145,7 +145,7 @@ export function LayoutCanvas({
   const {
     effectiveShowLight: lightShown, effectiveGlowMode, glowStdDev, directedGlow,
     showHeat, showLeds: ledsShown, layoutPatternFrame: patternFrame, layoutPreviewError, retryLayoutPreview, stripSamples, stripArrows,
-    patternDrop = null, patternLanded = null,
+    patternDrop = null, patternLanded = null, wiringMarker = null,
   } = lightPreview;
   // A pattern that just landed shows for LANDED_RUN_MS, then its token is spent.
   const [spentLandToken, setSpentLandToken] = useState(null);
@@ -178,6 +178,8 @@ export function LayoutCanvas({
   const effectiveShowLight = litActive || lightShown;
   const showLeds = litActive || ledsShown;
   const layoutPatternFrame = placedFrame || designerFrame || patternFrame;
+  // The Arrange "On the lights" stream reads this very frame, so the strip shows what the artwork shows.
+  if (liveFrameRef) liveFrameRef.current = layoutPatternFrame;
   const {
     wireOverlayMode, visibleWirePathCanvasSegments, wireRouteJumps, wireCutMarkers,
     svgWireGeometry, svgWireSource, svgWireMessage, activateSvgWirePort, cancelSvgWire,
@@ -662,9 +664,9 @@ export function LayoutCanvas({
                   return (
                     <circle key={`${s.id}-${i}`}
                             cx={pt.x} cy={pt.y}
-                            r={vbScale * 17}
+                            r={vbScale * 21}
                             fill={lightColor}
-                            opacity={0.13}/>
+                            opacity={0.26}/>
                   );
                 }))}
               </g>
@@ -1003,6 +1005,7 @@ export function LayoutCanvas({
             {ledStyle && showLedDots && strips.filter(s => !hidden[s.id]).map(s => (
               <LedStyleStrip key={s.id + '-style'} style={ledStyle} pixels={s.pixels} scale={annotationScale}
                              tint={restingColor(s.id, 0)} selected={selectedStripIdSet.has(s.id)}
+                             stripId={s.id} marker={wiringMarker?.get(s.id) || null}
                              colours={s.pixels.map((_, i) => {
                                if (!effectiveShowLight) return null;
                                const css = ledCssColor(layoutPatternFrame.get(s.id)?.leds?.[i], '');
