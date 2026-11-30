@@ -327,7 +327,7 @@
 
 /* The last thing in a row: a swatch of the pattern playing there. Full
    strength on the row that owns the pattern, quieter where it is inherited. */
-.lyr-fx { flex: none; width: 14px; height: 14px; margin-left: 3px; border: 1px solid var(--border-soft); border-radius: 2px; opacity: 0.5; }
+.lyr-fx { flex: none; width: 22px; height: 22px; margin-left: 5px; border: 1px solid var(--border-soft); border-radius: 2px; opacity: 0.5; }
 .lyr-fx.is-own { opacity: 1; border-color: var(--text-lo); }
 .lyr-fx.is-empty { opacity: 1; border-style: dashed; }
 
