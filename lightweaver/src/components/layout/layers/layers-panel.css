@@ -630,6 +630,11 @@
 /* The neutral kind: a plain line, not a warning. It may wrap to two lines. */
 .lyr-wire-notice.is-quiet { height: auto; min-height: 22px; padding-top: 3px; padding-bottom: 3px; color: var(--text-mid); font-size: 12px; }
 .lyr-wire-notice.is-quiet .lyr-name { white-space: normal; line-height: 1.35; }
+/* Place with the lights: the bar may wrap its buttons under the sentence. */
+.lyr-wire-notice.is-guide-bar { flex-wrap: wrap; }
+.lyr-wire-guide-btns { display: inline-flex; flex-wrap: wrap; gap: 4px; flex: none; }
+.lyr-guide-quiet { color: var(--text-lo, var(--text-mid)); }
+.lyr-wire-row.is-guide { background: var(--bg-sel); box-shadow: inset 2px 0 0 var(--accent-hi); }
 
 /* A strip a card rebuilt that is not on the artwork yet: a small dashed ring before its name. */
 .lyr-unplaced-dot { flex: none; box-sizing: border-box; width: 8px; height: 8px; margin-right: 5px; border: 1px dashed var(--text-lo); border-radius: 50%; background: transparent; }
@@ -718,3 +723,8 @@
 .sel-len { white-space: nowrap; flex: none; width: auto; }
 
 .lyr-unplaced-dot.is-check { border-style: solid; border-color: var(--warn); }
+
+/* The note about unplaced strips keeps its sentence on full lines: the buttons go under it. */
+.lyr-wire-notice.is-quiet { flex-wrap: wrap; }
+.lyr-wire-notice.is-quiet .lyr-name { flex: 1 1 100%; }
+.lyr-wire-notice.is-quiet .btn { margin: 2px 4px 2px 0; }

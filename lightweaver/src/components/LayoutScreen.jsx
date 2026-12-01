@@ -12,7 +12,6 @@ import { arrangeTints, wiringTints } from './layout/layers/layerTints.js';
 import { wiringMarkerColours } from '../lib/wiringMarker.js';
 import { WireHoverDescription } from './layout/shared/WireHoverDescription.jsx';
 import { DrawModePanel } from './layout/modes/DrawModePanel.jsx';
-import { isCardPlaceholderStrip } from '../lib/cardPlaceholderStrip.js';
 import { SIDE_TAB_STORAGE_KEY, advancedBackLabel, canLeaveDetailsFlow, detailsFlowName, initialSideTab, legacyInspectorDefault, selectionInLayersPanel, shouldRememberSideTab } from '../lib/layoutSideTab.js';
 import { WirePlanTools } from './layout/modes/WirePlanTools.jsx';
 import { WireBuildSheet } from './layout/wire/WireBuildSheet.jsx';
@@ -173,6 +172,8 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
   const liveFrameRef = useRef(null);
   // Where the Layers panel puts its Live switch: in the toolbar, after the LEDs button.
   const [liveSlot, setLiveSlot] = useState(null);
+  // The strip the guided placement in Wiring is lighting, or null.
+  const [guideStripId, setGuideStripId] = useState(null);
   // The side column reads two ways: the new panel (Wiring or Arrange) and
   // Advanced (the older inspector). Owners open on the new panel every time;
   // Advanced is a visit that is not remembered. The older browser specs still
@@ -600,20 +601,6 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
     state.addAllStrips({ history: false });
     chooseLayersMode('wiring');
   }); // eslint-disable-line react-hooks/exhaustive-deps
-  // Strips that came from the card have no place on the artwork. When artwork
-  // is there and every strip is still such a row, they are traced onto its
-  // lines by size, once for that set of strips (so an Undo is respected). It is
-  // not an undo step of its own after an import, which already made one.
-  const tracedFor = useRef('');
-  useEffect(() => {
-    if (installerSetup || !strips.length || !layers.some(layer => layer.pathData)) return;
-    if (!strips.every(isCardPlaceholderStrip)) return;
-    const key = `${state.projectId || ''}:${strips.map(strip => `${strip.id}/${strip.pixelCount}`).join(',')}:${layers.map(layer => layer.layerId).join(',')}`;
-    if (tracedFor.current === key) return;
-    tracedFor.current = key;
-    const result = state.traceStripsOntoArtwork?.();
-    if (result?.ok) chooseLayersMode('wiring');
-  }); // eslint-disable-line react-hooks/exhaustive-deps
   // Colour on the artwork follows the panel that is showing: layer colours in
   // Arrange, alternating GPIO tones in Wiring. Nothing else shows tints.
   const tintsActive = showLayers && !specsOpen;
@@ -626,8 +613,9 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
   // pixels on the artwork (none picked: every strip), whatever the Light toggle says.
   const wiringMarker = useMemo(() => {
     if (!tintsActive || layersMode !== 'wiring') return null;
+    if (guideStripId && strips.some(strip => strip.id === guideStripId)) return wiringMarkerColours(strips, { selectedIds: new Set([guideStripId]) });
     return wiringMarkerColours(strips, { selectedIds: new Set([...(selectedStripIds || []), selStripId].filter(Boolean)) });
-  }, [tintsActive, layersMode, strips, selectedStripIds, selStripId]);
+  }, [tintsActive, layersMode, strips, selectedStripIds, selStripId, guideStripId]);
   const canvasStrips = starterStripsSuppressed ? [] : strips;
   const canvasProps = {
     liveFrameRef,
@@ -964,7 +952,7 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
         </WireHoverDescription>
         {phone && sideSwitch}
         <div className="la-mode-content is-draw" id="layout-inspector-content">
-          {showLayers && !specsOpen && <LayersPanel state={state} actionsRef={wiringActionsRef} liveFrameRef={liveFrameRef} liveSlot={liveSlot} livePhone={phone}
+          {showLayers && !specsOpen && <LayersPanel state={state} actionsRef={wiringActionsRef} liveFrameRef={liveFrameRef} liveSlot={liveSlot} livePhone={phone} onGuideStrip={setGuideStripId}
                                                  onPatternDrop={setPatternDrop} onPatternLanded={setPatternLanded}
                                                  mode={layersMode} wiringLocked={wiringLocked}
                                                  onLockWiring={() => changeLayersMode('arrange', true)}

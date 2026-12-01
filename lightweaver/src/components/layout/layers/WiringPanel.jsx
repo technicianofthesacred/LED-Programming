@@ -4,6 +4,7 @@ import { schematicStripColor } from '../shared/gpioColors.js';
 import { usePointerDrag } from './usePointerDrag.js';
 import { wiringTints } from './layerTints.js';
 import { hasArtworkPaths, pathEntryForId, unplacedStripIds } from '../../../lib/cardPlaceholderStrip.js';
+import { guideQueue, joinedPathEntry, nextInQueue, previousInQueue, needsPlacing } from '../../../lib/placementGuide.js';
 import { nearestArtworkLine } from './nearestLine.js';
 import { DensitySelect } from './LayerOptions.jsx';
 import { useProject } from '../../../state/ProjectContext.jsx';
@@ -71,6 +72,9 @@ const LIVE_ICON = <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy
 
 // The Live switch lives in the Layout toolbar, beside Light and LEDs. Each panel
 // keeps its own stream state and renders this into the slot LayoutScreen offers.
+// What a pin is called on screen, in one place.
+const pinName = pin => `GPIO ${pin}`;
+
 // Why a stream that was wanted is not reaching the strip, or '' while it is
 // fine. A stream that died after starting ends 'restored' with its error kept.
 export function liveStreamProblem(live) {
@@ -207,10 +211,10 @@ function PinOptions({ pin, strips, actionsRef, locked, onClose, onApplied }) {
   );
 }
 
-export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSplit, onCombine, onOpenOptions, liveSlot = null, livePhone = false }) {
+export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSplit, onCombine, onOpenOptions, onGuideStrip = null, liveSlot = null, livePhone = false }) {
   const {
     strips, layers, gpioColors, hidden, setHidden, selStripId, selectedStripIds, selectStrip, toggleStripSel, renameStrip,
-    placeStripOnPath,
+    placeStripOnPath, pathSel, clearLayoutSelection,
   } = state;
   const panelRef = useRef(null);
   const [renaming, setRenaming] = useState(null); // strip id
@@ -235,9 +239,11 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
   const [liveProblem, setLiveProblem] = useState('');
   const streamOwner = useLiveStreamOwner();
   const markerRef = useRef({ strips, compiledWiring, selected: [] });
+  // Guided placement: { queue, current } while it runs. Its strip is the marker.
+  const [guide, setGuide] = useState(null);
   markerRef.current = {
     strips, compiledWiring,
-    selected: [...new Set([...(selectedStripIds || []), selStripId].filter(Boolean))],
+    selected: guide ? [guide.current] : [...new Set([...(selectedStripIds || []), selStripId].filter(Boolean))],
   };
   const live = useLiveFrameStream({
     running: liveWanted && card.connected && Boolean(compiledWiring?.ok),
@@ -258,6 +264,7 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
   const liveReason = !card.connected
     ? 'Connect the card to see this on the strips.'
     : !compiledWiring?.ok ? 'The wiring is not complete yet, so the lights cannot follow it.' : '';
+  const liveSending = liveWanted && live?.state === 'live' && live?.delivered === true;
 
   // The artwork wears the same alternating tones, so the list and the strips agree.
   const tints = wiringTints(gpioColors);
@@ -270,9 +277,99 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
   const selectedIds = new Set([...(selectedStripIds || []), selStripId].filter(Boolean));
   // Strips a card rebuilt as straight placeholders, not yet on the artwork.
   const notOnArtwork = new Set(unplacedStripIds(strips));
-  const showUnplacedNote = notOnArtwork.size > 0 && hasArtworkPaths(layers);
+  // Strips the guide still covers: unplaced ones and ones a trace placed by guess.
+  const toPlace = new Set(strips.filter(needsPlacing).map(strip => strip.id));
+  const guessed = toPlace.size - notOnArtwork.size;
+  const showUnplacedNote = toPlace.size > 0 && hasArtworkPaths(layers) && !guide;
   const pinCount = groups.length;
   const stripCount = (strips || []).length;
+
+  // ── Place with the lights ────────────────────────────────────────────────
+  // Lights one strip at a time; the owner clicks its line on the artwork. Only
+  // the live marker frames above ever reach the card.
+  const guideLiveRef = useRef(false); // the guide turned Live on, so it turns it off
+  const guideStrip = guide ? (strips || []).find(strip => strip.id === guide.current) : null;
+  const pathSelList = pathSel || [];
+  const pathSelKey = pathSelList.map(entry => `${entry.layerId}/${entry.pathId ?? ''}`).join('|');
+  const [shiftHeld, setShiftHeld] = useState(false);
+  const shiftStartedRef = useRef(false); // the current line selection was begun with Shift
+  const onGuideStripRef = useRef(onGuideStrip);
+  onGuideStripRef.current = onGuideStrip;
+
+  const finishGuide = leftCount => {
+    setGuide(null);
+    showMessage(leftCount === 0
+      ? 'All strips are on the artwork.'
+      : `${leftCount} ${leftCount === 1 ? 'strip is' : 'strips are'} still to place or check.`);
+  };
+  const startGuide = () => {
+    const queue = guideQueue(strips, state.wiring);
+    if (!queue.length) return;
+    clearLayoutSelection?.();
+    shiftStartedRef.current = false;
+    if (!liveWanted && !liveReason) { claimLiveStream('wiring'); setLiveProblem(''); setLiveWanted(true); guideLiveRef.current = true; }
+    setGuide({ queue, current: queue[0] });
+  };
+  // Moves on from the current strip, which is placed or skipped, or ends.
+  const advanceGuide = (placedId = null) => {
+    if (!guide) return;
+    const next = nextInQueue(guide.queue, strips, guide.current);
+    if (next) { setGuide({ ...guide, current: next }); return; }
+    finishGuide([...toPlace].filter(id => id !== placedId).length);
+  };
+  const placeGuideOn = entry => {
+    if (!guide || !entry || !placeStripOnPath) return;
+    const id = guide.current;
+    const result = placeStripOnPath(id, entry);
+    clearLayoutSelection?.();
+    shiftStartedRef.current = false;
+    if (result && result.ok === false) { showMessage(result.error); return; }
+    advanceGuide(id);
+  };
+
+  useEffect(() => {
+    if (!guide) return undefined;
+    const sync = event => setShiftHeld(Boolean(event.shiftKey));
+    const release = () => setShiftHeld(false);
+    window.addEventListener('keydown', sync);
+    window.addEventListener('keyup', sync);
+    window.addEventListener('blur', release);
+    return () => {
+      window.removeEventListener('keydown', sync);
+      window.removeEventListener('keyup', sync);
+      window.removeEventListener('blur', release);
+      setShiftHeld(false);
+    };
+  }, [Boolean(guide)]); // eslint-disable-line react-hooks/exhaustive-deps
+  // One plain click on one line places the strip. A selection begun with Shift,
+  // or one that holds several lines, waits for "Place on these lines".
+  useEffect(() => {
+    if (!guide || !guideStrip) return;
+    if (pathSelList.length === 0) { shiftStartedRef.current = false; return; }
+    if (shiftHeld || pathSelList.length > 1) { shiftStartedRef.current = true; return; }
+    if (shiftStartedRef.current) return;
+    placeGuideOn(pathSelList[0]);
+  }, [pathSelKey, shiftHeld, guide]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The strip is gone (Undo, a delete) or nothing is left to place: the guide ends.
+  useEffect(() => {
+    if (!guide) return;
+    if (!guideStrip) { setGuide(null); return; }
+    if (toPlace.size === 0) finishGuide(0);
+  }); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setGuide(null); }, [projectId]);
+  // Live comes back off if the guide turned it on.
+  const guideOn = Boolean(guide);
+  useEffect(() => {
+    if (!guideOn && guideLiveRef.current) { guideLiveRef.current = false; setLiveWanted(false); }
+  }, [guideOn]);
+  // The canvas draws the marker for the same strip.
+  const guideId = guide?.current ?? null;
+  useEffect(() => { onGuideStripRef.current?.(guideId); }, [guideId]);
+  useEffect(() => () => { onGuideStripRef.current?.(null); }, []);
+  useEffect(() => {
+    if (!guideId) return;
+    panelRef.current?.querySelector(`[data-wire-row="${CSS.escape(guideId)}"]`)?.scrollIntoView?.({ block: 'nearest' });
+  }, [guideId]);
 
   const canMoveTo = (stripId, pin) => (actions.gpioChoicesForStrip?.(stripId) || []).some(choice => choice.pin === pin && !choice.reason);
   const inUse = new Set(groups.map(group => group.output.pin));
@@ -371,7 +468,7 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
     };
     return (
       <div key={strip.id}
-           className={`lyr-row lyr-wire-row${selected ? ' is-selected' : ''}${isHidden ? ' is-hidden' : ''}${lifted ? ' is-lifted' : ''}${locked ? ' is-locked' : ''}${offArtwork ? ' is-unplaced' : ''}`}
+           className={`lyr-row lyr-wire-row${selected ? ' is-selected' : ''}${isHidden ? ' is-hidden' : ''}${lifted ? ' is-lifted' : ''}${locked ? ' is-locked' : ''}${offArtwork ? ' is-unplaced' : ''}${guide?.current === strip.id ? ' is-guide' : ''}`}
            data-testid={`wire-strip-${strip.id}`} data-wire-row={strip.id} data-wire-pin={pin ?? ''} data-drop={rowMark(strip)}
            tabIndex={-1} style={{ '--depth': 1, '--drop-depth': 1 }}
            title={`${strip.name}. Double-click for options, or its name to rename.`}
@@ -399,7 +496,7 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
         </button>
         {pin == null
           ? <span className="lyr-tab is-mix" title="Not on an output yet" aria-hidden="true">-</span>
-          : <span className="lyr-tab" style={{ background: tints.get(strip.id) || schematicStripColor(strip, gpioColors) }} title={`GPIO ${pin}`} aria-hidden="true">{pin}</span>}
+          : <span className="lyr-tab" style={{ background: tints.get(strip.id) || schematicStripColor(strip, gpioColors) }} title={pinName(pin)} aria-hidden="true">{pin}</span>}
         <span className="lyr-indent" aria-hidden="true"/>
         <span className="lyr-wire-n" title="Place along the wire" aria-hidden="true">{order}</span>
         {offArtwork && <span className="lyr-unplaced-dot" data-testid={`wire-unplaced-${strip.id}`} title="Not on the artwork yet" role="img" aria-label="Not on the artwork yet"/>}
@@ -438,7 +535,7 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
                   onClick={() => setHidden(current => { const next = { ...current }; for (const id of ids) next[id] = !allHidden; return next; })}>
             {allHidden ? Icon.eyeOff : Icon.eye}
           </button>
-          <span className="lyr-tab" style={{ background: schematicStripColor(group.strips[0], gpioColors) }} title={`GPIO ${pin}`} aria-hidden="true">{pin}</span>
+          <span className="lyr-tab" style={{ background: schematicStripColor(group.strips[0], gpioColors) }} title={pinName(pin)} aria-hidden="true">{pin}</span>
           <span className="lyr-wire-out" title={`Plugs into pin ${pin}`}>{Icon.output}<span className="lyr-name lyr-layer-name">GPIO {pin}</span></span>
           {sameDensity && densities[0] > 0 && (
             <span className="lyr-wire-dens" data-testid={`wire-pin-density-${pin}`} title="LEDs per meter">{densities[0]}/m</span>
@@ -465,11 +562,50 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
                     onClick={() => { actions.confirmLegacyGpio?.(); refresh(); }}>Looks right</button>
           </div>
         )}
+        {guide && guideStrip && (() => {
+          const position = guide.queue.indexOf(guide.current) + 1;
+          const pin = pinOf.get(guide.current);
+          const lights = guideStrip.pixelCount === 1 ? '1 LED' : `${guideStrip.pixelCount} LEDs`;
+          return (
+            <div className="lyr-row lyr-wire-notice is-quiet is-guide-bar" role="status" data-testid="wire-guide">
+              <span className="lyr-name">
+                Strip {position} of {guide.queue.length}: {pin != null ? `${pinName(pin)}, ` : ''}{lights}.{' '}
+                {guideStrip.traceCheck === true
+                  ? (liveSending ? 'It is lit white with red ends, and drawn where the trace guessed. Click its real line, or say it is right.' : 'It is drawn where the trace guessed. Click its real line, or say it is right.')
+                  : (liveSending ? 'It is lit white with red ends. Click its line on the artwork.' : 'Click its line on the artwork.')}
+                {!card.connected && <span className="lyr-guide-quiet"> Card not connected, so nothing lights up.</span>}
+              </span>
+              <span className="lyr-wire-guide-btns">
+                {pathSelList.length > 1 && (
+                  <button type="button" className="btn primary" data-testid="wire-guide-place-many"
+                          onClick={() => placeGuideOn(joinedPathEntry(pathSelList))}>Place on these {pathSelList.length} lines</button>
+                )}
+                {guideStrip.traceCheck === true && pathSelList.length === 0 && (
+                  <button type="button" className="btn" data-testid="wire-guide-right" title="This strip is already on the right line"
+                          onClick={() => { const id = guide.current; state.confirmStripPlaced?.(id); advanceGuide(id); }}>It is right</button>
+                )}
+                <button type="button" className="btn" data-testid="wire-guide-back" disabled={!previousInQueue(guide.queue, guide.current)}
+                        onClick={() => { clearLayoutSelection?.(); setGuide({ ...guide, current: previousInQueue(guide.queue, guide.current) }); }}>Back</button>
+                <button type="button" className="btn" data-testid="wire-guide-skip"
+                        onClick={() => { clearLayoutSelection?.(); advanceGuide(null); }}>Skip</button>
+                <button type="button" className="btn" data-testid="wire-guide-done"
+                        onClick={() => finishGuide(toPlace.size)}>Done</button>
+              </span>
+            </div>
+          );
+        })()}
         {showUnplacedNote && (
           <div className="lyr-row lyr-wire-notice is-quiet" role="note" data-testid="wire-unplaced-note">
             <span className="lyr-name">
-              {notOnArtwork.size === 1 ? '1 strip is' : `${notOnArtwork.size} strips are`} not on the artwork yet. Drag a line onto a strip, or a strip onto a line.
+              {notOnArtwork.size > 0
+                ? `${notOnArtwork.size === 1 ? '1 strip is' : `${notOnArtwork.size} strips are`} not on the artwork yet. Drag a line onto a strip, or a strip onto a line.`
+                : `${guessed === 1 ? '1 strip was' : `${guessed} strips were`} placed by size, which is a guess. Check ${guessed === 1 ? 'it' : 'them'} with the lights.`}
             </span>
+            {Boolean(placeStripOnPath) && (
+              <button type="button" className="btn primary" data-testid="wire-guide-start"
+                      title="Light one strip at a time on the real piece and click its line on the artwork"
+                      onClick={startGuide}>Place with the lights</button>
+            )}
             <button type="button" className="btn" data-testid="wire-trace" title="Put each strip on an artwork line by size: the most LEDs on the longest line. Wiring does not change."
                     onClick={() => {
                       const result = state.traceStripsOntoArtwork?.();
@@ -538,7 +674,7 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
         </button>
       </div>
       <LiveSwitch slot={liveSlot} phone={livePhone} testId="wire-live" on={liveWanted}
-                  sending={liveWanted && live?.state === 'live' && live?.delivered === true} problem={liveProblem}
+                  sending={liveSending} problem={liveProblem}
                   disabled={Boolean(liveReason) || live?.state === 'stopping'}
                   title={liveReason || (liveWanted ? 'Live is on. Click to stop.' : 'Live: show white with red end pixels on the real strip while you set pixel counts')}
                   onToggle={() => { setLiveProblem(''); if (!liveWanted) claimLiveStream('wiring'); setLiveWanted(!liveWanted); }}/>

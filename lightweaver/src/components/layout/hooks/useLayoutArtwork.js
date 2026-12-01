@@ -269,6 +269,13 @@ export function useLayoutArtwork(ctx, { getLedCount }) {
     return { ok: true };
   };
 
+  // The owner has seen this strip on its line: it is no longer a guess to check.
+  const confirmStripPlaced = stripId => {
+    if (!strips.some(item => item.id === stripId && item.traceCheck)) return;
+    pushLayoutHistory();
+    setStrips(strips.map(item => (item.id === stripId ? { ...item, traceCheck: false } : item)));
+  };
+
   // Put every strip that came from the card onto an artwork line, by size (see
   // traceStripsToLines). One Undo takes the whole trace back. Wiring is untouched.
   const traceStripsOntoArtwork = ({ history = true } = {}) => {
@@ -280,7 +287,7 @@ export function useLayoutArtwork(ctx, { getLedCount }) {
       const pair = byStrip.get(item.id);
       if (!pair) return item;
       const pixels = sampleStripPixels(pair.path.pathData, item.pixelCount, item.reversed);
-      return { ...stripOnPath(item, pair.path, pixels, isClosedPathData(pair.path.pathData, pair.path.closed)), traceCheck: pair.check };
+      return { ...stripOnPath(item, pair.path, pixels, isClosedPathData(pair.path.pathData, pair.path.closed)), traceCheck: true };
     }));
     return { ok: true, placed: pairs.length, left: left.length };
   };
@@ -477,7 +484,7 @@ export function useLayoutArtwork(ctx, { getLedCount }) {
     addStrip,
     addSubPathStrip,
     addSelectedPathsAsStrips,
-    placeStripOnPath, traceStripsOntoArtwork,
+    placeStripOnPath, traceStripsOntoArtwork, confirmStripPlaced,
     addAllStrips, svgWiringIssue,
     renameLayer,
     renameSubPath,
