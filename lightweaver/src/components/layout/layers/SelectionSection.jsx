@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import { clampLedCount } from '../../../lib/layoutGeometry.js';
 import { LED_COUNT_MAX } from '../../../lib/controlScale.js';
 import { usePointerDrag } from './usePointerDrag.js';
+import { isCardPlaceholderStrip } from '../../../lib/cardPlaceholderStrip.js';
 
 // What is selected on the artwork, shown inside the Layers panel: the lines
 // picked on the canvas (in the order a merged strip would run through them) or
@@ -23,7 +24,7 @@ export function SelectionSection({ state }) {
   const {
     pathSel = [], pathSelName = '', selLayer, existingStrip, selStripId, pxPerMm,
     selectPaths, renameLayoutSelection, clearLayoutSelection,
-    addSelectedPathsAsStrips, createLayerGroup, addStrip,
+    addSelectedPathsAsStrips, createLayerGroup, addStrip, placeStripOnPath, strips = [],
     editCounts, setEditCounts, getLedCount,
   } = state;
   const listRef = useRef(null);
@@ -37,6 +38,15 @@ export function SelectionSection({ state }) {
     if (next.length > 1 && pathSelName) renameLayoutSelection(pathSelName);
   };
 
+  // Puts a strip on a selected line, then drops that line from the selection.
+  const placeOn = (stripId, entry) => {
+    const result = placeStripOnPath?.(stripId, entry);
+    if (!result?.ok) return;
+    const rest = pathSel.filter(p => p.pathId !== entry.pathId);
+    // Placing selects the strip; any other lines stay selected for the next one.
+    if (rest.length) apply(rest);
+  };
+
   const { drag, handlers, suppressClickRef } = usePointerDrag({
     disabled: !paths,
     getScroller: () => listRef.current,
@@ -46,6 +56,13 @@ export function SelectionSection({ state }) {
       const list = listRef.current;
       if (!list) return null;
       const bounds = list.getBoundingClientRect();
+      // Over a strip row in the Layers or Wiring list: the line would be put on that strip.
+      const under = document.elementFromPoint(x, y);
+      const strip = under?.closest?.('[data-wire-row], [data-layer-ref^="strip:"]');
+      if (strip && !list.contains(strip)) {
+        const stripId = strip.dataset.wireRow || String(strip.dataset.layerRef || '').slice('strip:'.length);
+        return stripId ? { stripId } : null;
+      }
       if (x < bounds.left - 24 || x > bounds.right + 24 || y < bounds.top - 24 || y > bounds.bottom + 24) return null;
       let best = null;
       for (const row of list.querySelectorAll('[data-sel-id]')) {
@@ -57,11 +74,17 @@ export function SelectionSection({ state }) {
       return best ? { targetId: best.targetId, mode: best.mode } : null;
     },
     allows: (kind, ids, drop) => {
+      if (drop.stripId) return Boolean(placeStripOnPath) && pathSel.some(p => p.pathId === ids[0] && p.svgLength > 0);
       const order = pathSel.map(p => p.pathId);
       const next = reorderSelection(order, ids[0], drop.targetId, drop.mode);
       return next.some((id, index) => id !== order[index]);
     },
     commit: (kind, ids, drop) => {
+      if (drop.stripId) {
+        const entry = pathSel.find(p => p.pathId === ids[0]);
+        if (entry) placeOn(drop.stripId, entry);
+        return;
+      }
       const order = pathSel.map(p => p.pathId);
       const nextIds = reorderSelection(order, ids[0], drop.targetId, drop.mode);
       const byId = new Map(pathSel.map(p => [p.pathId, p]));
@@ -73,6 +96,7 @@ export function SelectionSection({ state }) {
 
   const count = pathSel.length;
   const countLabel = count === 1 ? '1 line' : `${count} lines`;
+  const placeable = [...strips].sort((a, b) => Number(isCardPlaceholderStrip(b)) - Number(isCardPlaceholderStrip(a)));
   const mark = pathId => {
     if (!drag?.allowed || drag.drop?.targetId !== pathId) return undefined;
     return drag.drop.mode;
@@ -128,6 +152,16 @@ export function SelectionSection({ state }) {
                         onClick={() => createLayerGroup()}>Group lines</button>
               </>}
             </div>
+            {count === 1 && placeable.length > 0 && (
+              <select className="sel-place" data-testid="selection-place-strip" aria-label="Put a strip on this line" value=""
+                      title="Move an existing strip onto this line. Its wiring stays as it is."
+                      onChange={event => { if (event.target.value) placeOn(event.target.value, pathSel[0]); }}>
+                <option value="">Put a strip on this line...</option>
+                {placeable.map(strip => (
+                  <option key={strip.id} value={strip.id}>{strip.name} ({strip.pixelCount} LEDs)</option>
+                ))}
+              </select>
+            )}
           </div>
         </>
       )}

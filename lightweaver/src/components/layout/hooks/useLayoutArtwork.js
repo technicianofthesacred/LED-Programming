@@ -3,10 +3,12 @@ import { samplePath as libSamplePath } from '../../../lib/mapper.js';
 import {
   stripSourceKey,
   nextStripId,
+  sampleStripPixels,
   layerArtworkMarkup,
   measureSubPaths,
 } from '../../../lib/layoutGeometry.js';
 import { isClosedPathData } from '../../../lib/pathClosure.js';
+import { stripOnPath, allPathEntries, traceStripsToLines } from '../../../lib/cardPlaceholderStrip.js';
 import { allocateLedCountsByLength } from '../../../lib/layoutLedCounts.js';
 import { addSvgLayerWiring, svgLayerStripId } from '../../../lib/svgLayerWiring.js';
 
@@ -253,6 +255,36 @@ export function useLayoutArtwork(ctx, { getLedCount }) {
     scrollToStrip(created[0]?.id);
   };
 
+  // Moves one existing strip onto an artwork line. Its id, LED count, name,
+  // direction and looks stay, and so does the wiring: only the drawing moves.
+  const placeStripOnPath = (stripId, path) => {
+    const strip = strips.find(item => item.id === stripId);
+    if (!strip) return { ok: false, error: 'That strip is no longer in the project.' };
+    if (!path?.pathData || !(path.svgLength > 0)) return { ok: false, error: 'That line has no length to place a strip on.' };
+    const pixels = sampleStripPixels(path.pathData, strip.pixelCount, strip.reversed);
+    const closed = isClosedPathData(path.pathData, path.closed);
+    pushLayoutHistory();
+    setStrips(strips.map(item => item.id === stripId ? stripOnPath(item, path, pixels, closed) : item));
+    selectStrip(stripId);
+    return { ok: true };
+  };
+
+  // Put every strip that came from the card onto an artwork line, by size (see
+  // traceStripsToLines). One Undo takes the whole trace back. Wiring is untouched.
+  const traceStripsOntoArtwork = ({ history = true } = {}) => {
+    const { pairs, left } = traceStripsToLines(strips, allPathEntries(layers));
+    if (!pairs.length) return { ok: false, placed: 0, left: left.length };
+    const byStrip = new Map(pairs.map(pair => [pair.stripId, pair]));
+    if (history) pushLayoutHistory();
+    setStrips(strips.map(item => {
+      const pair = byStrip.get(item.id);
+      if (!pair) return item;
+      const pixels = sampleStripPixels(pair.path.pathData, item.pixelCount, item.reversed);
+      return { ...stripOnPath(item, pair.path, pixels, isClosedPathData(pair.path.pathData, pair.path.closed)), traceCheck: pair.check };
+    }));
+    return { ok: true, placed: pairs.length, left: left.length };
+  };
+
   const addAllStrips = ({ history = true } = {}) => {
     const drawableLayers = layers.filter(layer => layer.pathData);
     const entries = drawableLayers.map(entryForLayer);
@@ -445,6 +477,7 @@ export function useLayoutArtwork(ctx, { getLedCount }) {
     addStrip,
     addSubPathStrip,
     addSelectedPathsAsStrips,
+    placeStripOnPath, traceStripsOntoArtwork,
     addAllStrips, svgWiringIssue,
     renameLayer,
     renameSubPath,
