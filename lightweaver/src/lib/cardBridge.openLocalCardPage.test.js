@@ -657,8 +657,9 @@ test('explicit disconnect keeps the bridge live until the exact card acknowledge
   assert.equal(openCardBridge('192.168.50.37'), tab, 'an explicit connect can navigate the same window again');
 });
 
-test('timed-out explicit disconnect preserves the recoverable bridge target', async () => {
+test('an unanswered explicit disconnect detaches only the current bridge', async () => {
   const tab = fakeCardTab();
+  tab.close = () => { tab.closed = true; };
   const { emitMessage } = stubWindow({ openResult: tab });
 
   openCardBridge('192.168.50.38');
@@ -670,11 +671,64 @@ test('timed-out explicit disconnect preserves the recoverable bridge target', as
   });
   await ping;
 
-  await assert.rejects(
-    () => releaseCardBridge('disconnected', { timeoutMs: 5 }),
-    error => error?.reason === 'bridge-timeout',
-  );
+  assert.deepEqual(await releaseCardBridge('disconnected', { timeoutMs: 5 }), {
+    released: true, reason: 'disconnected', fallback: true,
+  });
+  assert.equal(tab.closed, true);
+  assert.equal(getCardBridgeState().open, false);
+});
+
+test('an unanswered release cannot close a replacement document in the same bridge window', async () => {
+  const tab = fakeCardTab();
+  tab.close = () => { tab.closed = true; };
+  const host = '192.168.50.39';
+  const origin = `http://${host}`;
+  const { emitMessage } = stubWindow({ openResult: tab });
+  openCardBridge(host);
+  const ping = sendCardBridgeRequest('ping', {}, { host, timeoutMs: 100 });
+  emitMessage({ origin, source: tab,
+    data: { app: 'LightweaverCardBridge', version: 6, id: tab.postMessages.at(-1).message.id, ok: true } });
+  await ping;
+
+  const oldLifecycle = getCardBridgeState().lifecycle;
+  const release = releaseCardBridge('disconnected', { timeoutMs: 10 });
+  emitMessage({ origin, source: tab,
+    data: { app: 'LightweaverCardBridge', version: 6, type: 'ready', host } });
+  emitMessage({ origin, source: tab, data: {
+    app: 'LightweaverCardBridge', version: 6, id: tab.postMessages.at(-1).message.id,
+    ok: true, response: { cardId: 'lw-replacement-39', firmwareVersion: '1.2.0', buildId: 'a'.repeat(40) },
+  } });
+  const replacement = getCardBridgeState();
+  assert.ok(replacement.lifecycle > oldLifecycle);
+
+  await assert.rejects(release, error => error?.reason === 'bridge-release-superseded');
   assert.equal(getCardBridgeState().open, true);
+  assert.equal(getCardBridgeState().verified, true);
+  assert.equal(getCardBridgeState().lifecycle, replacement.lifecycle);
+  assert.equal(tab.closed, false);
+});
+
+test('an operation that starts during an unanswered release can still block detachment', async () => {
+  const tab = fakeCardTab();
+  tab.close = () => { tab.closed = true; };
+  const host = '192.168.50.36';
+  const { emitMessage } = stubWindow({ openResult: tab });
+  openCardBridge(host);
+  const ping = sendCardBridgeRequest('ping', {}, { host, timeoutMs: 100 });
+  emitMessage({ origin: `http://${host}`, source: tab,
+    data: { app: 'LightweaverCardBridge', version: 6, id: tab.postMessages.at(-1).message.id, ok: true } });
+  await ping;
+
+  let operationStarted = false;
+  const activeOperation = new Error('The card operation is active.');
+  const release = releaseCardBridge('disconnected', {
+    timeoutMs: 5,
+    beforeDetach() { if (operationStarted) throw activeOperation; },
+  });
+  operationStarted = true;
+  await assert.rejects(release, error => error === activeOperation);
+  assert.equal(getCardBridgeState().verified, true);
+  assert.equal(tab.closed, false);
 });
 
 test('ordinary navigation persists only after paired identity and readiness are accepted', async () => {
