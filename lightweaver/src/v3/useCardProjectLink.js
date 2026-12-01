@@ -57,10 +57,18 @@ export function useCardProjectLink() {
   useEffect(() => {
     let live = true;
     setBackup(null);
-    if (connected && cardId) {
-      readCardBackupOnce(getCardLinkState()).then(found => { if (live) setBackup(found || null); });
-    }
-    return () => { live = false; };
+    let timer = null;
+    // The card's transport can still be settling right after connect, so a
+    // miss is asked again a few times before the row settles on no backup.
+    const attempt = tries => {
+      readCardBackupOnce(getCardLinkState()).then(found => {
+        if (!live) return;
+        if (found) { setBackup(found); return; }
+        if (tries > 1) timer = setTimeout(() => attempt(tries - 1), 1500);
+      });
+    };
+    if (connected && cardId) attempt(6);
+    return () => { live = false; if (timer) clearTimeout(timer); };
   }, [connected, bootKey]);
   // A library record bound to this card follows the account to any browser;
   // this browser's own note is the fallback.
