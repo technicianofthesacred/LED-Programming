@@ -82,7 +82,16 @@ bootstrapCardHostFromLocation();
 const root = createRoot(document.getElementById('root'));
 
 const runtimeMode = detectRuntimeMode();
-const offlineUpdate = createOfflineUpdateController({ runtimeMode });
+const offlineUpdate = createOfflineUpdateController({
+  runtimeMode,
+  // The server's current build, read fresh, against the build this page is.
+  pageIsNewest: async () => {
+    const own = typeof __LIGHTWEAVER_STUDIO_RELEASE__ === 'object' ? __LIGHTWEAVER_STUDIO_RELEASE__?.buildId : '';
+    if (!own) return false;
+    const response = await fetch('/studio-release.json', { cache: 'no-store', signal: AbortSignal.timeout(5000) });
+    return response.ok && (await response.json())?.buildId === own;
+  },
+});
 void offlineUpdate.register();
 let projectRepository = null;
 try {
