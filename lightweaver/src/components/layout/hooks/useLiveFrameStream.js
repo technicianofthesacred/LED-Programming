@@ -1,5 +1,25 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPatternLabPreviewSession } from '../../../lib/patternLabPreviewSession.js';
+import { getActiveCardTransportAuthority } from '../../../lib/cardTransport.js';
+import { canPushDirectlyToCard } from '../../../lib/cardConnection.js';
+
+// A card reached directly (not through its own page) takes live frames only
+// from a caller holding its owner permission, which lasts a minute. Without it
+// the stream falls back to the card-page bridge, which a direct connection
+// does not have, and nothing reaches the strip. Ask before starting and again
+// while the stream runs. A page served over plain http streams over the card's
+// own socket and needs none. Returns false when this connection needs none.
+const PERMISSION_RENEW_MS = 40_000;
+export async function ensureLiveStreamPermission(host, { getAuthority = getActiveCardTransportAuthority, socketOpen = canPushDirectlyToCard() } = {}) {
+  if (socketOpen) return false;
+  const authority = getAuthority(host);
+  if (!authority?.issueOwnerCapability || !['direct-lna', 'local-origin'].includes(authority.transport)) return false;
+  await authority.issueOwnerCapability({
+    commissioningProof: 'owner-confirmed-physical-control',
+    expectedProjectHead: String(authority.readiness?.projectHead || ''),
+  });
+  return true;
+}
 
 // One card shows one stream. Whoever owns it ('placed' look, 'wiring' marker or
 // 'arrange', the artwork as it is)
@@ -48,21 +68,32 @@ export function useLiveFrameStream({ running, getFrame, host, cardId, projectId,
     setStatus({ state: 'starting' });
     const started = Date.now();
     const frameNow = () => latest.current((Date.now() - started) / 1000);
-    const session = createPatternLabPreviewSession({
+    const makeSession = () => createPatternLabPreviewSession({
       host: selection.current.host, fps,
       validateCurrent: () => selection.current.projectId === projectId && selection.current.cardId === cardId,
       onStateChange: next => { if (!cancelled) setStatus(next); },
     });
-    const timer = setInterval(() => { session.push(frameNow()); }, Math.round(1000 / fps));
+    let session = null;
+    const timer = setInterval(() => { session?.push(frameNow()); }, Math.round(1000 / fps));
+    const renew = setInterval(() => { void ensureLiveStreamPermission(selection.current.host).catch(() => {}); }, PERMISSION_RENEW_MS);
     void transition.then(async () => {
-      if (!cancelled) await session.start(frameNow());
-    }).catch(error => { if (!cancelled) setStatus({ ...session.status(), state: 'error', error }); });
+      if (cancelled) return;
+      // The session picks its route to the card when it is made, so the
+      // permission has to be in hand first.
+      await ensureLiveStreamPermission(selection.current.host);
+      if (cancelled) return;
+      session = makeSession();
+      await session.start(frameNow());
+    }).catch(error => { if (!cancelled) setStatus({ ...(session?.status() || {}), state: 'error', error }); });
     return () => {
       clearInterval(timer);
+      clearInterval(renew);
       cancelled = true;
+      if (!session) { setStatus(null); return; }
+      const ending = session;
       setStatus({ state: 'stopping' });
-      transition = session.stop('user').then(() => setStatus(session.status()))
-        .catch(error => setStatus({ ...session.status(), state: 'error', error }));
+      transition = ending.stop('user').then(() => setStatus(ending.status()))
+        .catch(error => setStatus({ ...ending.status(), state: 'error', error }));
     };
     // Discovery may find the same card at another address. Keep the session
     // on its starting address while the paired card and project stay the same.
