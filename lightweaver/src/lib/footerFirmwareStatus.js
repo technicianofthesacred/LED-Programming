@@ -14,13 +14,17 @@ function installedName(card) {
   return card.buildId === 'dev' ? 'dev' : (card.buildNumber === null ? 'legacy' : String(card.buildNumber));
 }
 
+export function isDevelopmentFirmwareBuildId(buildId) {
+  return typeof buildId === 'string' && /^dev$/i.test(buildId.trim());
+}
+
 function validInstalledCard(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   if (typeof value.buildId !== 'string') return null;
   // Bench USB flashes compile buildId "dev" / buildNumber 0 on purpose so they
   // can never be mistaken for a signed release. That is a known identity, not
   // a malformed one — Find Connected Card already prints it as "Build dev".
-  if (/^dev$/i.test(value.buildId.trim())) {
+  if (isDevelopmentFirmwareBuildId(value.buildId)) {
     return { buildNumber: null, buildId: 'dev' };
   }
   if (!BUILD_ID.test(value.buildId)) return null;

@@ -20,7 +20,7 @@ import { OPEN_PROJECTS_PANEL_EVENT, ProjectsPanel } from '../components/projects
 import { clearStudioGoogleSignInReturn, studioGoogleSignInOutcome, studioGoogleSignInSaveProject } from '../lib/studioPasswordlessClient.js';
 import { NoticeLayer } from '../components/NoticeLayer.jsx';
 import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
-import { releaseCardBridge, releaseInheritedBridgeWindowName } from '../lib/cardBridge.js';
+import { getCardBridgeState, releaseCardBridge, releaseInheritedBridgeWindowName } from '../lib/cardBridge.js';
 import { bootstrapCardHostFromLocation, canPushDirectlyToCard, readStoredCardHost } from '../lib/cardConnection.js';
 import { pairDiscoveredCard } from '../lib/cardPairing.js';
 import {
@@ -1196,10 +1196,27 @@ function Shell({ offlineUpdateController = null }) {
   }, [flushProjectAutosave, routeStore]);
 
   const disconnectCardSetup = useCallback(async () => {
-    if (installActiveRef.current || hardwareOperationActiveRef.current || commissioningActiveRef.current || cardSaveRef.current) {
-      throw new Error('Finish the current card operation before disconnecting.');
+    const requireIdleCard = () => {
+      if (installActiveRef.current || hardwareOperationActiveRef.current || commissioningActiveRef.current || cardSaveRef.current) {
+        throw new Error('Finish the current card operation before disconnecting.');
+      }
+    };
+    requireIdleCard();
+    if (getCardLinkState().transport !== 'direct') {
+      const authority = getActiveCardTransportAuthority();
+      const requireSameConnection = (bridgeReleased = false) => {
+        requireIdleCard();
+        const current = getCardLinkState();
+        const currentAuthority = getActiveCardTransportAuthority();
+        if ((current.transport === 'direct' && current.state !== 'disconnected')
+          || (currentAuthority && currentAuthority !== authority)
+          || (bridgeReleased && getCardBridgeState().open)) {
+          throw new Error('The card connection changed while Studio was disconnecting. Check this card and try again.');
+        }
+      };
+      await releaseCardBridge('disconnected', { beforeDetach: requireSameConnection });
+      requireSameConnection(true);
     }
-    if (getCardLinkState().transport !== 'direct') await releaseCardBridge('disconnected');
     revokeActiveCardTransportAuthority();
     disconnectCardLink();
     closeCardSetup();
