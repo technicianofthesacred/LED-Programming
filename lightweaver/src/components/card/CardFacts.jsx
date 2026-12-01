@@ -10,6 +10,7 @@ import { isCardTransportConnected } from '../../lib/cardConnectionFlow.js';
 import { readPowerSupplySettings, withPowerSupplySettings } from '../../lib/powerSupplySettings.js';
 import { readCardCommissioningVerification } from '../../lib/cardInstallGate.js';
 import { cardCrashLine, formatCardCrashDetails, parseCardCrashReport } from '../../lib/cardCrashReport.js';
+import { isDevelopmentFirmwareBuildId } from '../../lib/footerFirmwareStatus.js';
 
 // Card Home's facts: the numbers an owner changes at any moment, without
 // walking a ladder. One module, two columns, and the common edits happen
@@ -130,6 +131,8 @@ export function CardFacts({
   const installedBuild = Number.isSafeInteger(firmwareStatus?.installedBuildNumber)
     ? firmwareStatus.installedBuildNumber
     : (Number.isSafeInteger(cardLink?.readiness?.buildNumber) ? cardLink.readiness.buildNumber : null);
+  const developmentBuild = isDevelopmentFirmwareBuildId(cardLink?.readiness?.buildId || cardLink?.card?.buildId);
+  const installedBuildLabel = developmentBuild ? 'dev' : installedBuild > 0 ? installedBuild : null;
   // The card's last crash (firmware 1.2.7+, /api/status lastCrash). A
   // diagnosis for support, not a task: it lives in the Health row, only when
   // a crash is recorded, never as a banner (todo/plans/crash-recorder.md).
@@ -151,7 +154,7 @@ export function CardFacts({
     ? 'An update is required for this card to work with Studio.'
     : updateAvailable && releaseBuild
       ? updateOptional
-        ? `A newer card release is available. Your lights keep working on ${installedBuild || 'this build'}. Update to ${releaseBuild} when convenient.`
+        ? `A newer card release is available. Your lights keep working on ${installedBuildLabel ?? 'this build'}. Update to ${releaseBuild} when convenient.`
         : `Card build ${releaseBuild} is available. Check this card to confirm compatibility.`
       : 'The software the card is running';
 
@@ -239,7 +242,7 @@ export function CardFacts({
       <div className="lw-mod-head">
         <span className={`lw-led${pinEvidence.livePins !== null ? ' is-live' : ''}`} aria-hidden="true" />
         <span className="t">This card</span>
-        <span className="m">ESP32-S3{installedBuild ? ` · release ${installedBuild}` : ''}</span>
+        <span className="m">ESP32-S3{installedBuildLabel && ` · ${developmentBuild ? 'build' : 'release'} ${installedBuildLabel}`}</span>
       </div>
       <div className="lw-facts-grid">
         <div className="lw-facts-col">
@@ -311,7 +314,7 @@ export function CardFacts({
         </div>
         <div className="lw-facts-col">
           <Row label="Card release" hint={releaseHint} hintTone={updateRequired ? 'warn' : ''} testId="fact-release">
-            <Readout dim={!installedBuild}>{installedBuild || 'Unknown'}</Readout>
+            <Readout dim={installedBuildLabel === null}>{installedBuildLabel ?? 'Unknown'}</Readout>
             <button
               type="button"
               className="btn"

@@ -2576,7 +2576,8 @@ function bridgeRequestAttempt(type, payload, {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       pending.delete(id);
-      markBridgeTimeout(startedAt);
+      // A missing release acknowledgement is not a card-status result.
+      if (type !== 'release-bridge') markBridgeTimeout(startedAt);
       reject(bridgeError('Timed out waiting for the card bridge.', 'bridge-timeout'));
     }, timeoutMs);
     pending.set(id, {
@@ -2606,7 +2607,7 @@ export function sendCardBridgeRequest(type, payload = {}, {
   commissioningFlowId: rawCommissioningFlowId = '',
 } = {}) {
   attachCardBridgeListener();
-  bootstrapCardBridgeFromOpener();
+  if (type !== 'release-bridge') bootstrapCardBridgeFromOpener();
   const resolvedHost = normalizeCardHost(host || bridgeHost || readStoredCardHost());
   const targetOrigin = cardHostToUrl(resolvedHost);
   const commissioningFlowId = normalizeCommissioningFlowId(rawCommissioningFlowId);
@@ -2876,7 +2877,7 @@ export function pingCardBridge(options = {}) {
 // Panel dismissal and Setup completion intentionally do not call this. The
 // passive card page remains the HTTPS-to-HTTP command bridge for Layout,
 // Patterns, and later live control until the owner explicitly disconnects.
-export async function releaseCardBridge(reason, { timeoutMs = 1500 } = {}) {
+export async function releaseCardBridge(reason, { timeoutMs = 1500, beforeDetach } = {}) {
   const normalizedReason = String(reason || '').trim();
   if (!CARD_BRIDGE_RELEASE_REASONS.has(normalizedReason)) {
     throw bridgeError('A supported card bridge release reason is required.', 'invalid-release-reason');
@@ -2886,9 +2887,15 @@ export async function releaseCardBridge(reason, { timeoutMs = 1500 } = {}) {
   const host = normalizeCardHost(bridgeHost || readStoredCardHost());
   const origin = bridgeOrigin || cardHostToUrl(host);
   const lifecycle = bridgeLifecycle;
-  const clearReleasedTarget = () => {
-    if (bridgeWindow !== target || bridgeLifecycle !== lifecycle) return;
+  const clearReleasedTarget = ({ close = false } = {}) => {
+    if (bridgeWindow !== target || bridgeLifecycle !== lifecycle) {
+      throw bridgeError('The card connection changed while Studio was disconnecting. Check this card and try again.', 'bridge-release-superseded');
+    }
+    beforeDetach?.();
     if (target) ignoredBridgeWindows.add(target);
+    if (close && target && !bridgeTargetClosed(target)) {
+      try { target.close?.(); } catch { /* Studio still releases its own handle. */ }
+    }
     rejectPendingBridgeRequests('bridge-closed', 'Studio disconnected the card page.');
     clearBridgeTarget({ host, origin });
   };
@@ -2898,16 +2905,22 @@ export async function releaseCardBridge(reason, { timeoutMs = 1500 } = {}) {
   }
 
   if (bridgeVersion < CARD_BRIDGE_FEATURE_VERSIONS['release-bridge']) {
-    try { target.close?.(); } catch { /* Explicit disconnect still revokes Studio's handle. */ }
-    clearReleasedTarget();
+    clearReleasedTarget({ close: true });
     return { released: true, reason: normalizedReason, fallback: true };
   }
 
-  const response = await sendCardBridgeRequest('release-bridge', { reason: normalizedReason }, {
-    host,
-    timeoutMs,
-    retryOnTimeout: false,
-  });
+  let response;
+  try {
+    response = await sendCardBridgeRequest('release-bridge', { reason: normalizedReason }, {
+      host,
+      timeoutMs,
+      retryOnTimeout: false,
+    });
+  } catch (error) {
+    if (error?.reason !== 'bridge-timeout') throw error;
+    clearReleasedTarget({ close: true });
+    return { released: true, reason: normalizedReason, fallback: true };
+  }
   if (response?.released !== true) {
     throw bridgeError('The card bridge did not confirm that the utility window was released.', 'bridge-release-unconfirmed');
   }

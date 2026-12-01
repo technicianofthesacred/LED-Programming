@@ -683,14 +683,18 @@ test('Studio disconnect stays disconnected through reload and can find the same 
   expect(card.requests.slice(before).filter(request => !['GET', 'OPTIONS'].includes(request.method))).toEqual([]);
 });
 
-test('Studio disconnect releases the HTTPS card-page bridge and can reconnect', async ({ page, baseURL }) => {
+for (const missingAck of [false, true]) test(`Studio disconnect releases the HTTPS card-page bridge ${missingAck ? 'without an acknowledgement' : 'after acknowledgement'} and can reconnect`, async ({ page, baseURL }) => {
   test.setTimeout(75_000);
   const { card } = await installReplacementFixture(page);
   for (const host of CARD_HOSTS) {
     await page.route(`http://${host}/api/**`, route => route.abort('connectionrefused'));
   }
   await installHttpsStudio(page, baseURL!);
-  const bridge = await installPracticeCardPopup(page, card, { hosts: CARD_HOSTS });
+  const bridge = await installPracticeCardPopup(page, {
+    relayBridge: (type, payload) => missingAck && type === 'release-bridge'
+      ? new Promise<never>(() => {})
+      : card.relayBridge(type, payload),
+  }, { hosts: CARD_HOSTS });
   await page.goto(`${STUDIO_ORIGIN}/#screen=card&section=setup`, { waitUntil: 'domcontentloaded' });
 
   const footer = page.getByTestId('card-link-status');
@@ -700,6 +704,8 @@ test('Studio disconnect releases the HTTPS card-page bridge and can reconnect', 
   await find.click();
   await connect.getByRole('button', { name: 'Connect this card', exact: true }).click({ timeout: 30_000 });
   await expect(footer).toHaveAccessibleName('Matrix piece · Connected');
+  const popup = page.context().pages().find(candidate => candidate !== page);
+  expect(popup).toBeDefined();
   await page.goto(`${STUDIO_ORIGIN}/#screen=card&section=overview`);
   const saved = await savedProjectAndPairing(page);
   expect(saved.cardId).toBe(card.state.cardId);
@@ -710,6 +716,7 @@ test('Studio disconnect releases the HTTPS card-page bridge and can reconnect', 
   await expect(page.getByTestId('card-setup-overlay')).toHaveCount(0);
   await expect(footer).not.toHaveAccessibleName('Matrix piece · Connected');
   expect(bridge.relays.filter(relay => relay.type === 'release-bridge')).toHaveLength(1);
+  await expect.poll(() => popup!.isClosed()).toBe(true);
 
   await page.reload({ waitUntil: 'domcontentloaded' });
   await expect(footer).toBeVisible();
