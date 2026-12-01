@@ -1,36 +1,36 @@
 {
   "schemaVersion": 2,
-  "sourceRevision": "fe6621a7ad04e0decf0f9e0c30dc3a538dec1361",
-  "workflowRun": "46541041497",
+  "sourceRevision": "818cc16ec2e1d94689b90ccf903405f11520a89a",
+  "workflowRun": "46588900493",
   "target": "esp32-s3-n16r8",
-  "firmwareVersion": "1.2.17",
-  "buildId": "fe6621a7ad04e0decf0f9e0c30dc3a538dec1361",
-  "buildNumber": 3152,
+  "firmwareVersion": "1.2.18",
+  "buildId": "818cc16ec2e1d94689b90ccf903405f11520a89a",
+  "buildNumber": 3194,
   "image": {
-    "url": "/firmware/releases/1.2.17/fe6621a7ad04e0decf0f9e0c30dc3a538dec1361/lightweaver-controller-esp32s3-factory.bin",
-    "size": 2714192,
-    "sha256": "f295f2a798b5628d8902867a17ca23d12c00f5dbe82b738d99a5aaa574f5e19f",
+    "url": "/firmware/releases/1.2.18/818cc16ec2e1d94689b90ccf903405f11520a89a/lightweaver-controller-esp32s3-factory.bin",
+    "size": 2741696,
+    "sha256": "186f8df23ee42fb31263292473602336acba9c1c447df31e3207831b7ef26073",
     "cardStudioReadback": {
       "offset": 0,
-      "size": 2714192,
-      "sha256": "f295f2a798b5628d8902867a17ca23d12c00f5dbe82b738d99a5aaa574f5e19f"
+      "size": 2741696,
+      "sha256": "186f8df23ee42fb31263292473602336acba9c1c447df31e3207831b7ef26073"
     }
   },
   "update": {
     "image": {
-      "url": "/firmware/releases/1.2.17/fe6621a7ad04e0decf0f9e0c30dc3a538dec1361/lightweaver-controller-esp32s3-app.bin",
-      "size": 2648656,
-      "sha256": "bafaf87f977fd304e1dca957d11efcf0e3d20d24402c9efaa89b2f392771be59"
+      "url": "/firmware/releases/1.2.18/818cc16ec2e1d94689b90ccf903405f11520a89a/lightweaver-controller-esp32s3-app.bin",
+      "size": 2676160,
+      "sha256": "b3a66f5a3209cbe0a634b3c9725fe56293b89d3b8159b8b56ee02ad5a4969f13"
     },
     "ticket": {
-      "url": "/firmware/releases/1.2.17/fe6621a7ad04e0decf0f9e0c30dc3a538dec1361/firmware-update-ticket.json",
+      "url": "/firmware/releases/1.2.18/818cc16ec2e1d94689b90ccf903405f11520a89a/firmware-update-ticket.json",
       "size": 742,
-      "sha256": "4d558c1450f938b5a7a6dc39266e1113a49ea1cde393e603a3f413269e123250"
+      "sha256": "8cf6f4c46247aef8a97dcab1b9fc58955dba4c5297ed3c008aa648d6016a6263"
     },
     "signature": {
-      "url": "/firmware/releases/1.2.17/fe6621a7ad04e0decf0f9e0c30dc3a538dec1361/firmware-update-ticket.sig",
+      "url": "/firmware/releases/1.2.18/818cc16ec2e1d94689b90ccf903405f11520a89a/firmware-update-ticket.sig",
       "size": 87,
-      "sha256": "b0d876fb58978de7824a5c02346c9916e3147cd36f5f167f44b7afcb0563782d"
+      "sha256": "be3a125cc3d8a7fad7869d4769746d8b41ef809fbbe0c6716851fbc94cb02e6d"
     },
     "partition": {
       "layout": "default_16MB.csv",
@@ -41,8 +41,8 @@
     }
   },
   "cardStudio": {
-    "buildId": "fe6621a7ad04e0decf0f9e0c30dc3a538dec1361",
-    "buildNumber": 3152,
+    "buildId": "818cc16ec2e1d94689b90ccf903405f11520a89a",
+    "buildNumber": 3194,
     "projectSchema": {
       "min": 3,
       "max": 3
@@ -51,92 +51,87 @@
       "min": 2,
       "max": 2
     },
-    "totalSize": 1109003,
-    "bundleSha256": "97adba4698995e767ba42df81445adab791b3d00b63ac1f240f7c3172bd9815c",
+    "totalSize": 1125103,
+    "bundleSha256": "382355267e82a904ca16c06dd5ee5d0bd5dd543dda03ad517d37a8e90b550221",
     "releaseMetadata": {
-      "size": 32245,
-      "sha256": "ba599beb05d2da0fcf2d836df37264917462138e33f083598cbec5ca10bd070a"
+      "size": 32244,
+      "sha256": "c0c77f7ee1c18c933837e523832522e291954a519e6a6971b6415b5a717b1d5e"
     },
     "assets": [
       {
-        "path": "/studio/assets/activateStackCardControl-BX_ip16v.js",
-        "size": 1001,
-        "sha256": "7223ffa9410a8d7196b9b08fe2bb86891f274943af9f377976bd2c3d9cbaf6ba"
+        "path": "/studio/assets/activateStackCardControl-Dgj_US-p.js",
+        "size": 999,
+        "sha256": "1071e4064456581032c10c305b1ce92e860eacd1514edd3cd1d1fcfe1d2d8765"
       },
       {
-        "path": "/studio/assets/card-D4uaC1XV.js",
-        "size": 542689,
-        "sha256": "031004c29966ffbcff884bb521f513a602d83e7f0aa4a56765cf03b589a69453"
+        "path": "/studio/assets/card--Jj21sw6.css",
+        "size": 46251,
+        "sha256": "277acb33239d347027d1364bfc9a55f354654d8acd5229cf253eb7cc28768a4f"
       },
       {
-        "path": "/studio/assets/card-gEjSgtja.css",
-        "size": 45614,
-        "sha256": "473ec5d0c8cf30f6ed6ddee9981ec0301381adaf045ffafb03e9aec2bf5dff1c"
+        "path": "/studio/assets/card-BUkBYxqB.js",
+        "size": 555067,
+        "sha256": "6d0d0d4dc3b41eb0907ccc33b65f37a0779386e08dad8d820428969448a399bb"
       },
       {
-        "path": "/studio/assets/cardClearProject-BR8htMbP.js",
-        "size": 2071,
-        "sha256": "97f836adadb58c425d5c6255990f2379535cc9a50e3d34c9b89e27b866723ea1"
+        "path": "/studio/assets/cardClearProject-pStZ-Zrv.js",
+        "size": 2070,
+        "sha256": "593351da4d7bca83a6b5348e65c55e982376e2d621031f11b4629c420d5d85ff"
       },
       {
-        "path": "/studio/assets/CardSetupOverlay-5ls2errd.js",
-        "size": 28506,
-        "sha256": "a35edcda57c34b772ae266a193256d94ac859d40f280790fe0842efe6d5377b9"
+        "path": "/studio/assets/CardSetupOverlay-ZGSEbLGw.js",
+        "size": 28509,
+        "sha256": "01e17b8ac91a37db9bd8d655605fd03251b44a342a5b48a52a73d6d05a65a6a5"
       },
       {
-        "path": "/studio/assets/esp32-BAHGT53B.js",
-        "size": 1479,
-        "sha256": "ed6c1d0042fc3369057cb03bb09b3069e4caf6bf8f2ebff0d2d6de789ba66c08"
+        "path": "/studio/assets/esp32-ChIx2RgH.js",
+        "size": 1470,
+        "sha256": "34458f3c56778b64906b9ffe5e6b8b71bfcef2c7bc14d36d659dadf6f0d0e1d2"
       },
       {
-        "path": "/studio/assets/esp32c2-DGg7bGVu.js",
-        "size": 1007,
-        "sha256": "020db0bdf2dba268e5891a284e844a4f719faea6b47ff228b2d6114c7acb48fa"
+        "path": "/studio/assets/esp32c2-B_ekywir.js",
+        "size": 1008,
+        "sha256": "ae954843678eebc31b2883513eeda8d5749a851c59bfdd89bf17da7ee54fc818"
       },
       {
-        "path": "/studio/assets/esp32c3-Xdmvp39M.js",
-        "size": 1162,
-        "sha256": "af457dadbb0aab362b3e856ed92c77bd41ac26d385059c34765f09b797304cf4"
+        "path": "/studio/assets/esp32c3-DMETxFjD.js",
+        "size": 1147,
+        "sha256": "314ce6e36ef0b46c9e97fd293ddf4edc023c1901b8a8ceaea7d17681c7073754"
       },
       {
-        "path": "/studio/assets/esp32c5-ByyFgoxR.js",
-        "size": 1842,
-        "sha256": "ac0e586d6640e7a13ecaedf4171718fb4d7664d997d8c78339c22a3b578006da"
+        "path": "/studio/assets/esp32c5-CSfgcV7t.js",
+        "size": 1841,
+        "sha256": "9a93e9b94f2ab45453e069f0903b30e8b68916309a75db4fb1853376b17dc4fb"
       },
       {
-        "path": "/studio/assets/esp32c6-Cq7Ys0In.js",
-        "size": 936,
-        "sha256": "35e035b17034c7fc8ca70e0a5f0008e6cdf2dc70a5e6530f6e682faaa26d18a3"
+        "path": "/studio/assets/esp32c6-C1OX1hDT.js",
+        "size": 926,
+        "sha256": "86b5eff9b57d3ea19c77a12fd96e731353f0b5b5dc67d2f9aee7a3d604678298"
       },
       {
-        "path": "/studio/assets/esp32c61-DXeHpMkB.js",
-        "size": 1119,
-        "sha256": "3d5dbf8dce076ac53c79c71df3a370d4a77e16bc87e99fe026e31e553d6eb788"
+        "path": "/studio/assets/esp32c61-BbDCJHCD.js",
+        "size": 1117,
+        "sha256": "5186ee4ffba0f415295c3822a37767a7ef29f121ec3bd5049be2bd44e1909b2d"
       },
       {
-        "path": "/studio/assets/esp32h2-DnPmQZ28.js",
+        "path": "/studio/assets/esp32h2-DUtOmSKu.js",
         "size": 1036,
-        "sha256": "f82726cb756d35ae45fcb0a95a34adeeb73a1385a86d0a04a0ca7a8467e241d9"
+        "sha256": "48ed9a1db1df25a351f96cbec1d1fa74e3d0c1fee685539c0f55f2586d200d57"
       },
       {
-        "path": "/studio/assets/esp32p4-Bp2KFF3P.js",
-        "size": 2393,
-        "sha256": "ba4438e6313e770f5ca0bda7f129706912a111b4ac8b311c0aecf5f14c69b76e"
+        "path": "/studio/assets/esp32p4-DX7hTx3w.js",
+        "size": 2380,
+        "sha256": "e94fdc39dfbb30d9cfc31e53d1103998caac9ff935990d9789311bb6e63d4b90"
       },
       {
-        "path": "/studio/assets/esp32s2-D1hzIZ9n.js",
-        "size": 1828,
-        "sha256": "825a0eb4178e069ab83dc32df878197018cf7e5e55cc72c38e73fc8bfe21a9da"
+        "path": "/studio/assets/esp32s2-BuLPeVtb.js",
+        "size": 1834,
+        "sha256": "4d69a5aef33567c804b1ce2f256aab976509812c00499c22f9be879c6e8bd563"
       },
       {
-        "path": "/studio/assets/esp32s3-CWe0YmfL.js",
-        "size": 1391,
-        "sha256": "b49222b0a7d7615af0f5ae037f02bdac726b157a6ee83c8d0de4b3c9662300d1"
-      },
-      {
-        "path": "/studio/assets/lw-card-D2VUmS06.js",
-        "size": 133801,
-        "sha256": "36d6cefc812ec1e6eb23ef058e556d84b3bedacc08cf3ab0379c8fc6152d132b"
+        "path": "/studio/assets/esp32s3-CP0tgAth.js",
+        "size": 1402,
+        "sha256": "b87d31137c22720f02b98e92e8592c6df49de4a65c2613a91b59168cea741426"
       },
       {
         "path": "/studio/assets/lw-card-DbPZuntu.css",
@@ -144,9 +139,14 @@
         "sha256": "177dbc9f098706a7f62c267ce02e23df805880594efc003b48d8c9ea59ac4b5f"
       },
       {
-        "path": "/studio/assets/lw-pattern-Bd-YiAjh.js",
-        "size": 30166,
-        "sha256": "87c76339217b2537de82fcde557b8ba6ee2f415ee00648908af04073a931ad51"
+        "path": "/studio/assets/lw-card-fvOF-gz1.js",
+        "size": 136934,
+        "sha256": "c3c952cd65c983714b5976d53a991a4cf11fa378cfd142b23b4cdb3b26cf1ada"
+      },
+      {
+        "path": "/studio/assets/lw-pattern-C7oJqbDI.js",
+        "size": 30157,
+        "sha256": "f887a037422aeac2245a422c92139731a1f1528f03d22b19bf86e3ab2b50fddc"
       },
       {
         "path": "/studio/assets/lw-pattern-Dj9wPMZS.css",
@@ -159,9 +159,9 @@
         "sha256": "56427d570112bbdfa0a5398d402b8a11785fb4b8c3ae29e2603b0d8ea16daa99"
       },
       {
-        "path": "/studio/assets/lw-playlist-yEzjIEBY.js",
-        "size": 11506,
-        "sha256": "60df5e46ba8497923dec89b31630443b999f108fca5dba1cfe3ca42f04b90c8f"
+        "path": "/studio/assets/lw-playlist-UD9EWi7B.js",
+        "size": 11514,
+        "sha256": "4bc62d5d57ff4531b437454bc9d05f823336673acf48fca43e326c097b971df0"
       },
       {
         "path": "/studio/assets/lw-show-DLy77nSG.css",
@@ -169,9 +169,9 @@
         "sha256": "a76f019228d6396e7fde834280dc6d20fb13b404444877bfda7ea2bfa90accda"
       },
       {
-        "path": "/studio/assets/lw-show-eDMhWSDE.js",
-        "size": 34203,
-        "sha256": "763530eab1e137652d095e509946c2cf7a7675ed41aeb1ff1233f03302e14524"
+        "path": "/studio/assets/lw-show-gzfqfD_9.js",
+        "size": 34157,
+        "sha256": "2fa2cd03bffc7631f39814b1ec2ecc2a7b6c2534c93f7e8bd03a5dca16308d53"
       },
       {
         "path": "/studio/assets/patternEditSession-CHlky7hy.js",
@@ -189,9 +189,9 @@
         "sha256": "86b6eb2ea6443ccaa6330ce226b927e82ca92925e882d95a9bb0e71eab0555d7"
       },
       {
-        "path": "/studio/assets/PatternLabScreen-DCEGozKV.js",
-        "size": 47132,
-        "sha256": "f0fa1a7d8d7abddda1a6495164fb162a4a717afd1e601f4d3be15a4b1ebd2f67"
+        "path": "/studio/assets/PatternLabScreen--Pcr92ZE.js",
+        "size": 47141,
+        "sha256": "091ebba9b241f0328fe113c7cee086e539ab5ab07e686b782196adbbe950614f"
       },
       {
         "path": "/studio/assets/PatternLabScreen-Do_ykxlF.css",
@@ -199,9 +199,9 @@
         "sha256": "6ab4ab167181fabfb5c790ae297ab63939289ba7e5b328535035f28043d4eb70"
       },
       {
-        "path": "/studio/assets/RecordedSequenceChoice-BwdeLWjp.js",
-        "size": 2824,
-        "sha256": "bc27643506a69e02f2f82ab4226c602510258dd6459c52fed895d993428317d5"
+        "path": "/studio/assets/RecordedSequenceChoice-BgUIE0Hh.js",
+        "size": 2831,
+        "sha256": "062cfcbee15c5dde01b5b403035bac113cadcaa37148ed68062662d7e8a49db2"
       },
       {
         "path": "/studio/assets/RecordedSequenceChoice-Ey6mO_nV.css",
@@ -209,29 +209,29 @@
         "sha256": "87d1948ad664ec8f9eb16c68463aea99f99e1699c03ce726ea137b277910baa6"
       },
       {
+        "path": "/studio/assets/SceneExpressionEditor-D1xPjrgz.js",
+        "size": 8712,
+        "sha256": "cd2c6ef4ef81645b686a083486aa967a78af3786b79d90d34c2660e50323ab78"
+      },
+      {
         "path": "/studio/assets/SceneExpressionEditor-DG30f7mi.css",
         "size": 2225,
         "sha256": "846c40819050d713dd030ec5cd6735981a94d4f7dd7086fe16af5bf49cc35a4f"
       },
       {
-        "path": "/studio/assets/SceneExpressionEditor-PUZOr-dv.js",
-        "size": 8727,
-        "sha256": "f9725203c9b2d2343846f1b816151387d90f7f834c93be9f6eab0e0cf83ae1e3"
+        "path": "/studio/assets/StackSectionLink-B0OYcUD3.js",
+        "size": 305,
+        "sha256": "12ccf8e4c7c7ac111cbaa0b2673badbc6d35d3deb32fb6daccc1215667e5c557"
       },
       {
-        "path": "/studio/assets/StackSectionLink-DIER8SbR.js",
-        "size": 297,
-        "sha256": "5d9fbef940d6ecd1e3bd2527e45c6f9ca795c531d6f9e0665b9402fb469849d6"
+        "path": "/studio/assets/StripColorOrderCheck-BUkxsheH.js",
+        "size": 2002,
+        "sha256": "b6cecff969a345d957ec5adf56bbef4b37fe500e4a7fbf65e8689fe256266211"
       },
       {
         "path": "/studio/assets/StripColorOrderCheck-DlQRFnOR.css",
         "size": 1149,
         "sha256": "019aefd521c393513b05fc7ddf534d0d2f7c58a9551e10fe982b5bafb3e62b53"
-      },
-      {
-        "path": "/studio/assets/StripColorOrderCheck-iwwgcolt.js",
-        "size": 1982,
-        "sha256": "c52f5006b0e2f931c756510e3ee18d2cb6cfe955f75e61d72fa187f6f3906a0e"
       },
       {
         "path": "/studio/assets/stub_flasher_32-DIlGCCSz.js",
@@ -295,8 +295,8 @@
       },
       {
         "path": "/studio/",
-        "size": 205,
-        "sha256": "526ee5d490838e31e2c8ea176f5fbecfbc56079be47629c68782b8f1978f5de2"
+        "size": 207,
+        "sha256": "83130ee346fb0d41608a35ce8f7030a555ad4aa28d1ba3bcb2488c219a0311b5"
       },
       {
         "path": "/studio/fonts/general-sans-latin.woff2",
@@ -326,7 +326,7 @@
     ]
   },
   "toolchain": {
-    "sourceRevision": "fe6621a7ad04e0decf0f9e0c30dc3a538dec1361",
+    "sourceRevision": "818cc16ec2e1d94689b90ccf903405f11520a89a",
     "platformio": "6.1.19",
     "platform": "espressif32@7.0.1",
     "framework": "framework-arduinoespressif32@3.20017.241212+sha.dcc1105b",
