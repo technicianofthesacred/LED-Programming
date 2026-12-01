@@ -5,6 +5,10 @@ export function createOfflineUpdateController({
   hasActiveMutation = () => false,
   hasUnsavedTransition = () => false,
   reloadImpl = () => globalThis.location?.reload?.(),
+  // Whether the page that is open already runs the build the server has now.
+  // A fresh load fetches the page and its files from the network, so after a
+  // deploy it is the newest build while the offline copy is still the old one.
+  pageIsNewest = null,
 } = {}) {
   let activeMutationGuard = hasActiveMutation;
   let unsavedTransitionGuard = hasUnsavedTransition;
@@ -15,8 +19,25 @@ export function createOfflineUpdateController({
     state = Object.freeze({ ...state, ...next });
     listeners.forEach(listener => { try { listener(state); } catch { /* isolated */ } });
   };
+  let adoptingFor = null;
   const inspectWaiting = registration => {
-    if (registration?.waiting) setState({ status: 'update-waiting', registration, reason: '' });
+    const waiting = registration?.waiting;
+    if (!waiting || adoptingFor === waiting) return;
+    if (!pageIsNewest) { setState({ status: 'update-waiting', registration, reason: '' }); return; }
+    // A waiting offline copy normally means "reload to get the newer Studio".
+    // When this page is already that newer Studio there is nothing to reload
+    // for: let the new copy take over quietly, with no prompt and no reload.
+    adoptingFor = waiting;
+    Promise.resolve().then(pageIsNewest).catch(() => false).then(newest => {
+      if (registration.waiting !== waiting) return;
+      if (newest === true) {
+        setState({ status: 'adopting', registration, reason: '' });
+        waiting.postMessage({ type: 'SKIP_WAITING' });
+      } else {
+        adoptingFor = null;
+        setState({ status: 'update-waiting', registration, reason: '' });
+      }
+    });
   };
   return Object.freeze({
     getState: () => state,
@@ -35,6 +56,7 @@ export function createOfflineUpdateController({
         if (!watchingController && serviceWorker?.addEventListener) {
           watchingController = true;
           serviceWorker.addEventListener('controllerchange', () => {
+            if (state.status === 'adopting') { setState({ status: 'ready', reason: '' }); return; }
             if (state.status !== 'activating') return;
             setState({ status: 'reloading' });
             reloadImpl();

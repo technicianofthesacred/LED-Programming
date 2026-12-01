@@ -88,3 +88,44 @@ test('card-local runtime never registers a Service Worker', async () => {
   assert.equal(called, 0);
   assert.equal(controller.getState().status, 'disabled');
 });
+
+test('a waiting offline copy takes over silently when the open page is already the newest build', async () => {
+  const messages = [];
+  const listeners = {};
+  let reloads = 0;
+  const waiting = { postMessage(message) { messages.push(message); } };
+  const registration = { active: {}, waiting, addEventListener() {} };
+  const controller = createOfflineUpdateController({
+    runtimeMode: { kind: 'public-https' },
+    serviceWorker: { register: async () => registration, ready: Promise.resolve(registration), addEventListener(type, listener) { listeners[type] = listener; } },
+    reloadImpl: () => { reloads += 1; },
+    pageIsNewest: async () => true,
+  });
+  const seen = [];
+  controller.subscribe(state => seen.push(state.status));
+  await controller.register();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.deepEqual(messages, [{ type: 'SKIP_WAITING' }]);
+  assert.equal(controller.getState().status, 'adopting');
+  assert.ok(!seen.includes('update-waiting'), 'the owner is never asked to reload');
+  listeners.controllerchange();
+  assert.equal(controller.getState().status, 'ready');
+  assert.equal(reloads, 0);
+});
+
+test('a waiting offline copy still asks for a reload when the open page is an older build, or the check fails', async () => {
+  for (const pageIsNewest of [async () => false, async () => { throw new Error('offline'); }]) {
+    const messages = [];
+    const waiting = { postMessage(message) { messages.push(message); } };
+    const registration = { active: {}, waiting, addEventListener() {} };
+    const controller = createOfflineUpdateController({
+      runtimeMode: { kind: 'public-https' },
+      serviceWorker: { register: async () => registration, ready: Promise.resolve(registration), addEventListener() {} },
+      pageIsNewest,
+    });
+    await controller.register();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(controller.getState().status, 'update-waiting');
+    assert.deepEqual(messages, []);
+  }
+});
