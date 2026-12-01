@@ -38,10 +38,10 @@ jobs:
       contents: read
       actions: read
     outputs:
-      source: ${{ steps.lanes.outputs.source }}
-      browser: ${{ steps.lanes.outputs.browser }}
-      cloud: ${{ steps.lanes.outputs.cloud }}
-      production: ${{ steps.lanes.outputs.production }}
+      source: ${{ steps.reuse.outputs.pr_proved == 'true' && 'false' || steps.lanes.outputs.source }}
+      browser: ${{ steps.reuse.outputs.pr_proved == 'true' && 'false' || steps.lanes.outputs.browser }}
+      cloud: ${{ steps.reuse.outputs.pr_proved == 'true' && 'false' || steps.lanes.outputs.cloud }}
+      production: ${{ steps.reuse.outputs.pr_proved == 'true' && 'false' || steps.lanes.outputs.production }}
       firmware: ${{ steps.lanes.outputs.firmware }}
       firmware_bundle_only: ${{ steps.lanes.outputs.firmware_bundle_only }}
       artifact: ${{ steps.lanes.outputs.artifact }}
@@ -57,7 +57,7 @@ jobs:
       # was proved on these exact bytes, so select none: the run goes green in
       # about a minute and Deploy site / the signer start from it at once.
       # Fail-closed: any API error or missing run tests normally.
-      - name: Reuse the merge queue's result for this exact commit
+      - name: Reuse an earlier proof of this exact commit
         id: reuse
         if: github.event_name == 'push'
         env:
@@ -70,6 +70,23 @@ jobs:
           if [ "${passed:-0}" -gt 0 ] 2>/dev/null; then
             echo "reused=true" >> "$GITHUB_OUTPUT"
             echo "Merge queue already proved $HEAD_SHA; no lane is rerun." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          # No merge queue on a personal-account repository, so also accept
+          # the pull request's own Branch tests run when it tested exactly
+          # this tree (the PR merged onto the main this commit's parent is).
+          # Branch tests never runs the firmware or artifact lanes, so only
+          # the lanes it ran are skipped; firmware/artifact still run if
+          # selected. Proof must come from a successful same-repository run.
+          tree="$(git rev-parse "$HEAD_SHA^{tree}")"
+          run_id="$(gh api "repos/$REPO/actions/artifacts?name=branch-tests-proved-tree-$tree&per_page=20" \
+            --jq "[.artifacts[] | select(.expired == false and .workflow_run.head_repository_id == .workflow_run.repository_id) | .workflow_run.id] | first // empty" 2>/dev/null || true)"
+          if [ -n "$run_id" ]; then
+            run="$(gh api "repos/$REPO/actions/runs/$run_id" --jq '[.name, .conclusion, .path] | join(" ")' 2>/dev/null || true)"
+            if [ "$run" = "Branch tests success .github/workflows/branch-tests.yml" ]; then
+              echo "pr_proved=true" >> "$GITHUB_OUTPUT"
+              echo "Branch tests run $run_id already proved tree $tree; source, browser, cloud and production are not rerun." >> "$GITHUB_STEP_SUMMARY"
+            fi
           fi
       - name: Select exact changed-path lanes
         id: lanes

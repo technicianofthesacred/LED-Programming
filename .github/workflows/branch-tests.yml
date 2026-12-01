@@ -32,6 +32,7 @@ jobs:
       browser: ${{ steps.lanes.outputs.browser }}
       cloud: ${{ steps.lanes.outputs.cloud }}
       production: ${{ steps.lanes.outputs.production }}
+      tree: ${{ steps.tree.outputs.tree }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
@@ -39,6 +40,12 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
+      # The exact bytes this run tests: the pull request merged into main as
+      # main stood when the run started. A squash merge onto that same main
+      # produces this same tree, which is what lets test.yml reuse this run.
+      - name: Name the tested tree
+        id: tree
+        run: echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
       - name: Select exact changed-path lanes
         id: lanes
         env:
@@ -341,3 +348,12 @@ jobs:
           cloud cloud
           production production
           LANES
+      # Proof for test.yml: these lanes passed on exactly this tree. Uploaded
+      # only after every selected lane is confirmed above.
+      - name: Record the proved tree
+        run: touch proved-tree
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: branch-tests-proved-tree-${{ needs.classify.outputs.tree }}
+          path: proved-tree
+          retention-days: 7
