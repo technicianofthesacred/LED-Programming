@@ -39,6 +39,12 @@ export default defineConfig({
   },
   webServer: {
     command: `npx vite --port ${port} --strictPort`,
+    // About 60 specs written before the Wiring and Arrange panel still expect
+    // Layout to open on the older inspector. This keeps that true for the test
+    // server only; owners (npm run dev, production) open on Wiring or Arrange.
+    // Move those specs over file by file, then delete this line (TODO.md,
+    // "Layout legacy inspector").
+    env: { ...(process.env as Record<string, string>), VITE_LW_LAYOUT_LEGACY_INSPECTOR: '1' },
     port,
     // Safe to reuse: the port is derived from this checkout's path, so any
     // server already on it belongs to this workspace. See tests/testPort.mjs.

@@ -12,11 +12,13 @@ import { arrangeTints, wiringTints } from './layout/layers/layerTints.js';
 import { wiringMarkerColours } from '../lib/wiringMarker.js';
 import { WireHoverDescription } from './layout/shared/WireHoverDescription.jsx';
 import { DrawModePanel } from './layout/modes/DrawModePanel.jsx';
+import { SIDE_TAB_STORAGE_KEY, advancedBackLabel, initialSideTab, legacyInspectorDefault, shouldRememberSideTab } from '../lib/layoutSideTab.js';
 import { WirePlanTools } from './layout/modes/WirePlanTools.jsx';
 import { WireBuildSheet } from './layout/wire/WireBuildSheet.jsx';
 import { InstallerWiringSheetButton } from './layout/wire/InstallerWiringSheet.jsx';
 import { InstallerSetupProgress } from './card/InstallerSetupProgress.jsx';
 import { openCardFlow } from '../lib/cardFlowEntry.js';
+import { useSymmetryRevealRequest } from './layout/canvas/mirrorEcho.js';
 import { useLayoutState } from './layout/hooks/useLayoutState.js';
 import { useProject } from '../state/ProjectContext.jsx';
 import { classifyCardChanges, cardStatusAsConfig } from '../lib/cardDeployment.js';
@@ -168,15 +170,21 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
   const wiringActionsRef = useRef(null);
   // The frame the canvas is drawing, kept for the Arrange "On the lights" stream.
   const liveFrameRef = useRef(null);
-  // The side column reads two ways: Layers (strips in folders, per grouping)
-  // and Details (the full inspector). It opens on whichever the owner last
-  // used in this browser, and on Details until they have chosen.
+  // The side column reads two ways: the new panel (Wiring or Arrange) and
+  // Advanced (the older inspector). Owners open on the new panel every time;
+  // Advanced is a visit that is not remembered. The older browser specs still
+  // expect the inspector first, so the test server sets legacyDefault (see
+  // lib/layoutSideTab.js and the Playwright configs).
+  const legacyDefault = legacyInspectorDefault(import.meta.env);
   const [sideTab, setSideTabState] = useState(() => {
-    try { return window.localStorage.getItem('lw_layout_side_tab') === 'layers' ? 'layers' : 'details'; } catch { return 'details'; }
+    let stored = null;
+    try { stored = window.localStorage.getItem(SIDE_TAB_STORAGE_KEY); } catch { /* Optional. */ }
+    return initialSideTab({ stored, legacyDefault });
   });
   const setSideTab = next => {
     setSideTabState(next);
-    try { window.localStorage.setItem('lw_layout_side_tab', next); } catch { /* Optional. */ }
+    if (!shouldRememberSideTab({ legacyDefault })) return;
+    try { window.localStorage.setItem(SIDE_TAB_STORAGE_KEY, next); } catch { /* Optional. */ }
   };
   // A pattern swatch being dragged (hover halo on the canvas) and one that just
   // landed (the run along the strips). LayersPanel writes both, LayoutCanvas draws them.
@@ -695,6 +703,16 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
   );
 
   const openDetails = () => { setSpecsOpen(false); setSideTab('details'); };
+  // "Choose sides myself" on the canvas ends with the owner seeing the side
+  // lists, which live in Advanced while the new panel is showing. Owners only:
+  // the legacy test lane keeps the inspector as its home.
+  const symmetryReveal = useSymmetryRevealRequest();
+  const seenSymmetryReveal = useRef(symmetryReveal);
+  useEffect(() => {
+    if (seenSymmetryReveal.current === symmetryReveal) return;
+    seenSymmetryReveal.current = symmetryReveal;
+    if (!legacyDefault && showLayers) openDetails();
+  }); // eslint-disable-line react-hooks/exhaustive-deps
   const sideSwitch = layersAvailable && (
     <div className="la-side-switch" role="group" aria-label="Side panel view">
       <button type="button" data-testid="mode-wiring" aria-pressed={showLayers && !specsOpen && layersMode === 'wiring'}
@@ -842,7 +860,7 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
           </div>
           {saveInToolbar && <WireHoverDescription className="la-toolbar-end la-install-actions">
             <button type="button" className="btn la-icon-btn" data-testid="layout-tab-details" aria-pressed={detailsPressed}
-                    aria-label="Advanced" title="Advanced: drawing settings, artwork layers, divide, first light, reflection points, symmetry and placed looks"
+                    aria-label="Advanced" title={legacyDefault ? 'Advanced: drawing settings, artwork layers, divide, first light, reflection points, symmetry and placed looks' : 'Advanced: drawing settings, artwork layers, divide, first light and reflection points'}
                     onClick={openDetails}>{Icon.details}</button>
             {renderSideActions(true)}
           </WireHoverDescription>}
@@ -862,8 +880,8 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
           <div className="pnl-bar la-details-bar" data-testid="layout-details-bar">
             <span className="pnl-title">Advanced</span>
             <button type="button" className="la-details-back" data-testid="layout-details-back"
-                    title="Go back to the layers and wiring panel"
-                    onClick={() => chooseLayersMode(layersMode)}>Back to layers</button>
+                    title={`Go back to ${layersMode === 'wiring' ? 'Wiring' : 'Arrange'}`}
+                    onClick={() => chooseLayersMode(layersMode)}>{advancedBackLabel(layersMode)}</button>
           </div>
         )}
         <WireHoverDescription className={`la-mode-nav${installerSetup ? ' la-installer-nav' : ''}${saveInToolbar ? ' la-nav-empty' : ''}`}>
@@ -899,10 +917,12 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
                                                  onPatternDrop={setPatternDrop} onPatternLanded={setPatternLanded}
                                                  mode={layersMode} wiringLocked={wiringLocked}
                                                  onLockWiring={() => changeLayersMode('arrange', true)}
-                                                 onUnlockWiring={() => changeLayersMode('wiring', false)}/>}
+                                                 onUnlockWiring={() => changeLayersMode('wiring', false)}
+                                                 onOpenAdvanced={openDetails}/>}
           <div className={`la-inspector-main${shapesOpen && !state.starterLayoutActive ? ' is-choosing-shape' : ''}`} hidden={specsOpen || showLayers}>
             <DrawModePanel state={state}
                          installerSetup={installerSetup}
+                         legacyInspector={legacyDefault}
                          addChooserOpen={shapesOpen}
                          setAddChooserOpen={setShapesOpen}
                          onCloseShapes={closeShapes}

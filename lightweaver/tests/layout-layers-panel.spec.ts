@@ -11,7 +11,10 @@ async function openArrange(page: any, sideWidth = 0) {
   }, sideWidth);
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.getByTestId('layout-primitive-picker').getByRole('button', { name: 'Create line' }).click();
-  await expect(page.locator('.la-strip-detail')).toBeVisible();
+  // The strip exists once the side switch does. Which panel Layout opens on
+  // differs between owners (Wiring or Arrange) and the legacy test server (the
+  // older inspector), so this waits on the switch, not on either panel.
+  await expect(page.getByTestId('mode-arrange')).toBeVisible();
   await page.getByTestId('mode-arrange').click();
   await expect(page.getByTestId('layers-panel')).toBeVisible();
 }
@@ -392,4 +395,37 @@ test('Arrange has an On the lights switch that waits for a card', async ({ page 
   await expect(live).not.toBeChecked();
   await expect(live).toBeDisabled();
   await expect(page.locator('label.lyr-foot-live-arrange')).toHaveAttribute('title', 'Connect the card to see this on the strips.');
+});
+
+// Symmetry lives in Arrange now: a button beside Mirror opens the same control
+// the older inspector carried, in a side box like Placed look options.
+test('the Symmetry button opens Symmetry options, choosing 2 sides puts side bands on the artwork, and Done closes it', async ({ page }) => {
+  await arrangeFourLayers(page);
+  await expect(page.locator('[data-testid^="side-band-"]')).toHaveCount(0);
+
+  const opener = page.getByTestId('arrange-symmetry-button');
+  await opener.click();
+  const dialog = page.getByTestId('symmetry-options-dialog');
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toHaveAttribute('data-placement', 'side');
+  await expect(dialog.getByTestId('layout-symmetry')).toBeVisible();
+
+  await dialog.getByTestId('layout-symmetry-2').click();
+  await expect(dialog.getByTestId('layout-symmetry-2')).toHaveAttribute('aria-pressed', 'true');
+  // A band on a straight horizontal strip has no height of its own, so count it instead of asking if it is visible.
+  await expect.poll(() => page.locator('[data-testid^="side-band-"]').count()).toBeGreaterThan(0);
+
+  await dialog.getByTestId('symmetry-options-done').click();
+  await expect(dialog).toHaveCount(0);
+  await expect(opener).toBeFocused();
+});
+
+test('the arrangement menu also opens Symmetry options, and Escape closes it', async ({ page }) => {
+  await arrangeFourLayers(page);
+  await page.getByTestId('grouping-menu').click();
+  await page.getByTestId('arrange-symmetry').click();
+  const dialog = page.getByTestId('symmetry-options-dialog');
+  await expect(dialog.getByTestId('layout-symmetry')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
 });

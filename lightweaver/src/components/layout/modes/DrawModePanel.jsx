@@ -32,7 +32,7 @@ import {
   validateSymmetry,
 } from '../../../lib/pieceSymmetry.js';
 import { suggestBestFold, suggestSymmetry } from '../../../lib/symmetrySuggest.js';
-import { setMirrorEchoFocus, setSymmetryFocus, useSymmetryRevealRequest } from '../canvas/mirrorEcho.js';
+import { publishSymmetryReadout, setMirrorEchoFocus, setSymmetryFocus, useSymmetryRevealRequest } from '../canvas/mirrorEcho.js';
 import { sideTint } from '../shared/sideTints.js';
 import { schematicStripColor } from '../shared/gpioColors.js';
 import { STARTER_PRIMITIVES } from '../../../lib/layoutPrimitives.js';
@@ -184,7 +184,7 @@ function symmetryNote(fold) {
 // strip with Studio's best guess; the list below then shows the sides, and the
 // artwork shows side 1 copied onto the others so a wrong number is seen.
 // `guess` is the most sides Studio thinks fit (0: none): a mark on that number.
-function SymmetryControl({ symmetry, problems, guess = 0, onChooseFold }) {
+export function SymmetryControl({ symmetry, problems, guess = 0, onChooseFold }) {
   const fold = symmetry?.fold || 0;
   return (
     <section className="la-symmetry" data-testid="layout-symmetry" aria-label="Symmetry">
@@ -241,6 +241,10 @@ export function DrawModePanel({
   wiringActionsRef,
   onChangePattern,
   cardHost,
+  // Owners no longer see the controls that Arrange and Wiring now carry (the
+  // project LED total, Symmetry, the placed look) or Look designer. The older
+  // browser specs run with this on until they move over.
+  legacyInspector = true,
 }) {
   const {
     strips, layers, hidden, setHidden,
@@ -724,6 +728,9 @@ export function DrawModePanel({
     ids.splice(to, 0, stripId);
     commitSymmetry(reorderSide(symmetry, sideId, ids));
   };
+  // The Symmetry options box in Arrange reads these and calls
+  // wiringActionsRef.current.symmetry.choose, so one set of rules serves both.
+  useEffect(() => { publishSymmetryReadout({ problems: symmetryProblems, guess: symmetryGuess }); }, [symmetryProblems, symmetryGuess]);
   const [sideDragActive, setSideDragActive] = useState(false);
   const symmetryRef = useRef(null);
   // "Choose sides myself" on the canvas asks for the sides to be shown.
@@ -1011,6 +1018,7 @@ export function DrawModePanel({
   // wire with these same handlers, so a drag there and a select here cannot
   // disagree about what is allowed.
   if (wiringActionsRef) wiringActionsRef.current = {
+    symmetry: { choose: chooseSymmetryFold },
     assignStripGpio, moveStripsInGpioOrder, gpioChoicesForStrip, outputForStrip, pinPlace,
     // Per-strip edits for the Layers panel: the same handlers the strip's own
     // settings use, so a count, flip or split there obeys every existing rule.
@@ -2692,7 +2700,7 @@ export function DrawModePanel({
                 </div>
               </details>}
             </div>
-            {strips.length > 0 && <div className="la-strip-toolbar">
+            {legacyInspector && strips.length > 0 && <div className="la-strip-toolbar">
               <div className="la-total-leds" data-testid="layout-total-led-control"
                    title="Distributes the total by path length and uses the counts to set the drawing’s physical scale.">
                 <div className="la-total-led-field" role="group" aria-label="Total LED count tuning">
@@ -2722,17 +2730,17 @@ export function DrawModePanel({
                 )}
               </div>
             </div>}
-            {(strips.length >= 2 || symmetry) && (
+            {legacyInspector && (strips.length >= 2 || symmetry) && (
               <div ref={symmetryRef}>
                 <SymmetryControl symmetry={symmetry} problems={symmetryProblems} guess={symmetryGuess}
                                  onChooseFold={chooseSymmetryFold}/>
               </div>
             )}
-            {strips.some(strip => strip.pixels?.length > 0) && (
+            {legacyInspector && strips.some(strip => strip.pixels?.length > 0) && (
               <PlacedLookControl strips={strips} hidden={hidden} symmetry={symmetry}
                                  compiledWiring={compiledWiring} artworkCentre={artworkCentre}/>
             )}
-            {strips.some(strip => strip.pixels?.length > 0) && (
+            {legacyInspector && strips.some(strip => strip.pixels?.length > 0) && (
               <LookDesignerControl strips={strips} hidden={hidden} symmetry={symmetry} artworkCentre={artworkCentre}/>
             )}
           </Fragment>
