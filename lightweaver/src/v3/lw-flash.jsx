@@ -84,6 +84,7 @@ import { pairedUsbRecoveryBridgeLifecycle, recoverFirmwareUpdate } from '../lib/
 import { cardReturnDestination, clearCardReturnIntent } from '../lib/cardReturnIntent.js';
 import { runPreservingUsbBootstrap } from '../lib/preservingUsbBootstrap.js';
 import { connectCardTransport, getActiveCardTransportAuthority } from '../lib/cardTransport.js';
+import { consumeCardUpdateAutostart } from '../lib/cardUpdatePrompt.js';
 import { probeFirmwareUpdateGrantService, requestSoftwareFirmwareUpdateGrant } from '../lib/ownerFirmwareUpdateGrant.js';
 import {
   cardRestartedAfterUsbInspection,
@@ -1217,6 +1218,20 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
         if (mode === 'wifi') setActiveWifiUpdate('');
       }
     };
+
+    // The one-button card update prompt asks for the update to begin as soon as
+    // the same conditions that render the start button hold. The flag is only
+    // consumed then, so a grant check still loading does not eat it.
+    const autostartedRef = useRef(false);
+    const wifiStartButtonShown = !recoveryOnly && !usbResultUnknown && !usbRecoveryBlocksStart && !wifiWritesBlocked
+      && showConfirm && phase === 'idle' && mode === 'wifi' && softwareGrantReady
+      && !wifiTransferInterrupted && !wifiCommitRejected;
+    useEffect(() => {
+      if (autostartedRef.current || !wifiStartButtonShown) return;
+      if (!consumeCardUpdateAutostart(card.id)) return;
+      autostartedRef.current = true;
+      start();
+    });
 
     const resumeUsbAction = canResumeUsbWifi && phase !== 'reconnected' ? (
           <button className="btn" type="button" data-testid="preserving-usb-wifi-resume" disabled={usbCheckBusy || networkCheckBusy || usbInspectionBusy} onClick={() => {
