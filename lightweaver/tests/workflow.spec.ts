@@ -6,6 +6,7 @@ import { createDefaultProject } from '../src/lib/projectModel.js';
 import { cardProjectFingerprint } from '../src/lib/cardProjectResolver.js';
 import { prepareCardDeployment } from '../src/lib/cardDeployment.js';
 import { compileWiring } from '../src/lib/wiringCompiler.js';
+import { projectAction } from './harness/projectActions';
 
 // The save-picker stub this file used to carry inline now arrives with the
 // shared `test` from ./studioTest, which explains the whole trap in one place.
@@ -361,7 +362,7 @@ test('clicked vector path can be deleted from the canvas with the keyboard', asy
   await expect(page.locator('path[data-vector-path-id^="circle-layer-"]')).toHaveCount(0);
 
   const saveDownload = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Export project', exact: true }).click();
+  await projectAction(page, 'Export project');
   const savedProject = await saveDownload;
   const projectPath = path.join(tmp, await savedProject.suggestedFilename());
   await savedProject.saveAs(projectPath);

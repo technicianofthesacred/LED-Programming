@@ -57,7 +57,6 @@ export function WirePlanTools({ state, cardHost, onAttentionChange, openOnEntry 
   const [showAssembly, setShowAssembly] = useState(false);
   const [pinError, setPinError] = useState('');
   const [selectedCustomRunId, setSelectedCustomRunId] = useState('');
-  const [selectedOutputId, setSelectedOutputId] = useState('');
   const [remappedOutput, setRemappedOutput] = useState(null);
   const [psuAmpsDraft, setPsuAmpsDraft] = useState(() => String(readPowerSupplySettings(standaloneController).psuAmps));
   const [milliampsDraft, setMilliampsDraft] = useState(() => String(readPowerSupplySettings(standaloneController).milliampsPerPixel));
@@ -81,7 +80,7 @@ export function WirePlanTools({ state, cardHost, onAttentionChange, openOnEntry 
   const pinEvidence = wiringPinEvidence({ wiring, compiledWiring, portRoles, cardLink: link, projectId, origin });
   const tooManyOutputs = outputCapacity && wiring.outputs.length > maxOutputs;
   const { minimumFrameDataMs } = estimateWiringFrameTiming(compiledWiring);
-  const selectedOutput = wiring.outputs.find(output => output.id === selectedOutputId) || wiring.outputs[0];
+  const remappedOutputNow = remappedOutput ? wiring.outputs.find(output => output.id === remappedOutput.id) : null;
 
   const changeOutputPin = (outputId, pin) => {
     const plan = planBoardGpioAssignment({
@@ -259,7 +258,28 @@ export function WirePlanTools({ state, cardHost, onAttentionChange, openOnEntry 
   return (
     <WireHoverDescription className="lw-wire-path is-embedded la-wire-panel" data-testid="layout-wire-tools">
       <section className="wire-discovered-list" aria-label="Wiring evidence">
-        <WiringPinEvidence evidence={pinEvidence}>
+        <WiringPinEvidence
+          evidence={pinEvidence}
+          plannedEditor={wiring.outputs.length > 0 && (
+            <span className="lww-output-pins" data-testid="planned-pins-editor">
+              {wiring.outputs.map(output => (
+                <label key={output.id} className="lww-output-pin">
+                  {wiring.outputs.length > 1 && <span>{output.name}</span>}
+                  <select
+                    aria-label={wiring.outputs.length > 1 ? `Pin for ${output.name}` : 'Pin for LED output'}
+                    value={output.pin}
+                    disabled={wiring.locked}
+                    onChange={event => changeOutputPin(output.id, Number(event.target.value))}
+                  >
+                    {CARD_HARDWARE_CAPABILITIES.supportedOutputPins.map(pin => <option key={pin} value={pin} disabled={pin !== output.pin
+                      && (!availableOutputPins.includes(pin) || unavailablePinsFor(`output:${output.id}`).includes(pin))}>{formatGpio(pin)}</option>)}
+                  </select>
+                </label>
+              ))}
+            </span>
+          )}
+          extraFacts={<div><dt>Full white</dt><dd data-testid="wire-full-white">{powerEstimate.maxAmps.toFixed(2)} A</dd></div>}
+        >
           {showCountComparison && (
             <p className="wire-capacity-line" data-testid="wire-capacity">
               Design: {designPixels.toLocaleString()} LEDs · Last counted: {pinEvidence.lastCount.toLocaleString()} LEDs
@@ -273,7 +293,6 @@ export function WirePlanTools({ state, cardHost, onAttentionChange, openOnEntry 
           )}
         </WiringPinEvidence>
       </section>
-      <p className="wire-capacity-line" data-testid="wire-full-white">Full white estimate: {powerEstimate.maxAmps.toFixed(2)} A</p>
       {powerEstimate.status === 'over' && (
         <p className="lww-power-warning" role="alert">
           Needs {powerEstimate.maxAmps.toFixed(1)} A at full white — your supply is {powerSettings.psuAmps} A.
@@ -291,18 +310,8 @@ export function WirePlanTools({ state, cardHost, onAttentionChange, openOnEntry 
           <button type="button" className="btn" data-testid="unlock-wiring" title="Reopen wiring edits and clear the completed verification before changing connections." data-tooltip="Reopen wiring edits and clear the completed verification before changing connections." onClick={unlockWiring}>Unlock to edit</button>
         </div>
       )}
-      {selectedOutput && <div className="lww-output-pin-editor">
-        <label>Output <select aria-label="LED output to move" value={selectedOutput.id} onChange={event => setSelectedOutputId(event.target.value)}>
-          {wiring.outputs.map(output => <option key={output.id} value={output.id}>{output.name}</option>)}
-        </select></label>
-        <label>Planned pin <select aria-label="Pin for LED output" value={selectedOutput.pin} disabled={wiring.locked}
-                             onChange={event => changeOutputPin(selectedOutput.id, Number(event.target.value))}>
-          {CARD_HARDWARE_CAPABILITIES.supportedOutputPins.map(pin => <option key={pin} value={pin} disabled={pin !== selectedOutput.pin
-            && (!availableOutputPins.includes(pin) || unavailablePinsFor(`output:${selectedOutput.id}`).includes(pin))}>{pin}</option>)}
-        </select></label>
-      </div>}
-      {remappedOutput && selectedOutput?.id === remappedOutput.id && selectedOutput.pin === remappedOutput.to && (
-        <p className="wire-capacity-line" role="status">{selectedOutput.name} moved from {formatGpio(remappedOutput.from)} to {formatGpio(remappedOutput.to)} in the design.</p>
+      {remappedOutput && remappedOutputNow?.pin === remappedOutput.to && (
+        <p className="wire-capacity-line" role="status">{remappedOutputNow.name} moved from {formatGpio(remappedOutput.from)} to {formatGpio(remappedOutput.to)} in the design.</p>
       )}
       <InstallerWiringSheetButton />
 

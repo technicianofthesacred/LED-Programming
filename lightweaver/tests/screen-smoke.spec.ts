@@ -1033,7 +1033,7 @@ test('there is no command-palette panel navigation — actions are direct button
   await expect(page.getByPlaceholder('Type a command...')).toHaveCount(0);
   await expect(page.getByText(/^Go to:/)).toHaveCount(0);
 
-  await expect(page.getByRole('button', { name: 'New project' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Projects', exact: true })).toBeVisible();
 });
 
 test('settings text and number boxes accept direct typing', async ({ page }) => {

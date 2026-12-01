@@ -35,7 +35,6 @@ import {
 } from '../lib/kaleidoscope.js';
 import { reflectionEditorPoints, removeReflectionPoint } from '../lib/reflectionEdit.js';
 import { useKaleidoscopeCalibration } from './layout/hooks/useKaleidoscopeCalibration.js';
-import { stripPitchMm } from '../lib/wireBuildSheet.js';
 import { estimateWiringFrameTiming } from '../lib/wiringFrameTiming.js';
 import { normalizeCardLedType } from '../lib/cardHardwareContract.js';
 import { DEFAULT_STANDALONE_LED } from '../lib/standaloneController.js';
@@ -83,25 +82,7 @@ function usePhoneWidth() {
   return phone;
 }
 
-function SelectedStripSpecs({ strip, sectionFamilies, wiring, pxPerMm, ledType }) {
-  if (!strip) return (
-    <section className="la-selected-specs" aria-label="Selected strip specs">
-      <p className="la-selected-specs-empty">Select a strip to see its measurements.</p>
-    </section>
-  );
-
-  const runs = wiring.runs.filter(run => run.type === 'strip' && run.source?.stripId === strip.id);
-  const run = runs.length === 1 ? runs[0] : null;
-  const pitchMm = stripPitchMm(strip, strip.pixelCount, pxPerMm);
-  const emission = strip.emit === 'omni'
-    ? 'Omni'
-    : Number.isFinite(Number(strip.angle)) ? `${Math.round(Number(strip.angle))}°` : '—';
-  const firstLight = !run
-    ? '—'
-    : run.seamLed != null
-      ? String(run.seamLed + 1)
-      : run.physicalDirection === 'source-reverse' ? String(strip.pixelCount) : '1';
-
+function SelectedStripSpecs({ strip, sectionFamilies, wiring, ledType }) {
   const openChipsetSettings = event => {
     const specsBody = event.currentTarget.closest('.la-specs-body');
     const tools = specsBody?.querySelector('[data-testid="advanced-installation-tools"]');
@@ -110,21 +91,31 @@ function SelectedStripSpecs({ strip, sectionFamilies, wiring, pxPerMm, ledType }
     tools.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     window.requestAnimationFrame(() => tools.querySelector('summary')?.focus());
   };
+  // Chipset is project-wide, so it reads the same whether or not a strip is selected.
+  const chipset = (
+    <div><dt>Chipset</dt><dd>{ledType}<button type="button" className="la-specs-inline-action" onClick={openChipsetSettings} aria-label="Change project chipset">Change</button></dd></div>
+  );
+  if (!strip) return (
+    <section className="la-selected-specs" aria-label="Selected strip specs">
+      <dl>{chipset}</dl>
+    </section>
+  );
+
+  const runs = wiring.runs.filter(run => run.type === 'strip' && run.source?.stripId === strip.id);
+  const run = runs.length === 1 ? runs[0] : null;
+  const firstLight = !run
+    ? '—'
+    : run.seamLed != null
+      ? String(run.seamLed + 1)
+      : run.physicalDirection === 'source-reverse' ? String(strip.pixelCount) : '1';
 
   return (
     <section className="la-selected-specs" aria-label={`Selected strip specs for ${displayStripName(strip, sectionFamilies)}`}>
-      <header>
-        <strong>{displayStripName(strip, sectionFamilies)}</strong>
-        <span>Selected strip</span>
-      </header>
       <dl>
-        <div><dt>LED spacing (pitch)</dt><dd data-testid={`strip-pitch-${strip.id}`}>{pitchMm === null ? '—' : `${pitchMm.toFixed(1)} mm`}</dd></div>
-        <div><dt>Emission</dt><dd data-testid={`strip-emit-${strip.id}`}>{emission}</dd></div>
+        <div><dt>{displayStripName(strip, sectionFamilies)}</dt><dd>{strip.pixelCount} LEDs</dd></div>
         <div><dt>First light</dt><dd data-testid={`strip-first-led-${strip.id}`}>{firstLight}</dd></div>
-        <div><dt>Chipset · project-wide</dt><dd>{ledType}</dd></div>
+        {chipset}
       </dl>
-      <p>Chipset applies to every output.</p>
-      <button type="button" className="btn" onClick={openChipsetSettings}>Change project chipset</button>
     </section>
   );
 }
@@ -1075,7 +1066,6 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
                 sectionFamilies={state.sectionFamilies}
                 strip={selectedSpecsStrip}
                 wiring={wiring}
-                pxPerMm={state.pxPerMm}
                 ledType={selectedSpecsLedType}
               />
               <WirePlanTools
