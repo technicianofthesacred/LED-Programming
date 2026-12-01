@@ -358,8 +358,11 @@
 .card-workspace-screen .lw-mod-todo .lw-setup-task { padding-left: 0; }
 
 @media (max-width: 600px) {
-  .card-workspace-screen:has(.lw-wiring-candidate[data-installer-setup]) .lw-mod-status,
-  .card-workspace-screen .lw-mod-todo:has(.lw-wiring-candidate[data-installer-setup]) > .lw-mod-head,
+  /* The to-do strip lives inside Status now: hide Status's other parts, never
+     the module itself, or the light test inside it goes with it. */
+  .card-workspace-screen .lw-mod-status:has(.lw-wiring-candidate[data-installer-setup]) > :not(.lw-mod-todo),
+  .card-workspace-screen .lw-draftdiff:has(.lw-wiring-candidate[data-installer-setup]) > :not(.la-card-push),
+  .card-workspace-screen .lw-mod-todo:has(.lw-wiring-candidate[data-installer-setup]) > :is(.lw-mod-head, .lw-todo-count),
   .card-workspace-screen .lw-setup-phase:has(.lw-wiring-candidate[data-installer-setup]) .lw-setup-phase-marker,
   .card-workspace-screen .lw-setup-phase-body:has(.lw-wiring-candidate[data-installer-setup]) > :is(h2, .lw-setup-task) {
     display: none;
