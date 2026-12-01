@@ -258,3 +258,27 @@ test('update-ready Studio keeps showing the build actually open', async ({ page 
   await expect(studio).toHaveAttribute('aria-label', new RegExp(`Build ${studioBuild + 1}.*revision ${'b'.repeat(12)}`));
   await expect(studio).toHaveAttribute('tabindex', '0');
 });
+
+test('an older connected card gets a one-button update prompt that Later dismisses for this release', async ({ page }) => {
+  await openStudio(page, { buildNumber: release.buildNumber - 1, buildId: 'a'.repeat(40) });
+  // Layout keeps its panel clear: the footer chip is the only notice there.
+  await expect(page.getByTestId('footer-firmware-status')).toHaveAttribute('data-state', 'update-available');
+  await expect(page.getByTestId('card-update-prompt')).toHaveCount(0);
+  await page.evaluate(() => { window.location.hash = '#screen=card'; });
+  const prompt = page.getByTestId('card-update-prompt');
+  await expect(prompt).toBeVisible();
+  await expect(prompt).toContainText(`Your card runs build ${release.buildNumber - 1}. Build ${release.buildNumber} is ready.`);
+  await page.getByTestId('card-update-prompt-later').click();
+  await expect(prompt).toHaveCount(0);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect(page.getByTestId('footer-firmware-status')).toBeVisible();
+  await expect(page.getByTestId('card-update-prompt')).toHaveCount(0);
+});
+
+test('the update prompt Start button opens the update screen and offers no second prompt there', async ({ page }) => {
+  await openStudio(page, { buildNumber: release.buildNumber - 1, buildId: 'a'.repeat(40) });
+  await page.evaluate(() => { window.location.hash = '#screen=card'; });
+  await page.getByTestId('card-update-prompt-start').click();
+  await expect(page).toHaveURL(/#screen=card&section=install&intent=update-card$/);
+  await expect(page.getByTestId('card-update-prompt')).toHaveCount(0);
+});
