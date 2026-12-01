@@ -379,7 +379,7 @@ test('focused browser script covers core workflow without embedding the full rel
 test('Tests workflow runs only the bounded browser smoke and targeted card checks', async () => {
   const workflow = (await readFile(resolve(repoRoot, '.github/workflows/test.yml'), 'utf8')).replace(/\r\n/g, '\n');
   const browserJobs = [
-    // Dealt out over three parallel jobs by scripts/run-chain-part.mjs; the chain itself is unchanged.
+    // Dealt out over five parallel jobs by scripts/run-chain-part.mjs; the chain itself is unchanged.
     ['browser', 'browser_journeys', 'ci:browser-smoke:part'],
     ['browser_journeys', 'browser_windowless', 'ci:browser-smoke-journeys'],
     ['browser_windowless', 'browser_firmware_update', 'test:windowless:browser'],

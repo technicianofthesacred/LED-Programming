@@ -129,11 +129,11 @@ jobs:
     timeout-minutes: 45
     # The chain in ci:browser-smoke is dealt out over three parallel jobs
     # (scripts/run-chain-part.mjs), so the slowest lane no longer sets the pace.
-    name: browser smoke (${{ matrix.part }}/3)
+    name: browser smoke (${{ matrix.part }}/5)
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3]
+        part: [1, 2, 3, 4, 5]
     env:
       LW_BROWSER_FAIL_FAST: 'true'
     steps:
@@ -152,14 +152,14 @@ jobs:
       - run: node scripts/ensure-rollup-native.mjs
         working-directory: lightweaver
       - name: Run zone-identity and card-section node specs
-        if: matrix.part == 1
+        if: matrix.part == 5
         working-directory: lightweaver
         run: npm run ci:pr-lane-node-specs
       - run: npx playwright install --with-deps chromium
         working-directory: lightweaver
       - name: Run critical-workflow browser smoke
         working-directory: lightweaver
-        run: npm run ci:browser-smoke:part -- ${{ matrix.part }}/3
+        run: npm run ci:browser-smoke:part -- ${{ matrix.part }}/5
       - name: Upload failed browser traces
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -173,13 +173,15 @@ jobs:
     needs: classify
     if: needs.classify.outputs.browser == 'true'
     runs-on: ubuntu-24.04
-    # Three file-level shards keep the 30-minute journey suite off the critical path.
+    # Eight test-level shards (--fully-parallel only changes how the suite is
+    # dealt out; each shard still runs one worker) keep the ~35-minute journey
+    # suite near five minutes. File-level shards left one shard with 55 tests.
     timeout-minutes: 30
-    name: browser smoke (journeys ${{ matrix.shard }}/3)
+    name: browser smoke (journeys ${{ matrix.shard }}/8)
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     env:
       LW_BROWSER_FAIL_FAST: 'true'
     steps:
@@ -201,7 +203,7 @@ jobs:
         working-directory: lightweaver
       - name: Run journey browser smoke
         working-directory: lightweaver
-        run: npm run ci:browser-smoke-journeys -- --shard ${{ matrix.shard }}/3
+        run: npm run ci:browser-smoke-journeys -- --fully-parallel --shard ${{ matrix.shard }}/8
       - name: Upload failed browser traces
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

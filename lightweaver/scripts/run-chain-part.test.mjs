@@ -18,9 +18,12 @@ test('a single part is the whole chain, and a part out of range is refused', () 
   assert.throws(() => chainPart('a && b', 4, 3), RangeError);
 });
 
-test('the browser smoke lane split three ways loses nothing and leaves no part empty', () => {
+test('the browser smoke lane split five ways loses nothing and leaves no part empty', () => {
+  // Five matches the matrix in test.yml and branch-tests.yml. The chain is
+  // ordered so the slow commands (both halves of find-strips-combined, the
+  // LED-count save set, fresh install) are dealt into different parts.
   const chain = scripts['ci:browser-smoke'];
-  const parts = [1, 2, 3].map(part => chainPart(chain, part, 3));
+  const parts = [1, 2, 3, 4, 5].map(part => chainPart(chain, part, 5));
   assert.deepEqual(parts.flat().sort(), chainCommands(chain).sort());
   for (const part of parts) assert.ok(part.length > 0);
   assert.equal(scripts['ci:browser-smoke:part'], 'node scripts/run-chain-part.mjs ci:browser-smoke');
