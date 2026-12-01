@@ -21,8 +21,21 @@ export function shouldRememberSideTab({ legacyDefault = false } = {}) {
   return Boolean(legacyDefault);
 }
 
-// The build-time switch the Playwright test server sets.
-export function legacyInspectorDefault(env = {}) {
+// The browser's storage, or null where there is none (unit tests, private modes).
+function browserStorage() {
+  try { return typeof window !== 'undefined' ? window.localStorage : null; } catch { return null; }
+}
+
+// Set to '1' in a browser to see the owner layout even where the build-time
+// switch below is on. Browser specs for the owner tools set it first.
+export const OWNER_MODE_STORAGE_KEY = 'lw_layout_owner_mode';
+
+// The build-time switch the Playwright test server sets. A browser that has
+// asked for owner mode (OWNER_MODE_STORAGE_KEY) wins over it.
+export function legacyInspectorDefault(env = {}, storage = browserStorage()) {
+  try {
+    if (storage?.getItem?.(OWNER_MODE_STORAGE_KEY) === '1') return false;
+  } catch { /* Storage can throw; the build switch then decides. */ }
   return env?.VITE_LW_LAYOUT_LEGACY_INSPECTOR === '1';
 }
 
