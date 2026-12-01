@@ -19,7 +19,7 @@ import { createProjectId } from '../lib/projectModel.js';
 export function useOpenCardProject() {
   const { serializeProject, replaceProject, markProjectInstalled } = useProject();
   const cardActions = useCardActions();
-  return useCallback(async ({ report = () => {}, keepCopy = false } = {}) => {
+  return useCallback(async ({ report = () => {}, keepCopy = false, rebuild = false, cloudId = '' } = {}) => {
     if (!cardActions?.adoptCardProject) return { ok: false, reason: 'unavailable' };
     if (keepCopy) {
       // This window's work shares the card project's id, so the save barrier
@@ -51,9 +51,21 @@ export function useOpenCardProject() {
         projectFingerprint: status?.projectFingerprint || readiness.projectFingerprint || '',
         studioFingerprint: cardProjectFingerprint(replacement.project),
         verified: true,
-      });
+      }, { project: replacement.project });
       return { ok: true };
     };
+    // The library's own project first: it carries the real layout and artwork.
+    // Rebuilding straight strips from the card is the fallback, or the explicit
+    // "Rebuild from the card" request.
+    if (!rebuild && cardActions.openLibraryProject) {
+      const fromLibrary = await cardActions.openLibraryProject({ cloudId });
+      if (fromLibrary.ok) return { ok: true, source: 'library' };
+      if (fromLibrary.reason !== 'not-in-library') {
+        report({ status: 'error', message: 'Studio could not save the current project first, so nothing was replaced.' });
+        return { ok: false, reason: fromLibrary.reason };
+      }
+      if (cloudId) return { ok: false, reason: 'not-in-library' };
+    }
     return cardActions.adoptCardProject({ strategy: 'reconstruct', applyCardParts, openPatterns: () => {}, report });
   }, [cardActions, serializeProject, replaceProject, markProjectInstalled]);
 }

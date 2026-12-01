@@ -73,6 +73,7 @@ import {
 } from '../lib/projectAssociation.js';
 import { runProjectSwitchSaveBarrier } from '../lib/projectSwitchSaveBarrier.js';
 import { CardActionsProvider, useCardActions } from './CardActionsProvider.jsx';
+import { CardProjectChip } from './CardProjectChip.jsx';
 import { CardPickup } from './CardPickup.jsx';
 import { formatBrowserProjectSaveLabel } from '../lib/studioActionStatus.js';
 import {
@@ -666,6 +667,7 @@ function StatusBar({ link, lifecycle, footerSurface, atFirmwareVerification, con
           onRecoverLights={recoverLights}
           recoveryPending={recoveryPending}
         />
+        <CardProjectChip />
       </div>
 
       <span className="sb-spring" aria-hidden="true" />
@@ -838,7 +840,7 @@ function Shell({ offlineUpdateController = null }) {
   const {
     projectName, setProjectName, serializeProject, flushProjectAutosave, replaceProject, replaceWithNewProject, requestReplacementConfirmation,
     projectLifecycle, projectLifecycleLabel, markProjectPersisted, markProjectEdited, markProjectInstalled, isProjectLifecycleMarkerCurrent,
-    projectHasUnsavedChanges, reverifyProjectInstallation, setExpressionScenes,
+    projectHasUnsavedChanges, reverifyProjectInstallation, setExpressionScenes, readProjectLifecycle,
     compiledWiring, sectionTargets,
   } = useProject();
   const offlineUpdateState = useSyncExternalStore(
@@ -2699,6 +2701,9 @@ function Shell({ offlineUpdateController = null }) {
         saveBeforeCardProjectSwitch,
         isProjectSwitchSnapshotCurrent,
         openMatchingCardProject: cloudLibrary.openMatchingCardProject,
+        openLibraryProject: cloudLibrary.openProject,
+        markProjectInstalled,
+        readProjectLifecycle,
         onMatchedProjectLoaded: onMatchedCardProjectLoaded,
         onMatchedProjectVerified: onMatchedCardProjectVerified,
         openInstalledCardControl,

@@ -9,6 +9,7 @@ import {
   DEFAULT_SYM_SETTINGS,
   defaultStandaloneController,
   migrateProject,
+  normalizeCardBinding,
   PROJECT_VERSION,
   resolveStartupProject,
   sidesMirroredPatternFields,
@@ -36,7 +37,10 @@ import { groupingsForProject } from '../lib/groupings.js';
 import { resolveRotaryInputAction, selectFreshUsbRotaryEvents } from '../lib/usbRotaryInput.js';
 import {
   clearAutosaveQuarantine,
+  createProjectLibraryRecord,
   deferAutosaveForSavedLibraryRestore,
+  listProjectLibraryRecords,
+  saveProjectLibraryRecord,
   quarantineAutosavePayload,
   readAutosaveQuarantine,
   readProjectLifecycleRecord,
@@ -60,6 +64,7 @@ import {
   replaceProjectSafely,
 } from '../lib/projectLifecycle.js';
 import { cardProjectFingerprint } from '../lib/cardProjectResolver.js';
+import { ensureLibraryRecordFor, rememberCardProject } from '../lib/cardProjectMemory.js';
 import { saveAutosaveProjectSnapshot } from '../lib/projectAutosaveRepository.js';
 import { applyExpressionScenesUpdate } from '../lib/sceneExpressionProject.js';
 import { migrateRunSectionReferences } from '../lib/sectionRunConversion.js';
@@ -615,6 +620,8 @@ export function ProjectProvider({ children, repository = null, initialProjectEnv
   // moment `projectCopyKind`'s own artwork check stops treating it as partial
   // (no separate clearing action needed — see projectCopyLabel.js).
   const [origin,           setOrigin]           = useState(null);
+  // The card this project was last saved to (see normalizeCardBinding).
+  const [cardBinding,      setCardBinding]      = useState(null);
   const [expressionScenes, setExpressionScenesRaw] = useState(defaults.expressionScenes);
   // Looks the owner kept from the look designer: Studio only, stored beside the
   // project and never read by anything that builds the card's files. The ref
@@ -880,6 +887,7 @@ export function ProjectProvider({ children, repository = null, initialProjectEnv
     setProjectId(data.id || defaults.id);
     setProjectName(data.name || defaults.name);
     setOrigin(data.origin ?? null);
+    setCardBinding(data.cardBinding ?? null);
     setExpressionScenesRaw(data.expressionScenes);
     commitDesignedLooks(normalizeDesignedLooks(data.designedLooks).looks);
     // Reset the whole layout slice AND clear undo history — loading a project is
@@ -1034,6 +1042,7 @@ export function ProjectProvider({ children, repository = null, initialProjectEnv
       id: projectId,
       name: projectName,
       origin,
+      ...(cardBinding ? { cardBinding } : {}),
       expressionScenes,
       portRoles,
       // Only written when the owner has kept a look, so a project without one saves exactly as before.
@@ -1091,7 +1100,7 @@ export function ProjectProvider({ children, repository = null, initialProjectEnv
 
     return project;
   }, [
-    projectId, projectName, origin, expressionScenes, designedLooks, strips, starterPending, viewBox, svgText, hidden, projectWarnings, patchBoard, wiring,
+    projectId, projectName, origin, cardBinding, expressionScenes, designedLooks, strips, starterPending, viewBox, svgText, hidden, projectWarnings, patchBoard, wiring,
     layoutLayers, layoutDensity, layoutPxPerMm, layoutEditCounts, layoutStripCountOverrides, layoutStripDensities, layoutLayerGroups, layoutGroupings, layoutSymmetry, layoutSymmetryOfferDismissed, sectionFamilies, layoutLayerOrder,
     activePatternId, palette, masterSpeed, masterBrightness, masterSaturation,
     masterHueShift, gammaEnabled, gammaValue, patternParams, bpm, symSettings,
@@ -1269,7 +1278,42 @@ export function ProjectProvider({ children, repository = null, initialProjectEnv
       && Number.isSafeInteger(marker?.revision)
       && marker.revision === projectLifecycleRef.current.editedRevision
   ), []);
-  const markProjectInstalled = useCallback(installation => dispatchProjectLifecycle({ type: 'installed', installation }), []);
+  // Every install to a card also leaves two notes of which project the card
+  // plays: a binding inside the project itself (so a signed-in library carries
+  // it to any browser) and a local map entry (the fallback for a wiped card).
+  // `options.project` is for a caller that has just replaced the open project
+  // in the same tick, when serializeProject() still names the old one.
+  const markProjectInstalled = useCallback((installation, options = {}) => {
+    const result = dispatchProjectLifecycle({ type: 'installed', installation });
+    try {
+      if (installation?.cardId && installation.verified !== false) {
+        const project = options.project || serializeProject();
+        const binding = normalizeCardBinding({
+          cardId: installation.cardId,
+          projectRevision: installation.projectRevision,
+          at: Date.now(),
+        });
+        // Not an edit: the binding rides along with the install it records.
+        // Skipped when it already says the same, so it never churns autosave.
+        if (binding && !options.project && (cardBinding?.cardId !== binding.cardId
+          || cardBinding?.projectRevision !== binding.projectRevision)) {
+          suppressNextLifecycleEditRef.current = true;
+          setCardBinding(binding);
+        }
+        rememberCardProject(installation.cardId, {
+          projectId: project.id,
+          name: project.name,
+          fingerprint: installation.studioFingerprint || cardProjectFingerprint(project),
+          libraryRecordId: ensureLibraryRecordFor(project, {
+            listRecords: listProjectLibraryRecords,
+            createRecord: createProjectLibraryRecord,
+            saveRecord: saveProjectLibraryRecord,
+          }),
+        });
+      }
+    } catch { /* the notes are a convenience; the install already succeeded */ }
+    return result;
+  }, [serializeProject, cardBinding]);
   // Reads the live lifecycle (not the render snapshot), so a caller that has
   // just replaced the project can record the installation against the
   // generation/revision that replacement actually produced.

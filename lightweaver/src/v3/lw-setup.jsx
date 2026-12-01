@@ -43,6 +43,7 @@ import { importProjectFromPickedFile } from '../lib/projectTransfer.js';
 import { PROJECT_IMPORT_ACCEPT } from '../lib/projectFiles.js';
 import { findAndConnectCard } from '../lib/cardFind.js';
 import { readPersistedCardIdentity } from '../lib/cardIdentity.js';
+import { CardProjectLinkRow } from './CardProjectLinkRow.jsx';
 import { getCardWiringStatus } from '../lib/cardWiringSafety.js';
 import { STUDIO_HARDWARE_OPERATION_EVENT } from '../lib/studioHardwareOperation.js';
 import { useCardActions } from './CardActionsProvider.jsx';
@@ -1348,6 +1349,7 @@ export function SetupScreen({
               </span>
             </div>
             {startActions}
+            <CardProjectLinkRow />
             <div className="lw-status-grid">
               <section className="lw-setup-identity" data-testid="setup-identity-row" aria-label="Current card and project" aria-live="polite">
                 <div><span>Card</span><strong>{exactCardName(cardLink, cardHost)}</strong></div>

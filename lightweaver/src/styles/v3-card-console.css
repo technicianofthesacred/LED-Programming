@@ -809,3 +809,12 @@
   .card-workspace-screen .lw-mod-status .lw-setup-identity strong { font-size: 13.5px; }
   .card-workspace-screen .lw-identity-name strong { font-size: 13.5px; }
 }
+
+/* How the open project relates to the project the card plays: one line, one
+   button, one quiet text button. No panel chrome. */
+.lw-card-link { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 8px 0 0; }
+.lw-card-link p { margin: 0; flex: 1 1 100%; }
+.lw-card-link .btn-ghost { background: transparent; border-color: transparent; color: var(--text-mid, inherit); text-decoration: underline; }
+
+.sb-card-project { background: transparent; border: 0; color: inherit; font: inherit; padding: 0 6px; cursor: pointer; opacity: 0.8; }
+.sb-card-project em { margin-left: 6px; font-style: normal; font-size: 0.85em; opacity: 0.7; }
