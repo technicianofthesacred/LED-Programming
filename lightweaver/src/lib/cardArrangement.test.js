@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 
 import { buildCardRuntimePackageFromProject } from './cardRuntimeProject.js';
 import { assertCardSymmetrySupport } from './cardPushClient.js';
-import { arrangementCardZones, arrangementPlays, cardArrangementOf, cardHueShift, CardArrangementError } from './cardArrangement.js';
+import { arrangementCardFit, arrangementCardZones, arrangementPlays, cardArrangementOf, cardHueShift, CardArrangementError } from './cardArrangement.js';
 import { normalizeCardProjectEvidence } from './cardIdentity.js';
 import { runtimeConfigUsesArrangementLines } from './cardRuntimeContract.js';
 import { addGrouping, addBlankGrouping, selectGrouping, addLayer, normalizeGroupings, setLayerLook, setLayerMirror, setStripLook, mirrorSource, activeGrouping } from './groupings.js';
@@ -230,4 +230,40 @@ test('the card plays the arrangement of the first playlist entry when entries na
   assert.ok(config.zones.some(zone => zone.label === 'Both'), 'the zones are the first entry\'s arrangement');
   assert.ok(!config.zones.some(zone => zone.label === 'Only A'));
   assert.equal(selectGrouping(state, first).activeId, first);
+});
+
+test('the Layers panel meter counts exactly the parts a save sends', () => {
+  const p = piece({ a: 4, b: 4, c: 4 });
+  const compiled = compileWiring({ wiring: p.wiring, strips: p.strips });
+  const state = arrange(p.strips, s => {
+    let next = add(s, { name: 'One', refs: [ref('a')] });
+    next = add(next, { name: 'Two', refs: [ref('b')] });
+    return setLayerMirror(next, gid(next), layerId(next, 'Two'), layerId(next, 'One'));
+  });
+  const fit = arrangementCardFit({ groupings: state, compiled });
+  const sent = cardFor(p, state).config.zones.length;
+  assert.equal(fit.parts, sent, 'strip c in no layer keeps its own part, so the meter and the save agree');
+  assert.equal(fit.maxParts, 12);
+  assert.equal(fit.problem, null);
+});
+
+test('the meter names the limit before a save would stop', () => {
+  const counts = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`s${i}`, 2]));
+  const p = piece(counts);
+  const compiled = compileWiring({ wiring: p.wiring, strips: p.strips });
+  const state = arrange(p.strips, s => {
+    let next = s;
+    for (let i = 0; i < 4; i++) {
+      next = add(next, { name: `L${i}`, refs: [ref(`s${2 * i}`), ref(`s${2 * i + 1}`)] });
+      next = add(next, { name: `T${i}`, parentId: layerId(next, `L${i}`), refs: [ref(`s${2 * i + 1}`)] });
+      next = setLayerLook(next, gid(next), layerId(next, `T${i}`), { patternId: 'fire', speed: 1, brightness: 1, hueShift: 0 });
+      next = add(next, { name: `M${i}`, refs: [ref(`s${8 + i}`)] });
+      next = setLayerMirror(next, gid(next), layerId(next, `M${i}`), layerId(next, `L${i}`));
+    }
+    return next;
+  });
+  const fit = arrangementCardFit({ groupings: state, compiled });
+  assert.equal(fit.parts, 16, '8 drawing parts, 4 mirrors and 4 source lines');
+  assert.equal(fit.problem.code, 'arrangement-zone-limit');
+  assert.throws(() => cardFor(p, state), error => error.code === 'arrangement-zone-limit');
 });

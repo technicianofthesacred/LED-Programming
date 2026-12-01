@@ -302,3 +302,34 @@ export function arrangementCardZones({ groupings, zones = [], compiled, playlist
     },
   };
 }
+
+// How the open arrangement fits on a card, for the Layers panel: the exact
+// number of card parts it needs (the same zones a save would send, including
+// strips in no layer, mirrors and source-only lines), and the first limit it
+// breaks, if any. Never throws.
+export function arrangementCardFit({ groupings, groupingId = null, compiled, capabilities = CARD_HARDWARE_CAPABILITIES } = {}) {
+  const maxParts = capabilities.maxZones;
+  const maxRanges = capabilities.maxRangesPerZone;
+  if (!groupings || !compiled?.ok) return { parts: 0, maxParts, problem: null };
+  const state = normalizeGroupings(groupings);
+  const open = groupingId && state.groupings?.some(grouping => grouping.id === groupingId)
+    ? { ...state, activeId: groupingId } : state;
+  const sections = compiled.zones || [];
+  let zones;
+  try {
+    const result = arrangementCardZones({
+      groupings: open, zones: sections, compiled,
+      capabilities: { ...capabilities, maxZones: Number.POSITIVE_INFINITY, maxRangesPerZone: Number.POSITIVE_INFINITY },
+    });
+    zones = result ? result.zones : sections;
+  } catch {
+    return { parts: 0, maxParts, problem: null };
+  }
+  const tooLong = zones.find(zone => (zone.ranges || []).length > maxRanges);
+  const problem = tooLong
+    ? { code: 'arrangement-range-limit', message: `${tooLong.label} crosses ${tooLong.ranges.length} separate runs of wiring; a card part holds ${maxRanges}.` }
+    : zones.length > maxParts
+      ? { code: 'arrangement-zone-limit', message: `This needs ${zones.length} parts on the card; a card plays up to ${maxParts}.` }
+      : null;
+  return { parts: zones.length, maxParts, problem };
+}
