@@ -276,7 +276,10 @@ function createPasswordlessAuth(env, options) {
     ]);
     if (useMandala) {
       const authorize = new URL('authorize', MANDALA_PROVIDER);
-      authorize.search = new URLSearchParams({ state, code_challenge: await sha256(verifier) });
+      // prompt=select_account: mandalacodes.com remembers the last Google
+      // account, so without it a second sign-in skips Google's chooser and a
+      // wrong account can't be switched. Same choice as the direct path below.
+      authorize.search = new URLSearchParams({ state, code_challenge: await sha256(verifier), prompt: 'select_account' });
       return redirect(authorize.href, oauthCookie(state, GOOGLE_TTL_MS / 1000));
     }
     const authorize = new URL('https://accounts.google.com/o/oauth2/v2/auth');
