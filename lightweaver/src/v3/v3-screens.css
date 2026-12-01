@@ -1133,6 +1133,8 @@ input[type=range].lw::-moz-range-thumb { width: 14px; height: 14px; border-radiu
 .studio-sign-in-row input { min-width: 0; }
 .studio-sign-in-actions { display: flex; flex-wrap: wrap; gap: 2px 6px; }
 .studio-sign-in .btn { min-height: var(--lw-tap, 44px); }
+.studio-sign-in-google { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.studio-sign-in-google-mark { flex: none; background: #fff; border-radius: 50%; padding: 2px; box-sizing: content-box; }
 .cloud-account-session { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; border: 1px solid var(--border-soft); border-radius: var(--r-md); }
 .cloud-account-admin { display: grid; gap: 9px; padding: 12px; border: 1px solid var(--border-soft); border-radius: var(--r-md); background: color-mix(in srgb, var(--bg-elev) 55%, transparent); }
 .cloud-account-admin h4, .cloud-draft-review h4 { color: var(--text-hi); font-size: 13px; }

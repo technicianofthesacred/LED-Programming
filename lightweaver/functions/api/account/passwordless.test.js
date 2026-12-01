@@ -304,7 +304,9 @@ test('Google returns to Studio only after matching browser state, PKCE, nonce an
   assert.deepEqual(existing, { account_id: f.owner.id, google_subject: 'known-google-sub' });
   assert.equal((await f.request('session', { headers: { cookie: cookieFrom(response) } })).status, 200);
   assert.equal((await f.request(callbackPath, { headers: { cookie }, options: { googleJwks } })).headers.get('location'), '/?lwSignIn=error');
-  assert.equal((await attempt({ subject: 'different-google-sub' })).response.headers.get('location'), '/?lwSignIn=error');
+  // A verified Google account that is not approved for Studio is told so, not "try again".
+  assert.equal((await attempt({ subject: 'different-google-sub' })).response.headers.get('location'), '/?lwSignIn=not-approved');
+  assert.equal((await attempt({ email: 'stranger@gmail.com', subject: 'stranger-sub' })).response.headers.get('location'), '/?lwSignIn=not-approved');
 });
 
 test('Mandala returns a Studio session for the same approved identity and role', async t => {
@@ -353,10 +355,10 @@ test('Mandala returns a Studio session for the same approved identity and role',
     { ...claims, google_subject: 'another-google-user' },
     { ...claims, google_subject: null },
     { ...claims, email: 'unapproved@gmail.com', role: 'owner' },
-    { ...claims, email_verified: false },
   ]) {
-    assert.equal((await (await start()).callback(identity)).headers.get('location'), '/?lwSignIn=error');
+    assert.equal((await (await start()).callback(identity)).headers.get('location'), '/?lwSignIn=not-approved');
   }
+  assert.equal((await (await start()).callback({ ...claims, email_verified: false })).headers.get('location'), '/?lwSignIn=error');
   const expired = await start();
   f.advance(10 * 60_000 + 1);
   assert.equal((await expired.callback()).headers.get('location'), '/?lwSignIn=error');
