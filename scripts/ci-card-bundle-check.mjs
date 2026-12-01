@@ -60,10 +60,12 @@ function main() {
       return report(print, false, 'recorded canonical hash is malformed');
     }
     const lightweaver = resolve(repositoryRoot, 'lightweaver');
+    // Keep npm diagnostics visible without mixing them into the captured flag.
+    const npmStdio = print ? ['inherit', 2, 2] : 'inherit';
     if (!existsSync(resolve(lightweaver, 'node_modules', '.bin', 'vite'))) {
-      execFileSync('npm', ['ci', '--prefix', lightweaver], { stdio: 'inherit' });
+      execFileSync('npm', ['ci', '--prefix', lightweaver], { stdio: npmStdio });
     }
-    execFileSync('npm', ['run', 'fonts:prepare', '--silent', '--prefix', lightweaver], { stdio: 'inherit' });
+    execFileSync('npm', ['run', 'fonts:prepare', '--silent', '--prefix', lightweaver], { stdio: npmStdio });
     const output = execFileSync('node', [resolve(lightweaver, 'scripts', 'build-card-studio.mjs'), '--canonical'], {
       cwd: lightweaver, encoding: 'utf8',
     });
