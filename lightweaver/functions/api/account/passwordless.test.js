@@ -324,6 +324,7 @@ test('Mandala returns a Studio session for the same approved identity and role',
     const started = await f.request('google/start');
     const authorize = new URL(started.headers.get('location'));
     assert.equal(authorize.origin + authorize.pathname, 'https://mandalacodes.com/api/auth/lightweaver/authorize');
+    assert.equal(authorize.searchParams.get('prompt'), 'select_account');
     const state = authorize.searchParams.get('state');
     const path = `mandala/callback?code=grant&state=${state}`;
     const cookie = started.headers.getSetCookie()[0].split(';')[0];
