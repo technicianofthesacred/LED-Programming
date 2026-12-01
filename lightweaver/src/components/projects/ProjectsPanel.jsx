@@ -54,6 +54,8 @@ export function ProjectsPanel({
   onOpenFailure,
   onImport,
   onExport,
+  onNew,
+  onSave,
   openingFile,
   googleOutcome,
   onLibraryMutated,
@@ -228,6 +230,12 @@ export function ProjectsPanel({
       <header className="projects-header">
         <div className="cloud-dialog-heading">
           <h2>Projects</h2>
+          <nav className="projects-navigation" aria-label="Project libraries">
+            <button type="button" aria-pressed={view === 'device'} aria-controls="projects-view"
+              onClick={() => onChangeView('device')}>On this device</button>
+            <button type="button" aria-pressed={view === 'online'} aria-controls="projects-view"
+              onClick={() => onChangeView('online')}>Online library</button>
+          </nav>
           <button
             ref={closeRef}
             type="button"
@@ -238,16 +246,11 @@ export function ProjectsPanel({
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
           </button>
         </div>
-        <nav className="projects-navigation" aria-label="Project libraries">
-          <button type="button" aria-pressed={view === 'device'} aria-controls="projects-view"
-            onClick={() => onChangeView('device')}>On this device</button>
-          <button type="button" aria-pressed={view === 'online'} aria-controls="projects-view"
-            onClick={() => onChangeView('online')}>Online library</button>
-        </nav>
       </header>
 
       <div className="projects-content" key={view} id="projects-view">
-        <div className="projects-current" data-testid="projects-current">
+        <div className="projects-current-bar">
+          <div className="projects-current" data-testid="projects-current">
           <div className="projects-current-name">
             <strong>{projectName || 'Untitled'}</strong>
             {projectHasUnsavedChanges && (
@@ -264,11 +267,15 @@ export function ProjectsPanel({
             })}
           </span>
         </div>
+          <div className="projects-current-actions">
+            {onNew && <button type="button" className="btn ghost-sm" onClick={() => void onNew()}>New project</button>}
+            {onSave && <button type="button" className="btn primary ghost-sm" onClick={() => void onSave()}>Save project</button>}
+          </div>
+        </div>
 
         {view === 'device' ? (<>
           <div className="topbar-project-source">
             <div className="projects-source-heading">
-              <h3>Saved in this browser</h3>
               {records.length >= 20 && (
                 <span className="projects-cap" data-testid="browser-library-cap">
                   {records.length} of {PROJECT_LIBRARY_LIMIT} saved

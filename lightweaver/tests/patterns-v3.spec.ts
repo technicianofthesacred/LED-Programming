@@ -8,6 +8,7 @@ import { createDefaultKaleidoscope } from '../src/lib/kaleidoscope.js';
 import { compileWiring } from '../src/lib/wiringCompiler.js';
 import { cardProjectFingerprint } from '../src/lib/cardProjectResolver.js';
 import { MIN_TAP } from './harness/tapSize';
+import { projectAction } from './harness/projectActions';
 
 // These specs assert on the EXACT mockup PatternScreen that now ships
 // (src/v3/lw-pattern.jsx). The DOM is the mockup's own: .pm wrapper, .pmcard
@@ -759,7 +760,7 @@ test('verified Install persists the auditioned section assignment in Studio', as
   expect(saved.devices.standaloneController.playlist[0].patternId).toBe('plasma');
   expect(configRequests).toHaveLength(1);
   expect(cardProjectFingerprint(saved)).toBe(configRequests[0].projectFingerprint);
-  await page.getByRole('button', { name: 'Save project', exact: true }).click();
+  await projectAction(page, 'Save project');
   await page.getByRole('button', { name: 'Save in browser' }).click();
   await page.reload({ waitUntil: 'domcontentloaded' });
   await expect.poll(() => page.evaluate(async () => (

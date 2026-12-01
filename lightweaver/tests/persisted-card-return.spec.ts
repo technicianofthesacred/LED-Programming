@@ -4,6 +4,7 @@ import { normalizePatchBoard } from '../src/lib/patchBoard.js';
 import { cardState } from './harness/cardStates';
 import type { CardSimulator } from './harness/cardSimulator';
 import { createPracticeCard } from './harness/practiceTiming';
+import { projectAction } from './harness/projectActions';
 
 type ReopenOptions = { clickBeforeVerification?: boolean };
 const test = base.extend<{ reopen: (page: Page, card: CardSimulator, options?: ReopenOptions) => Promise<Page> }>({
@@ -61,7 +62,7 @@ async function makeDraft(page: Page, name: string, save: boolean) {
   await page.getByTestId('project-name-input').fill(name);
   await page.getByTestId('project-name-input').press('Enter');
   if (save) {
-    await page.getByRole('button', { name: 'Save project', exact: true }).click();
+    await projectAction(page, 'Save project');
     await page.getByRole('button', { name: 'Save in browser' }).click();
     await expect(page.getByTestId('workspace-notice')).toContainText('saved in browser library');
   } else {
@@ -236,7 +237,7 @@ test('returning to a different installation keeps unsaved work until explicit re
 test('returning with an exact browser-library copy protects another draft and reopens the editable source', async ({ page, reopen }) => {
   const saved = await makeDraft(page, 'Editable installed artwork', true);
   const card = cardForDraft(saved);
-  await page.getByRole('button', { name: 'New project', exact: true }).click();
+  await projectAction(page, 'New project');
   const outgoing = await makeDraft(page, 'Outgoing artwork draft', false);
   expect(outgoing.id).not.toBe(saved.id);
   await card.install(page);

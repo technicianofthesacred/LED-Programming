@@ -1,5 +1,6 @@
 import { test, expect, type Route, type Locator } from '@playwright/test';
 import { choosePattern, openControls } from './helpers/pattern-lab.ts';
+import { projectAction } from './harness/projectActions';
 
 async function expectRecordedChoice(container: Locator, changed = false) {
   const status = container.getByTestId('recorded-sequence-choice');
@@ -247,7 +248,7 @@ for (const family of ['Lab', 'Flow'] as const) {
       return (await readRecordedMedia(hash)).byteLength;
     }, JSON.parse(saved.asset).manifest.lwseqSha256)).toBe(JSON.parse(saved.asset).byteLength);
     await page.screenshot({ path: testInfo.outputPath(`saved-${family}-rebake-phone.png`), fullPage: true });
-    await page.getByRole('button', { name: 'Save project', exact: true }).click();
+    await projectAction(page, 'Save project');
     await page.getByRole('button', { name: 'Save in browser' }).click();
     await expect(page.getByTestId('project-lifecycle-label')).toHaveText('Saved in browser');
     await page.reload();

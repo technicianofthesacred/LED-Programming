@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { installFakeCardBridge, installHttpsStudio, installPracticeCardPopup, STUDIO_ORIGIN } from './harness/bridgeTransport';
 import { isLoopbackHost, isPrivateHost } from './harness/networkGuard';
+import { projectAction } from './harness/projectActions';
 
 const signedRelease = JSON.parse(await readFile(new URL('../public/firmware/release-manifest.json', import.meta.url), 'utf8'));
 
@@ -669,7 +670,7 @@ test('desktop Bridge launch persists the project and commissioning flow without 
     (window as any).__LW_BRIDGE_NAVIGATE_FOR_TEST__ = (url: string) => (window as any).__lwBridgeUrls.push(url);
   });
   await seedRememberedCard(page);
-  await page.getByRole('button', { name: 'New project' }).click();
+  await projectAction(page, 'New project');
   await openInstallationDoor(page);
   await expect(actionRegion(page)).toHaveAttribute('data-action-id', 'launch-native-bridge');
   await page.getByRole('button', { name: 'Open Lightweaver Bridge' }).click();

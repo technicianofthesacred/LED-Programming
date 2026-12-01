@@ -8,6 +8,7 @@ import { createDefaultPatchBoard } from '../src/lib/patchBoard.js';
 import { makeDefaultWiring } from '../src/lib/wiringModel.js';
 import { prepareCardDeployment } from '../src/lib/cardDeployment.js';
 import { createCardSimulator } from './harness/cardSimulator';
+import { projectAction } from './harness/projectActions';
 
 const CARD_ID = 'lw-three-gpio-combo-playlist';
 const BUILD_ID = 'three-gpio-playlist-build';
@@ -206,7 +207,7 @@ test('three GPIO section patterns stay in Layout and a kept combo installs with 
   await page.getByTestId('stack-save-add').click();
   await expect(page.getByTestId('stack-arrange-playlist')).toBeVisible();
 
-  await page.getByRole('button', { name: 'Save project', exact: true }).click();
+  await projectAction(page, 'Save project');
   await page.getByRole('button', { name: 'Save in browser' }).click();
   await expect(page.getByTestId('workspace-notice')).toContainText('saved in browser library');
   await expect.poll(() => page.evaluate(({ lookId }) => {

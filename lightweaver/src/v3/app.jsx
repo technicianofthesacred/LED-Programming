@@ -410,7 +410,7 @@ const I = {
 };
 
 /* ---------- Top bar (wired to real project state via props) ---------- */
-function TopBar({ projectName, lifecycleLabel, onlineStatus, hasUnsavedChanges, onRenameProject, onNew, onLoad, onDownload, onSave, saveTitle, onPreferences, showProject = true }) {
+function TopBar({ projectName, lifecycleLabel, onlineStatus, hasUnsavedChanges, onRenameProject, onLoad, onPreferences, showProject = true }) {
   // In-place project rename: click the breadcrumb name → input; Enter/blur
   // commit through the SAME state path as the Preferences editor
   // (setProjectName); Escape cancels. The blur that follows an Enter/Escape
@@ -488,12 +488,9 @@ function TopBar({ projectName, lifecycleLabel, onlineStatus, hasUnsavedChanges, 
           data-state={onlineStatus.status}>{onlineStatus.label}</span>
       )}</nav>
       <div className="top-right">
-        {action({ label: 'New project', title: 'Start a new empty project', icon: I.newProject, onClick: onNew })}
-        {action({ label: 'Projects', title: 'Open a saved project or import a project file', icon: I.importProject, testId: 'topbar-projects', onClick: onLoad })}
-        {action({ label: 'Preferences', title: 'Open Studio preferences', icon: I.preferences, onClick: onPreferences })}
-        <span className="top-div" />
-        {action({ label: 'Export project', title: 'Download a project file you can reopen on another device', icon: I.exportProject, onClick: onDownload })}
-        {action({ label: 'Save project', title: saveTitle, icon: I.saveProject, tooltipAlign: 'end', onClick: onSave })}
+        {/* One Projects button: new, open, save and export all live in its panel. */}
+        {action({ label: 'Projects', title: 'New, open, save and export projects', icon: I.importProject, testId: 'topbar-projects', onClick: onLoad })}
+        {action({ label: 'Preferences', title: 'Open Studio preferences', icon: I.preferences, tooltipAlign: 'end', onClick: onPreferences })}
       </div>
     </header>
   );
@@ -2750,8 +2747,7 @@ function Shell({ offlineUpdateController = null }) {
         onlineStatus={cloudLibrary.activeRemoteProject ? cloudLibrary.syncState : null}
         hasUnsavedChanges={projectHasUnsavedChanges}
         onRenameProject={setProjectName}
-        onNew={onNew} onLoad={onLoad} onDownload={onDownload} onSave={() => onSave('choose')}
-        saveTitle="Choose where to save the project"
+        onLoad={onLoad}
         onPreferences={() => openCardSection('preferences')}
       />
       <Rail view={underlyingView} navigate={navigateStudio} openCard={openCardSection} />
@@ -2953,6 +2949,8 @@ function Shell({ offlineUpdateController = null }) {
         onClose={() => { setProjectsPanelOpen(false); setGoogleOutcome(null); }}
         onImport={onImport}
         onExport={onDownload}
+        onNew={onNew}
+        onSave={() => onSave('choose')}
         openingFile={projectFileOpening}
         googleOutcome={googleOutcome}
         onOpenBrowserProject={openBrowserProject}
