@@ -137,7 +137,7 @@ test('HTTP frames sent without a named sequence follow the card, and a running s
   assert.equal(calls.filter(call => call.path === '/api/stream/lease').length, 1);
 });
 
-test('one refused frame takes a fresh lease and is sent again; a second refusal is reported', async () => {
+test('a refused frame takes a fresh lease and is sent again; refusal every time is reported', async () => {
   const paths = [];
   let refuse = 1;
   const authority = {
@@ -158,6 +158,6 @@ test('one refused frame takes a fresh lease and is sent again; a second refusal 
   });
   assert.equal((await transport.sendFrame(['FF0000'], undefined, {})).ok, true);
   assert.deepEqual(paths, ['/api/stream/lease', '/api/stream/frame', '/api/stream/lease', '/api/stream/frame']);
-  refuse = 2;
+  refuse = 4;
   await assert.rejects(transport.sendFrame(['FF0000'], undefined, {}), error => error.reason === 'http-frame-failed');
 });

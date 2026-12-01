@@ -350,6 +350,8 @@ function revokedStreamError(reason = 'authority-revoked') {
   return error;
 }
 
+export const HTTP_FRAME_RETRIES = 3;
+
 export function createHttpFrameTransport(host = '', {
   authority,
   fetchImpl = globalThis.fetch,
@@ -385,8 +387,11 @@ export function createHttpFrameTransport(host = '', {
       body: JSON.stringify(body),
     });
     if (!response?.ok) {
-      const error = new Error(`Card frame endpoint returned HTTP ${response?.status || 0}.`);
+      // The card says why in its reply; carry its words so the owner sees them.
+      const said = await response?.json?.().then(body => String(body?.error || '').slice(0, 120)).catch(() => '');
+      const error = new Error(said ? `The card refused the live frame: ${said}.` : `Card frame endpoint returned HTTP ${response?.status || 0}.`);
       error.reason = 'http-frame-failed';
+      error.cardSaid = said;
       throw error;
     }
     const result = await response.json().catch(() => ({ ok: true }));
@@ -496,16 +501,19 @@ export function createHttpFrameTransport(host = '', {
   return Object.freeze({
     kind: 'http',
     async sendFrame(pixels, seg, options = {}) {
-      try {
-        return await sendFrameOnce(pixels, seg, options);
-      } catch (error) {
-        // One lost reply leaves this side and the card disagreeing about the
-        // next sequence, and the card answers every later frame with 409. A
-        // caller that names no sequence can take a fresh lease and send the
-        // frame again; only a second failure is reported.
-        if (error?.reason !== 'http-frame-failed' || Number.isSafeInteger(Number(options.sequence)) || revoked) throw error;
-        lease = null;
-        return sendFrameOnce(pixels, seg, options);
+      // One lost reply leaves this side and the card disagreeing about the next
+      // sequence, and a busy card can let its 1.5 second lease lapse before the
+      // frame arrives; either way the card answers 409. A caller that names no
+      // sequence takes a fresh lease and sends the frame again, a few times,
+      // before the failure is reported.
+      for (let attempt = 0; ; attempt += 1) {
+        try {
+          return await sendFrameOnce(pixels, seg, options);
+        } catch (error) {
+          if (attempt >= HTTP_FRAME_RETRIES || error?.reason !== 'http-frame-failed'
+            || Number.isSafeInteger(Number(options.sequence)) || revoked) throw error;
+          lease = null;
+        }
       }
     },
     async sendCancel() {
