@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { resolve } from 'node:path';
+import { delimiter, resolve } from 'node:path';
 import test from 'node:test';
 
 import {
@@ -10,6 +10,43 @@ import {
   firmwareBundleOnly,
   resolveChangedPaths,
 } from './ci-changed-lanes.mjs';
+
+test('the clean-runner card bundle check prints only its boolean', {
+  skip: process.platform === 'win32' ? 'The hosted workflows run on Linux' : false,
+}, async t => {
+  const root = await mkdtemp(resolve(tmpdir(), 'lightweaver-bundle-stdout-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  for (const directory of ['bin', 'scripts', 'lightweaver/scripts', 'lightweaver/public/firmware']) {
+    await mkdir(resolve(root, directory), { recursive: true });
+  }
+  for (const script of ['ci-card-bundle-check.mjs', 'ci-changed-lanes.mjs']) {
+    await copyFile(new URL(script, import.meta.url), resolve(root, 'scripts', script));
+  }
+  await writeFile(resolve(root, 'bin/git'), '#!/bin/sh\nprintf "%s\\n" lightweaver/src/components/LayoutScreen.jsx\n', { mode: 0o755 });
+  await writeFile(resolve(root, 'bin/npm'), '#!/bin/sh\nprintf "%s\\n" "npm $1 diagnostic"\n', { mode: 0o755 });
+  const signedHash = 'a'.repeat(64);
+  await writeFile(resolve(root, 'lightweaver/public/firmware/card-bundle-canonical.json'), JSON.stringify({ bundleSha256: signedHash }));
+  await writeFile(resolve(root, 'lightweaver/scripts/build-card-studio.mjs'),
+    'console.log(JSON.stringify({ bundleSha256: process.env.TEST_BUNDLE_HASH }));\n');
+
+  for (const [hash, expected] of [[signedHash, 'true\n'], ['b'.repeat(64), 'false\n']]) {
+    const result = spawnSync(process.execPath, ['scripts/ci-card-bundle-check.mjs', '--print'], {
+      cwd: root,
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        PATH: `${resolve(root, 'bin')}${delimiter}${process.env.PATH}`,
+        CI_BASE_SHA: '1'.repeat(40),
+        CI_HEAD_SHA: '2'.repeat(40),
+        TEST_BUNDLE_HASH: hash,
+      },
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, expected);
+    assert.match(result.stderr, /npm ci diagnostic/);
+    assert.match(result.stderr, /npm run diagnostic/);
+  }
+});
 
 const allLanes = {
   source: true,
