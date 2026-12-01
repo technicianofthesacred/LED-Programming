@@ -1328,3 +1328,10 @@ button.sb-firmware:hover { background: var(--bg-elev-2); color: var(--text-hi); 
 .crumb .proj-online-status[data-state="saved"] { color: var(--ok); }
 .crumb .proj-online-status[data-state="conflict"],
 .crumb .proj-online-status[data-state="error"] { color: var(--danger); }
+
+/* Studio is a tool, not a page: its labels, tabs, rows and readouts are never
+   text-selected by a drag or a double-click. Only what a person types into or
+   needs to copy (a field, a code, an address) can be selected. */
+.app, [role="dialog"], [role="menu"] { -webkit-user-select: none; user-select: none; }
+.app :is(input, textarea, select, [contenteditable]:not([contenteditable="false"]), code, pre, [data-selectable]),
+[role="dialog"] :is(input, textarea, select, [contenteditable]:not([contenteditable="false"]), code, pre, [data-selectable]) { -webkit-user-select: text; user-select: text; }
