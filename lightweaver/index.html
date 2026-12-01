@@ -8,6 +8,12 @@
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" href="/lightweaver-icon.svg" type="image/svg+xml" />
   <link href="/fonts/local-fonts.css" rel="stylesheet" />
+  <script>
+    // Paint the saved theme before anything draws, so the loader never flashes dark on daylight.
+    try {
+      if (JSON.parse(localStorage.getItem('lw_tweaks_v2') || '{}').theme === 'daylight') document.documentElement.dataset.theme = 'daylight';
+    } catch (e) {}
+  </script>
   <style>
     .lw-file-fallback {
       min-height: 100vh;
@@ -38,8 +44,29 @@
     .lw-file-fallback a {
       color: #f0b35a;
     }
+    html, body { margin: 0; background: #1a1814; }
+    html[data-theme="daylight"], html[data-theme="daylight"] body, html[data-theme="daylight"] #studio-startup { background: #f6f2ea; color: #2a2620; }
+    html[data-theme="daylight"] .lw-loader path { fill: #b86e24; }
     #studio-startup { align-content: center; }
+    #studio-startup > div { justify-items: center; }
+    #studio-startup p { text-align: center; }
     #studio-startup button { justify-self: center; padding: 10px 18px; background: #a2602b; border: 0; border-radius: 6px; color: white; font: inherit; cursor: pointer; }
+    /* The loader: the Lightweaver mark, its two strokes lighting in turn like a strip.
+       It waits before appearing, so a quick open shows nothing at all. */
+    .lw-loader { display: grid; place-items: center; animation: lw-loader-in 360ms ease-out 280ms both; }
+    .lw-loader svg { width: 64px; height: 64px; overflow: visible; }
+    .lw-loader path { fill: #f0b35a; opacity: 0.22; animation: lw-loader-glow 1.5s ease-in-out infinite; }
+    .lw-loader path + path { animation-delay: 0.38s; }
+    .lw-loader-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    @keyframes lw-loader-in { from { opacity: 0; transform: scale(0.94); } to { opacity: 1; transform: none; } }
+    @keyframes lw-loader-glow {
+      0%, 100% { opacity: 0.22; filter: none; }
+      40% { opacity: 1; filter: drop-shadow(0 0 10px rgba(240, 179, 90, 0.75)); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .lw-loader, .lw-loader path { animation: none; opacity: 1; }
+    }
+    #studio-startup.is-failed .lw-loader { display: none; }
     .lw-file-fallback code {
       display: block;
       overflow-x: auto;
@@ -56,15 +83,20 @@
 </head>
 <body>
   <div id="root"><main class="lw-file-fallback" id="studio-startup"><div>
-    <p role="status">Opening Lightweaver Studio…</p>
+    <div class="lw-loader" role="status">
+      <svg viewBox="96 112 320 256" aria-hidden="true"><path d="M104 360 214 120h62L166 360z"/><path d="M266 360 352 172h56l-86 188z"/></svg>
+      <span class="lw-loader-label">Opening Lightweaver Studio…</span>
+    </div>
+    <p role="alert" hidden></p>
     <button type="button" hidden>Reload Studio</button>
   </div></main></div>
   <script>
     function showStudioStartupFailure() {
       var startup = document.getElementById('studio-startup');
       if (!startup) return;
+      startup.classList.add('is-failed');
       var message = startup.querySelector('p');
-      message.setAttribute('role', 'alert');
+      message.hidden = false;
       message.textContent = 'Studio could not open. Reload to try again.';
       var retry = startup.querySelector('button');
       retry.hidden = false;
