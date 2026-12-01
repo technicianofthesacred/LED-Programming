@@ -124,7 +124,8 @@
 }
 .lyr-row:hover { background: var(--bg-elev); }
 .lyr-row.is-selected { background: var(--bg-sel); box-shadow: inset 0 0 0 1px var(--accent-line); }
-.lyr-row.is-lifted { opacity: 0.35; }
+/* The row being dragged stays in the list as its own empty place: dimmed, with a dashed edge. */
+.lyr-row.is-lifted { opacity: 0.45; background: transparent; outline: 1px dashed var(--accent-line); outline-offset: -1px; }
 .lyr-row.is-hidden .lyr-name { color: var(--text-lo); }
 
 /* Illustrator's layer colour bar: the colour its strips wear on the artwork. */
@@ -182,20 +183,25 @@
 .lyr-icon[aria-pressed="true"] { border-color: var(--accent-hi); background: var(--accent-soft); color: var(--text-hi); }
 .lyr-icon:disabled { opacity: 0.35; }
 
-/* Where a drop will land: a line at the right indent, or a dashed outline for "into". */
+/* Where a drop will land: a slot the height of a row at the right indent, with a line on the edge
+   it lands on, or a dashed outline for "into". The slot is drawn over the neighbours and moves no
+   row, so what is under the pointer never changes because of the marker. */
 .lyr-row[data-drop="before"]::before,
 .lyr-row[data-drop="after"]::after {
   content: '';
   position: absolute;
   left: calc(27px + var(--drop-depth, 0) * 14px);
   right: 0;
-  height: 2px;
-  background: var(--accent-hi);
+  box-sizing: border-box;
+  height: 100%;
+  border: 1px dashed var(--accent-line);
+  border-radius: 3px;
+  background: color-mix(in oklch, var(--accent-hi) 16%, var(--bg-panel));
   pointer-events: none;
   z-index: 2;
 }
-.lyr-row[data-drop="before"]::before { top: -1px; }
-.lyr-row[data-drop="after"]::after { bottom: -1px; }
+.lyr-row[data-drop="before"]::before { top: -50%; box-shadow: inset 0 -2px 0 var(--accent-hi); }
+.lyr-row[data-drop="after"]::after { bottom: -50%; box-shadow: inset 0 2px 0 var(--accent-hi); }
 .lyr-row[data-drop="into"] { outline: 1px dashed var(--accent-hi); outline-offset: -1px; background: var(--bg-sel); }
 
 .lyr-section-head { display: flex; align-items: center; min-height: 26px; padding: 0 8px; border-bottom: 1px solid var(--border-hair); color: var(--text-lo); font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
@@ -241,6 +247,24 @@
   pointer-events: none;
 }
 .lyr-ghost.is-blocked { color: var(--text-lo); border-style: dashed; }
+
+/* The dragged row itself, lifted and following the pointer. */
+.lyr-row-ghost {
+  position: fixed;
+  z-index: 80;
+  box-sizing: border-box;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--bg-elev-2);
+  box-shadow: 0 6px 16px oklch(0.05 0.005 60 / 0.45), 0 0 0 1px var(--accent-line);
+  opacity: 0.95;
+  pointer-events: none;
+}
+.lyr-row-ghost.is-blocked { opacity: 0.7; box-shadow: 0 6px 16px oklch(0.05 0.005 60 / 0.35), 0 0 0 1px var(--border); }
+.lyr-row-ghost-body, .lyr-row-ghost-body > .lyr-row { box-sizing: border-box; width: 100%; height: 100%; }
+.lyr-row-ghost-body > .lyr-row { border-bottom: 0; cursor: grabbing; }
+.lyr-row-ghost *, .lyr-row-ghost { pointer-events: none; }
+.lyr-row-ghost-count { position: absolute; top: 50%; right: 8px; display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; transform: translateY(-50%); border-radius: 9px; background: var(--accent-hi); color: var(--bg-canvas); font: 600 11px var(--font-mono); font-variant-numeric: tabular-nums; }
 
 @media (pointer: coarse), (max-width: 600px) {
   .lyr-row { min-height: 40px; }
@@ -350,6 +374,8 @@
 /* Layout · Layer Options dialog, laid out like Illustrator's: labels on the
    left, controls on the right, one Done button. */
 .lopt { inset: 0; margin: auto; width: min(320px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); padding: 0; overflow-y: auto; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-panel); color: var(--text-hi); font-size: 12px; box-shadow: 0 6px 16px oklch(0.05 0.005 60 / 0.45); }
+.lopt-over-panel { position: fixed; z-index: 60; }
+.lopt-over-panel::backdrop { background: transparent; }
 .lopt::backdrop { background: color-mix(in oklch, var(--bg-canvas) 70%, transparent); }
 .lopt-card { display: grid; }
 .lopt-title { margin: 0; padding: 9px 12px; border-bottom: 1px solid var(--border-hair); font-size: 12.5px; font-weight: 600; }
@@ -728,3 +754,29 @@
 .lyr-wire-notice.is-quiet { flex-wrap: wrap; }
 .lyr-wire-notice.is-quiet .lyr-name { flex: 1 1 100%; }
 .lyr-wire-notice.is-quiet .btn { margin: 2px 4px 2px 0; }
+
+/* Rows slide apart while a row is carried over them. The row's box stays put and
+   only its contents move, so what is under the pointer never changes because of
+   the motion. See useRowShift. */
+.lyr.is-dragging .lyr-row > * { pointer-events: none; transition: transform 130ms ease; transform: translateY(var(--row-shift, 0px)); }
+.lyr.is-dragging .lyr-row.is-selected:not(.is-lifted) { background: transparent; }
+.lyr.is-dragging .lyr-row[data-row-carried] { outline-color: transparent; }
+.lyr.is-dragging .lyr-row[data-row-carried] > * { opacity: 0; }
+/* The gap the rows open is the landing place: the slot drawn over the
+   neighbours is not needed while rows slide. */
+.lyr.is-dragging .lyr-row[data-drop="before"]::before,
+.lyr.is-dragging .lyr-row[data-drop="after"]::after { display: none; }
+@media (prefers-reduced-motion: reduce) { .lyr.is-dragging .lyr-row > * { transition: none; } }
+
+/* A GPIO the owner added that holds no strip yet, and the pin chooser for it. */
+.lyr-wire-head.is-empty-pin { color: var(--text-mid); }
+.lyr-wire-empty { flex: 1 1 auto; min-width: 0; padding-right: 6px; overflow: hidden; color: var(--text-lo); font-size: 11.5px; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+.lyr-wire-head.is-empty-pin .btn { flex: none; min-height: 19px; margin-right: 4px; padding: 0 8px; font-size: 11.5px; }
+.lyr-wire-chip.is-button { cursor: pointer; border-style: solid; background: transparent; font: inherit; font-size: 11px; }
+.lyr-wire-chip.is-button:hover, .lyr-wire-chip.is-button:focus-visible { border-color: var(--accent-hi); background: var(--bg-sel); color: var(--text-hi); }
+
+/* The last row of the Wiring list: add another pin. */
+.lyr-wire-add { width: 100%; border: 0; background: transparent; color: var(--text-mid); font: inherit; text-align: left; cursor: pointer; }
+.lyr-wire-add:hover:not(:disabled), .lyr-wire-add:focus-visible { background: var(--bg-elev); color: var(--text-hi); }
+.lyr-wire-add:disabled { cursor: default; opacity: 0.5; }
+.lyr-wire-head.is-empty-pin .lyr-wire-out { flex: none; }

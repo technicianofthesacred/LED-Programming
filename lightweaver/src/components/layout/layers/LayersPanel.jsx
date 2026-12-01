@@ -19,9 +19,10 @@ import { getLookDesigner, setLookDesigner } from '../canvas/lookDesignerStore.js
 import { schematicStripColor } from '../shared/gpioColors.js';
 import { useGroupings } from '../hooks/useGroupings.js';
 import { arrangeTints } from './layerTints.js';
-import { usePointerDrag, startTouchHold } from './usePointerDrag.js';
+import { usePointerDrag, useRowShift, startTouchHold } from './usePointerDrag.js';
 import { PatternPanel, patternGradient, useRecentPatterns } from './PatternPanel.jsx';
 import { LayerOptions } from './LayerOptions.jsx';
+import { RowDragGhost } from './RowDragGhost.jsx';
 import { SelectionSection } from './SelectionSection.jsx';
 import { SwatchOptions } from './SwatchOptions.jsx';
 import { PlacedOptions } from './PlacedOptions.jsx';
@@ -97,7 +98,7 @@ const isLayerRef = ref => ref.startsWith('layer:');
 const idOfRef = ref => ref.slice(ref.indexOf(':') + 1);
 const nodeRef = node => (node.stripId ? stripRef(node.stripId) : layerRef(node.id));
 
-export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiringLocked, onLockWiring, onUnlockWiring, symmetryRequest = 0, onPatternDrop, onPatternLanded, liveSlot = null, livePhone = false, onGuideStrip = null }) {
+export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiringLocked, onLockWiring, onUnlockWiring, symmetryRequest = 0, onPatternDrop, onPatternLanded, liveSlot = null, livePhone = false, onGuideStrip = null, onCutPreview = null }) {
   const { projectId, selectStrips, sectionTargets, standaloneController, setStandaloneController, compiledWiring, layoutSymmetry } = useProject();
   const {
     strips, gpioColors, hidden, setHidden, layers: vectorLayers, selStripId, selectedStripIds, selectStrip, toggleStripSel, renameStrip,
@@ -577,6 +578,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
       update(current => moveNodes(current, grouping.id, refs, { parentId: drop.parentId, beforeRef: drop.beforeRef }));
     },
   });
+  useRowShift(drag, () => panelRef.current);
 
   const nudge = (ref, direction) => {
     const node = info.get(ref);
@@ -1534,7 +1536,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
           <LayerOptions groupings={groupings} resolved={resolved} onEditSwatch={editSwatchFromOptions}
                         target={optionsTarget} onClose={closeOptions} grouping={grouping} groupingId={grouping.id} update={update}
                         stripById={stripById} pinOf={pinOf} gpioColors={gpioColors} hidden={hidden} setHidden={setHidden} wiringLocked={wiringLocked}
-                        actionsRef={actionsRef} renameStrip={renameStrip} layerPath={layerPath} onDuplicated={selectNewLayer} mirrorFlipIn={mirrorFlipIn}/>
+                        actionsRef={actionsRef} renameStrip={renameStrip} layerPath={layerPath} onDuplicated={selectNewLayer} mirrorFlipIn={mirrorFlipIn} onCutPreview={onCutPreview}/>
         )}
         {editingSwatch && (
           <SwatchOptions groupings={groupings} update={update} swatchId={editingSwatch} onSwitch={setEditingSwatch} onClose={closeSwatchOptions}/>
@@ -1715,7 +1717,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
         <LayerOptions groupings={groupings} resolved={resolved} onEditSwatch={editSwatchFromOptions}
                         target={optionsTarget} onClose={closeOptions} grouping={grouping} groupingId={grouping.id} update={update}
                       stripById={stripById} pinOf={pinOf} gpioColors={gpioColors} hidden={hidden} setHidden={setHidden} wiringLocked={wiringLocked}
-                      actionsRef={actionsRef} renameStrip={renameStrip} layerPath={layerPath} onDuplicated={selectNewLayer} mirrorFlipIn={mirrorFlipIn}/>
+                      actionsRef={actionsRef} renameStrip={renameStrip} layerPath={layerPath} onDuplicated={selectNewLayer} mirrorFlipIn={mirrorFlipIn} onCutPreview={onCutPreview}/>
       )}
       {editingSwatch && (
         <SwatchOptions groupings={groupings} update={update} swatchId={editingSwatch} onSwitch={setEditingSwatch} onClose={closeSwatchOptions}/>
@@ -1754,10 +1756,11 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
         </div>
       )}
 
-      {drag && <div className={`lyr-ghost${drag.allowed ? '' : ' is-blocked'}`} style={{ left: drag.x, top: drag.y }} aria-hidden="true">
-        {drag.label}{drag.ids.length > 1 ? ` +${drag.ids.length - 1}` : ''}
-        {drag.alt && drag.ids.some(isLayerRef) && <span className="lyr-ghost-plus" data-testid="layer-drag-copy">+</span>}
-      </div>}
+      {drag && (
+        <RowDragGhost drag={drag}>
+          {drag.alt && drag.ids.some(isLayerRef) && <span className="lyr-ghost-plus" data-testid="layer-drag-copy">+</span>}
+        </RowDragGhost>
+      )}
     </section>
   );
 }

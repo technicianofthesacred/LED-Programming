@@ -9,7 +9,7 @@ import { LayersPanel, LayersLockIcon } from './layout/layers/LayersPanel.jsx';
 import { useGroupings } from './layout/hooks/useGroupings.js';
 import { activeGrouping } from '../lib/groupings.js';
 import { arrangeTints, wiringTints } from './layout/layers/layerTints.js';
-import { wiringMarkerColours } from '../lib/wiringMarker.js';
+import { wiringMarkerColours, wiringMarkerWithCut } from '../lib/wiringMarker.js';
 import { WireHoverDescription } from './layout/shared/WireHoverDescription.jsx';
 import { DrawModePanel } from './layout/modes/DrawModePanel.jsx';
 import { SIDE_TAB_STORAGE_KEY, advancedBackLabel, canLeaveDetailsFlow, detailsFlowName, initialSideTab, legacyInspectorDefault, selectionInLayersPanel, shouldRememberSideTab } from '../lib/layoutSideTab.js';
@@ -165,6 +165,8 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
   const [liveSlot, setLiveSlot] = useState(null);
   // The strip the guided placement in Wiring is lighting, or null.
   const [guideStripId, setGuideStripId] = useState(null);
+  // Where Strip options would cut a strip ({ stripId, afterLed }) while its Divide at LED field is in use, or null.
+  const [cutPreview, setCutPreview] = useState(null);
   // The side column reads two ways: the new panel (Wiring or Arrange) and
   // Advanced (the older inspector). Owners open on the new panel every time;
   // Advanced is a visit that is not remembered. The older browser specs still
@@ -603,10 +605,15 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
   // While counting pixels in Wiring: the picked strips show white with red end
   // pixels on the artwork (none picked: every strip), whatever the Light toggle says.
   const wiringMarker = useMemo(() => {
+    // Dividing at an LED shows the cut, in either mode: white up to it, red on the LED after it.
+    if (tintsActive && cutPreview) {
+      const cut = wiringMarkerWithCut(strips, cutPreview);
+      if (cut) return cut;
+    }
     if (!tintsActive || layersMode !== 'wiring') return null;
     if (guideStripId && strips.some(strip => strip.id === guideStripId)) return wiringMarkerColours(strips, { selectedIds: new Set([guideStripId]) });
     return wiringMarkerColours(strips, { selectedIds: new Set([...(selectedStripIds || []), selStripId].filter(Boolean)) });
-  }, [tintsActive, layersMode, strips, selectedStripIds, selStripId, guideStripId]);
+  }, [tintsActive, layersMode, strips, selectedStripIds, selStripId, guideStripId, cutPreview]);
   const canvasStrips = starterStripsSuppressed ? [] : strips;
   const canvasProps = {
     liveFrameRef,
@@ -943,7 +950,7 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
         </WireHoverDescription>
         {phone && sideSwitch}
         <div className="la-mode-content is-draw" id="layout-inspector-content">
-          {showLayers && !specsOpen && <LayersPanel state={state} actionsRef={wiringActionsRef} liveFrameRef={liveFrameRef} liveSlot={liveSlot} livePhone={phone} onGuideStrip={setGuideStripId}
+          {showLayers && !specsOpen && <LayersPanel state={state} actionsRef={wiringActionsRef} liveFrameRef={liveFrameRef} liveSlot={liveSlot} livePhone={phone} onGuideStrip={setGuideStripId} onCutPreview={setCutPreview}
                                                  onPatternDrop={setPatternDrop} onPatternLanded={setPatternLanded}
                                                  mode={layersMode} wiringLocked={wiringLocked}
                                                  onLockWiring={() => changeLayersMode('arrange', true)}
