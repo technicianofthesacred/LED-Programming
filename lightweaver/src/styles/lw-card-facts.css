@@ -1,0 +1,247 @@
+/* Card Home "This card": four rows by two columns. A row is one line:
+   label, the editable value, the hint as a single trimmed line, and at most
+   one icon or small action at the end. Everything is scoped under
+   .lw-facts.is-compact so it outranks v3-card-console.css and lw-phone.css
+   without editing them. */
+
+section.lw-facts.is-compact { --lw-facts-row: 40px; --lw-facts-label: 88px; }
+
+section.lw-facts.is-compact .lw-sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+/* ── row ──────────────────────────────────────────────────────────── */
+section.lw-facts.is-compact .lw-fact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 10px;
+  row-gap: 2px;
+  min-height: var(--lw-facts-row);
+  padding: 4px 14px;
+  border-bottom: 1px solid var(--border-hair);
+}
+section.lw-facts.is-compact .lw-fact.is-last { border-bottom: 0; }
+
+section.lw-facts.is-compact .lw-fact > .kk {
+  flex: 0 0 var(--lw-facts-label);
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-mid);
+  white-space: nowrap;
+}
+
+section.lw-facts.is-compact .lw-fact > .lw-fact-v,
+section.lw-facts.is-compact .lw-fact .lw-fact-v {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+
+section.lw-facts.is-compact .lw-fact > .hh {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  max-width: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-lo);
+}
+section.lw-facts.is-compact .lw-fact > .hh.is-warn,
+section.lw-facts.is-compact .lw-fact .hh.is-warn { color: var(--warn); }
+section.lw-facts.is-compact .lw-fact > .hh.is-wrap { white-space: normal; flex-basis: 100%; padding-left: calc(var(--lw-facts-label) + 10px); }
+
+/* the one optional action at the end of a row */
+section.lw-facts.is-compact .lw-fact > .lw-fact-act,
+section.lw-facts.is-compact .lw-fact > .lw-ibtn,
+section.lw-facts.is-compact .lw-fact > .lw-fact-v:last-child { margin-left: auto; }
+section.lw-facts.is-compact .lw-fact .btn.lw-fact-act {
+  min-height: 28px;
+  padding: 0 12px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* second lines: only live status and warnings */
+section.lw-facts.is-compact .lw-fact > .lw-fact-note,
+section.lw-facts.is-compact .lw-fact > p.hh {
+  flex: 1 1 100%;
+  margin: 0 0 2px;
+  padding-left: calc(var(--lw-facts-label) + 10px);
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+
+/* ── values ───────────────────────────────────────────────────────── */
+section.lw-facts.is-compact .lw-rv {
+  min-width: 0;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  justify-content: flex-start;
+}
+section.lw-facts.is-compact .lw-rv-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+section.lw-facts.is-compact a.lw-rv-link.lw-rv { color: var(--layer-1); }
+section.lw-facts.is-compact a.lw-rv-link.lw-rv.is-dim { color: var(--text-lo); }
+section.lw-facts.is-compact .lw-rv-link:hover .lw-rv,
+section.lw-facts.is-compact a.lw-rv-link.lw-rv:hover { background: var(--bg-elev); }
+section.lw-facts.is-compact .lw-rv-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+section.lw-facts.is-compact .lw-rv-link .lw-ico { width: 14px; height: 14px; color: var(--text-lo); }
+section.lw-facts.is-compact .lw-rv-link:hover .lw-ico { color: var(--text-hi); }
+
+section.lw-facts.is-compact .lw-stepper { display: inline-flex; align-items: center; gap: 4px; }
+section.lw-facts.is-compact .lw-stepper-input,
+section.lw-facts.is-compact .lw-inline-field .lw-stepper-input {
+  width: 64px;
+  height: 28px;
+  padding: 0 8px;
+  font-size: 13px;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+section.lw-facts.is-compact .lw-inline-field { gap: 4px; }
+section.lw-facts.is-compact .lw-stepper-key {
+  display: none;
+  min-width: 36px;
+  height: 36px;
+  border: 1px solid var(--border-soft);
+  border-radius: 6px;
+  background: var(--bg-elev);
+  color: var(--text-hi);
+  font-family: var(--font-mono);
+  font-size: 16px;
+}
+@media (pointer: coarse) {
+  section.lw-facts.is-compact .lw-stepper-key { display: inline-flex; align-items: center; justify-content: center; }
+  section.lw-facts.is-compact .lw-stepper-input,
+  section.lw-facts.is-compact .lw-inline-field .lw-stepper-input { height: 36px; }
+}
+
+section.lw-facts.is-compact .lw-keys { padding: 3px; gap: 3px; }
+section.lw-facts.is-compact .lw-key { min-height: 26px; padding: 0 10px; font-size: 11.5px; }
+section.lw-facts.is-compact .lw-fader { width: 120px; }
+
+section.lw-facts.is-compact .lw-linkbtn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-mid);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+section.lw-facts.is-compact .lw-linkbtn:hover { color: var(--text-hi); }
+
+/* ── icon buttons ─────────────────────────────────────────────────── */
+section.lw-facts.is-compact .lw-ibtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-mid);
+  cursor: pointer;
+}
+section.lw-facts.is-compact .lw-ibtn:hover:not(:disabled) { color: var(--text-hi); background: var(--bg-elev); border-color: var(--border-soft); }
+section.lw-facts.is-compact .lw-ibtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+section.lw-facts.is-compact .lw-ibtn:disabled { opacity: 0.45; cursor: default; }
+section.lw-facts.is-compact .lw-fact-health .lw-fact-v { gap: 2px; }
+
+/* ── outputs disclosure ───────────────────────────────────────────── */
+section.lw-facts.is-compact .lw-fact.is-block .lw-fact-blk { flex: 1 1 0; min-width: 0; }
+section.lw-facts.is-compact .lw-outputs > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0;
+  list-style: none;
+  cursor: pointer;
+  border-radius: 6px;
+}
+section.lw-facts.is-compact .lw-outputs > summary::-webkit-details-marker { display: none; }
+section.lw-facts.is-compact .lw-outputs > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+section.lw-facts.is-compact .lw-outputs-sum { display: flex; flex: 1 1 0; align-items: baseline; gap: 10px; min-width: 0; overflow: hidden; }
+section.lw-facts.is-compact .lw-outputs-pins {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--layer-1);
+  font-variant-numeric: tabular-nums;
+}
+section.lw-facts.is-compact .lw-outputs-sum .hh {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--text-lo);
+}
+section.lw-facts.is-compact .lw-outputs .lw-chev { flex: 0 0 auto; color: var(--text-lo); transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1); }
+section.lw-facts.is-compact .lw-outputs[open] .lw-chev { transform: rotate(180deg); }
+section.lw-facts.is-compact .lw-outputs-body { display: grid; gap: 8px; padding: 6px 0 8px; }
+section.lw-facts.is-compact .lw-outputs-body .btn { min-height: 30px; padding: 0 12px; font-size: 12.5px; }
+section.lw-facts.is-compact .lw-fact:has(.wiring-pin-evidence) .lw-fact-blk { justify-content: flex-start; }
+
+/* ── blank-card checks disclosure ─────────────────────────────────── */
+section.lw-facts.is-compact .lw-fact-checks { flex: 1 1 100%; padding-top: 2px; }
+section.lw-facts.is-compact .lw-fact-checks > summary { min-height: 32px; }
+section.lw-facts.is-compact .lw-fact-checks > p { margin: 2px 0 6px; }
+
+/* ── phone: one column, rows of at least 44px ─────────────────────── */
+@media (max-width: 640px) {
+  section.lw-facts.is-compact { --lw-facts-row: 44px; --lw-facts-label: 84px; }
+  section.lw-facts.is-compact .lw-fact { padding: 4px 12px; column-gap: 8px; }
+  /* A long hint drops under the value instead of being trimmed to nothing. */
+  section.lw-facts.is-compact .lw-fact > .hh.is-long {
+    flex: 1 1 100%;
+    order: 9;
+    padding-left: calc(var(--lw-facts-label) + 8px);
+    margin-top: -2px;
+    margin-bottom: 4px;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+  }
+  section.lw-facts.is-compact .lw-outputs-sum { flex-wrap: wrap; row-gap: 0; }
+  section.lw-facts.is-compact .lw-outputs-sum .hh { flex: 0 1 auto; white-space: normal; }
+  section.lw-facts.is-compact .lw-fact > .lw-fact-note,
+  section.lw-facts.is-compact .lw-fact > p.hh { order: 10; padding-left: calc(var(--lw-facts-label) + 8px); }
+  section.lw-facts.is-compact .lw-ibtn { width: 36px; height: 36px; }
+  section.lw-facts.is-compact .lw-fader { width: 100px; }
+  section.lw-facts.is-compact .lw-fact > .lw-fact-act,
+  section.lw-facts.is-compact .lw-fact > .lw-ibtn { order: 3; }
+}

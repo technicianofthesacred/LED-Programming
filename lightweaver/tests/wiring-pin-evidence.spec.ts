@@ -160,6 +160,7 @@ test('a different installed project has a separate live pin list without per-out
   await expectPins(facts, 'GPIO 15, 16, 17, 18', 'GPIO 15, 16, 17, 18', 'GPIO 15, 16, 38, 41');
   await expect(facts.getByRole('list', { name: 'Outputs to re-test' })).toHaveCount(0);
   await expect(facts.getByRole('link', { name: /Replace GPIO/ })).toHaveCount(0);
+  await facts.locator('summary').click();
   await facts.getByRole('link', { name: 'Open Layout' }).click();
   const wire = page.getByTestId('layout-wire-tools');
   await expect(wire.getByTestId('card-configured-pins')).toHaveText('GPIO 15, 16, 38, 41');
@@ -175,6 +176,7 @@ test('a card reconstruction keeps count and physical-check history unknown', asy
   await expectPins(facts, 'GPIO 15, 16, 17, 18', 'Unknown', 'GPIO 15, 16, 17, 18');
   await expect(facts).not.toContainText('Verified in design');
   await expect(page.getByTestId('fact-lights')).toContainText('Last counted: unknown');
+  await facts.locator('summary').click();
   await facts.getByRole('link', { name: 'Open Layout' }).click();
   const wire = page.getByTestId('layout-wire-tools');
   await expect(wire.getByTestId('last-counted-pins')).toHaveText('Unknown');

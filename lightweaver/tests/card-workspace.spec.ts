@@ -1860,7 +1860,7 @@ test('disconnected Card Home names the state and offers the exact connect task o
   await dispatchCardLink(page, [{ type: 'bridge-lost', reason: 'never-connected', host: 'lightweaver.local' }]);
   // One status word (the identity row), one ladder, one connect action — no
   // second "detected state" verdict repeating it.
-  await expect(page.getByTestId('setup-identity-row')).toContainText('Not connected');
+  await expect(page.getByTestId('setup-identity-connection')).toContainText('Not connected');
   await expect(page.getByTestId('card-detected-state')).toHaveCount(0);
   await expect(page.getByTestId('card-setup-steps')).toHaveCount(0);
   // A fresh browser has no project work to resume yet, so Card Home presents
@@ -1981,7 +1981,7 @@ test('connected Card Home identifies the installed card without replacing the op
   // connection. A card that is answering normally gets no Detected-state
   // block repeating that — the block is reserved for a diagnosis the row and
   // the ladder do not already carry (checking, blank, bench, failure).
-  await expect(page.getByTestId('setup-identity-row')).toContainText('Gallery card');
+  await expect(page.getByTestId('card-workspace-heading')).toContainText('Gallery card');
   await expect(page.getByTestId('card-detected-state')).toHaveCount(0);
   // The installed card is available directly; the starter draft remains a
   // separate choice until the owner explicitly opens the card's project.
@@ -2337,7 +2337,7 @@ for (const cardState of [
     }
     await dispatchCardLink(page, cardState.events);
 
-    await expect(page.getByTestId('setup-identity-row')).toContainText(cardState.status);
+    await expect(page.getByTestId('setup-identity-connection')).toContainText(cardState.status);
     if (cardState.publicStart) {
       await expect(page.getByTestId('public-worker-start').getByRole('button', { name: cardState.action, exact: true })).toBeVisible();
     } else {

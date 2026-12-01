@@ -11,6 +11,8 @@ import { readPowerSupplySettings, withPowerSupplySettings } from '../../lib/powe
 import { readCardCommissioningVerification } from '../../lib/cardInstallGate.js';
 import { cardCrashLine, formatCardCrashDetails, parseCardCrashReport } from '../../lib/cardCrashReport.js';
 import { isDevelopmentFirmwareBuildId } from '../../lib/footerFirmwareStatus.js';
+import { formatGpio } from '../../lib/cardPinout.js';
+import '../../styles/lw-card-facts.css';
 
 // Card Home's facts: the numbers an owner changes at any moment, without
 // walking a ladder. One module, two columns, and the common edits happen
@@ -36,6 +38,21 @@ import { isDevelopmentFirmwareBuildId } from '../../lib/footerFirmwareStatus.js'
 
 const COLOR_ORDERS = ['RGB', 'GRB', 'BRG'];
 
+// Small inline icons (24 grid, 1.75 stroke, round). Owned here so this file
+// does not depend on the shell's icon module.
+function Svg({ children, className = 'lw-ico' }) {
+  return <svg className={className} viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">{children}</svg>;
+}
+const Icon = {
+  Verify: () => <Svg><circle cx="12" cy="12" r="9" /><path d="m8 12.5 2.8 2.8L16 9.5" /></Svg>,
+  Recover: () => <Svg><path d="M4 12a8 8 0 1 0 2.6-5.9" /><path d="M4 4.5v4h4" /></Svg>,
+  Clear: () => <Svg><circle cx="12" cy="12" r="9" /><path d="m9 9 6 6M15 9l-6 6" /></Svg>,
+  Colors: () => <Svg><circle cx="9" cy="9.5" r="4.5" /><circle cx="15" cy="9.5" r="4.5" /><circle cx="12" cy="15" r="4.5" /></Svg>,
+  Chevron: () => <Svg className="lw-ico lw-chev"><path d="m6 9 6 6 6-6" /></Svg>,
+  Go: () => <Svg><path d="m9 6 6 6-6 6" /></Svg>,
+};
+
+
 function discoveryEvidence(project) {
   const outputs = (Array.isArray(project?.portRoles) ? project.portRoles : [])
     .filter(output => output?.role === 'strip' && Number(output.pixelCount) > 0);
@@ -55,15 +72,15 @@ function discoveryEvidence(project) {
   };
 }
 
-function Row({ label, hint, hintTone, children, testId, last, note }) {
+function Row({ label, hint, hintTone, children, testId, last, note, action, block, wrapHint }) {
+  const long = typeof hint === 'string' && hint.length > 24;
   return (
-    <div className={`lw-fact${last ? ' is-last' : ''}`} data-testid={testId}>
-      <div className="lw-fact-k">
-        <span className="kk">{label}</span>
-        {hint && <span className={`hh${hintTone ? ` is-${hintTone}` : ''}`}>{hint}</span>}
-        {note}
-      </div>
-      <div className="lw-fact-v">{children}</div>
+    <div className={`lw-fact${last ? ' is-last' : ''}${block ? ' is-block' : ''}`} data-testid={testId}>
+      <span className="kk">{label}</span>
+      {children != null && <div className={block ? 'lw-fact-blk' : 'lw-fact-v'}>{children}</div>}
+      {hint && <span className={`hh${hintTone ? ` is-${hintTone}` : ''}${long ? ' is-long' : ''}${wrapHint ? ' is-wrap' : ''}`} title={hint}>{hint}</span>}
+      {action}
+      {note}
     </div>
   );
 }
@@ -229,16 +246,39 @@ export function CardFacts({
   };
 
   const lastHealth = health?.last;
+  const iconBtn = (label, onClick, icon) => (
+    <button type="button" className="lw-ibtn" aria-label={label} title={label} disabled={health?.busy} onClick={onClick}>{icon}</button>
+  );
   const healthActions = health && (
     <>
-      <button type="button" className="btn" disabled={health.busy} onClick={health.verify}>Verify hardware</button>
-      {health.recover && <button type="button" className="btn" disabled={health.busy} onClick={health.recover}>Recover lights</button>}
-      {health.clear && <button type="button" className="btn" disabled={health.busy} onClick={health.clear}>Clear temporary setup</button>}
+      {iconBtn('Verify hardware', health.verify, <Icon.Verify />)}
+      {health.recover && iconBtn('Recover lights', health.recover, <Icon.Recover />)}
+      {health.clear && iconBtn('Clear temporary setup', health.clear, <Icon.Clear />)}
     </>
   );
 
+  // Outputs: one summary line; the four evidence lines and the wiring links
+  // sit in a disclosure. A planned output that disagrees with what was
+  // counted or configured opens it by itself (derived from the evidence, no
+  // second store). <details> renders its children while closed, so nothing
+  // inside may throw at render.
+  const plannedList = [...(pinEvidence.plannedPins || [])];
+  const outputsSummary = plannedList.length
+    ? `${plannedList.length} ${plannedList.length === 1 ? 'output' : 'outputs'} · ${plannedList.map(formatGpio).join(', ')}`
+    : 'No outputs planned';
+  const outputsState = pinEvidence.hasMismatch ? 'Re-test planned wiring' : pinEvidence.wiringCheck;
+
+  const artworkHref = '#screen=layout&mode=draw';
+  const artworkAction = resumeLayout ? 'Resume Layout' : drawn ? 'Open Layout' : 'Draw';
+  const releaseHref = updateAvailable ? '#screen=card&section=install&intent=update-card' : '#screen=card&section=install';
+  const linkTo = href => event => {
+    if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    go(href);
+  };
+
   return (
-    <section className="lw-mod lw-facts" data-testid="card-facts" aria-label="This card">
+    <section className="lw-mod lw-facts is-compact" data-testid="card-facts" aria-label="This card">
       <div className="lw-mod-head">
         <span className={`lw-led${pinEvidence.livePins !== null ? ' is-live' : ''}`} aria-hidden="true" />
         <span className="t">This card</span>
@@ -246,23 +286,16 @@ export function CardFacts({
       </div>
       <div className="lw-facts-grid">
         <div className="lw-facts-col">
-          <Row label="Outputs" testId="fact-outputs" note={<WiringPinEvidence evidence={pinEvidence} />}>
-            <div className="wiring-pin-actions">
-              <a className="btn" href={WIRING_DISCOVERY_LINK}>Change wiring</a>
-              <a className="btn" href="#screen=layout&mode=draw&panel=specs">Open Layout</a>
-              <WiringReplacementLinks slots={pinEvidence.replaceSlots} />
-            </div>
-          </Row>
           <Row
-            label={designCount ? 'Design lights' : 'Light count'}
+            label={designCount ? 'Design lights' : 'Lights'}
             hint={pinEvidence.countHistoryUnknown ? 'Last counted: unknown'
               : pinEvidence.lastCount ? `Last counted: ${pinEvidence.lastCount.toLocaleString()}` : 'No count recorded'}
             testId="fact-lights"
-            note={countEditor?.message ? <p role="status" className="hh" data-testid="fact-lights-message">{countEditor.message}</p> : null}
+            note={countEditor?.message ? <p role="status" className="hh lw-fact-note" data-testid="fact-lights-message">{countEditor.message}</p> : null}
           >
             {countEditor?.apply ? (
               <div className="lw-stepper" data-testid="fact-lights-stepper">
-                <button type="button" className="btn lw-stepper-key" aria-label="One fewer light" disabled={!canSetCount} onClick={() => nudge(-1)}>−</button>
+                <button type="button" className="lw-stepper-key lw-coarse-only" aria-label="One fewer light" disabled={!canSetCount} onClick={() => nudge(-1)}>−</button>
                 <input
                   className="lw-stepper-input"
                   type="number"
@@ -275,24 +308,27 @@ export function CardFacts({
                   onChange={event => setCountDraft(event.target.value)}
                   onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); applyCount(); } }}
                 />
-                <button type="button" className="btn lw-stepper-key" aria-label="One more light" disabled={!canSetCount} onClick={() => nudge(1)}>+</button>
-                <button type="button" className={countChanged ? 'btn primary' : 'btn'} data-testid="fact-lights-set" disabled={!canSetCount || !countChanged} onClick={applyCount}>
-                  {countEditor.saves ? (countEditor.busy ? 'Saving…' : 'Save to card') : (countEditor.busy ? 'Setting…' : 'Set')}
-                </button>
+                <button type="button" className="lw-stepper-key lw-coarse-only" aria-label="One more light" disabled={!canSetCount} onClick={() => nudge(1)}>+</button>
+                {(countChanged || countEditor.busy) && (
+                  <button type="button" className={countChanged ? 'btn primary lw-fact-act' : 'btn lw-fact-act'} data-testid="fact-lights-set" disabled={!canSetCount || !countChanged} onClick={applyCount}>
+                {countEditor.saves ? (countEditor.busy ? 'Saving…' : 'Save to card') : (countEditor.busy ? 'Setting…' : 'Set')}
+              </button>
+                )}
               </div>
             ) : (
               <>
                 <Readout dim={!designCount}>{designCount || 'No design count'}</Readout>
-                <button type="button" className="btn" onClick={() => go(drawn ? '#screen=layout&mode=draw' : '#screen=discovery')}>Change count</button>
+                <button type="button" className="lw-linkbtn" onClick={() => go(drawn ? '#screen=layout&mode=draw' : '#screen=discovery')}>Change count</button>
               </>
             )}
           </Row>
           <Row
-            label="Color order"
+            label="Color"
             hint={colorConfirmed ? 'Last confirmed on the strip' : 'Not confirmed. Try an order, then Check colors.'}
             hintTone={colorConfirmed ? '' : 'warn'}
             testId="fact-color-order"
-            note={colorStatus.text ? <p role="status" className={`hh${colorStatus.kind === 'err' ? ' is-warn' : ''}`} data-testid="fact-color-status">{colorStatus.text}</p> : null}
+            note={colorStatus.text ? <p role="status" className={`hh lw-fact-note${colorStatus.kind === 'err' ? ' is-warn' : ''}`} data-testid="fact-color-status">{colorStatus.text}</p> : null}
+            action={<button type="button" className="lw-ibtn" aria-label="Check colors" title="Check colors" onClick={onCheckColors}><Icon.Colors /></button>}
           >
             <div className="lw-keys" role="group" aria-label="Color order" data-testid="fact-color-keys">
               {COLOR_ORDERS.map(order => (
@@ -305,43 +341,75 @@ export function CardFacts({
                 >{order}</button>
               ))}
             </div>
-            <button type="button" className="btn" onClick={onCheckColors}>Check colors</button>
           </Row>
-          <Row label="Artwork placement" hint={resumeLayout ? (arrival.tasks.lights === 'verified' ? 'Lights verified' : 'Artwork in progress') : 'Optional'} testId="fact-artwork" last>
-            <Readout dim={!drawn}>{drawn ? (strips.length === 1 ? '1 strip' : `${strips.length} strips`) : 'Not drawn'}</Readout>
-            <button type="button" className="btn" onClick={() => go('#screen=layout&mode=draw')}>{resumeLayout ? 'Resume Layout' : drawn ? 'Open Layout' : 'Draw'}</button>
+          <Row label="Outputs" testId="fact-outputs" block>
+            <details className="lw-outputs" open={pinEvidence.hasMismatch}>
+              <summary>
+                <span className="lw-outputs-sum" title={`${outputsSummary} · ${outputsState}`}>
+                  <span className="lw-outputs-pins">{outputsSummary}</span>
+                  <span className={`hh${pinEvidence.hasMismatch ? ' is-warn' : ''}`}>{outputsState}</span>
+                </span>
+                <Icon.Chevron />
+              </summary>
+              <div className="lw-outputs-body">
+                <WiringPinEvidence evidence={pinEvidence} />
+                <div className="wiring-pin-actions">
+                  <a className="btn" href={WIRING_DISCOVERY_LINK}>Change wiring</a>
+                  <a className="btn" href="#screen=layout&mode=draw&panel=specs">Open Layout</a>
+                  <WiringReplacementLinks slots={pinEvidence.replaceSlots} />
+                </div>
+              </div>
+            </details>
+          </Row>
+          <Row label="Artwork" hint={resumeLayout ? (arrival.tasks.lights === 'verified' ? 'Lights verified' : 'Artwork in progress') : 'Optional'} testId="fact-artwork" last>
+            <a className={`lw-rv lw-rv-link${drawn ? '' : ' is-dim'}`} href={artworkHref} title={artworkAction} onClick={linkTo(artworkHref)}>
+              {drawn ? (strips.length === 1 ? '1 strip' : `${strips.length} strips`) : 'Not drawn'}
+              <span className="lw-sr-only"> {artworkAction}</span>
+              <Icon.Go />
+            </a>
           </Row>
         </div>
         <div className="lw-facts-col">
-          <Row label="Card release" hint={releaseHint} hintTone={updateRequired ? 'warn' : ''} testId="fact-release">
-            <Readout dim={installedBuildLabel === null}>{installedBuildLabel ?? 'Unknown'}</Readout>
-            <button
-              type="button"
-              className="btn"
-              data-testid={updateRequired ? 'setup-update-card-required' : updateAvailable ? 'setup-update-card' : 'fact-release-open'}
-              onClick={() => go(updateAvailable
-                ? '#screen=card&section=install&intent=update-card'
-                : '#screen=card&section=install')}
-            >
-              {updateAvailable ? 'Update card' : 'Card software'}
-            </button>
+          <Row
+            label="Release"
+            hint={releaseHint}
+            hintTone={updateRequired ? 'warn' : ''}
+            wrapHint={updateRequired}
+            testId="fact-release"
+            action={updateAvailable ? (
+              <button
+                type="button"
+                className="btn lw-fact-act"
+                data-testid={updateRequired ? 'setup-update-card-required' : 'setup-update-card'}
+                onClick={() => go(releaseHref)}
+              >Update card</button>
+            ) : null}
+          >
+            {updateAvailable ? (
+              <Readout dim={installedBuildLabel === null}>{installedBuildLabel ?? 'Unknown'}</Readout>
+            ) : (
+              <a className="lw-rv-link" href={releaseHref} data-testid="fact-release-open" title="Card software" onClick={linkTo(releaseHref)}>
+                <Readout dim={installedBuildLabel === null}>{installedBuildLabel ?? 'Unknown'}</Readout>
+                <span className="lw-sr-only"> Card software</span>
+                <Icon.Go />
+              </a>
+            )}
           </Row>
           {pendingInstallationVerification && (
             <Row
-              label="Saved looks after update"
+              label="Saved looks"
               hint="Playback on the lights has yet to be checked."
-              note={!pendingInstallationVerification.retained && <span className="hh">This browser couldn’t save the reminder.</span>}
+              note={!pendingInstallationVerification.retained && <span className="hh lw-fact-note">This browser couldn’t save the reminder.</span>}
               testId="fact-post-update-verification"
-            >
-              {onReviewInstalledLooks && <button type="button" className="btn" onClick={onReviewInstalledLooks}>Review saved looks</button>}
-            </Row>
+              action={onReviewInstalledLooks ? <button type="button" className="btn lw-fact-act" onClick={onReviewInstalledLooks}>Review saved looks</button> : null}
+            />
           )}
           <Row
             label="Project limit"
             hint="80% of supply. Applies when saved to card."
             testId="fact-power"
             note={onCardLimit !== null && onCardLimit !== powerLimit && (
-              <span className="hh" data-testid="fact-card-power-limit">On card: {onCardLimit} mA</span>
+              <span className="hh lw-fact-note" data-testid="fact-card-power-limit">On card: {onCardLimit} mA</span>
             )}
           >
             <label className="lw-inline-field">
@@ -359,7 +427,7 @@ export function CardFacts({
             </label>
             <Readout dim={!powerLimit} testId="fact-power-limit">{powerLimit ? `${powerLimit} mA` : 'Not set'}</Readout>
           </Row>
-          <Row label="Brightness limit" hint="Max firmware output for sellable pieces" testId="fact-brightness">
+          <Row label="Brightness" hint="Max firmware output for sellable pieces" testId="fact-brightness">
             <input
               className="lw-fader"
               type="range"
@@ -374,28 +442,26 @@ export function CardFacts({
           </Row>
           {health ? (
             <div className="lw-fact is-last lw-fact-health" data-testid="card-checks-recovery">
-              <div className="lw-fact-k">
-                <span className="kk">Health</span>
-                {/* The remembered result stands in for the live message once
-                    that has gone; right after a check the live message is
-                    the fuller of the two and the memory line yields. */}
-                {!health.message && (!health.setup || lastHealth?.message) && (
-                  <span className="hh" data-testid="card-checks-last">
-                    {lastHealth?.message
-                      ? `${health.setup ? 'Last check: ' : ''}${lastHealth.status === 'error' ? 'Failed' : 'Verified'} ${formatWhen(lastHealth.at)} · ${lastHealth.message}`
-                      : 'Not checked yet. Reads the card and reports what it says.'}
-                  </span>
-                )}
-                {health.note && <p role="status" className={`hh${health.setup ? '' : ' is-warn'}`}>{health.note}</p>}
-                {health.message && <p role={health.messageRole || 'status'} className="hh" data-testid="card-checks-message">{health.message}</p>}
-                {crashLine && <p className="hh" data-testid="card-crash-line">Last crash: {crashLine}</p>}
-                {crashDetails && <CopyCrashDetails text={crashDetails} />}
-              </div>
+              <span className="kk">Health</span>
+              {/* The remembered result stands in for the live message once
+                  that has gone; right after a check the live message is
+                  the fuller of the two and the memory line yields. */}
+              {!health.message && (!health.setup || lastHealth?.message) ? (
+                <span className="hh is-long" data-testid="card-checks-last">
+                  {lastHealth?.message
+                    ? `${health.setup ? 'Last check: ' : ''}${lastHealth.status === 'error' ? 'Failed' : 'Verified'} ${formatWhen(lastHealth.at)} · ${lastHealth.message}`
+                    : 'Not checked yet. Reads the card and reports what it says.'}
+                </span>
+              ) : <span className="hh" />}
               <div className="lw-fact-v">
                 {health.setup ? (
-                  <button type="button" className="btn" onClick={health.setup}>Continue setup</button>
+                  <button type="button" className="btn lw-fact-act" onClick={health.setup}>Continue setup</button>
                 ) : healthActions}
               </div>
+              {health.note && <p role="status" className={`hh lw-fact-note${health.setup ? '' : ' is-warn'}`}>{health.note}</p>}
+              {health.message && <p role={health.messageRole || 'status'} className="hh lw-fact-note" data-testid="card-checks-message">{health.message}</p>}
+              {crashLine && <p className="hh lw-fact-note" data-testid="card-crash-line">Last crash: {crashLine}</p>}
+              {crashDetails && <CopyCrashDetails text={crashDetails} />}
               {health.setup && (
                 <details className="lw-fact-checks" data-testid="blank-card-checks">
                   <summary>Checks &amp; recovery</summary>

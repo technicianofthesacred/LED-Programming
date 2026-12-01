@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { IconChevron, IconLayout } from '../components/card/CardIcons.jsx';
 import { formatGpio } from '../lib/cardPinout.js';
 import { CardLoadingStatus } from '../components/card/CardLoadingStatus.jsx';
 import { CardInstallAction } from '../components/card/CardInstallAction.jsx';
@@ -153,6 +155,8 @@ export function SetupScreen({
   installAction = null,
   startOwnsPrimary = false,
   startActions = null,
+  // The header's connection chip slot (lw-card.jsx). Null until it mounts.
+  chipHost = null,
 }) {
   const {
     setProjectId, setPortRoles, setStandaloneController, replaceLayoutGeometry,
@@ -1267,6 +1271,60 @@ export function SetupScreen({
     else setReviewLights(true);
   };
 
+  // Still to do, as a strip inside Status: only the unmet gates, the current
+  // one carrying its action. Empty (not rendered) once setup is complete.
+  // Artwork placement never appears: it gates nothing (setupJourney.js).
+  const renderTodoStrip = () => {
+    if (!showSetupPhases) return null;
+
+        let missing = setupPhases;
+        // An install in flight (`next=patterns` in the URL) keeps the verify
+        // row mounted whatever the journey says mid-push: the install control
+        // lives in that row and auto-starts on mount, so a row that unmounted
+        // and came back while the card was staging a candidate would post a
+        // second one (layout-send-to-card.spec.ts counts exactly one).
+        if (installIntentOpen && !missing.some(phase => phase.id === 'verify')) {
+          missing = [...missing, ...journey.phases.filter(phase => phase.id === 'verify')];
+        }
+        if (missing.length === 0) return null;
+        const done = SETUP_CHAIN_IDS.length - setupPhases.length;
+        return (
+          <section className="lw-mod-todo" aria-label="Still to do" data-testid="setup-todo">
+            <ol className="lw-setup-phase-list">
+              {missing.map(phase => {
+                // `next=patterns` in the URL is an install in flight: the
+                // verify row owns the page while it lasts, whatever the
+                // journey's own current phase says.
+                const current = phase.id === journey.currentPhaseId || (installIntentOpen && phase.id === 'verify');
+                return (
+                  <li
+                    key={phase.id}
+                    ref={phase.id === lightsSetupPhase ? lightsPhaseRef : null}
+                    className={`lw-setup-phase is-${phase.status}${current ? ' is-active' : ''}`}
+                    data-testid={`setup-phase-${phase.id}`}
+                    data-phase-id={phase.id}
+                    data-status={phase.status}
+                    aria-current={current ? 'step' : undefined}
+                    tabIndex={-1}
+                  >
+                    <span className="lw-setup-phase-marker" aria-hidden="true">{SETUP_CHAIN_IDS.indexOf(phase.id) + 1}</span>
+                    <div className="lw-setup-phase-body">
+                      <h2>{current && phase.id === 'connect' && onVerifyFirmware ? 'Check running firmware' : phase.title}</h2>
+                      {!current && <p className="lw-sr">{phase.detail}</p>}
+                      {current && renderActiveTask(phase)}
+                      {phase.id === 'verify' && (
+                        <div hidden={!current} data-testid="setup-install-slot">{installAction}</div>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+            <span className="lw-todo-count">{done} of {SETUP_CHAIN_IDS.length} done</span>
+          </section>
+        );
+  };
+
   return (
     // The wrapper exists so the journey's verdict is readable from ONE element
     // (the same two attributes the working-screen chip carries). It used to be
@@ -1285,28 +1343,13 @@ export function SetupScreen({
           Studio resumes whatever is still unfinished…"). Phase 1 is that
           sentence, with the button attached. Explaining a step directly above
           the step is the same repetition this screen was compressed to end. */}
-      {/* Status: where this card is, and its doors. Card, Connection (a
-          button to the connection centre), Project (renamed in place; its
-          hint is the install relationship), Lights (count, pins, colour,
-          placement in one breath), then Open Patterns, Open Layout and the
-          install control. The ready banner this absorbs used to say the same
-          things again in its own box beneath. */}
-      {installedHome && (
-        <section className="lw-mod card-support-panel" data-testid="card-installed-home" aria-label="Installed project">
-          <h2>On the card</h2>
-          <p>{displaySession.installation.name || 'Installed project'}{rememberedInstalled ? ' · Last seen' : ''}</p>
-          <p>{rememberedInstalled ? 'Last seen installation · waiting for fresh card state' : session.playback.state === 'playing' ? `Playing: ${session.playback.patternId || 'card playlist'}` : session.playback.state === 'paused' ? 'Playlist paused' : session.playback.state === 'externally-driven' ? 'Playing from an external source' : 'Installed playback available'}</p>
-          <button type="button" className="btn primary" data-testid="installed-control-open" disabled={!session.capabilities.installedControl} onClick={() => cardActions?.openInstalledCardControl?.()}>Control installed project</button>
-          {displaySession.differenceCopy && <p data-testid="card-draft-difference">{displaySession.differenceCopy} Your draft: {projectDisplayName}. Opening controls keeps it.</p>}
-          {session.draft.relationship !== 'matches' && <div className="lw-setup-banner-actions">
-            {session.draft.relationship !== 'none' && <button type="button" className="btn" data-testid="installed-draft-review" onClick={() => go('#screen=card&section=setup&task=install-project')}>Review and save draft</button>}
-            <button type="button" className="btn" data-testid="installed-project-open" disabled={!session.capabilities.installedControl} onClick={byOwner(openInstalledProject)}>Open installed project</button>
-          </div>}
-          <p>The recoverable card copy may not include original artwork or editor assets.</p>
-          <button type="button" className="btn" onClick={() => setReviewLights(true)}>Review checks</button>
-        </section>
-      )}
-
+      {/* Status: one module for where this card is and what happens next.
+          The connection state is the chip beside the heading (portalled into
+          the header), the card's name is the heading, so this module holds
+          only what neither says: the project (renamed in place), the lights,
+          the one primary, how the draft relates to the card, and the unmet
+          setup gates as a strip. The old "On the card" block, the Card cell
+          and the Review checks button said these things a second time. */}
       {(() => {
         const cardReady = matchesOpenProject && !provisionalSetup && exactTransport && !wiringTestActive && !installIntentOpen;
         const installedText = installRelationship(resolution, cardState.status?.projectId || cardLink?.readiness?.projectId || '', installationMatch, currentProject?.id, provisionalSetup, cardLifecycle?.exactProject === true);
@@ -1327,36 +1370,29 @@ export function SetupScreen({
           ? `${colorConfirmed ? `${led.colorOrder} confirmed` : 'Color order not confirmed'} · ${drawn ? `${strips.length} strip${strips.length === 1 ? '' : 's'} drawn` : 'not drawn'}`
           : null;
         const openFirmware = () => go('#screen=card&section=install');
-        return (
-          <section className="lw-mod lw-mod-status" aria-label="Card status">
-            <div className="lw-mod-head">
-              <span className={`lw-led${exactTransport ? ' is-live' : ''}`} aria-hidden="true" />
-              <span className="t">Status</span>
-              {firmwareBannerCopy && (
-                <button
-                  type="button"
-                  className={`lw-status-update${firmwareBannerCopy.required ? ' is-required' : ''}`}
-                  data-testid="setup-optional-firmware"
-                  onClick={openFirmware}
-                >
-                  {firmwareBannerCopy.link}
-                </button>
-              )}
-              <span className="m" data-testid="setup-progress">
-                {installedHome ? 'Installed project' : journey.setupComplete
-                  ? 'Setup complete'
-                  : `Step ${Math.max(1, SETUP_CHAIN_IDS.indexOf(journey.currentPhaseId) + 1)} of ${SETUP_CHAIN_IDS.length}`}
-              </span>
-            </div>
-            {startActions}
-            <CardProjectLinkRow />
+        const playbackText = rememberedInstalled ? 'Last seen installation · waiting for fresh card state'
+          : session.playback.state === 'playing' ? `Playing: ${session.playback.patternId || 'card playlist'}`
+            : session.playback.state === 'paused' ? 'Playlist paused'
+              : session.playback.state === 'externally-driven' ? 'Playing from an external source'
+                : 'Installed playback available';
+        const connectChip = pairingInDialog ? (
+          <span className="lw-setup-chip is-static" data-testid="setup-identity-card-found">
+            <i className="lw-chip-dot" aria-hidden="true" /><span className="lw-sr">Connection </span>Card found
+          </span>
+        ) : (
+          <button type="button" className="lw-setup-chip lw-setup-identity-door" data-testid="setup-identity-connection" onClick={() => onOpenConnectionCenter?.()}>
+            <i className={`lw-chip-dot${exactTransport ? ' is-live' : ''}`} aria-hidden="true" />
+            <span className="lw-sr">Connection </span><strong>{identityStatus}</strong>
+          </button>
+        );
+        // Setting up a card is a quiet text action in the Status head, not a
+        // banner. It stays on a finished card too: tests/first-action-walk and
+        // first-find-wiring-journey rely on it to pair a different card.
+        const boardConnect = !startOwnsPrimary && !installIntentOpen && onOpenInstallerConnection;
+        const body = (
+          <>
             <div className="lw-status-grid">
-              <section className="lw-setup-identity" data-testid="setup-identity-row" aria-label="Current card and project" aria-live="polite">
-                <div><span>Card</span><strong>{exactCardName(cardLink, cardHost)}</strong></div>
-                {pairingInDialog ? <div><span>Connection</span><strong>Card found</strong></div> :
-                <button type="button" className="lw-setup-identity-door" data-testid="setup-identity-connection" onClick={() => onOpenConnectionCenter?.()}>
-                  <span>Connection</span><strong>{identityStatus}</strong>
-                </button>}
+              <section className="lw-setup-identity" data-testid="setup-identity-row" aria-label="Current project and lights" aria-live="polite">
                 <div className="lw-identity-project">
                   <span>{installedHome ? 'On the card' : 'Your draft'}</span>
                   {/* An installed card whose project is the one open here renames in
@@ -1386,11 +1422,29 @@ export function SetupScreen({
                   )}
                   <small data-testid="setup-identity-installed">{installedHome ? 'Installed project' : installedText}</small>
                 </div>
-                <button type="button" className="lw-setup-identity-door" data-testid="setup-identity-lights" onClick={openLightsDoor}>
-                  <span>Lights</span><strong>{lightsValue}</strong>{lightsHint && <small>{lightsHint}</small>}
-                  <em className="lw-setup-lights-action-label">{lightsActionLabel}</em>
+                <button type="button" className="lw-setup-identity-door" data-testid="setup-identity-lights" onClick={openLightsDoor} title={lightsHint || lightsActionLabel}>
+                  <span>Lights</span>
+                  <strong>{lightsValue}</strong>
+                  {lightsHint && <small>{lightsHint}</small>}
+                  <em className="lw-setup-lights-action-label lw-sr">{lightsActionLabel}</em>
+                  <IconChevron className="lw-door-chevron" />
                 </button>
               </section>
+              {installedHome && (
+                <div className="lw-status-control">
+                  <button
+                    type="button"
+                    className="btn primary"
+                    data-testid="installed-control-open"
+                    title="Opening controls keeps your draft."
+                    disabled={!session.capabilities.installedControl}
+                    onClick={() => cardActions?.openInstalledCardControl?.()}
+                  >
+                    Control installed project
+                  </button>
+                  <small>{playbackText}</small>
+                </div>
+              )}
               {/* No Patterns/Layout doors on a blank card: until the lights are
                   counted there is nothing to preview and nothing to place, and
                   Still to do owns the page. The install control decides for
@@ -1412,7 +1466,7 @@ export function SetupScreen({
                   {journey.setupComplete ? returnDestination.label : 'Patterns'}
                   {!journey.setupComplete && <small className="lw-door-tag">preview</small>}
                 </button>
-                <button type="button" className="btn" data-testid="setup-open-layout" onClick={() => go('#screen=layout&mode=draw')}>Open Layout</button>
+                <button type="button" className="lw-icon-btn" data-testid="setup-open-layout" aria-label="Open Layout" title="Open Layout" onClick={() => go('#screen=layout&mode=draw')}><IconLayout /></button>
                 </>)}
                 {!installedHome && (sceneDraftReview ? <div>
                   <p data-testid="card-save-summary">Save the edited scene source and its playback together. Existing card checks run before saving; playback can change.</p>
@@ -1421,6 +1475,51 @@ export function SetupScreen({
                 </div> : installDoor)}
               </div>
             </div>
+            {installedHome && (displaySession.differenceCopy || session.draft.relationship !== 'matches') && (
+              // One line: how the draft relates to the card, with the two ways
+              // to settle it as inline links. The recoverable copy may lack the
+              // original artwork; that caveat is the link's tooltip.
+              <div className="lw-status-diff">
+                {displaySession.differenceCopy && <span data-testid="card-draft-difference">{displaySession.differenceCopy} Your draft: {projectDisplayName}.</span>}
+                {session.draft.relationship !== 'matches' && <span className="lw-status-links">
+                  {session.draft.relationship !== 'none' && <button type="button" className="lw-link" data-testid="installed-draft-review" onClick={() => go('#screen=card&section=setup&task=install-project')}>Review and save draft</button>}
+                  <button type="button" className="lw-link" data-testid="installed-project-open" title="The recoverable card copy may not include original artwork or editor assets." disabled={!session.capabilities.installedControl} onClick={byOwner(openInstalledProject)}>Open installed project</button>
+                </span>}
+              </div>
+            )}
+          </>
+        );
+        return (
+          <section className="lw-mod lw-mod-status" aria-label="Card status">
+            {chipHost && createPortal(connectChip, chipHost)}
+            <div className="lw-mod-head">
+              <span className={`lw-led${exactTransport ? ' is-live' : ''}`} aria-hidden="true" />
+              <span className="t">Status</span>
+              {firmwareBannerCopy && (
+                <button
+                  type="button"
+                  className={`lw-status-update${firmwareBannerCopy.required ? ' is-required' : ''}`}
+                  data-testid="setup-optional-firmware"
+                  onClick={openFirmware}
+                >
+                  {firmwareBannerCopy.link}
+                </button>
+              )}
+              {boardConnect && (
+                <button type="button" className="lw-link" data-testid="board-setup-connect" onClick={onOpenInstallerConnection}>Set up this card</button>
+              )}
+              <span className="m" data-testid="setup-progress">
+                {installedHome ? 'Installed project' : journey.setupComplete
+                  ? 'Setup complete'
+                  : `Step ${Math.max(1, SETUP_CHAIN_IDS.indexOf(journey.currentPhaseId) + 1)} of ${SETUP_CHAIN_IDS.length}`}
+              </span>
+            </div>
+            {startActions}
+            <CardProjectLinkRow />
+            {installedHome
+              ? <section className="lw-status-body" data-testid="card-installed-home" aria-label="Installed project">{body}</section>
+              : <div className="lw-status-body">{body}</div>}
+            {renderTodoStrip()}
           </section>
         );
       })()}
@@ -1491,67 +1590,6 @@ export function SetupScreen({
           </section>
         )}
       </div>
-
-      {/* Still to do: only the phases that gate the card and are not yet
-          done, in the order they have to happen. Empty (and not rendered)
-          once setup is complete. Artwork placement never appears here — it
-          gates nothing (setupJourney.js, SETUP_CHAIN_IDS). The four-rung
-          ladder this replaces claimed an order the code never enforced and
-          hid the last phase as "upcoming" while the owner was, legitimately,
-          tuning patterns on lights that were not yet drawn. */}
-      {showSetupPhases && (() => {
-        let missing = setupPhases;
-        // An install in flight (`next=patterns` in the URL) keeps the verify
-        // row mounted whatever the journey says mid-push: the install control
-        // lives in that row and auto-starts on mount, so a row that unmounted
-        // and came back while the card was staging a candidate would post a
-        // second one (layout-send-to-card.spec.ts counts exactly one).
-        if (installIntentOpen && !missing.some(phase => phase.id === 'verify')) {
-          missing = [...missing, ...journey.phases.filter(phase => phase.id === 'verify')];
-        }
-        if (missing.length === 0) return null;
-        const done = SETUP_CHAIN_IDS.length - setupPhases.length;
-        return (
-          <section className="lw-mod lw-mod-todo" aria-label="Still to do" data-testid="setup-todo">
-            <div className="lw-mod-head">
-              <span className="lw-led is-warn" aria-hidden="true" />
-              <span className="t">Still to do</span>
-              <span className="m">{done} of {SETUP_CHAIN_IDS.length} done</span>
-            </div>
-            <ol className="lw-setup-phase-list">
-              {missing.map(phase => {
-                // `next=patterns` in the URL is an install in flight: the
-                // verify row owns the page while it lasts, whatever the
-                // journey's own current phase says.
-                const current = phase.id === journey.currentPhaseId || (installIntentOpen && phase.id === 'verify');
-                return (
-                  <li
-                    key={phase.id}
-                    ref={phase.id === lightsSetupPhase ? lightsPhaseRef : null}
-                    className={`lw-setup-phase is-${phase.status}${current ? ' is-active' : ''}`}
-                    data-testid={`setup-phase-${phase.id}`}
-                    data-phase-id={phase.id}
-                    data-status={phase.status}
-                    aria-current={current ? 'step' : undefined}
-                    tabIndex={-1}
-                  >
-                    <span className="lw-setup-phase-marker" aria-hidden="true">{SETUP_CHAIN_IDS.indexOf(phase.id) + 1}</span>
-                    <div className="lw-setup-phase-body">
-                      <h2>{current && phase.id === 'connect' && onVerifyFirmware ? 'Check running firmware' : phase.title}</h2>
-                      {!current && <p>{phase.detail}</p>}
-                      {current && renderActiveTask(phase)}
-                      {phase.id === 'verify' && (
-                        <div hidden={!current} data-testid="setup-install-slot">{installAction}</div>
-                      )}
-                    </div>
-                  </li>
-                );
-              })}
-            </ol>
-          </section>
-        );
-      })()}
-
 
       <input ref={importRef} className="lw-setup-import" type="file" accept={PROJECT_IMPORT_ACCEPT} hidden data-testid="setup-import-input" onChange={onImportFile} />
     </div>
