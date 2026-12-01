@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useLayoutEffect } from 'react';
 
 const DRAG_START_PX = 6;
 const HOVER_OPEN_MS = 600;
@@ -61,6 +61,29 @@ export function startTouchHold(event, onHold, holdMs = HOLD_MS) {
   return hold;
 }
 
+// A picture of the row being dragged, for a ghost that is the whole row: its markup with every
+// identifier and hit-test attribute taken out (so tests and elementFromPoint never meet a second
+// copy), and where the pointer sits inside it so the row does not jump when it lifts.
+const GHOST_STRIP_ATTRIBUTES = /^(id|for|tabindex|data-testid|data-layer-.*|data-wire-.*|data-swipe-.*|data-drop|data-pattern.*|data-held|data-mirror-partner)$/;
+export function captureRowOrigin(element, pointerX, pointerY) {
+  if (!element?.isConnected || typeof element.cloneNode !== 'function') return null;
+  const box = element.getBoundingClientRect();
+  if (!(box.width > 0) || !(box.height > 0)) return null;
+  const clone = element.cloneNode(true);
+  for (const node of [clone, ...clone.querySelectorAll('*')]) {
+    for (const name of [...node.getAttributeNames()]) if (GHOST_STRIP_ATTRIBUTES.test(name)) node.removeAttribute(name);
+    node.classList?.remove('is-lifted');
+    if (node.tagName === 'INPUT' || node.tagName === 'BUTTON' || node.tagName === 'SELECT') node.setAttribute('tabindex', '-1');
+  }
+  return {
+    html: clone.outerHTML,
+    width: box.width,
+    height: box.height,
+    offsetX: Math.max(0, Math.min(box.width, pointerX - box.left)),
+    offsetY: Math.max(0, Math.min(box.height, pointerY - box.top)),
+  };
+}
+
 // The nearest ancestor that really scrolls (the tree box, or the column around it).
 function scrollParentOf(element) {
   for (let node = element; node && node !== document.body; node = node.parentElement) {
@@ -82,6 +105,8 @@ function scrollParentOf(element) {
 // - Within 24px of the top or bottom of the scrolling box, the box scrolls.
 // With a finger or pen the row is picked up by holding (see startTouchHold). A hold that is
 // released without moving calls `onHoldRelease(element, event)` instead of dropping.
+// `drag.origin` ({ html, width, height, offsetX, offsetY }) is a picture of the dragged row for a
+// whole-row ghost, or null; callers that only want a text label can ignore it.
 export function usePointerDrag({ resolve, allows, commit, hoverKey, onHoverOpen, onHoldRelease, getScroller, disabled = false }) {
   const [drag, setDrag] = useState(null); // { kind, ids, label, x, y, drop, allowed, alt }
   const ref = useRef(null);
@@ -101,7 +126,7 @@ export function usePointerDrag({ resolve, allows, commit, hoverKey, onHoverOpen,
     const mods = { alt: current.alt };
     const drop = live.current.resolve(current.kind, current.ids, current.x, current.y);
     const allowed = Boolean(drop) && live.current.allows(current.kind, current.ids, drop, mods);
-    setDrag({ kind: current.kind, ids: current.ids, label: current.label, x: current.x, y: current.y, drop, allowed, alt: current.alt });
+    setDrag({ kind: current.kind, ids: current.ids, label: current.label, x: current.x, y: current.y, drop, allowed, alt: current.alt, origin: current.origin || null });
     const key = drop && live.current.hoverKey ? live.current.hoverKey(drop) : null;
     if (key !== hover.current.key) {
       clearHover();
@@ -123,13 +148,14 @@ export function usePointerDrag({ resolve, allows, commit, hoverKey, onHoverOpen,
     ref.current?.hold?.stop();
     const current = {
       kind, ids, label, startX: event.clientX, startY: event.clientY, x: event.clientX, y: event.clientY,
-      active: false, cancelled: false, alt: event.altKey, scroller: null, pointerId: event.pointerId, element: event.currentTarget, hold: null,
+      active: false, cancelled: false, alt: event.altKey, scroller: null, pointerId: event.pointerId, element: event.currentTarget, hold: null, origin: null,
     };
     ref.current = current;
     // A finger lifts the row where it was held, once the hold completes.
     current.hold = startTouchHold(event, () => {
       if (ref.current !== current || current.cancelled) return;
       current.active = true;
+      current.origin = captureRowOrigin(current.element, current.startX, current.startY);
       current.scroller = scrollParentOf(live.current.getScroller?.());
       try { current.element.setPointerCapture(current.pointerId); } catch { /* Pointer already gone. */ }
       refresh(current);
@@ -146,6 +172,7 @@ export function usePointerDrag({ resolve, allows, commit, hoverKey, onHoverOpen,
     if (!current.active) {
       if (Math.hypot(event.clientX - current.startX, event.clientY - current.startY) < DRAG_START_PX) return;
       current.active = true;
+      current.origin = captureRowOrigin(current.element, current.startX, current.startY);
       current.scroller = scrollParentOf(live.current.getScroller?.());
       try { current.element.setPointerCapture(event.pointerId); } catch { /* Pointer already gone. */ }
     }
@@ -236,4 +263,48 @@ export function usePointerDrag({ resolve, allows, commit, hoverKey, onHoverOpen,
     onPointerCancel: event => end(event, true),
   });
   return { drag, handlers, suppressClickRef };
+}
+
+// How far each row slides while a row is carried over the list, from the rows'
+// heights alone: the rows after the carried ones close up, and the rows from the
+// landing place on move down to open a gap for them. `rows` is the list in
+// order, each { height, lifted, drop } with `drop` 'before' or 'after' on the
+// one row the carried rows would land beside. Returns one shift per row, or
+// null when there is no such landing place.
+export function rowShifts(rows) {
+  const target = rows.findIndex(row => row.drop === 'before' || row.drop === 'after');
+  if (target < 0) return null;
+  const insertAt = rows[target].drop === 'before' ? target : target + 1;
+  const carried = rows.reduce((sum, row) => sum + (row.lifted ? row.height : 0), 0);
+  let closed = 0;
+  return rows.map((row, index) => {
+    if (row.lifted) { closed += row.height; return 0; }
+    return (index >= insertAt ? carried : 0) - closed;
+  });
+}
+
+// While a row is carried, the rows it passes over slide apart to show where it
+// will land, as a list in a drawing tool does. Only what is INSIDE each row
+// slides (the row's own box stays where it is and its contents stop taking the
+// pointer), so finding what is under the pointer is not disturbed by the motion
+// and the landing place cannot flicker.
+export function useRowShift(drag, getContainer) {
+  const dropKey = drag ? `${drag.allowed ? 1 : 0}:${JSON.stringify(drag.drop ?? null)}:${(drag.ids || []).join(',')}` : '';
+  useLayoutEffect(() => {
+    const container = getContainer?.();
+    if (!container) return undefined;
+    const rows = [...container.querySelectorAll('.lyr-row')].filter(row => row.offsetParent !== null);
+    const clear = () => rows.forEach(row => { row.style.removeProperty('--row-shift'); row.removeAttribute('data-row-carried'); });
+    if (!drag) { clear(); return undefined; }
+    const shifts = drag.allowed ? rowShifts(rows.map(row => ({
+      height: row.offsetHeight, lifted: row.classList.contains('is-lifted'), drop: row.getAttribute('data-drop'),
+    }))) : null;
+    rows.forEach((row, index) => {
+      if (shifts && shifts[index]) row.style.setProperty('--row-shift', `${shifts[index]}px`);
+      else row.style.removeProperty('--row-shift');
+      if (shifts && row.classList.contains('is-lifted')) row.setAttribute('data-row-carried', '');
+      else row.removeAttribute('data-row-carried');
+    });
+    return clear;
+  }, [dropKey]); // eslint-disable-line react-hooks/exhaustive-deps
 }

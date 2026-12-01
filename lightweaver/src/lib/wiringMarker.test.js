@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { WIRING_MARKER_MAX_LEVEL, wiringMarkerColours, wiringMarkerPhysicalFrame } from './wiringMarker.js';
+import { WIRING_MARKER_MAX_LEVEL, cutPreviewColours, wiringMarkerColours, wiringMarkerPhysicalFrame, wiringMarkerWithCut } from './wiringMarker.js';
 
 const strip = (id, count) => ({ id, pixels: Array.from({ length: count }, (_, x) => ({ x, y: 0 })) });
 const A = strip('a', 5);
@@ -81,4 +81,24 @@ test('the level is clamped and defaults to a quarter', () => {
 test('an unusable wiring gives no frame', () => {
   assert.deepEqual(wiringMarkerPhysicalFrame([A], null), []);
   assert.deepEqual(wiringMarkerPhysicalFrame([A], { ok: false, pixels: [] }), []);
+});
+
+test('a cut preview is white up to the cut, red on the next LED, dim after', () => {
+  assert.deepEqual(cutPreviewColours(6, 2), ['white', 'white', 'red', 'dim', 'dim', 'dim']);
+  assert.deepEqual(cutPreviewColours(2, 1), ['white', 'red']);
+});
+
+test('a cut preview needs a whole LED from 1 to count - 1', () => {
+  for (const bad of [0, 6, 7, -1, 2.5, NaN, null, undefined, 'x']) assert.equal(cutPreviewColours(6, bad), null);
+  assert.equal(cutPreviewColours(1, 1), null);
+  assert.equal(cutPreviewColours(0, 1), null);
+});
+
+test('the cut marker shows the cut on its strip and dims every other strip', () => {
+  const marks = wiringMarkerWithCut([A, B], { stripId: 'a', afterLed: 3 });
+  assert.deepEqual(marks.get('a'), ['white', 'white', 'white', 'red', 'dim']);
+  assert.deepEqual(marks.get('b'), ['dim', 'dim', 'dim']);
+  assert.equal(wiringMarkerWithCut([A, B], { stripId: 'zzz', afterLed: 1 }), null);
+  assert.equal(wiringMarkerWithCut([A, B], { stripId: 'a', afterLed: 5 }), null);
+  assert.equal(wiringMarkerWithCut([A, B], null), null);
 });

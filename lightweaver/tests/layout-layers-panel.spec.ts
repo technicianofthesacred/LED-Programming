@@ -833,3 +833,149 @@ test('Place with the lights: placing the last strip ends the guide and the note 
   await expect(page.getByText('All strips are on the artwork.')).toBeVisible();
   for (const id of ids) await expect(page.getByTestId(`wire-unplaced-${id}`)).toHaveCount(0);
 });
+
+test('Strip options divides a strip at a chosen LED, and one Undo puts it back', async ({ page }) => {
+  await openArrange(page);
+  const rows = page.locator('.lyr-scroll [data-testid^="layer-strip-"]');
+  await expect(rows).toHaveCount(1);
+  await rows.first().locator('.lyr-tab').dblclick();
+  const total = Number(await page.getByTestId('lopt-pixels').inputValue());
+  expect(total).toBeGreaterThan(5);
+  await expect(page.getByTestId('lopt-divide-at-help')).toHaveText('The first part ends at this LED. The second part starts at the next one.');
+  await page.getByTestId('lopt-divide-at').fill('5');
+  await page.getByTestId('lopt-divide-here').click();
+  await page.getByTestId('lopt-done').click();
+  await expect(rows).toHaveCount(2);
+
+  // The two parts hold 5 LEDs and the rest.
+  await rows.first().locator('.lyr-tab').dblclick();
+  await page.getByTestId('lopt-more').locator('summary').click();
+  const counts = page.locator('[data-testid^="lopt-part-count-"]');
+  await expect(counts).toHaveCount(2);
+  await expect(counts.nth(0)).toHaveValue('5');
+  await expect(counts.nth(1)).toHaveValue(String(total - 5));
+  // Divided already: dividing again at another LED waits for a merge.
+  await expect(page.getByTestId('lopt-divide-here')).toBeDisabled();
+  await expect(page.getByTestId('lopt-divide-at-reason')).toHaveText('Merge the parts first to divide at a different LED.');
+  await page.getByTestId('lopt-done').click();
+
+  await page.getByTitle(/Undo/).first().click();
+  await expect(rows).toHaveCount(1);
+});
+
+test('Strip options covers the side panel and leaves the artwork alone', async ({ page }) => {
+  await openArrange(page);
+  await page.locator('.lyr-scroll [data-testid^="layer-strip-"]').first().locator('.lyr-tab').dblclick();
+  const dialog = page.getByTestId('layer-options-dialog');
+  await expect(dialog).toBeVisible();
+  const panel = (await page.getByTestId('layers-panel').boundingBox())!;
+  const box = (await dialog.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(panel.x - 2);
+  expect(box.y).toBeGreaterThanOrEqual(panel.y - 2);
+  expect(box.x + box.width).toBeLessThanOrEqual(panel.x + panel.width + 2);
+  expect(box.y + box.height).toBeLessThanOrEqual(panel.y + panel.height + 2);
+  const artworkCovered = await page.evaluate(() => {
+    const svg = document.querySelector('.la svg');
+    if (!svg) return null;
+    const rect = svg.getBoundingClientRect();
+    const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    return Boolean(hit?.closest('[data-testid="layer-options-dialog"]'));
+  });
+  expect(artworkCovered).toBe(false);
+});
+
+test('dragging a Wiring row shows the whole row following the pointer', async ({ page }) => {
+  await openArrange(page);
+  await page.getByTestId('mode-wiring').click();
+  const row = page.locator('[data-wire-row]').first();
+  await expect(row).toBeVisible();
+  const box = (await row.boundingBox())!;
+  const start = { x: box.x + 70, y: box.y + box.height / 2 };
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(start.x, start.y + 8, { steps: 3 });
+  await page.mouse.move(start.x, start.y + 20, { steps: 3 });
+  const ghost = page.getByTestId('row-drag-ghost');
+  await expect(ghost).toBeVisible();
+  const ghostBox = (await ghost.boundingBox())!;
+  expect(Math.abs(ghostBox.width - box.width)).toBeLessThanOrEqual(4);
+  // The grabbed spot stays under the pointer: the row did not jump.
+  expect(Math.abs(ghostBox.x - box.x)).toBeLessThanOrEqual(4);
+  expect(Math.abs((ghostBox.y + (start.y - box.y)) - (start.y + 20))).toBeLessThanOrEqual(4);
+  await page.mouse.up();
+  await expect(ghost).toHaveCount(0);
+});
+
+test('rows slide apart while a Wiring row is carried over them, the marker holds still, and the row lands in the gap', async ({ page }) => {
+  await arrangeFourLayers(page);
+  await page.getByTestId('mode-wiring').click();
+  const rows = page.locator('[data-testid^="wire-strip-"]');
+  const names = () => page.locator('[data-testid^="wire-strip-"] .lyr-name').allTextContents();
+  const before = await names();
+  const from = (await rows.nth(0).boundingBox())!;
+  const to = (await rows.nth(1).boundingBox())!;
+  await page.mouse.move(from.x + 70, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 76, from.y + from.height / 2 + 8, { steps: 3 });
+  await page.mouse.move(to.x + 76, to.y + to.height * 0.8, { steps: 8 });
+  // The row passed over has slid up into the carried row's place.
+  await expect.poll(() => rows.nth(1).evaluate(el => (el as HTMLElement).style.getPropertyValue('--row-shift'))).toMatch(/^-\d+px$/);
+  // Holding still, the landing place does not flip.
+  const marks = new Set<string>();
+  for (let i = 0; i < 8; i += 1) {
+    await page.waitForTimeout(40);
+    marks.add(await page.evaluate(() => [...document.querySelectorAll('.lyr-row[data-drop]')].map(el => el.getAttribute('data-drop')).join(',')));
+  }
+  expect([...marks]).toEqual(['after']);
+  await page.mouse.up();
+  await expect.poll(names).toEqual([before[1], before[0], ...before.slice(2)]);
+  await expect(page.locator('[data-row-carried]')).toHaveCount(0);
+});
+
+test('New GPIO adds an empty pin to Wiring, and the selected strips move onto it', async ({ page }) => {
+  await arrangeFourLayers(page);
+  await page.getByTestId('mode-wiring').click();
+  await page.getByTestId('wire-new-gpio').click();
+  const choice = page.locator('[data-testid^="wire-new-gpio-pin-"]').first();
+  await expect(choice).toBeVisible();
+  const pin = String(await choice.getAttribute('data-testid')).replace('wire-new-gpio-pin-', '');
+  await choice.click();
+  // An empty GPIO group is in the list, saying what to do with it.
+  await expect(page.getByTestId(`wire-pin-${pin}`)).toBeVisible();
+  await expect(page.getByTestId('wire-new-gpio-pins')).toHaveCount(0);
+
+  const row = page.locator('[data-testid^="wire-strip-"]').first();
+  const name = await row.locator('.lyr-name').textContent();
+  await row.click();
+  await page.getByTestId(`wire-pin-move-selected-${pin}`).click();
+  // The strip now sits under the new pin, which is a real group with a total.
+  await expect(page.getByTestId(`wire-pin-total-${pin}`)).toBeVisible();
+  const group = page.getByRole('group', { name: `GPIO ${pin}`, exact: true });
+  await expect(group.locator('.lyr-name', { hasText: name! }).first()).toBeVisible();
+});
+
+test('a strip dragged onto an empty new GPIO moves there, and an unused new GPIO can be removed', async ({ page }) => {
+  await arrangeFourLayers(page);
+  await page.getByTestId('mode-wiring').click();
+  const addPin = async () => {
+    await page.getByTestId('wire-new-gpio').click();
+    const choice = page.locator('[data-testid^="wire-new-gpio-pin-"]').first();
+    const pin = String(await choice.getAttribute('data-testid')).replace('wire-new-gpio-pin-', '');
+    await choice.click();
+    return pin;
+  };
+  const first = await addPin();
+  const second = await addPin();
+  expect(second).not.toBe(first);
+  await page.getByTestId(`wire-pin-remove-${second}`).click();
+  await expect(page.getByTestId(`wire-pin-${second}`)).toHaveCount(0);
+
+  const row = (await page.locator('[data-testid^="wire-strip-"]').first().boundingBox())!;
+  const head = (await page.getByTestId(`wire-pin-${first}`).boundingBox())!;
+  await page.mouse.move(row.x + 70, row.y + row.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(row.x + 76, row.y + row.height / 2 + 8, { steps: 3 });
+  await page.mouse.move(head.x + 90, head.y + head.height / 2, { steps: 10 });
+  await page.mouse.up();
+  await expect(page.getByTestId(`wire-pin-total-${first}`)).toBeVisible();
+});
