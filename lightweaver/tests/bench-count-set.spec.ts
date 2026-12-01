@@ -68,6 +68,12 @@ test('bench card on the hosted Studio (https, through the card page): Set 41 wri
   const input = page.getByLabel('Light count');
   await expect(input).toBeEnabled({ timeout: 25000 });
   await page.waitForTimeout(2000);
+  // The connect panel floats over the page; the count row now sits high
+  // enough on Card Home to be under it. Close it, as an owner would.
+  if (await center.isVisible()) {
+    await page.keyboard.press('Escape');
+    await expect(center).toBeHidden();
+  }
   await startFalseFailureWatch(page, ['did not take it yet', 'could not take that length', 'did not answer', 'update rolled back']);
   await input.fill('41');
   await page.getByTestId('fact-lights-set').click();
