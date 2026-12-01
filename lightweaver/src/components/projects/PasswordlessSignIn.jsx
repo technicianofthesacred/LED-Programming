@@ -93,7 +93,8 @@ export function PasswordlessSignIn({ methods, googleOutcome, onSignedIn, savePro
 
   return (
     <section className="cloud-library-guidance studio-sign-in" aria-labelledby={`${baseId}-title`}>
-      <strong id={`${baseId}-title`}>Sign in</strong>
+      <strong id={`${baseId}-title`}>Sign in to your online library</strong>
+      <p className="studio-sign-in-lede">Your projects and artwork, on any computer.</p>
       {googleNotice && <p className="cloud-account-error" role="alert">{notice}</p>}
       {methods.google && !recipient && (
         <button type="button" className="btn primary studio-sign-in-google" disabled={busy} onClick={startGoogle}>

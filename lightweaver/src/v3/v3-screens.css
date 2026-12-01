@@ -1648,3 +1648,22 @@ input[type=range].lw::-moz-range-thumb { width: 14px; height: 14px; border-radiu
   outline-offset: 2px;
   border-radius: var(--r-sm);
 }
+
+/* Signed-in identity leads the online library; account management folds below. */
+.cloud-library > .cloud-account-session { background: var(--bg-elev); }
+.cloud-library > .cloud-account-session .cloud-identity { justify-items: start; gap: 1px; }
+.cloud-library > .cloud-account-session .cloud-identity strong { font-size: 13px; }
+.cloud-library > .cloud-account-session .cloud-identity span:not(.cloud-identity-kicker) {
+  color: var(--text-lo); font-family: inherit; font-size: 11px; letter-spacing: 0; text-transform: none;
+}
+.cloud-account-admin > summary {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  min-height: 32px; cursor: pointer; list-style: none;
+}
+.cloud-account-admin > summary::-webkit-details-marker { display: none; }
+.cloud-account-admin > summary::after { content: '▸'; color: var(--text-faint); font-size: 11px; }
+.cloud-account-admin[open] > summary::after { content: '▾'; }
+.cloud-account-admin > summary h4 { margin: 0; }
+.cloud-account-admin-count { margin-left: auto; color: var(--text-faint); font-family: var(--font-mono); font-size: 10px; }
+.cloud-account-admin:not([open]) { padding-block: 6px; }
+.studio-sign-in > .studio-sign-in-lede { margin: -6px 0 0; color: var(--text-lo); font-size: 12px; }

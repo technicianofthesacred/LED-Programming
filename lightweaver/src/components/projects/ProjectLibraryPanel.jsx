@@ -217,7 +217,7 @@ export function ProjectLibraryPanel({ googleOutcome, methods, methodsError, retr
     <div className="cloud-library" data-testid="project-library-panel">
       {library.session.status !== 'authenticated' && (
         <>
-          <p className="project-library-intro">Sign in to open projects saved online on any computer.</p>
+          {!methods?.enabled && <p className="project-library-intro">Sign in to open projects saved online on any computer.</p>}
           <AccountAccessPanel googleOutcome={googleOutcome} methods={methods} methodsError={methodsError}
             retryMethods={retryMethods} />
         </>
@@ -225,6 +225,8 @@ export function ProjectLibraryPanel({ googleOutcome, methods, methodsError, retr
 
       {library.session.status === 'authenticated' && (
         <>
+          <AccountAccessPanel googleOutcome={googleOutcome} methods={methods} methodsError={methodsError}
+            retryMethods={retryMethods} part="identity" />
           {library.activeRemoteProject && (
             <div className="cloud-sync-line">
               <div className={`cloud-sync cloud-sync-${library.syncState.status}`} data-testid="cloud-sync-status" role="status">
@@ -332,7 +334,7 @@ export function ProjectLibraryPanel({ googleOutcome, methods, methodsError, retr
             </div>}
 
             <AccountAccessPanel googleOutcome={googleOutcome} methods={methods} methodsError={methodsError}
-              retryMethods={retryMethods} />
+              retryMethods={retryMethods} part="admin" />
           </section>
         </>
       )}

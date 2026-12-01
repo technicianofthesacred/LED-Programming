@@ -149,6 +149,8 @@ test('a signed-in owner opening Projects lands on the online library', async ({ 
   const projects = page.getByRole('dialog', { name: 'Projects' });
   await expect(projects.getByRole('button', { name: 'Sign out' })).toBeVisible();
   await expect(projects.getByTestId('project-library-panel')).toBeVisible();
+  // Who is signed in leads the library, before the project list.
+  await expect(projects.getByTestId('cloud-account-session')).toContainText('Signed in as');
 });
 
 test('owners add a buyer by email without a temporary password', async ({ page }) => {
@@ -157,6 +159,9 @@ test('owners add a buyer by email without a temporary password', async ({ page }
   await page.getByTestId('topbar-projects').click();
   await page.getByRole('button', { name: 'Online library', exact: true }).click();
   const library = page.getByTestId('project-library-panel');
+  // Account management is folded away until the owner asks for it.
+  await expect(library.getByLabel('New account email')).toBeHidden();
+  await library.getByText('Manage accounts').click();
   await library.getByLabel('New account email').fill('buyer@example.test');
   await library.getByLabel('New account display name').fill('Artwork buyer');
   await library.getByLabel('New account role').selectOption('customer');
