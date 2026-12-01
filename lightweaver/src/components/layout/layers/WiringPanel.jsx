@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { schematicStripColor } from '../shared/gpioColors.js';
-import { usePointerDrag } from './usePointerDrag.js';
+import { usePointerDrag, useRowShift } from './usePointerDrag.js';
 import { wiringTints } from './layerTints.js';
 import { hasArtworkPaths, pathEntryForId, unplacedStripIds } from '../../../lib/cardPlaceholderStrip.js';
 import { guideQueue, joinedPathEntry, nextInQueue, previousInQueue, needsPlacing } from '../../../lib/placementGuide.js';
@@ -429,6 +429,7 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
       refresh();
     },
   });
+  useRowShift(drag, () => panelRef.current);
 
   const stepFrom = (element, direction) => {
     const fields = [...(panelRef.current?.querySelectorAll('[data-wire-pixels]') || [])];

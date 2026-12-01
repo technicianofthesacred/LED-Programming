@@ -19,7 +19,7 @@ import { getLookDesigner, setLookDesigner } from '../canvas/lookDesignerStore.js
 import { schematicStripColor } from '../shared/gpioColors.js';
 import { useGroupings } from '../hooks/useGroupings.js';
 import { arrangeTints } from './layerTints.js';
-import { usePointerDrag, startTouchHold } from './usePointerDrag.js';
+import { usePointerDrag, useRowShift, startTouchHold } from './usePointerDrag.js';
 import { PatternPanel, patternGradient, useRecentPatterns } from './PatternPanel.jsx';
 import { LayerOptions } from './LayerOptions.jsx';
 import { RowDragGhost } from './RowDragGhost.jsx';
@@ -578,6 +578,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
       update(current => moveNodes(current, grouping.id, refs, { parentId: drop.parentId, beforeRef: drop.beforeRef }));
     },
   });
+  useRowShift(drag, () => panelRef.current);
 
   const nudge = (ref, direction) => {
     const node = info.get(ref);

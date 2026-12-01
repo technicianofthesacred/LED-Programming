@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useLayoutEffect } from 'react';
 
 const DRAG_START_PX = 6;
 const HOVER_OPEN_MS = 600;
@@ -263,4 +263,48 @@ export function usePointerDrag({ resolve, allows, commit, hoverKey, onHoverOpen,
     onPointerCancel: event => end(event, true),
   });
   return { drag, handlers, suppressClickRef };
+}
+
+// How far each row slides while a row is carried over the list, from the rows'
+// heights alone: the rows after the carried ones close up, and the rows from the
+// landing place on move down to open a gap for them. `rows` is the list in
+// order, each { height, lifted, drop } with `drop` 'before' or 'after' on the
+// one row the carried rows would land beside. Returns one shift per row, or
+// null when there is no such landing place.
+export function rowShifts(rows) {
+  const target = rows.findIndex(row => row.drop === 'before' || row.drop === 'after');
+  if (target < 0) return null;
+  const insertAt = rows[target].drop === 'before' ? target : target + 1;
+  const carried = rows.reduce((sum, row) => sum + (row.lifted ? row.height : 0), 0);
+  let closed = 0;
+  return rows.map((row, index) => {
+    if (row.lifted) { closed += row.height; return 0; }
+    return (index >= insertAt ? carried : 0) - closed;
+  });
+}
+
+// While a row is carried, the rows it passes over slide apart to show where it
+// will land, as a list in a drawing tool does. Only what is INSIDE each row
+// slides (the row's own box stays where it is and its contents stop taking the
+// pointer), so finding what is under the pointer is not disturbed by the motion
+// and the landing place cannot flicker.
+export function useRowShift(drag, getContainer) {
+  const dropKey = drag ? `${drag.allowed ? 1 : 0}:${JSON.stringify(drag.drop ?? null)}:${(drag.ids || []).join(',')}` : '';
+  useLayoutEffect(() => {
+    const container = getContainer?.();
+    if (!container) return undefined;
+    const rows = [...container.querySelectorAll('.lyr-row')].filter(row => row.offsetParent !== null);
+    const clear = () => rows.forEach(row => { row.style.removeProperty('--row-shift'); row.removeAttribute('data-row-carried'); });
+    if (!drag) { clear(); return undefined; }
+    const shifts = drag.allowed ? rowShifts(rows.map(row => ({
+      height: row.offsetHeight, lifted: row.classList.contains('is-lifted'), drop: row.getAttribute('data-drop'),
+    }))) : null;
+    rows.forEach((row, index) => {
+      if (shifts && shifts[index]) row.style.setProperty('--row-shift', `${shifts[index]}px`);
+      else row.style.removeProperty('--row-shift');
+      if (shifts && row.classList.contains('is-lifted')) row.setAttribute('data-row-carried', '');
+      else row.removeAttribute('data-row-carried');
+    });
+    return clear;
+  }, [dropKey]); // eslint-disable-line react-hooks/exhaustive-deps
 }

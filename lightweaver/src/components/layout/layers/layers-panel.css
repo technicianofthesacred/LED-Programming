@@ -754,3 +754,16 @@
 .lyr-wire-notice.is-quiet { flex-wrap: wrap; }
 .lyr-wire-notice.is-quiet .lyr-name { flex: 1 1 100%; }
 .lyr-wire-notice.is-quiet .btn { margin: 2px 4px 2px 0; }
+
+/* Rows slide apart while a row is carried over them. The row's box stays put and
+   only its contents move, so what is under the pointer never changes because of
+   the motion. See useRowShift. */
+.lyr.is-dragging .lyr-row > * { pointer-events: none; transition: transform 130ms ease; transform: translateY(var(--row-shift, 0px)); }
+.lyr.is-dragging .lyr-row.is-selected:not(.is-lifted) { background: transparent; }
+.lyr.is-dragging .lyr-row[data-row-carried] { outline-color: transparent; }
+.lyr.is-dragging .lyr-row[data-row-carried] > * { opacity: 0; }
+/* The gap the rows open is the landing place: the slot drawn over the
+   neighbours is not needed while rows slide. */
+.lyr.is-dragging .lyr-row[data-drop="before"]::before,
+.lyr.is-dragging .lyr-row[data-drop="after"]::after { display: none; }
+@media (prefers-reduced-motion: reduce) { .lyr.is-dragging .lyr-row > * { transition: none; } }

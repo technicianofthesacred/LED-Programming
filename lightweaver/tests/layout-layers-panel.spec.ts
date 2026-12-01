@@ -905,3 +905,29 @@ test('dragging a Wiring row shows the whole row following the pointer', async ({
   await page.mouse.up();
   await expect(ghost).toHaveCount(0);
 });
+
+test('rows slide apart while a Wiring row is carried over them, the marker holds still, and the row lands in the gap', async ({ page }) => {
+  await arrangeFourLayers(page);
+  await page.getByTestId('mode-wiring').click();
+  const rows = page.locator('[data-testid^="wire-strip-"]');
+  const names = () => page.locator('[data-testid^="wire-strip-"] .lyr-name').allTextContents();
+  const before = await names();
+  const from = (await rows.nth(0).boundingBox())!;
+  const to = (await rows.nth(1).boundingBox())!;
+  await page.mouse.move(from.x + 70, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 76, from.y + from.height / 2 + 8, { steps: 3 });
+  await page.mouse.move(to.x + 76, to.y + to.height * 0.8, { steps: 8 });
+  // The row passed over has slid up into the carried row's place.
+  await expect.poll(() => rows.nth(1).evaluate(el => (el as HTMLElement).style.getPropertyValue('--row-shift'))).toMatch(/^-\d+px$/);
+  // Holding still, the landing place does not flip.
+  const marks = new Set<string>();
+  for (let i = 0; i < 8; i += 1) {
+    await page.waitForTimeout(40);
+    marks.add(await page.evaluate(() => [...document.querySelectorAll('.lyr-row[data-drop]')].map(el => el.getAttribute('data-drop')).join(',')));
+  }
+  expect([...marks]).toEqual(['after']);
+  await page.mouse.up();
+  await expect.poll(names).toEqual([before[1], before[0], ...before.slice(2)]);
+  await expect(page.locator('[data-row-carried]')).toHaveCount(0);
+});
