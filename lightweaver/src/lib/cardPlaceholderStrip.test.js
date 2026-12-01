@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { projectSkeletonFromCardStatus } from './discoveryCommit.js';
 import {
-  isCardPlaceholderStrip, unplacedStripIds, pathEntryForId, hasArtworkPaths, stripOnPath, allPathEntries, traceStripsToLines } from './cardPlaceholderStrip.js';
+  isCardPlaceholderStrip, unplacedStripIds, pathEntryForId, hasArtworkPaths, stripOnPath, allPathEntries, traceStripsToLines, wireGroupsFromWiring } from './cardPlaceholderStrip.js';
 
 function skeletonStrips() {
   const result = projectSkeletonFromCardStatus({
@@ -109,4 +109,68 @@ test('trace does not offer a line that a whole-layer strip or a strip on the sam
     { pathId: 'free', layerId: 'other', pathData: 'M 1 1 H 2', svgLength: 300 },
   ];
   assert.deepEqual(traceStripsToLines(strips, lines).pairs.map(pair => pair.path.pathId), ['free']);
+});
+
+// A piece shaped like the Tree report: 11 strips on 4 GPIOs, with LED counts
+// that repeat (25, 26, 32). Lines are 20 px per LED, give or take a little.
+function treeLike() {
+  const counts = { 16: [155], 15: [44, 32, 26, 25], 18: [28, 16, 32, 25, 26], 17: [145] };
+  const strips = [];
+  const wireGroups = [];
+  let index = 0;
+  for (const pin of [16, 15, 18, 17]) {
+    const stripIds = counts[pin].map(count => { const id = `s${index + 1}`; strips.push(row(id, count, index)); index += 1; return id; });
+    wireGroups.push({ pin, stripIds });
+  }
+  // Layers in a different order from the pins, each line a touch off 20 px per LED.
+  const wobble = [1.03, 0.97, 1.02, 0.99, 1.01, 0.98, 1.04, 0.96, 1.0, 1.02, 0.99];
+  let w = 0;
+  const layer = (layerId, list) => list.map((count, i) => ({ pathId: `${layerId}-${i}`, layerId, pathData: `M ${w} 0 C 1 1 2 2 ${count} ${i}`, svgLength: count * 20 * wobble[w++] }));
+  const lines = [...layer('crown', counts[17]), ...layer('roots', counts[18]), ...layer('trunk', counts[16]), ...layer('boughs', counts[15])];
+  return { strips, wireGroups, lines };
+}
+
+test('the wiring tells apart strips with the same LED count: each GPIO gets its own layer, in wire order', () => {
+  const { strips, wireGroups, lines } = treeLike();
+  const result = traceStripsToLines(strips, lines, { wireGroups });
+  assert.equal(result.byWire, true);
+  assert.deepEqual(result.left, []);
+  const where = Object.fromEntries(result.pairs.map(pair => [pair.stripId, pair.path.pathId]));
+  assert.deepEqual(where, {
+    s1: 'trunk-0',
+    s2: 'boughs-0', s3: 'boughs-1', s4: 'boughs-2', s5: 'boughs-3',
+    s6: 'roots-0', s7: 'roots-1', s8: 'roots-2', s9: 'roots-3', s10: 'roots-4',
+    s11: 'crown-0',
+  });
+  assert.ok(result.pairs.every(pair => pair.check === false), 'nothing is left to check');
+});
+
+test('by size alone the same piece cannot be told apart, which is what the wiring fixes', () => {
+  const { strips, lines } = treeLike();
+  const result = traceStripsToLines(strips, lines);
+  assert.ok(result.pairs.some(pair => pair.check), 'equal counts are marked to check without the wiring');
+});
+
+test('the wiring trace stands down when the lines do not line up with the wiring, and size pairing takes over', () => {
+  const { strips, wireGroups, lines } = treeLike();
+  const fewer = lines.filter(line => line.pathId !== 'roots-4');
+  const result = traceStripsToLines(strips, fewer, { wireGroups });
+  assert.notEqual(result.byWire, true);
+  assert.equal(result.pairs.length + result.left.length, strips.length);
+});
+
+test('two layers that fit a GPIO equally well are marked to check', () => {
+  const strips = [row('a', 30, 0), row('b', 30, 1)];
+  const lines = [{ pathId: 'x', layerId: 'x', pathData: 'M 1 1 H 2', svgLength: 600 }, { pathId: 'y', layerId: 'y', pathData: 'M 3 3 H 4', svgLength: 600 }];
+  const result = traceStripsToLines(strips, lines, { wireGroups: [{ pin: 4, stripIds: ['a'] }, { pin: 5, stripIds: ['b'] }] });
+  assert.equal(result.byWire, true);
+  assert.ok(result.pairs.every(pair => pair.check));
+});
+
+test('wireGroupsFromWiring lists each GPIO with its strips in wire order', () => {
+  const wiring = {
+    outputs: [{ pin: 18, runIds: ['r2', 'r1'] }, { pin: 4, runIds: ['r3'] }],
+    runs: [{ id: 'r1', source: { stripId: 'a' } }, { id: 'r2', source: { stripId: 'b' } }, { id: 'r3', source: { stripId: 'c' } }],
+  };
+  assert.deepEqual(wireGroupsFromWiring(wiring), [{ pin: 18, stripIds: ['b', 'a'] }, { pin: 4, stripIds: ['c'] }]);
 });

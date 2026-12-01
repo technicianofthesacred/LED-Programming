@@ -8,7 +8,7 @@ import {
   measureSubPaths,
 } from '../../../lib/layoutGeometry.js';
 import { isClosedPathData } from '../../../lib/pathClosure.js';
-import { stripOnPath, allPathEntries, traceStripsToLines } from '../../../lib/cardPlaceholderStrip.js';
+import { stripOnPath, allPathEntries, traceStripsToLines, wireGroupsFromWiring } from '../../../lib/cardPlaceholderStrip.js';
 import { allocateLedCountsByLength } from '../../../lib/layoutLedCounts.js';
 import { addSvgLayerWiring, svgLayerStripId } from '../../../lib/svgLayerWiring.js';
 
@@ -272,7 +272,7 @@ export function useLayoutArtwork(ctx, { getLedCount }) {
   // Put every strip that came from the card onto an artwork line, by size (see
   // traceStripsToLines). One Undo takes the whole trace back. Wiring is untouched.
   const traceStripsOntoArtwork = ({ history = true } = {}) => {
-    const { pairs, left } = traceStripsToLines(strips, allPathEntries(layers));
+    const { pairs, left } = traceStripsToLines(strips, allPathEntries(layers), { wireGroups: wireGroupsFromWiring(wiring) });
     if (!pairs.length) return { ok: false, placed: 0, left: left.length };
     const byStrip = new Map(pairs.map(pair => [pair.stripId, pair]));
     if (history) pushLayoutHistory();
