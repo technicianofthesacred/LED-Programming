@@ -327,7 +327,7 @@ export function useLayoutState() {
     viewBox, svgText, density, pxPerMm,
     editCounts, setEditCounts, layerGroups, sectionFamilies, layerOrder, setLayers,
     patchBoard, wiringCard,
-    selectStrip, selectLayer, selectPaths, toggleStripSel,
+    selectStrip, selectStrips, selectLayer, selectPaths, toggleStripSel,
     clearLayoutSelection, renameLayoutSelection,
     layoutHistLen, layoutFutLen, pushLayoutHistory,
     usbLedConnected,
@@ -350,8 +350,9 @@ export function useLayoutState() {
     ...stripsApi,
     // Adding a shape at true size can spill past the view: Fit all then, so the
     // view changes and the strip's count, density and length stay as entered.
-    addPrimitiveStrip: (type, count, perMetre, lengthM) =>
-      stripsApi.addPrimitiveStrip(type, count, perMetre, lengthM, canvas.resetView),
+    // `placed` (optional, the Add strip tool): shapes already sized and placed.
+    addPrimitiveStrip: (type, count, perMetre, lengthM, placed) =>
+      stripsApi.addPrimitiveStrip(type, count, perMetre, lengthM, canvas.resetView, placed),
     ...artworkApi,
     ...wireApi,
     ...canvas,

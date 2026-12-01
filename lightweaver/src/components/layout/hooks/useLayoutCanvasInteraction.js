@@ -180,6 +180,10 @@ export function useLayoutCanvasInteraction(ctx, deps) {
   const [pendingDrawName, setPendingDrawName] = useState('');
   const [pendingDrawCount, setPendingDrawCount] = useState(0);
   const pendingDrawNameRef = useRef(null);
+  // The Add strip tool's pen finishes a path straight into a strip. While it is
+  // set to a function, finishDraw hands the path to it and skips the naming
+  // step; null (always, outside that tool) keeps the naming step as it was.
+  const directDrawRef = useRef(null);
 
   // ── Mode (Draw | Wire) — ephemeral, never in undo/autosave ─────────────────
   // Deep-linked via `#screen=layout&mode=<x>`; the initial read tolerates a
@@ -466,6 +470,10 @@ export function useLayoutCanvasInteraction(ctx, deps) {
     // allows ± nudges for cut-strip fine-tuning.
     const scale = Number.isFinite(pxPerMm) && pxPerMm > 0 ? pxPerMm : 3.7795;
     const autoCount = Math.max(1, Math.round((svgLength / scale) * density / 1000));
+    if (directDrawRef.current) {
+      directDrawRef.current({ pathData, svgLength });
+      return;
+    }
     const defaultName = `Strip ${strips.length + 1}`;
     setPendingDraw({ pathData, svgLength });
     setPendingDrawName(defaultName);
@@ -1049,7 +1057,7 @@ export function useLayoutCanvasInteraction(ctx, deps) {
     pendingDraw, setPendingDraw,
     pendingDrawName, setPendingDrawName,
     pendingDrawCount, setPendingDrawCount,
-    pendingDrawNameRef,
+    pendingDrawNameRef, directDrawRef,
     finishDraw, confirmDraw, cancelDraw, completeDraw,
     drawStats, ghostD,
     selectedPathDecorations,

@@ -157,6 +157,41 @@ function PixelField({ strip, locked, onCommit, onStep }) {
 
 // Double-click a GPIO header: set the LEDs per meter of every strip on that pin
 // at once. A strip that needs its own density gets it from its own options.
+// The pop-up that asks which pin a new GPIO uses. Every pin the card offers is
+// shown in number order: the free ones can be chosen, the ones already carrying
+// strips are shown as taken, so the owner sees the whole card at once.
+function NewPinDialog({ free, taken, onPick, onClose }) {
+  const dialogRef = useRef(null);
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (dialog && !dialog.open) dialog.showModal();
+    return () => { if (dialog?.open) dialog.close(); };
+  }, []);
+  const pins = [...new Set([...free, ...taken])].sort((x, y) => x - y);
+  return (
+    <dialog ref={dialogRef} className="lopt lopt-newpin" data-testid="wire-new-gpio-dialog" aria-labelledby="new-pin-title"
+            onCancel={event => { event.preventDefault(); onClose(); }}
+            onClick={event => { if (event.target === dialogRef.current) onClose(); }}>
+      <header className="lopt-head">
+        <h2 id="new-pin-title" className="lopt-title">New {PIN_WORD}</h2>
+      </header>
+      <div className="lopt-newpin-body">
+        <p className="lopt-help">{free.length ? 'Which pin on the card does it plug into?' : 'Every pin this card offers already has strips on it.'}</p>
+        <div className="lopt-pin-grid" role="group" aria-label="Pins on the card">
+          {pins.map(pin => (free.includes(pin)
+            ? <button key={pin} type="button" className="lopt-pin" data-testid={`wire-new-gpio-pin-${pin}`} title={`Add ${pinName(pin)}`} onClick={() => onPick(pin)}>{pin}</button>
+            : <span key={pin} className="lopt-pin is-taken" data-testid={`wire-new-gpio-taken-${pin}`} title={`${pinName(pin)} already has strips`} aria-label={`${pinName(pin)}, in use`}>{pin}</span>
+          ))}
+        </div>
+        <p className="lopt-help">Dimmed pins are in use. Nothing changes until you move a strip onto the new pin.</p>
+      </div>
+      <footer className="lopt-foot">
+        <button type="button" className="btn" data-testid="wire-new-gpio-cancel" onClick={onClose}>Cancel</button>
+      </footer>
+    </dialog>
+  );
+}
+
 function PinOptions({ pin, strips, actionsRef, locked, onClose, onApplied }) {
   const dialogRef = useRef(null);
   const [error, setError] = useState('');
@@ -434,7 +469,7 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
       refresh();
     },
   });
-  useRowShift(drag, () => panelRef.current);
+  const dropSlot = useRowShift(drag, () => panelRef.current);
 
   const stepFrom = (element, direction) => {
     const fields = [...(panelRef.current?.querySelectorAll('[data-wire-pixels]') || [])];
@@ -666,7 +701,7 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
         )}
         {groups.map(pinGroup)}
         {emptyPins.map(emptyGroup)}
-        <button type="button" className="lyr-row lyr-wire-add" data-testid="wire-new-gpio" aria-expanded={pinPicker} disabled={locked}
+        <button type="button" className="lyr-row lyr-wire-add" data-testid="wire-new-gpio" aria-haspopup="dialog" disabled={locked}
                 title={locked ? 'Unlock wiring to add a pin' : 'Add another pin, then drop strips onto it'}
                 onClick={() => setPinPicker(open => !open)}>
           <span className="lyr-eye" aria-hidden="true"/>
@@ -696,15 +731,6 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
               <span key={pin} className="lyr-wire-chip" data-wire-free={pin} data-testid={`wire-free-pin-${pin}`}
                     data-drop={drag.allowed && drag.drop?.kind === 'pin' && drag.drop.pin === pin ? 'into' : undefined}
                     title={`Drop here to move the strip to GPIO ${pin}`}>{pin}</span>
-            ))}
-          </div>
-        )}
-        {pinPicker && !drag && (
-          <div className="lyr-wire-free is-picker" data-testid="wire-new-gpio-pins" role="group" aria-label="Choose the pin to add">
-            <span className="lyr-wire-free-label">{pickablePins.length ? 'Which pin?' : 'Every pin this card offers is in use.'}</span>
-            {pickablePins.map(pin => (
-              <button key={pin} type="button" className="lyr-wire-chip is-button" data-testid={`wire-new-gpio-pin-${pin}`}
-                      title={`Add ${pinName(pin)}`} onClick={() => addPin(pin)}>{pin}</button>
             ))}
           </div>
         )}
@@ -753,7 +779,10 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
           : null;
       })()}
 
-      {drag && <RowDragGhost drag={drag}/>}
+      {pinPicker && (
+        <NewPinDialog free={pickablePins} taken={[...inUse, ...emptyPins]} onPick={addPin} onClose={() => setPinPicker(false)}/>
+      )}
+      {drag && <RowDragGhost drag={drag} slot={dropSlot}/>}
     </section>
   );
 }

@@ -31,6 +31,7 @@ import { SvgJumperLines, SvgWirePorts } from './SvgLayerWiringOverlay.jsx';
 import { useLookDesigner } from './lookDesignerStore.js';
 import { frameByStrip } from '../../../lib/lookEngine/index.js';
 import { LedStyleStrip, readLedStyle } from './LedStyles.jsx';
+import { AddStripReadout } from './AddStripTray.jsx';
 import './symmetry-offer.css';
 import '../symmetry-by-eye.css';
 
@@ -119,6 +120,9 @@ export function LayoutCanvas({
   draw,
   interaction,
   interactionHandlers,
+  // The Add strip tool (owners): { open, shapeToolActive, onPointerDownCapture,
+  // onClickCapture, preview, readout, tray }. Null for the legacy toolbar.
+  addStrip = null,
 }) {
   const { svgRef, artworkRef, vpRef, spaceRef, stripDragSuppressClickRef } = refs;
   const { selStripId, selectedStripIds, selLayer, pathSel, selectedPathDecorations = [], existingStrip } = selection;
@@ -493,13 +497,14 @@ export function LayoutCanvas({
               maxWidth: '100%', maxHeight: '100%',
               aspectRatio: `${parsedVb(viewBox).w} / ${parsedVb(viewBox).h}`,
               objectFit: 'contain',
-              cursor: firstLedPicker ? 'crosshair' : drawMode ? 'crosshair' : rubberBand ? 'crosshair' : isPanning ? 'grabbing' : spaceRef.current ? 'grab' : 'default',
+              cursor: firstLedPicker ? 'crosshair' : drawMode || addStrip?.shapeToolActive ? 'crosshair' : rubberBand ? 'crosshair' : isPanning ? 'grabbing' : spaceRef.current ? 'grab' : 'default',
             }}
             onClick={handleSvgClick}
+            onClickCapture={addStrip?.open ? addStrip.onClickCapture : undefined}
             onDoubleClick={handleSvgDblClick}
             onPointerMove={handleSvgMouseMove}
             onPointerDown={firstLedPicker ? undefined : handleCanvasPointerDown}
-            onPointerDownCapture={firstLedPicker ? handleCanvasPointerDown : placedActive ? event => {
+            onPointerDownCapture={firstLedPicker ? handleCanvasPointerDown : addStrip?.shapeToolActive ? addStrip.onPointerDownCapture : placedActive ? event => {
               // The placed look leaves strip paths exposed. Space-drag through
               // its frame still belongs to the camera, even over a strip.
               if (!spaceRef.current) return;
@@ -1341,6 +1346,10 @@ export function LayoutCanvas({
               <circle key={i} cx={pt.x} cy={pt.y} r={vbScale * 4} fill="oklch(0.615 0.112 57)"
                       opacity={0.9} pointerEvents="none"/>
             ))}
+            {/* The shape being dragged out by the Add strip tool */}
+            {addStrip?.preview?.paths.map((d, index) => (
+              <path key={index} className="add-strip-preview" data-testid="add-strip-preview" d={d}/>
+            ))}
             {/* Draw cursor dot before first waypoint */}
             {drawMode && ghostPt && waypoints.length === 0 && (
               <circle cx={ghostPt.x} cy={ghostPt.y} r={vbScale * 3}
@@ -1369,6 +1378,7 @@ export function LayoutCanvas({
           </svg>
 
           {/* ── Rubber-band lasso overlay (absolute inside viewport — position:fixed breaks with backdrop-filter ancestors) ── */}
+          {addStrip?.readout && <AddStripReadout {...addStrip.readout}/>}
           {rubberBand && (
             <div style={{
               position: 'absolute',
@@ -1384,6 +1394,7 @@ export function LayoutCanvas({
             }}/>
           )}
         </div>
+        {addStrip?.open && addStrip.tray}
         </div>{/* .stage */}
 
         {showSvgWiring && svgWireMessage && <p className="la-svg-wire-feedback" role="status">{svgWireMessage}</p>}

@@ -120,11 +120,11 @@ test('artwork vector paths support named keyboard selection, additive selection,
 
   await vectors.first().focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByText('1 path selected')).toBeVisible();
+  await expect(page.getByTestId('selection-count')).toHaveText('1 line');
 
   await vectors.nth(1).focus();
   await page.keyboard.press('Shift+Enter');
-  await expect(page.getByText('2 paths selected')).toBeVisible();
+  await expect(page.getByTestId('selection-count')).toHaveText('2 lines');
 
   await page.keyboard.press('Delete');
   await expect(vectors).toHaveCount(0);
@@ -148,7 +148,7 @@ test('selected path measurement is cached across unrelated rerenders', async ({ 
   const vector = page.locator('path[data-vector-path-id]').first();
   await vector.focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByText('1 path selected')).toBeVisible();
+  await expect(page.getByTestId('selection-count')).toHaveText('1 line');
   const measured = await page.evaluate(() => (window as any).__selectedPathMeasurements);
   expect(measured).toBeGreaterThan(0);
 

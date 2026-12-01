@@ -1,0 +1,86 @@
+/* The Add strip tray: a quiet bar over the top left of the artwork. Existing
+   panel variables only, one accent, square-cornered like the toolbar. */
+.la .add-strip-tray {
+  position: absolute;
+  z-index: 11;
+  top: 10px;
+  left: 168px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  max-width: calc(100% - 180px);
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--bg-panel);
+  color: var(--text-hi);
+  font-family: var(--font-ui);
+  font-size: 12px;
+}
+.la .add-strip-tools { display: flex; gap: 2px; }
+.la .add-strip-tool {
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--text-mid);
+}
+.la .add-strip-tool svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.la .add-strip-tool:hover { background: var(--bg-elev-2); color: var(--text-hi); }
+.la .add-strip-tool[aria-pressed="true"] { border-color: var(--accent-line); background: var(--bg-sel); color: var(--accent-hi); }
+.la .add-strip-tool:focus-visible,
+.la .add-strip-done:focus-visible,
+.la .add-strip-field select:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
+.la .add-strip-field { display: inline-flex; align-items: center; gap: 6px; color: var(--text-lo); }
+.la .add-strip-field select {
+  height: 28px;
+  max-width: 150px;
+  padding: 0 6px;
+  border: 1px solid var(--border-soft);
+  border-radius: 3px;
+  background: var(--bg-elev);
+  color: var(--text-hi);
+  font-family: var(--font-ui);
+  font-size: 12px;
+}
+.la .add-strip-done {
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--accent-line);
+  border-radius: 3px;
+  background: transparent;
+  color: var(--accent-hi);
+  font-family: var(--font-ui);
+  font-size: 12px;
+}
+.la .add-strip-done:hover { background: var(--bg-sel); }
+
+/* The count and length that follow the pointer while dragging or drawing. */
+.la .add-strip-readout {
+  position: absolute;
+  z-index: 12;
+  padding: 3px 7px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--bg-panel);
+  color: var(--text-hi);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* The path being dragged out: dashed, in the accent, always two screen pixels. */
+.la .add-strip-preview { fill: none; stroke: var(--accent); stroke-dasharray: 5 3; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; stroke-width: 2px; pointer-events: none; }
+
+@media (max-width: 700px) {
+  .la .add-strip-tray { left: 10px; top: 62px; max-width: calc(100% - 20px); }
+}

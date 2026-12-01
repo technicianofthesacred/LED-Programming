@@ -153,7 +153,7 @@ function SelectedDataRoute({ stripId, compiledWiring, groupPin }) {
 
 // The pins a shipped card exposes come first; the other legal pins fold under
 // "More pins" so the common choice is one tap and the long list stays legal.
-function GpioOptions({ choices = [] }) {
+export function GpioOptions({ choices = [] }) {
   const byPin = new Map(choices.map(choice => [choice.pin, choice]));
   const { connector, more } = groupOutputPins(choices.filter(choice => !choice.reason).map(choice => choice.pin));
   const unavailable = choices.filter(choice => choice.reason).map(choice => choice.pin);
@@ -893,7 +893,9 @@ export function DrawModePanel({
     return { pin, reason, note: pin !== currentPin && inUse ? 'Share this output' : headerPositions.get(pin) };
   });
 
-  const assignStripGpio = (stripId, pin) => {
+  // `recordHistory: false` is for the Add strip tool, which has already made
+  // the strip's own undo step and wires it to its pin as part of that step.
+  const assignStripGpio = (stripId, pin, { recordHistory = true } = {}) => {
     const selectedPin = Number(pin);
     const unavailable = unavailabilityForPin(selectedPin);
     if (unavailable) {
@@ -920,7 +922,7 @@ export function DrawModePanel({
         supportedOutputPins: wiringCard.availablePins,
         maxOutputs: wiringCard.maxOutputs,
       });
-    }, { changeKind: 'gpio' });
+    }, { changeKind: 'gpio', recordHistory });
     // The message is also handed back, for callers outside this panel (the
     // Sections board's wiring view) that have to show a refusal themselves.
     const message = result.ok ? '' : (wiring.locked

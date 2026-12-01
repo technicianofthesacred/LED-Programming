@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { advancedBackLabel, canLeaveDetailsFlow, detailsFlowName, initialSideTab, legacyInspectorDefault, selectionInLayersPanel, shouldRememberSideTab } from './layoutSideTab.js';
+import { OWNER_MODE_STORAGE_KEY, advancedBackLabel, canLeaveDetailsFlow, detailsFlowName, initialSideTab, legacyInspectorDefault, selectionInLayersPanel, shouldRememberSideTab } from './layoutSideTab.js';
 
 test('owner mode opens on the new panel whatever the browser remembered', () => {
   assert.equal(initialSideTab({ stored: null, legacyDefault: false }), 'layers');
@@ -60,4 +60,22 @@ test('the artwork selection lives in the Layers panel for owners and when Layers
   assert.equal(selectionInLayersPanel({ legacyDefault: true, sideTab: 'layers' }), true);
   assert.equal(selectionInLayersPanel({ legacyDefault: true, sideTab: 'details' }), false);
   assert.equal(selectionInLayersPanel(), true);
+});
+
+const memoryStorage = values => ({ getItem: key => (key in values ? values[key] : null) });
+
+test('owner mode in storage turns the legacy default off, whatever the build says', () => {
+  const legacy = { VITE_LW_LAYOUT_LEGACY_INSPECTOR: '1' };
+  assert.equal(OWNER_MODE_STORAGE_KEY, 'lw_layout_owner_mode');
+  assert.equal(legacyInspectorDefault(legacy, memoryStorage({ lw_layout_owner_mode: '1' })), false);
+  assert.equal(legacyInspectorDefault(legacy, memoryStorage({ lw_layout_owner_mode: '0' })), true);
+  assert.equal(legacyInspectorDefault(legacy, memoryStorage({})), true);
+  assert.equal(legacyInspectorDefault(legacy, null), true);
+});
+
+test('owner mode never turns the legacy default on, and a throwing store is ignored', () => {
+  assert.equal(legacyInspectorDefault({}, memoryStorage({ lw_layout_owner_mode: '1' })), false);
+  const broken = { getItem() { throw new Error('blocked'); } };
+  assert.equal(legacyInspectorDefault({ VITE_LW_LAYOUT_LEGACY_INSPECTOR: '1' }, broken), true);
+  assert.equal(legacyInspectorDefault({}, broken), false);
 });

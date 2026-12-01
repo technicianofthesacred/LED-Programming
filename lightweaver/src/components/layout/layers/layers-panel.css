@@ -780,3 +780,36 @@
 .lyr-wire-add:hover:not(:disabled), .lyr-wire-add:focus-visible { background: var(--bg-elev); color: var(--text-hi); }
 .lyr-wire-add:disabled { cursor: default; opacity: 0.5; }
 .lyr-wire-head.is-empty-pin .lyr-wire-out { flex: none; }
+
+/* The carried card: a lit edge and a soft halo, and the slot it will drop into.
+   One accent, no gradient fill: the light is the product's own. */
+.lyr-row-ghost {
+  border-radius: 4px;
+  background: color-mix(in oklab, var(--bg-elev-2) 92%, var(--accent-hi));
+  box-shadow: 0 0 0 1px var(--accent-hi), 0 0 18px color-mix(in oklab, var(--accent-hi) 38%, transparent), 0 10px 24px oklch(0.05 0.005 60 / 0.5);
+  opacity: 1;
+  transform: scale(1.015);
+  transition: left 90ms ease-out, box-shadow 120ms ease;
+}
+.lyr-row-ghost.is-blocked { transform: none; box-shadow: 0 6px 16px oklch(0.05 0.005 60 / 0.35), 0 0 0 1px var(--border); }
+.lyr-drop-slot {
+  position: fixed;
+  z-index: 79;
+  box-sizing: border-box;
+  border: 1px dashed color-mix(in oklab, var(--accent-hi) 70%, transparent);
+  border-radius: 4px;
+  background: color-mix(in oklab, var(--accent-hi) 9%, transparent);
+  box-shadow: inset 0 0 12px color-mix(in oklab, var(--accent-hi) 16%, transparent);
+  pointer-events: none;
+  transition: top 130ms ease, height 130ms ease;
+}
+@media (prefers-reduced-motion: reduce) { .lyr-row-ghost, .lyr-drop-slot { transition: none; } .lyr-row-ghost { transform: none; } }
+
+/* New GPIO: the card's pins as a small board to choose from. */
+.lopt-newpin { width: min(340px, calc(100vw - 24px)); }
+.lopt-newpin-body { display: grid; gap: 10px; padding: 12px 14px 4px; }
+.lopt-pin-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 6px; }
+.lopt-pin { display: inline-grid; place-items: center; box-sizing: border-box; height: 38px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-elev); color: var(--text-hi); font: 500 13px var(--font-mono); font-variant-numeric: tabular-nums; }
+button.lopt-pin { cursor: pointer; transition: border-color 110ms ease, box-shadow 110ms ease, background 110ms ease; }
+button.lopt-pin:hover, button.lopt-pin:focus-visible { border-color: var(--accent-hi); background: color-mix(in oklab, var(--accent-hi) 12%, var(--bg-elev)); box-shadow: 0 0 12px color-mix(in oklab, var(--accent-hi) 30%, transparent); outline: none; }
+.lopt-pin.is-taken { border-style: dashed; background: transparent; color: var(--text-lo); opacity: 0.55; }
