@@ -1,7 +1,9 @@
 import { prepareCardDeployment } from './cardDeployment.js';
 import { normalizePatchBoard } from './patchBoard.js';
 
-export function cardProjectFingerprint(project) {
+// capabilities: what the card reports, so a project whose playlist spans
+// several arrangements is rebuilt the way it was sent (with zone sets).
+export function cardProjectFingerprint(project, capabilities = undefined) {
   try {
     const strips = project?.layout?.strips || [];
     return prepareCardDeployment({
@@ -20,6 +22,7 @@ export function cardProjectFingerprint(project) {
       sidesMirrored: project?.pattern?.sidesMirrored !== false,
       groupings: project?.layout?.groupings || null,
       standaloneController: project?.devices?.standaloneController || {},
+      ...(capabilities ? { cardCapabilities: capabilities } : {}),
     }).config.projectFingerprint;
   } catch {
     return '';
@@ -33,7 +36,7 @@ export function cardProjectId(value) {
 export function matchesCardProjectEvidence(project, evidence) {
   if (!project || typeof project !== 'object'
     || cardProjectId(project.id) !== cardProjectId(evidence.projectId)) return false;
-  return cardProjectFingerprint(project) === evidence.projectFingerprint;
+  return cardProjectFingerprint(project, evidence.capabilities) === evidence.projectFingerprint;
 }
 
 const CARD_PROJECT_EVIDENCE_FIELDS = Object.freeze([

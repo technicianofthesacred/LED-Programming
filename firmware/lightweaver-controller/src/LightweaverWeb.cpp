@@ -520,6 +520,9 @@ String studioBridgeScript() {
                   "else "
                   "if(m.type==='status'||m.type==='ping'){response=await get('/api/status')}"
                   "else if(m.type==='zones'){response=await get('/api/zones')}"
+                  // The wall check reads what the lights hold (GET /api/frame, binary).
+                  // postMessage carries text, so the slice travels as base64.
+                  "else if(m.type==='frame'){const p=m.payload||{};const st=Math.max(0,p.start|0),ct=Math.max(0,p.count|0);const r=await fetch('/api/frame?start='+st+'&count='+ct,{cache:'no-store'});if(!r.ok)throw lwBridgeError('frame-unavailable','the card answered '+r.status+' for its frame');const b=new Uint8Array(await r.arrayBuffer());let s='';for(let i=0;i<b.length;i++)s+=String.fromCharCode(b[i]);response={frame:btoa(s)}}"
                   "else if(m.type==='patterns'){response=await get('/api/patterns')}"
                   // Blank-card port probe. GET lists the ports this card can light;
                   // POST pins one so the owner can ask a named port directly instead
@@ -2784,6 +2787,59 @@ void handleZones() {
   server.send(200, "application/json", runtimeZonesJson());
 }
 
+// Strict decimal parse for the frame readback query: digits only, no sign, no
+// fraction, at most five digits (the pixel canvas is far below 99999).
+bool parseFrameQueryNumber(const String& text, uint32_t& value) {
+  if (text.length() == 0 || text.length() > 5) return false;
+  value = 0;
+  for (size_t i = 0; i < text.length(); i++) {
+    if (text[i] < '0' || text[i] > '9') return false;
+    value = value * 10 + static_cast<uint32_t>(text[i] - '0');
+  }
+  return true;
+}
+
+// GET /api/frame?start=&count=  -> application/octet-stream, LWF1 header plus
+// count RGB triples of the logical canvas. Read-only, like /api/zones: no
+// owner session. count is capped at LW_FRAME_READBACK_MAX_COUNT.
+void handleFrameReadback() {
+  sendCors();
+  server.sendHeader("Cache-Control", "no-store");
+  const uint32_t total = runtimeFrameReadbackPixelTotal();
+  uint32_t start = 0;
+  uint32_t count = 0;
+  if (server.hasArg("start") && !parseFrameQueryNumber(server.arg("start"), start)) {
+    server.send(400, "application/json", "{\"ok\":false,\"error\":\"start must be a whole number\"}");
+    return;
+  }
+  if (!server.hasArg("count")) {
+    server.send(400, "application/json", "{\"ok\":false,\"error\":\"count is required\"}");
+    return;
+  }
+  if (!parseFrameQueryNumber(server.arg("count"), count) || count == 0) {
+    server.send(400, "application/json", "{\"ok\":false,\"error\":\"count must be a whole number of at least 1\"}");
+    return;
+  }
+  if (count > LW_FRAME_READBACK_MAX_COUNT) {
+    server.send(400, "application/json", "{\"ok\":false,\"error\":\"count is at most 2048\"}");
+    return;
+  }
+  if (total == 0 || start + count > total) {
+    server.send(400, "application/json", "{\"ok\":false,\"error\":\"range exceeds the pixel total\"}");
+    return;
+  }
+  const size_t length = LW_FRAME_READBACK_HEADER_BYTES + static_cast<size_t>(count) * 3;
+  uint8_t* body = static_cast<uint8_t*>(malloc(length));
+  if (!body) {
+    server.send(503, "application/json", "{\"ok\":false,\"error\":\"out of memory\"}");
+    return;
+  }
+  runtimeWriteFrameReadback(static_cast<uint16_t>(start), static_cast<uint16_t>(count), body);
+  // send_P takes an explicit length, which a binary body needs (see LightweaverCardStudio.cpp).
+  server.send_P(200, "application/octet-stream", reinterpret_cast<PGM_P>(body), length);
+  free(body);
+}
+
 // GET  -> which ports this card can light right now.
 // POST -> light ONE of them, or {"release":true} to hand the card back to the
 //         sweep. Answers the owner's actual question: "is my strip on port 18?"
@@ -4020,6 +4076,8 @@ void setupLightweaverWeb(RuntimeConfig& config, ErrorCode& errorCode, uint16_t& 
   server.on("/api/patterns", HTTP_GET, handlePatterns);
   server.on("/api/zones", HTTP_OPTIONS, handleOptions);
   server.on("/api/zones", HTTP_GET, handleZones);
+  server.on("/api/frame", HTTP_OPTIONS, handleOptions);
+  server.on("/api/frame", HTTP_GET, handleFrameReadback);
   server.on("/api/beacon/port", HTTP_OPTIONS, handleOptions);
   server.on("/api/beacon/port", HTTP_GET, handleBeaconPort);
   server.on("/api/beacon/port", HTTP_POST, handleBeaconPort);

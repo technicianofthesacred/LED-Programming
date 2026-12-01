@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <string>
 
 #include "LightweaverPatterns.h"
 #include "LightweaverSequencePlayback.h"
@@ -20,6 +21,9 @@ KaleidoscopeSample sampleKaleidoscope(const KaleidoscopeMappingConfig*, uint16_t
 namespace lightweaver {
 const NativeRecipe* findNativeRecipe(const char*) { return nullptr; }
 }
+
+constexpr uint8_t LW_MAX_RANGES_PER_ZONE_TEST = 6;
+constexpr uint8_t LW_MAX_ZONES_TEST = 12;
 
 struct TestRange {
   uint16_t start;
@@ -248,6 +252,218 @@ static bool sourceOnlyLineFeedsMirror() {
   return true;
 }
 
+
+// ---- Zone sets (LightweaverZoneSymmetry.h) ----
+
+static bool flatRangesDecodeStrictly() {
+  TestRange out[LW_MAX_RANGES_PER_ZONE_TEST] = {};
+  uint8_t count = 99;
+  // One pair, and the exact-fit boundary.
+  const int64_t one[] = {0, 41};
+  CHECK(lwDecodeFlatRanges(one, 2, 41, out, 6, count) == LwFlatRangesError::None);
+  CHECK(count == 1 && out[0].start == 0 && out[0].count == 41);
+  // Six pairs, kept in order.
+  const int64_t six[] = {0, 1, 10, 2, 20, 3, 30, 4, 40, 5, 50, 6};
+  CHECK(lwDecodeFlatRanges(six, 12, 100, out, 6, count) == LwFlatRangesError::None);
+  CHECK(count == 6 && out[0].start == 0 && out[3].start == 30 && out[3].count == 4 &&
+        out[5].start == 50 && out[5].count == 6);
+  // Every rejection leaves rangeCount at 0.
+  const int64_t seven[] = {0, 1, 2, 1, 4, 1, 6, 1, 8, 1, 10, 1, 12, 1};
+  CHECK(lwDecodeFlatRanges(seven, 14, 100, out, 6, count) == LwFlatRangesError::TooMany);
+  CHECK(count == 0);
+  CHECK(lwDecodeFlatRanges(one, 0, 41, out, 6, count) == LwFlatRangesError::Empty);
+  CHECK(count == 0);
+  const int64_t odd[] = {0, 5, 7};
+  CHECK(lwDecodeFlatRanges(odd, 3, 41, out, 6, count) == LwFlatRangesError::OddLength);
+  CHECK(count == 0);
+  const int64_t negStart[] = {-1, 5};
+  CHECK(lwDecodeFlatRanges(negStart, 2, 41, out, 6, count) == LwFlatRangesError::Negative);
+  const int64_t negCount[] = {5, -5};
+  CHECK(lwDecodeFlatRanges(negCount, 2, 41, out, 6, count) == LwFlatRangesError::Negative);
+  const int64_t zero[] = {0, 5, 9, 0};
+  CHECK(lwDecodeFlatRanges(zero, 4, 41, out, 6, count) == LwFlatRangesError::ZeroCount);
+  CHECK(count == 0);
+  const int64_t past[] = {40, 2};
+  CHECK(lwDecodeFlatRanges(past, 2, 41, out, 6, count) == LwFlatRangesError::OutOfBounds);
+  const int64_t huge[] = {70000, 1};  // would wrap a uint16_t if it were cast first
+  CHECK(lwDecodeFlatRanges(huge, 2, 100000, out, 6, count) == LwFlatRangesError::None);
+  CHECK(lwDecodeFlatRanges(huge, 2, 41, out, 6, count) == LwFlatRangesError::OutOfBounds);
+  // A bad pair anywhere refuses the whole list and writes nothing.
+  TestRange untouched[2] = {{7, 7}, {8, 8}};
+  const int64_t lateBad[] = {0, 5, 40, 9};
+  CHECK(lwDecodeFlatRanges(lateBad, 4, 41, untouched, 2, count) == LwFlatRangesError::OutOfBounds);
+  CHECK(untouched[0].start == 7 && untouched[1].count == 8);
+  CHECK(std::strlen(lwFlatRangesErrorText(LwFlatRangesError::NotInteger)) > 0);
+  return true;
+}
+
+struct LiveZone {
+  std::string id;
+  std::string label;
+  TestRange ranges[6];
+  uint8_t rangeCount = 0;
+  uint8_t mirrorSource = LW_ZONE_NO_MIRROR;
+  uint8_t symmetryFlags = 0;
+  std::string patternId = "aurora";
+  float brightness = 1.0f;
+  float speed = 1.0f;
+  int16_t hueShift = 0;
+  uint8_t customHue = 32;
+  uint8_t customSaturation = 230;
+  bool customBreathe = false;
+  uint8_t breatheLowerPct = 85;
+  uint8_t breatheUpperPct = 100;
+  uint8_t breatheCycleSeconds = 9;
+  bool customDrift = false;
+  uint8_t driftHueMin = 0;
+  uint8_t driftHueMax = 255;
+  bool blackout = false;
+};
+
+struct SetZone {
+  std::string id;
+  TestRange ranges[6];
+  uint8_t rangeCount = 0;
+  uint8_t mirrorSource = LW_ZONE_NO_MIRROR;
+  uint8_t symmetryFlags = 0;
+};
+
+static SetZone makeSetZone(const char* id, std::initializer_list<TestRange> ranges,
+                           uint8_t mirror = LW_ZONE_NO_MIRROR, uint8_t flags = 0) {
+  SetZone zone;
+  zone.id = id;
+  for (const TestRange& range : ranges) zone.ranges[zone.rangeCount++] = range;
+  zone.mirrorSource = mirror;
+  zone.symmetryFlags = flags;
+  return zone;
+}
+
+static bool sameGeometry(const LiveZone& a, const LiveZone& b) {
+  if (a.id != b.id || a.rangeCount != b.rangeCount || a.mirrorSource != b.mirrorSource ||
+      a.symmetryFlags != b.symmetryFlags) {
+    return false;
+  }
+  for (uint8_t r = 0; r < a.rangeCount; r++) {
+    if (a.ranges[r].start != b.ranges[r].start || a.ranges[r].count != b.ranges[r].count) return false;
+  }
+  return true;
+}
+
+// Swapping to a set replaces geometry and resets appearance; going back to the
+// base (saved before the swap, as main.cpp does) restores it exactly, and a set
+// built from the base geometry reproduces that geometry too.
+static bool applyZoneSetThenBackRestores() {
+  LiveZone live[LW_MAX_ZONES_TEST];
+  live[0].id = "base-a"; live[0].ranges[0] = {0, 20}; live[0].rangeCount = 1;
+  live[0].patternId = "fire"; live[0].brightness = 0.4f; live[0].speed = 1.7f; live[0].blackout = true;
+  live[1].id = "base-b"; live[1].ranges[0] = {20, 10}; live[1].ranges[1] = {40, 5};
+  live[1].rangeCount = 2; live[1].mirrorSource = 0; live[1].symmetryFlags = LW_ZONE_FLAG_MIRROR_FLIP;
+  live[2].id = "base-c"; live[2].ranges[0] = {50, 8}; live[2].rangeCount = 1;
+  live[2].symmetryFlags = LW_ZONE_FLAG_SOURCE_ONLY;
+  LiveZone saved[LW_MAX_ZONES_TEST];
+  for (uint8_t i = 0; i < LW_MAX_ZONES_TEST; i++) saved[i] = live[i];
+
+  const SetZone set[2] = {
+      makeSetZone("layer-l3", {{0, 41}}, LW_ZONE_NO_MIRROR, LW_ZONE_FLAG_CONTINUOUS),
+      makeSetZone("layer-l6", {{41, 5}, {50, 3}}, 0, LW_ZONE_FLAG_MIRROR_FLIP)};
+  CHECK(lwApplyZoneSet(live, LW_MAX_ZONES_TEST, set, 2) == 2);
+  CHECK(live[0].id == "layer-l3" && live[0].label == "layer-l3");
+  CHECK(live[0].rangeCount == 1 && live[0].ranges[0].count == 41);
+  CHECK(live[0].symmetryFlags == LW_ZONE_FLAG_CONTINUOUS);
+  CHECK(live[1].id == "layer-l6" && live[1].rangeCount == 2 && live[1].ranges[1].start == 50);
+  CHECK(live[1].mirrorSource == 0 && live[1].symmetryFlags == LW_ZONE_FLAG_MIRROR_FLIP);
+  // Appearance is the default, not whatever the base zone had.
+  CHECK(live[0].patternId == "aurora" && live[0].brightness == 1.0f && live[0].speed == 1.0f);
+  CHECK(!live[0].blackout && live[0].customHue == 32 && live[0].driftHueMax == 255);
+  // Zones past the set are emptied so nothing draws or reads them.
+  CHECK(live[2].rangeCount == 0 && live[2].mirrorSource == LW_ZONE_NO_MIRROR &&
+        live[2].symmetryFlags == 0);
+
+  // Back to the base: a copy saved before the swap is exact.
+  for (uint8_t i = 0; i < LW_MAX_ZONES_TEST; i++) live[i] = saved[i];
+  CHECK(live[0].patternId == "fire" && live[0].blackout && live[1].mirrorSource == 0);
+
+  // And a set carrying the base geometry reproduces it (appearance aside).
+  SetZone baseSet[3];
+  for (uint8_t i = 0; i < 3; i++) {
+    baseSet[i].id = saved[i].id;
+    for (uint8_t r = 0; r < saved[i].rangeCount; r++) baseSet[i].ranges[r] = saved[i].ranges[r];
+    baseSet[i].rangeCount = saved[i].rangeCount;
+    baseSet[i].mirrorSource = saved[i].mirrorSource;
+    baseSet[i].symmetryFlags = saved[i].symmetryFlags;
+  }
+  LiveZone swapped[LW_MAX_ZONES_TEST];
+  CHECK(lwApplyZoneSet(swapped, LW_MAX_ZONES_TEST, set, 2) == 2);
+  CHECK(lwApplyZoneSet(swapped, LW_MAX_ZONES_TEST, baseSet, 3) == 3);
+  for (uint8_t i = 0; i < 3; i++) CHECK(sameGeometry(swapped[i], saved[i]));
+
+  // A set longer than the live capacity is clamped, never overrun.
+  SetZone many[5];
+  for (uint8_t i = 0; i < 5; i++) many[i] = makeSetZone("z", {{i, 1}});
+  LiveZone small[3];
+  CHECK(lwApplyZoneSet(small, 3, many, 5) == 3);
+  return true;
+}
+
+// Mirror rules hold inside a set exactly as for live zones: unknown source,
+// self, chain, overlap, source-only mirroring; a source-only line feeding a
+// mirror is valid.
+static bool mirrorValidationWithinASet() {
+  SetZone set[4] = {
+      makeSetZone("layer-l4", {{0, 11}}),                    // 0: drawn
+      makeSetZone("layer-l5", {{11, 5}}),                    // 1: drawn
+      makeSetZone("layer-l6", {{16, 20}}),                   // 2: the mirror
+      makeSetZone("line-l4", {{0, 16}}, LW_ZONE_NO_MIRROR, LW_ZONE_FLAG_SOURCE_ONLY)};  // 3
+  uint8_t bad = 0;
+  uint8_t valid[4] = {LW_ZONE_NO_MIRROR, LW_ZONE_NO_MIRROR, 3, LW_ZONE_NO_MIRROR};
+  CHECK(lwValidateZoneMirrors(set, 4, valid, bad) == LwZoneMirrorError::None);
+  uint8_t self[4] = {LW_ZONE_NO_MIRROR, LW_ZONE_NO_MIRROR, 2, LW_ZONE_NO_MIRROR};
+  CHECK(lwValidateZoneMirrors(set, 4, self, bad) == LwZoneMirrorError::SelfSource);
+  CHECK(bad == 2);
+  uint8_t unknown[4] = {LW_ZONE_NO_MIRROR, LW_ZONE_NO_MIRROR, LW_ZONE_UNKNOWN_MIRROR, LW_ZONE_NO_MIRROR};
+  CHECK(lwValidateZoneMirrors(set, 4, unknown, bad) == LwZoneMirrorError::UnknownSource);
+  uint8_t outOfSet[4] = {LW_ZONE_NO_MIRROR, LW_ZONE_NO_MIRROR, 7, LW_ZONE_NO_MIRROR};
+  CHECK(lwValidateZoneMirrors(set, 4, outOfSet, bad) == LwZoneMirrorError::UnknownSource);
+  uint8_t chain[4] = {LW_ZONE_NO_MIRROR, 2, 3, LW_ZONE_NO_MIRROR};
+  CHECK(lwValidateZoneMirrors(set, 4, chain, bad) == LwZoneMirrorError::ChainedSource);
+  uint8_t overlap[4] = {LW_ZONE_NO_MIRROR, 0, LW_ZONE_NO_MIRROR, LW_ZONE_NO_MIRROR};
+  set[1].ranges[0] = {5, 5};  // now overlaps zone 0
+  CHECK(lwValidateZoneMirrors(set, 4, overlap, bad) == LwZoneMirrorError::OverlapsSource);
+  set[1].ranges[0] = {11, 5};
+  uint8_t sourceOnlyMirrors[4] = {LW_ZONE_NO_MIRROR, LW_ZONE_NO_MIRROR, LW_ZONE_NO_MIRROR, 0};
+  CHECK(lwValidateZoneMirrors(set, 4, sourceOnlyMirrors, bad) == LwZoneMirrorError::SourceOnlyMirrors);
+  CHECK(bad == 3);
+  return true;
+}
+
+// After a swap the mirror copy reads the NEW set's ranges: the old source
+// pixels are never consulted even though they hold different colours.
+static bool mirrorCopyAfterSwapReadsNewRanges() {
+  CRGB leds[60] = {};
+  LiveZone live[LW_MAX_ZONES_TEST];
+  live[0].id = "old-source"; live[0].ranges[0] = {0, 10}; live[0].rangeCount = 1;
+  live[1].id = "old-mirror"; live[1].ranges[0] = {10, 10}; live[1].rangeCount = 1;
+  live[1].mirrorSource = 0;
+  for (uint16_t i = 0; i < 10; i++) leds[i] = marker(100 + i);  // old source colours
+
+  const SetZone set[2] = {makeSetZone("new-source", {{30, 6}, {40, 4}}),
+                          makeSetZone("new-mirror", {{50, 5}}, 0, LW_ZONE_FLAG_MIRROR_FLIP)};
+  CHECK(lwApplyZoneSet(live, LW_MAX_ZONES_TEST, set, 2) == 2);
+  for (uint16_t i = 0; i < 6; i++) leds[30 + i] = marker(i);
+  for (uint16_t i = 0; i < 4; i++) leds[40 + i] = marker(6 + i);  // new source line: 10 pixels
+  CHECK(lwCopyMirroredZone(leds, 60, live[0].ranges, live[0].rangeCount, live[1].ranges,
+                           live[1].rangeCount, (live[1].symmetryFlags & LW_ZONE_FLAG_MIRROR_FLIP) != 0) == 5);
+  for (uint16_t k = 0; k < 5; k++) {
+    // flip: target k reads stretched index 4-k of the 10-pixel source line.
+    CHECK(leds[50 + k] == marker(lwMirrorSourceIndex(k, 5, 10, true)));
+  }
+  CHECK(leds[50] == marker(9));  // from the second range of the new source
+  CHECK(leds[54] == marker(0));
+  // Old geometry untouched: nothing was written over the old mirror's pixels.
+  CHECK(leds[10] == CRGB());
+  return true;
+}
+
 // Native procedural effects are rendered independently before the final GPIO
 // copy. Cover both one selected part and each of the four in the same output.
 static bool dividedOutputPlaybackDirections() {
@@ -303,6 +519,8 @@ int main() {
   const bool ok = continuousIndexingSpansTwoRanges() && mirrorIndexMath() &&
                   mirrorCopyEqualLengths() && mirrorCopyStretches24To30() &&
                   mirrorCopySkipsUnusableRanges() && validationRules() && sourceOnlyLineFeedsMirror() &&
+                  flatRangesDecodeStrictly() && applyZoneSetThenBackRestores() &&
+                  mirrorValidationWithinASet() && mirrorCopyAfterSwapReadsNewRanges() &&
                   dividedOutputPlaybackDirections();
   if (!ok) return 1;
   std::printf("zone symmetry host tests: %d checks passed\n", checks);

@@ -697,3 +697,16 @@ now only runs on a crash loop at boot.
 - **Raising the 6-ranges-per-zone limit.** Same struct pin. Neighbouring ranges are joined, so a layer wired in order is one range; a layer that still needs more stops the save with a sentence.
 
 **Open:** the card holds one set of zones, so it plays one arrangement for every look: the first enabled playlist entry's when entries name one, else the one open in Layout. A playlist that mixes arrangements needs looks that carry their own zones, which is a firmware change. A nested mirror inside a mirror's source is copied first on the card (it shows), where the preview leaves it dark.
+
+## 2026-12-01 — Each playlist entry plays its own arrangement; the wall can be checked
+
+**Topic:** Adrian picked three of ten improvements: each playlist entry plays its own Layout arrangement on the card, a "does the wall match?" check, and a parts meter that counts exactly what a save sends.
+
+**Convergent answer:** Firmware 1.2.18 adds up to 3 `zoneSets` (compact zones, ranges as flat start,count pairs) and `looks[].zoneSet`. Set 0 stays `zones[]`, chosen as the first enabled entry's arrangement, so a one-arrangement project posts byte-identical config. The swap happens when a look starts, before mirrors resolve; it blanks the LEDs and restarts the clocks, and the full base zones are kept to restore on return. Capability `lookZoneSets`, gated in Studio. `GET /api/frame` (capability `frameReadback`) returns the logical pixels with a 20-byte header; "Check the wall" compares `/api/zones` with the project exactly, mirror copies pixel for pixel with flip, and answers in one sentence. It writes nothing.
+
+**Rejected, with reasons:**
+- **Full zones per look.** `LookZoneConfig` is pinned at 68 bytes and the config must fit 3968 bytes of NVS; lean set looks carry appearance only.
+- **More than 3 sets.** The byte budget, not the struct, is the limit; Raising it later is a firmware change. The save names the limit in a sentence.
+- **A camera-based wall check.** The card already knows what it draws; reading its own frame is exact and needs no setup.
+
+**Open:** other `prepareCardDeployment` callers (app.jsx, lw-pattern.jsx, cardSectionSync.js) don't pass capabilities, so a card saved with sets may read back as "differs" from those paths. Colour comparison covers static looks only, and the UI passes no expected colours yet.

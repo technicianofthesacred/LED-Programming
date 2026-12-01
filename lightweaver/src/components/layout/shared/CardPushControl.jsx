@@ -59,6 +59,7 @@ import { formatGpio } from '../../../lib/cardPinout.js';
 import { recordInstallerWiringConfirmation } from '../../../lib/installerWiringSheet.js';
 import { displayStripName } from '../../../lib/stripLabels.js';
 import { InstallerSetupProgress } from '../../card/InstallerSetupProgress.jsx';
+import { runCardWallCheck } from '../../../lib/wallCheckCard.js';
 
 const LOCAL_BRIDGE_RECOVERY_REASONS = new Set([
   'mixed-content',
@@ -217,6 +218,25 @@ export function CardPushControl({
       });
       if (!result.ok && result.reason === 'too-big') setPushStatus(LAYOUT_BACKUP_TOO_BIG_SENTENCE);
     } catch { /* a backup is never a reason to fail a save */ }
+  };
+  // "Check the wall": read what the card's lights hold and compare it with the
+  // config this project builds for that card (lib/wallCheck.js). Read-only.
+  const [wallCheck, setWallCheck] = useState(null);
+  const checkWall = async () => {
+    const link = getCardLinkState();
+    const host = pushHost || link.host;
+    setWallCheck({ running: true, sentence: 'Checking the wall…' });
+    try {
+      const evidence = await readCardProjectEvidence({ host, transport: link.transport, timeoutMs: CARD_SLOW_READ_MS });
+      const expected = prepareCardDeployment({
+        projectId, projectName, projectRevision: projectLifecycle.editedRevision,
+        strips, patchBoard: board, wiring, compiledWiring, symSettings, standaloneController,
+      }, { cardId: evidence?.cardId, buildId: evidence?.buildId, capabilities: evidence?.capabilities });
+      const result = await runCardWallCheck({ host, transport: link.transport, expectedConfig: expected.config });
+      setWallCheck({ running: false, ok: result.ok, sentence: result.sentence });
+    } catch (error) {
+      setWallCheck({ running: false, ok: false, sentence: `The wall could not be checked: ${error?.message || 'the card did not answer'}` });
+    }
   };
   // L1: a save that would remove looks from the card stops and asks.
   const [lookLoss, setLookLoss] = useState(null);
@@ -438,6 +458,7 @@ export function CardPushControl({
         let prepared = prepareCardDeployment(project, {
           cardId: before.cardId,
           buildId: before.buildId,
+          capabilities: before.capabilities,
           activationId: wiringStatus?.activationId,
           previousConfig: cardStatusAsConfig({ ...status, outputs: wiringStatus?.outputs || status.outputs }),
         });
@@ -1136,8 +1157,22 @@ export function CardPushControl({
           <span className={`la-card-push-dot${connected ? ' on' : ' off'}`}/>
           <span className="la-card-push-label">{pushing ? 'Saving…' : actionLabel}<small>{connected ? 'Ready' : 'Connect first'}</small></span>
         </button>
+        {connected && !pushing && (
+          <button type="button" className="btn la-card-wall-btn" data-testid="layout-check-wall"
+                  disabled={wallCheck?.running}
+                  onClick={() => { void checkWall(); }}
+                  title="Read what the card's lights are showing and compare it with this project. Changes nothing on the card."
+                  data-tooltip="Read what the card's lights are showing and compare it with this project. Changes nothing on the card.">
+            {wallCheck?.running ? 'Checking…' : 'Check the wall'}
+          </button>
+        )}
         {children}
       </div>}
+      {wallCheck && !wallCheck.running && (
+        <div className={`la-card-push-banner ${wallCheck.ok ? 'is-ok' : 'is-err'}`} role="status" data-testid="wall-check-result">
+          {wallCheck.sentence}
+        </div>
+      )}
 
       {staleCardConflict && (
         <div className="la-card-push-banner is-pending" data-testid="stale-card-conflict" role="status">

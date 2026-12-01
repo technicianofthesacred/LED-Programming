@@ -82,6 +82,10 @@ export type CardStateSpec = {
 
   /** Firmware 1.2.6+: nothing on the card needs touching (capabilities.ownerNoTouch). */
   ownerNoTouch?: boolean;
+  /** Firmware 1.2.18+: a look can play on its own set of zones (capabilities.lookZoneSets). */
+  lookZoneSets?: boolean;
+  /** Firmware 1.2.18+: GET /api/frame reads the logical pixels (capabilities.frameReadback). */
+  frameReadback?: boolean;
   /**
    * The card's project store already holds an offline layout backup (strips and
    * wiring, no artwork) for the project it plays, saved by the named owner.

@@ -206,6 +206,12 @@ function normalizeEvidenceCapabilities(value) {
     ...(Object.hasOwn(value, 'layerArrangements')
       ? { layerArrangements: Number.isFinite(Number(value.layerArrangements)) && Number(value.layerArrangements) >= 1 ? 1 : 0 }
       : {}),
+    ...(Object.hasOwn(value, 'lookZoneSets')
+      ? { lookZoneSets: Number.isFinite(Number(value.lookZoneSets)) && Number(value.lookZoneSets) >= 1 ? 1 : 0 }
+      : {}),
+    ...(Object.hasOwn(value, 'frameReadback')
+      ? { frameReadback: Number.isFinite(Number(value.frameReadback)) && Number(value.frameReadback) >= 1 ? 1 : 0 }
+      : {}),
     ...(Object.hasOwn(value, 'warmFade')
       ? { warmFade: Number.isFinite(Number(value.warmFade)) && Number(value.warmFade) >= 1 ? 1 : 0 }
       : {}),

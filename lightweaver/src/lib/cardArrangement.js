@@ -19,7 +19,7 @@
 //
 // Contract: docs/layout-layers-design.md, "How it plays on the card".
 import { getCardPatternRuntimeId } from './cardPatternBank.js';
-import { groupingLines, playsOwnLook, lookWithPattern, normalizeGroupings, resolvedActiveGrouping } from './groupings.js';
+import { groupingLines, playsOwnLook, lookWithPattern, normalizeGroupings, resolveGrouping, resolvedActiveGrouping } from './groupings.js';
 import { entryArrangementId } from './playlistArrangements.js';
 import { CARD_HARDWARE_CAPABILITIES } from './cardRuntimeContract.js';
 import { sanitizeProjectId } from './projectIdentity.js';
@@ -120,10 +120,14 @@ export function cardArrangementOf(groupings, playlist = []) {
   return resolvedActiveGrouping(state);
 }
 
-export function arrangementPlays(groupings, playlist = []) {
-  const grouping = cardArrangementOf(groupings, playlist);
+// Does this one arrangement ask the card for anything?
+export function groupingPlays(grouping) {
   if (!grouping) return false;
   return Boolean(grouping.layers?.length) || Object.keys(grouping.stripLooks || {}).length > 0;
+}
+
+export function arrangementPlays(groupings, playlist = []) {
+  return groupingPlays(cardArrangementOf(groupings, playlist));
 }
 
 /**
@@ -133,7 +137,13 @@ export function arrangementPlays(groupings, playlist = []) {
  */
 export function arrangementCardZones({ groupings, zones = [], compiled, playlist = [], capabilities = CARD_HARDWARE_CAPABILITIES } = {}) {
   if (!arrangementPlays(groupings, playlist) || !compiled?.ok) return null;
-  const grouping = cardArrangementOf(groupings, playlist);
+  return arrangementCardZonesForGrouping({ grouping: cardArrangementOf(groupings, playlist), zones, compiled, capabilities });
+}
+
+// The same, for one named arrangement (a grouping, with its swatches resolved
+// when it carries looks). Returns null when that arrangement asks for nothing.
+export function arrangementCardZonesForGrouping({ grouping, zones = [], compiled, capabilities = CARD_HARDWARE_CAPABILITIES } = {}) {
+  if (!groupingPlays(grouping) || !compiled?.ok) return null;
   const { players, mirrors, strips: ownStrips } = groupingLines(grouping);
   const rangesByStrip = stripRanges(compiled);
   const zoneOfStrip = new Map();
@@ -332,4 +342,113 @@ export function arrangementCardFit({ groupings, groupingId = null, compiled, cap
       ? { code: 'arrangement-zone-limit', message: `This needs ${zones.length} parts on the card; a card plays up to ${maxParts}.` }
       : null;
   return { parts: zones.length, maxParts, problem };
+}
+
+
+// ---------------------------------------------------------------------------
+// Zone sets: a playlist whose entries name different arrangements.
+//
+// The card holds one live set of zones (set 0) and up to three more sets, each
+// a full zone layout with no appearance. A look names the set it plays on
+// (`zoneSet`: absent or 0 is the live zones, k is zoneSets[k - 1]) and carries
+// appearance only: no `mirrorOf`, and mirror and source-only zones are not
+// listed, because the set already holds them.
+//
+// Set 0 is the first enabled entry's arrangement (cardArrangementOf), so a
+// playlist that names one arrangement gets no sets and is byte-identical to
+// today. Entries sharing an arrangement share a set, and so do arrangements
+// whose zones come out identical (two arrangements with no layers).
+// ---------------------------------------------------------------------------
+export const CARD_MAX_ZONE_SETS = 3;
+
+const isSequenceEntry = entry => entry?.type === 'sequence' || Boolean(entry?.sequenceAssetId);
+
+// What a set zone carries on the wire: geometry and mirrors, no appearance.
+function setZoneOf(zone) {
+  return {
+    id: zone.id,
+    ...(zone.label && zone.label !== zone.id ? { label: zone.label } : {}),
+    ranges: (zone.ranges || []).map(range => ({ start: range.start, count: range.count })),
+    ...(zone.continuous === true ? { continuous: true } : {}),
+    ...(zone.mirrorOf ? { mirrorOf: zone.mirrorOf, ...(zone.mirrorFlip === true ? { mirrorFlip: true } : {}) } : {}),
+    ...(zone.sourceOnly === true ? { sourceOnly: true } : {}),
+  };
+}
+const geometryKey = zones => JSON.stringify(zones.map(setZoneOf));
+
+/**
+ * zones: the section zones Studio would send without an arrangement, as for
+ * arrangementCardZones. playlist: the (normalised) playlist entries.
+ * Returns null unless enabled entries name more than one arrangement.
+ * Otherwise { base, baseZones, zoneSets, setOfEntry, lookZones }:
+ *   base       the arrangement result for set 0, or null when set 0 is the
+ *              plain sections
+ *   zoneSets   up to three arrays of set zones (ranges as { start, count })
+ *   setOfEntry entry id -> set number (0 = live zones)
+ *   lookZones(setNumber, entries) the appearance entries for a look on a set
+ * Throws CardArrangementError('arrangement-set-limit') past three sets.
+ */
+export function arrangementCardZoneSets({
+  groupings, zones = [], compiled, playlist = [], capabilities = CARD_HARDWARE_CAPABILITIES, maxSets = CARD_MAX_ZONE_SETS,
+} = {}) {
+  if (!groupings || typeof groupings !== 'object' || !compiled?.ok) return null;
+  const state = normalizeGroupings(groupings);
+  const enabled = (Array.isArray(playlist) ? playlist : []).filter(entry => entry && entry.enabled !== false);
+  if (!enabled.some(entry => typeof entry.groupingId === 'string')) return null;
+  const baseId = cardArrangementOf(state, enabled).id;
+  const drawing = enabled.filter(entry => !isSequenceEntry(entry));
+  const ids = [baseId];
+  for (const entry of drawing) {
+    const id = entryArrangementId(entry, state);
+    if (id && !ids.includes(id)) ids.push(id);
+  }
+  if (ids.length < 2) return null;
+
+  // One layout per arrangement, then identical layouts merged.
+  const layouts = [];
+  const setOfArrangement = new Map();
+  for (const id of ids) {
+    const grouping = resolveGrouping(state, state.groupings.find(item => item.id === id));
+    const built = arrangementCardZonesForGrouping({ grouping, zones, compiled, capabilities });
+    const layoutZones = built ? built.zones : zones;
+    const key = geometryKey(layoutZones);
+    const same = layouts.findIndex(layout => layout.key === key);
+    if (same >= 0) { setOfArrangement.set(id, same); continue; }
+    layouts.push({ key, built, zones: layoutZones });
+    setOfArrangement.set(id, layouts.length - 1);
+  }
+  if (layouts.length - 1 > maxSets) {
+    throw new CardArrangementError(
+      `This playlist plays on ${layouts.length} different arrangements, and a card holds ${maxSets + 1}. Use fewer arrangements across the playlist entries.`,
+      'arrangement-set-limit',
+    );
+  }
+  if (layouts.length < 2) return null;
+
+  const setOfEntry = new Map();
+  for (const entry of drawing) setOfEntry.set(entry.id, setOfArrangement.get(entryArrangementId(entry, state)) ?? 0);
+  const zoneSets = layouts.slice(1).map(layout => layout.zones.map(setZoneOf));
+
+  return {
+    base: layouts[0].built,
+    baseZones: layouts[0].zones,
+    zoneSets,
+    setOfEntry,
+    lookZones(setNumber, entries = []) {
+      const layout = layouts[setNumber] || layouts[0];
+      const all = layout.built ? layout.built.lookZones(entries) : entries;
+      if (!setNumber) return all;
+      // A look on a set carries appearance only: the set holds the mirrors and
+      // the source-only lines. Labels the set zone already has are left out.
+      const byId = new Map(layout.zones.map(zone => [zone.id, zone]));
+      return all
+        .filter(entry => {
+          const zone = byId.get(entry.id);
+          return !(zone && (zone.mirrorOf || zone.sourceOnly === true)) && !entry.mirrorOf;
+        })
+        .map(({ mirrorOf, mirrorFlip, ...rest }) => (
+          byId.get(rest.id)?.label === rest.label ? (({ label, ...lean }) => lean)(rest) : rest
+        ));
+    },
+  };
 }

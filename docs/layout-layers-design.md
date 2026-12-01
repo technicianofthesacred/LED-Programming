@@ -155,13 +155,15 @@ the whole lookup table: position k is found by walking the runs.
 
 ## How it plays on the card
 
-Added 30 Nov 2026. Code: `lightweaver/src/lib/cardArrangement.js` (Studio),
+Added 30 Nov 2026; zone sets 1 Dec 2026. Code: `lightweaver/src/lib/cardArrangement.js` (Studio),
 `firmware/lightweaver-controller/src/LightweaverZoneSymmetry.h` (card). The card
-plays one arrangement, because it holds one set of zones: when playlist entries
-name arrangements, the one the first enabled entry plays on (what shows at
-power-on); otherwise the one open in Layout. Entries naming a different
-arrangement play on the card's arrangement until looks can carry their own zones.
-Studio works out every line and mirror; the card only plays card zones.
+holds one live set of zones (set 0) and, on firmware with `lookZoneSets`, up to
+three more. Set 0 is the arrangement the first enabled playlist entry plays on
+(what shows at power-on); otherwise the one open in Layout. When enabled entries
+name more than one arrangement and the card reports `lookZoneSets`, every other
+arrangement becomes a zone set and each look names the set it plays on (see
+"Zone sets" below). On an older card, entries naming a different arrangement play
+on set 0's. Studio works out every line and mirror; the card only plays card zones.
 
 - **A player is one card zone.** Its ranges are its line's strips, in listed
   order, each strip in the order it already played, neighbouring ranges joined.
@@ -201,3 +203,37 @@ Studio works out every line and mirror; the card only plays card zones.
   same zones.
 - **Not on the card:** the record itself. Adopting a card's project into a
   blank Studio brings back its strips, not its layers.
+
+### Zone sets (a playlist over several arrangements)
+
+- **Wire shape.** Top-level `zoneSets`: up to 3 arrays of zones, each with `id`,
+  `r` (flat start,count pairs, 1 to 6 pairs), and only when set: `continuous`,
+  `mirrorOf`, `mirrorFlip` (present only when true), `sourceOnly`, `label` (the id
+  when absent). `looks[].zoneSet` is absent or 0 for `zones[]`, k for
+  `zoneSets[k - 1]`. Studio's in-memory config keeps `ranges` objects; the storage
+  payload (`cardStoragePayload.js`) writes `r`.
+- **Looks on a set carry appearance only.** No `mirrorOf`; mirror and source-only
+  zones are not listed, the set holds them. A plain (one-pattern) look on a set
+  carries just `zoneSet`.
+- **When Studio emits them.** `cardCapabilities.lookZoneSets >= 1` AND enabled,
+  non-recording entries name more than one arrangement. Anything else builds the
+  config byte for byte as before. Entries sharing an arrangement share a set, and
+  so do arrangements whose zones come out identical. A fifth arrangement stops the
+  save (`arrangement-set-limit`): "use fewer arrangements across the playlist
+  entries". Never combined with Kaleidoscope points or a provisional project.
+  Studio learns the capability from the card's evidence (`prepareCardDeployment`
+  takes `cardEvidence.capabilities`); an older card is refused a config that has
+  sets (`assertCardSymmetrySupport`).
+- **The wall check** (`lib/wallCheck.js`) reads `/api/status`, `/api/zones`,
+  `GET /api/frame` (capability `frameReadback`): the card's zones must equal
+  Studio's compile for the zone set the frame header reports (exact), every mirror
+  zone's pixels must equal its source's under the `mirrorSource` rule with flip
+  (exact), and, for a static look, a zone's mean colour within a tolerance. A
+  frame read mid-fade, while streaming, while a recording plays, or after the look
+  changed is read again (three tries). The result is one sentence. The frame is
+  the logical pixels after mirrors and before brightness, gamma, colour order and
+  power limit. Header (20 bytes, little-endian): `LWF1`, flags (1 streaming,
+  2 blackout, 4 sequence, 8 mid-fade), look index, zone set, fade scale, uint16
+  total pixels, uint16 start, uint16 count, uint32 millis, uint16 frame counter;
+  then count*3 RGB. No button in Studio runs it yet.
+

@@ -42,6 +42,30 @@ constexpr uint8_t LW_SYMMETRY_SIDES_VERSION = 1;
 // older firmware would draw the zone's own pattern over the layers.
 constexpr uint8_t LW_LAYER_ARRANGEMENTS_VERSION = 1;
 
+// Zone sets (todo/plans/card-zone-sets.md): a playlist that mixes layout
+// arrangements needs a different zone geometry per look. The project carries
+//
+//   zones[]            set 0, exactly as before
+//   zoneSets[k-1][]    up to LW_MAX_ZONE_SETS more arrangements, each a list
+//                      of {id, r:[start,count,start,count,...], continuous,
+//                      mirrorOf, mirrorFlip, sourceOnly, label}
+//   looks[].zoneSet    0 / absent = zones[]; k = zoneSets[k-1]
+//
+// A look with zoneSet >= 1 carries appearance only (its zones[] name set
+// zones by id and never carry mirrorOf); its mirrors come from the set. The
+// card swaps the live zone geometry to the look's set when a look starts.
+// Reported as capabilities.lookZoneSets and limits.zoneSets; Studio only emits
+// zoneSets to a card that reports it.
+constexpr uint8_t LW_LOOK_ZONE_SETS_VERSION = 1;
+constexpr uint8_t LW_MAX_ZONE_SETS = 3;
+// Flat range pairs on the wire: "r":[start,count,start,count,...], 1..6 pairs.
+constexpr uint8_t LW_ZONE_SET_MAX_RANGE_PAIRS = 6;
+
+// Frame readback (GET /api/frame): capability frameReadback, binary LWF1.
+constexpr uint8_t LW_FRAME_READBACK_VERSION = 1;
+constexpr uint16_t LW_FRAME_READBACK_MAX_COUNT = 2048;
+constexpr uint8_t LW_FRAME_READBACK_HEADER_BYTES = 20;
+
 // Stored as a zone INDEX plus flag bits, never as strings: ZoneConfig and
 // LookZoneConfig live inside RuntimeConfig, which is copied several times.
 constexpr uint8_t LW_ZONE_NO_MIRROR = 0xFF;
@@ -198,4 +222,98 @@ inline const char* lwZoneMirrorErrorText(LwZoneMirrorError error) {
     case LwZoneMirrorError::SourceOnlyMirrors: return "is source-only and cannot mirror";
     default: return "is valid";
   }
+}
+
+// ---- Zone sets: flat range decoder and geometry swap ----
+
+enum class LwFlatRangesError : uint8_t {
+  None = 0,
+  Empty,        // no pairs
+  OddLength,    // a start without its count
+  TooMany,      // more than maxRanges pairs
+  Negative,     // a negative start or count
+  NotInteger,   // a value that is not a whole number
+  ZeroCount,    // a pair that covers no pixels
+  OutOfBounds,  // start + count runs past the pixel total
+};
+
+// Decodes the "r" array of a set zone: values are start,count pairs. Strictly
+// validating: the first bad value wins and rangeCount is left 0. Never writes
+// more than maxRanges entries.
+template <typename Range>
+inline LwFlatRangesError lwDecodeFlatRanges(const int64_t* values, uint32_t valueCount,
+                                            uint32_t totalPixels, Range* out,
+                                            uint8_t maxRanges, uint8_t& rangeCount) {
+  rangeCount = 0;
+  if (valueCount == 0) return LwFlatRangesError::Empty;
+  if (valueCount % 2 != 0) return LwFlatRangesError::OddLength;
+  if (valueCount / 2 > maxRanges) return LwFlatRangesError::TooMany;
+  for (uint32_t i = 0; i < valueCount; i += 2) {
+    const int64_t start = values[i];
+    const int64_t count = values[i + 1];
+    if (start < 0 || count < 0) return LwFlatRangesError::Negative;
+    if (count == 0) return LwFlatRangesError::ZeroCount;
+    if (start + count > static_cast<int64_t>(totalPixels)) return LwFlatRangesError::OutOfBounds;
+  }
+  for (uint32_t i = 0; i < valueCount; i += 2) {
+    out[i / 2].start = static_cast<uint16_t>(values[i]);
+    out[i / 2].count = static_cast<uint16_t>(values[i + 1]);
+  }
+  rangeCount = static_cast<uint8_t>(valueCount / 2);
+  return LwFlatRangesError::None;
+}
+
+inline const char* lwFlatRangesErrorText(LwFlatRangesError error) {
+  switch (error) {
+    case LwFlatRangesError::Empty: return "r needs at least one start,count pair";
+    case LwFlatRangesError::OddLength: return "r must hold start,count pairs";
+    case LwFlatRangesError::TooMany: return "r holds too many ranges";
+    case LwFlatRangesError::Negative: return "r values cannot be negative";
+    case LwFlatRangesError::NotInteger: return "r values must be whole numbers";
+    case LwFlatRangesError::ZeroCount: return "r holds an empty range";
+    case LwFlatRangesError::OutOfBounds: return "r range exceeds the pixel total";
+    default: return "r is valid";
+  }
+}
+
+// Makes the live zones play the given set: geometry (id, ranges, mirror,
+// flags) comes from the set, appearance resets to the ZoneConfig defaults
+// (the look that triggered the swap then applies its own). Live zones past the
+// set's length are emptied. Returns the new live zone count. Pure geometry
+// plus defaults, so a swap to a set and the saved base restored afterwards
+// are each exact.
+template <typename LiveZone, typename SetZone>
+inline uint8_t lwApplyZoneSet(LiveZone* live, uint8_t liveCapacity, const SetZone* set,
+                              uint8_t setCount) {
+  if (setCount > liveCapacity) setCount = liveCapacity;
+  for (uint8_t i = 0; i < liveCapacity; i++) {
+    LiveZone& zone = live[i];
+    if (i >= setCount) {
+      zone.rangeCount = 0;
+      zone.mirrorSource = LW_ZONE_NO_MIRROR;
+      zone.symmetryFlags = 0;
+      continue;
+    }
+    zone.id = set[i].id;
+    zone.label = set[i].id;
+    for (uint8_t r = 0; r < set[i].rangeCount; r++) zone.ranges[r] = set[i].ranges[r];
+    zone.rangeCount = set[i].rangeCount;
+    zone.mirrorSource = set[i].mirrorSource;
+    zone.symmetryFlags = set[i].symmetryFlags;
+    zone.patternId = "aurora";
+    zone.brightness = 1.0f;
+    zone.speed = 1.0f;
+    zone.hueShift = 0;
+    zone.customHue = 32;
+    zone.customSaturation = 230;
+    zone.customBreathe = false;
+    zone.breatheLowerPct = 85;
+    zone.breatheUpperPct = 100;
+    zone.breatheCycleSeconds = 9;
+    zone.customDrift = false;
+    zone.driftHueMin = 0;
+    zone.driftHueMax = 255;
+    zone.blackout = false;
+  }
+  return setCount;
 }
