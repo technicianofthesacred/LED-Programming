@@ -75,10 +75,8 @@ export default async function proof(page, { out }) {
   steps.stripOptions = (await dialog(page).innerText()).split('\n').filter(Boolean).slice(0, 8);
   await page.screenshot({ path: out.replace('.png', '-strip-options.png') });
   await dialog(page).getByRole('button', { name: 'Done' }).click();
-  await page.getByTestId('layer-total-leds').fill('200');
-  await page.keyboard.press('Enter');
-  await page.waitForTimeout(300);
-  steps.total = await page.getByTestId('layer-total-leds').inputValue();
+  // The Arrange total is read-only text now; the editable box is in Wiring.
+  steps.total = await page.getByTestId('layer-total-leds').innerText();
   steps.after = (await tree(page)).slice(0, 6);
   await layer(page, 'Left wing').click();
   await page.locator('[data-testid="layout-preview-play"]').click().catch(() => {});

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { schematicStripColor } from '../shared/gpioColors.js';
 import { usePointerDrag } from './usePointerDrag.js';
 import { wiringTints } from './layerTints.js';
@@ -64,6 +65,31 @@ export function NameField({ value, label, onCommit, onDone }) {
 
 // "N LEDs" with the total as an editable field, shared by both footers.
 // `onError` gets the message when the total cannot be set.
+const LIVE_ICON = <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M7.500 7.500a6 6 0 0 0 0 9M16.500 7.500a6 6 0 0 1 0 9"/></svg>;
+
+// The Live switch lives in the Layout toolbar, beside Light and LEDs. Each panel
+// keeps its own stream state and renders this into the slot LayoutScreen offers.
+// Why a stream that was wanted is not reaching the strip, or '' while it is
+// fine. A stream that died after starting ends 'restored' with its error kept.
+export function liveStreamProblem(live) {
+  const failed = live?.state === 'error' || live?.state === 'superseded' || (live?.state === 'restored' && live?.error);
+  if (!failed) return '';
+  return String(live.error?.message || 'The card did not take the live frames').replace(/\.$/, '');
+}
+
+export function LiveSwitch({ slot, phone = false, testId, on, sending = false, problem = '', disabled, title, onToggle }) {
+  if (!slot) return null;
+  return createPortal(
+    <button type="button" className={`tb-btn la-live-btn${on ? ' active' : ''}${problem ? ' is-problem' : ''}`} data-testid={testId}
+            data-live-state={problem ? 'problem' : sending ? 'sending' : on ? 'starting' : 'off'}
+            aria-pressed={on} aria-label={phone ? 'Live' : undefined} title={title}
+            disabled={disabled} onClick={onToggle}>
+      {LIVE_ICON}{!phone && 'Live'}{(sending || problem) && <span className="la-live-dot" aria-hidden="true"/>}
+    </button>,
+    slot,
+  );
+}
+
 export function LedTotal({ state, testId, wrapTestId, onError }) {
   const total = (state.strips || []).reduce((sum, strip) => sum + (Number(strip.pixelCount) || 0), 0);
   // null while not being edited, so it shows the live total.
@@ -179,7 +205,7 @@ function PinOptions({ pin, strips, actionsRef, locked, onClose, onApplied }) {
   );
 }
 
-export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSplit, onCombine, onOpenOptions }) {
+export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSplit, onCombine, onOpenOptions, liveSlot = null, livePhone = false }) {
   const {
     strips, gpioColors, hidden, setHidden, selStripId, selectedStripIds, selectStrip, toggleStripSel, renameStrip,
   } = state;
@@ -203,6 +229,7 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
   const card = useCardStatus({ enabled: true });
   const cardId = card.status?.cardId;
   const [liveWanted, setLiveWanted] = useState(false);
+  const [liveProblem, setLiveProblem] = useState('');
   const streamOwner = useLiveStreamOwner();
   const markerRef = useRef({ strips, compiledWiring, selected: [] });
   markerRef.current = {
@@ -219,8 +246,12 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
   useEffect(() => () => releaseLiveStream('wiring'), []);
   useEffect(() => { setLiveWanted(false); }, [projectId, cardId]);
   useEffect(() => {
-    if (live?.state === 'error') showMessage(`The lights could not follow: ${live.error?.message?.replace(/\.$/, '') || 'the card did not take the stream'}.`);
-  }, [live, showMessage]);
+    const problem = liveStreamProblem(live);
+    if (!problem || !liveWanted) return;
+    setLiveProblem(problem);
+    setLiveWanted(false);
+    showMessage(`The lights are not following: ${problem}.`);
+  }, [live, liveWanted, showMessage]);
   const liveReason = !card.connected
     ? 'Connect the card to see this on the strips.'
     : !compiledWiring?.ok ? 'The wiring is not complete yet, so the lights cannot follow it.' : '';
@@ -440,12 +471,6 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
           </div>
         )}
         <LedTotal state={state} testId="wire-total-leds" onError={showMessage}/>
-        <label className="lyr-foot-live" title={liveReason || 'Show white with red end pixels on the real strip while you set pixel counts'}>
-          <input type="checkbox" data-testid="wire-live" checked={liveWanted}
-                 disabled={Boolean(liveReason) || live?.state === 'stopping'}
-                 onChange={event => { if (event.target.checked) claimLiveStream('wiring'); setLiveWanted(event.target.checked); }}/>
-          On the lights
-        </label>
         {(() => {
           // Split acts on the one selected strip: it becomes two, each with half the pixels.
           const picked = [...selectedIds];
@@ -477,6 +502,11 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
           {locked ? 'Unlock wiring' : 'Lock wiring'}
         </button>
       </div>
+      <LiveSwitch slot={liveSlot} phone={livePhone} testId="wire-live" on={liveWanted}
+                  sending={liveWanted && live?.state === 'live' && live?.delivered === true} problem={liveProblem}
+                  disabled={Boolean(liveReason) || live?.state === 'stopping'}
+                  title={liveReason || (liveWanted ? 'Live is on. Click to stop.' : 'Live: show white with red end pixels on the real strip while you set pixel counts')}
+                  onToggle={() => { setLiveProblem(''); if (!liveWanted) claimLiveStream('wiring'); setLiveWanted(!liveWanted); }}/>
 
       {pinOptions != null && (() => {
         const group = groups.find(item => item.output.pin === pinOptions);
