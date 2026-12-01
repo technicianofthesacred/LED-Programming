@@ -61,6 +61,29 @@ export function startTouchHold(event, onHold, holdMs = HOLD_MS) {
   return hold;
 }
 
+// A picture of the row being dragged, for a ghost that is the whole row: its markup with every
+// identifier and hit-test attribute taken out (so tests and elementFromPoint never meet a second
+// copy), and where the pointer sits inside it so the row does not jump when it lifts.
+const GHOST_STRIP_ATTRIBUTES = /^(id|for|tabindex|data-testid|data-layer-.*|data-wire-.*|data-swipe-.*|data-drop|data-pattern.*|data-held|data-mirror-partner)$/;
+export function captureRowOrigin(element, pointerX, pointerY) {
+  if (!element?.isConnected || typeof element.cloneNode !== 'function') return null;
+  const box = element.getBoundingClientRect();
+  if (!(box.width > 0) || !(box.height > 0)) return null;
+  const clone = element.cloneNode(true);
+  for (const node of [clone, ...clone.querySelectorAll('*')]) {
+    for (const name of [...node.getAttributeNames()]) if (GHOST_STRIP_ATTRIBUTES.test(name)) node.removeAttribute(name);
+    node.classList?.remove('is-lifted');
+    if (node.tagName === 'INPUT' || node.tagName === 'BUTTON' || node.tagName === 'SELECT') node.setAttribute('tabindex', '-1');
+  }
+  return {
+    html: clone.outerHTML,
+    width: box.width,
+    height: box.height,
+    offsetX: Math.max(0, Math.min(box.width, pointerX - box.left)),
+    offsetY: Math.max(0, Math.min(box.height, pointerY - box.top)),
+  };
+}
+
 // The nearest ancestor that really scrolls (the tree box, or the column around it).
 function scrollParentOf(element) {
   for (let node = element; node && node !== document.body; node = node.parentElement) {
@@ -82,6 +105,8 @@ function scrollParentOf(element) {
 // - Within 24px of the top or bottom of the scrolling box, the box scrolls.
 // With a finger or pen the row is picked up by holding (see startTouchHold). A hold that is
 // released without moving calls `onHoldRelease(element, event)` instead of dropping.
+// `drag.origin` ({ html, width, height, offsetX, offsetY }) is a picture of the dragged row for a
+// whole-row ghost, or null; callers that only want a text label can ignore it.
 export function usePointerDrag({ resolve, allows, commit, hoverKey, onHoverOpen, onHoldRelease, getScroller, disabled = false }) {
   const [drag, setDrag] = useState(null); // { kind, ids, label, x, y, drop, allowed, alt }
   const ref = useRef(null);
@@ -101,7 +126,7 @@ export function usePointerDrag({ resolve, allows, commit, hoverKey, onHoverOpen,
     const mods = { alt: current.alt };
     const drop = live.current.resolve(current.kind, current.ids, current.x, current.y);
     const allowed = Boolean(drop) && live.current.allows(current.kind, current.ids, drop, mods);
-    setDrag({ kind: current.kind, ids: current.ids, label: current.label, x: current.x, y: current.y, drop, allowed, alt: current.alt });
+    setDrag({ kind: current.kind, ids: current.ids, label: current.label, x: current.x, y: current.y, drop, allowed, alt: current.alt, origin: current.origin || null });
     const key = drop && live.current.hoverKey ? live.current.hoverKey(drop) : null;
     if (key !== hover.current.key) {
       clearHover();
@@ -123,13 +148,14 @@ export function usePointerDrag({ resolve, allows, commit, hoverKey, onHoverOpen,
     ref.current?.hold?.stop();
     const current = {
       kind, ids, label, startX: event.clientX, startY: event.clientY, x: event.clientX, y: event.clientY,
-      active: false, cancelled: false, alt: event.altKey, scroller: null, pointerId: event.pointerId, element: event.currentTarget, hold: null,
+      active: false, cancelled: false, alt: event.altKey, scroller: null, pointerId: event.pointerId, element: event.currentTarget, hold: null, origin: null,
     };
     ref.current = current;
     // A finger lifts the row where it was held, once the hold completes.
     current.hold = startTouchHold(event, () => {
       if (ref.current !== current || current.cancelled) return;
       current.active = true;
+      current.origin = captureRowOrigin(current.element, current.startX, current.startY);
       current.scroller = scrollParentOf(live.current.getScroller?.());
       try { current.element.setPointerCapture(current.pointerId); } catch { /* Pointer already gone. */ }
       refresh(current);
@@ -146,6 +172,7 @@ export function usePointerDrag({ resolve, allows, commit, hoverKey, onHoverOpen,
     if (!current.active) {
       if (Math.hypot(event.clientX - current.startX, event.clientY - current.startY) < DRAG_START_PX) return;
       current.active = true;
+      current.origin = captureRowOrigin(current.element, current.startX, current.startY);
       current.scroller = scrollParentOf(live.current.getScroller?.());
       try { current.element.setPointerCapture(event.pointerId); } catch { /* Pointer already gone. */ }
     }

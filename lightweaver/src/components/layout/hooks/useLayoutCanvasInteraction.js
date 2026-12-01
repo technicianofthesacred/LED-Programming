@@ -328,6 +328,10 @@ export function useLayoutCanvasInteraction(ctx, deps) {
     if (event.shiftKey || event.metaKey || event.ctrlKey) {
       // The following click owns additive selection. Toggling here as well
       // makes a normal modified click toggle twice and appear to do nothing.
+      // The press stops here, though: left to reach the canvas it captures the
+      // pointer, the click then lands on the canvas instead of the strip, and
+      // the canvas reads that as a click on empty space and clears everything.
+      event.stopPropagation();
       return;
     }
     // Positional strip-drag is a Draw-mode gesture (canvas behavior matrix,
@@ -846,6 +850,17 @@ export function useLayoutCanvasInteraction(ctx, deps) {
     const vl = rb.vpLeft ?? 0, vt = rb.vpTop ?? 0;
     const tl = svgPt(svg, Math.min(rb.x1, rb.x2) + vl, Math.min(rb.y1, rb.y2) + vt);
     const br = svgPt(svg, Math.max(rb.x1, rb.x2) + vl, Math.max(rb.y1, rb.y2) + vt);
+    // Strips first: what the owner sees and works with. A strip is inside the
+    // box when any of its LEDs is. They show as selected rows in the panel.
+    const inBox = point => point && point.x >= tl.x && point.x <= br.x && point.y >= tl.y && point.y <= br.y;
+    const boxed = stripsRef.current.filter(strip => !hidden[strip.id]
+      && (strip.pixels || []).some(pixel => inBox({ x: pixel.x + (strip.x || 0), y: pixel.y + (strip.y || 0) })));
+    if (boxed.length > 0) {
+      justFinishedLassoRef.current = true;
+      const current = ev.shiftKey && selection.kind === 'strip' ? selection.ids : [];
+      selectStrips([...current, ...boxed.map(strip => strip.id).filter(id => !current.includes(id))]);
+      return;
+    }
     const hits = [];
     layers.forEach(l => {
       if (hidden[l.layerId] || !l.pathData) return;
@@ -867,7 +882,7 @@ export function useLayoutCanvasInteraction(ctx, deps) {
       const current = ev.shiftKey && selection.kind === 'path' ? selection.entries : [];
       selectPaths([...current, ...hits.filter(h => !current.some(p => p.pathId === h.pathId))]);
     }
-  }, [layers, hidden, selection, selectPaths]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [layers, hidden, selection, selectPaths, selectStrips]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { lassoFinishRef.current = finishLasso; }, [finishLasso]);
 
   // ── Draw mode SVG events ───────────────────────────────────────────────────

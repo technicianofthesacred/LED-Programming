@@ -7,6 +7,7 @@ import { hasArtworkPaths, pathEntryForId, unplacedStripIds } from '../../../lib/
 import { guideQueue, joinedPathEntry, nextInQueue, previousInQueue, needsPlacing } from '../../../lib/placementGuide.js';
 import { nearestArtworkLine } from './nearestLine.js';
 import { DensitySelect } from './LayerOptions.jsx';
+import { RowDragGhost } from './RowDragGhost.jsx';
 import { useProject } from '../../../state/ProjectContext.jsx';
 import { useCardStatus } from '../../../hooks/useCardStatus.js';
 import { wiringMarkerPhysicalFrame } from '../../../lib/wiringMarker.js';
@@ -490,7 +491,7 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
              }
            }}>
         <button type="button" className="lyr-eye" data-no-drag tabIndex={-1} data-testid={`wire-eye-${strip.id}`}
-                aria-label={`${isHidden ? 'Show' : 'Hide'} ${strip.name}`} title={isHidden ? 'Show this strip' : 'Hide this strip'}
+                aria-label={`${isHidden ? 'Show' : 'Hide'} ${strip.name}`} title={isHidden ? 'Show this strip on the artwork again' : 'Hide this strip on the artwork. The lights are not changed.'}
                 onClick={event => { event.stopPropagation(); setHidden(current => ({ ...current, [strip.id]: !current[strip.id] })); }}>
           {isHidden ? Icon.eyeOff : Icon.eye}
         </button>
@@ -531,7 +532,7 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
              tabIndex={-1} title={`GPIO ${pin}. Double-click for options.`}
              onDoubleClick={event => { if (!event.target.closest('button, input, select')) setPinOptions(pin); }}>
           <button type="button" className="lyr-eye" data-no-drag tabIndex={-1} data-testid={`wire-pin-eye-${pin}`}
-                  aria-label={`${allHidden ? 'Show' : 'Hide'} everything on GPIO ${pin}`} title={allHidden ? 'Show every strip on this pin' : 'Hide every strip on this pin'}
+                  aria-label={`${allHidden ? 'Show' : 'Hide'} everything on GPIO ${pin}`} title={allHidden ? 'Show these strips on the artwork again' : 'Hide these strips on the artwork so you can see what is under them. The lights are not changed.'}
                   onClick={() => setHidden(current => { const next = { ...current }; for (const id of ids) next[id] = !allHidden; return next; })}>
             {allHidden ? Icon.eyeOff : Icon.eye}
           </button>
@@ -686,7 +687,7 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
           : null;
       })()}
 
-      {drag && <div className={`lyr-ghost${drag.allowed ? '' : ' is-blocked'}`} style={{ left: drag.x, top: drag.y }} aria-hidden="true">{drag.label}</div>}
+      {drag && <RowDragGhost drag={drag}/>}
     </section>
   );
 }
