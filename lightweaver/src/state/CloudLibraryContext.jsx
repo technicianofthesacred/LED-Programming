@@ -29,6 +29,9 @@ const SYNCED_DIGEST_LIMIT = 4;
 const BROWSER_CLAIMS_KEY = 'lw_cloud_claimed_browser_projects_v1';
 const WORKSPACE_ASSET_HEADS_KEY = 'lw_cloud_workspace_asset_heads_v1';
 const CLOUD_SAVE_DEBOUNCE_MS = 900;
+// A signed-in owner's work saves online without asking. The short wait lets a
+// just-opened or just-restored project settle before it gets its own copy.
+const CLOUD_AUTO_CREATE_DELAY_MS = 1500;
 const CLOUD_RETRY_MS = 2500;
 const WORKSPACE_ASSET_DEBOUNCE_MS = 220;
 const WORKSPACE_ASSET_KINDS = ['custom-patterns', 'pattern-lab-drafts'];
@@ -404,6 +407,9 @@ export function CloudLibraryProvider({ children, client: suppliedClient }) {
   const [projectsByState, setProjectsByState] = useState({ active: [], archived: [] });
   const [activeRemoteProject, setActiveRemoteProject] = useState(null);
   const [restoringOnlineProject, setRestoringOnlineProject] = useState(false);
+  // True once the signed-in library list and any remembered project have
+  // loaded, so automatic online saving can tell new work from existing work.
+  const [librarySettled, setLibrarySettled] = useState(false);
   const [syncStatus, setSyncStatus] = useState('idle');
   const [syncError, setSyncError] = useState(null);
   const [conflict, setConflict] = useState(null);
@@ -479,6 +485,7 @@ export function CloudLibraryProvider({ children, client: suppliedClient }) {
 
   const beginAuthTransition = useCallback(() => {
     authEpochRef.current += 1;
+    if (mountedRef.current) setLibrarySettled(false);
     return authEpochRef.current;
   }, []);
 
@@ -1085,8 +1092,10 @@ export function CloudLibraryProvider({ children, client: suppliedClient }) {
           setActiveRemote(null);
           handleLibraryError(error);
           setSyncStatus('error');
+          return { ok: false, error };
         }
       }
+      if (authEpochIsCurrent(authEpoch)) setLibrarySettled(true);
     } catch (rawError) {
       if (!authEpochIsCurrent(authEpoch)) return { ok: false, reason: 'stale-session' };
       setRestoringOnlineProject(false);
@@ -1377,6 +1386,33 @@ export function CloudLibraryProvider({ children, client: suppliedClient }) {
     return () => clearTimeout(saveTimerRef.current);
   }, [activeRemoteProject, conflict, online, projectLifecycle.editedRevision, projectLifecycle.generation, refreshTick, session.status]);
 
+  const autoCreateAttemptRef = useRef('');
+  const createProjectRef = useRef(null);
+  const projectsByStateRef = useRef(projectsByState);
+  projectsByStateRef.current = projectsByState;
+  useEffect(() => {
+    if (session.status !== 'authenticated' || !librarySettled || session.mustChangePassword) return undefined;
+    if (session.role !== 'owner' && session.role !== 'worker') return undefined;
+    if (activeRemoteProject || conflict || restoringOnlineProject || !online) return undefined;
+    // An untouched new project has nothing worth keeping yet.
+    if (!(projectLifecycle.editedRevision > 0 || projectLifecycle.restored)) return undefined;
+    const projectId = documentRef.current?.id || '';
+    const attempt = `${session.username || session.email || ''}:${projectLifecycle.generation}:${projectId}`;
+    if (autoCreateAttemptRef.current === attempt) return undefined;
+    // This project is already in the library (opened elsewhere): never make a
+    // second copy of it. The owner opens that one instead.
+    const listed = [...projectsByStateRef.current.active, ...projectsByStateRef.current.archived];
+    if (projectId && listed.some(project => project.embeddedProjectId === projectId)) return undefined;
+    const timer = setTimeout(() => {
+      if (!mountedRef.current || activeRemoteRef.current || conflictRef.current) return;
+      autoCreateAttemptRef.current = attempt;
+      const title = String(documentRef.current?.name || '').trim() || 'Untitled Project';
+      void createProjectRef.current?.(title);
+    }, CLOUD_AUTO_CREATE_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [activeRemoteProject, conflict, librarySettled, online, projectLifecycle.editedRevision, projectLifecycle.generation,
+    projectLifecycle.restored, restoringOnlineProject, session.email, session.mustChangePassword, session.role, session.status, session.username]);
+
   const associateOpenedProject = useCallback(async (remote, { force = false } = {}) => {
     const authToken = captureAuthenticatedSession();
     if (!authToken) return { ok: false, reason: 'stale-session' };
@@ -1478,6 +1514,7 @@ export function CloudLibraryProvider({ children, client: suppliedClient }) {
       return { ok: false, error: normalized };
     }
   }, [authenticatedSessionIsCurrent, captureAuthenticatedSession, client, handleLibraryError, markProjectPersisted, refreshProjects, setActiveRemote, setCurrentConflict, setProjectName, waitForLocalEdit]);
+  createProjectRef.current = createProject;
 
   const openProject = useCallback(async (projectOrId, options) => {
     const authToken = captureAuthenticatedSession();

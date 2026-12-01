@@ -1535,6 +1535,68 @@ test('first authenticated top-bar Save prompts for a title and creates an associ
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('lw_cloud_active_project_v1') || 'null')?.revision)).toBe(1);
 });
 
+test('signed-in work saves online by itself and opens with the same layout on another computer', async ({ page, browser, baseURL }) => {
+  const fixture = new LibraryFixture('worker');
+  const draft = portable('Tree');
+  await fixture.install(page);
+  await page.addInitScript(project => {
+    localStorage.setItem('lw_autosave_v3', JSON.stringify(project));
+  }, draft);
+  await page.goto('/#screen=layout', { waitUntil: 'domcontentloaded' });
+  await expect(page.getByTestId('project-name-edit')).toHaveText('Tree');
+
+  // No Save click and no "Create online project": the restored work goes online.
+  await expect.poll(() => [...fixture.projects.values()].map(project => project.title), { timeout: 10_000 }).toEqual(['Tree']);
+  const syncStatus = page.getByTestId('project-online-status');
+  await expect(syncStatus).toHaveText('Saved online');
+  await page.getByTestId('layout-primitive-picker').getByRole('button', { name: 'Create line' }).click();
+  await expect(page.locator('.la-strip-row')).toHaveCount(1);
+  await expect.poll(() => [...fixture.projects.values()][0].revision).toBe(2);
+  await expect(syncStatus).toHaveText('Saved online');
+  expect(fixture.projects.size).toBe(1);
+  await page.close();
+
+  const secondComputer = await browser.newContext({ baseURL });
+  try {
+    const secondPage = await secondComputer.newPage();
+    await fixture.install(secondPage);
+    await secondPage.goto('/#screen=layout', { waitUntil: 'domcontentloaded' });
+    const dialog = await openTopBarOnlineLibrary(secondPage);
+    await dialog.getByRole('button', { name: 'Open Tree' }).click();
+    await expect(secondPage.getByTestId('project-name-edit')).toHaveText('Tree');
+    await expect(secondPage.locator('.la-strip-row')).toHaveCount(1);
+    await expect(secondPage.getByTestId('project-online-status')).toHaveText('Saved online');
+    expect(fixture.projects.size).toBe(1);
+  } finally {
+    await secondComputer.close();
+  }
+});
+
+test('automatic online saving never makes a second copy of a project already in the library', async ({ page }) => {
+  const fixture = new LibraryFixture('worker');
+  fixture.seed('Tree');
+  await fixture.install(page);
+  await page.addInitScript(project => {
+    localStorage.setItem('lw_autosave_v3', JSON.stringify(project));
+  }, portable('Tree'));
+  await page.goto('/#screen=layout', { waitUntil: 'domcontentloaded' });
+  await expect(page.getByTestId('project-name-edit')).toHaveText('Tree');
+  await page.waitForTimeout(3000);
+  expect(fixture.projects.size).toBe(1);
+});
+
+test('an untouched new project is not saved online until there is something in it', async ({ page }) => {
+  const fixture = new LibraryFixture('worker');
+  await fixture.install(page);
+  const sessionResponse = page.waitForResponse('**/api/account/session');
+  await page.goto('/#screen=layout', { waitUntil: 'domcontentloaded' });
+  await sessionResponse;
+  await page.waitForTimeout(3000);
+  expect(fixture.projects.size).toBe(0);
+  await page.getByTestId('layout-primitive-picker').getByRole('button', { name: 'Create line' }).click();
+  await expect.poll(() => fixture.projects.size, { timeout: 10_000 }).toBe(1);
+});
+
 test('saves a browser draft online, syncs an offline edit, and reopens it after signing in on another computer', async ({ page, context, browser, baseURL }) => {
   const fixture = new LibraryFixture('worker');
   const draft = portable('Gallery handoff');

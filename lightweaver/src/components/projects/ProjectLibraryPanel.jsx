@@ -308,7 +308,9 @@ export function ProjectLibraryPanel({ googleOutcome, methods, methodsError, retr
           )}
           {notice && <p className="cloud-library-notice" role="status">{notice}</p>}
           <section className="project-library-management" aria-label="Manage the online library">
-            {library.session.role !== 'customer' && <div className="cloud-create-row">
+            {/* Signed-in work saves online on its own; this row is only for
+                saving the open project before its first edit. */}
+            {library.session.role !== 'customer' && !library.activeRemoteProject && <div className="cloud-create-row">
               <label htmlFor="cloud-new-project-title">Save this artwork online</label>
               <input
                 id="cloud-new-project-title"
