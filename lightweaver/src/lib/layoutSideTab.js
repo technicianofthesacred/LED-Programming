@@ -30,3 +30,20 @@ export function legacyInspectorDefault(env = {}) {
 export function advancedBackLabel(layersMode) {
   return layersMode === 'wiring' ? 'Back to Wiring' : 'Back to Arrange';
 }
+
+// Owners have no Advanced tab. When the older inspector shows by itself, the
+// bar above it names the flow that needed it, in this order of priority.
+export function detailsFlowName({ firstLedPicker = false, kaleidoscopeEditor = false, pendingDraw = false, drawMode = false, shapesOpen = false, pathSelected = false } = {}) {
+  if (firstLedPicker) return 'First light';
+  if (kaleidoscopeEditor) return 'Reflection points';
+  if (pendingDraw || shapesOpen) return 'New strip';
+  if (drawMode) return 'Drawing';
+  if (pathSelected) return 'Artwork paths';
+  return 'Artwork layer';
+}
+
+// Drawing and naming a new strip end with their own Cancel; every other flow
+// can be left with the Back button.
+export function canLeaveDetailsFlow({ drawMode = false, pendingDraw = false } = {}) {
+  return !drawMode && !pendingDraw;
+}

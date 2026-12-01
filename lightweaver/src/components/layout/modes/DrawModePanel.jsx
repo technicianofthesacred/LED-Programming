@@ -231,6 +231,7 @@ export function DrawModePanel({
   onSelectKaleidoscopePoint,
   onNudgeKaleidoscopePoint,
   onRemoveKaleidoscopePoint,
+  onClearReflection,
   kaleidoscopeCalibration,
   onConnectCard,
   onOpenConnectionCenter,
@@ -1018,7 +1019,22 @@ export function DrawModePanel({
   // wire with these same handlers, so a drag there and a select here cannot
   // disagree about what is allowed.
   if (wiringActionsRef) wiringActionsRef.current = {
-    symmetry: { choose: chooseSymmetryFold },
+    symmetry: {
+      choose: chooseSymmetryFold,
+      // Why a strip cannot join a side ('' when it can), the same rule the inspector's side buttons use.
+      blockReason: stripId => sideBlockReason(stripById.get(stripId)),
+      // Move a strip to a side (at `index`, or the end), or on its own when `sideId` is null.
+      moveToSide: (stripId, sideId, index) => {
+        const current = symmetry?.sides.find(side => side.stripIds.includes(stripId))?.id || null;
+        if (sideId === current) return '';
+        const reason = sideBlockReason(stripById.get(stripId));
+        if (sideId && reason) return reason;
+        moveStripsToSide([stripId], sideId || null, index);
+        return '';
+      },
+      step: (stripId, sideId, delta) => { stepStripInSide(stripId, sideId, delta); return ''; },
+      flip: () => { flipSymmetry(); return ''; },
+    },
     assignStripGpio, moveStripsInGpioOrder, gpioChoicesForStrip, outputForStrip, pinPlace,
     // Per-strip edits for the Layers panel: the same handlers the strip's own
     // settings use, so a count, flip or split there obeys every existing rule.
@@ -1086,7 +1102,8 @@ export function DrawModePanel({
       return { can: !reason, reason, max: divideSectionsCap(strip) };
     },
     // An equal split. Returns { error, ids }: the new strips' ids, in order, so the caller can place them.
-    divide: (stripId, sections) => {
+    // `counts` (optional) is an uneven plan: one LED count per section, adding up to the strip.
+    divide: (stripId, sections, counts) => {
       const strip = stripById.get(stripId);
       const count = Number(sections);
       if (!strip) return { error: 'This strip is not in the project', ids: [] };
@@ -1095,7 +1112,8 @@ export function DrawModePanel({
       if (!Number.isSafeInteger(count) || count < 2 || count > divideSectionsCap(strip)) {
         return { error: `Enter a whole number from 2 to ${divideSectionsCap(strip)}.`, ids: [] };
       }
-      const divided = divideStripIntoSections(stripId, planStripSplitCounts(strip.pixelCount, count)?.counts || count);
+      const plan = Array.isArray(counts) && counts.length === count ? planStripSplitFromCounts(strip.pixelCount, counts) : null;
+      const divided = divideStripIntoSections(stripId, plan?.counts || planStripSplitCounts(strip.pixelCount, count)?.counts || count);
       if (!divided) return { error: 'This strip could not be divided. Check its path and runs in Advanced wiring, then try again.', ids: [] };
       return { error: '', ids: divided };
     },
@@ -1134,6 +1152,119 @@ export function DrawModePanel({
       mergeSelectedStrips();
       return { error: '', id: `strip-${max + 1}` };
     },
+    // ── The rest of the old inspector's jobs, for Strip options, Wiring and Symmetry options ──
+    // Length in metres, with the same handlers the strip's own Length field and +/- buttons use.
+    lengthInfo: stripId => {
+      const strip = stripById.get(stripId);
+      if (!strip) return { metres: '', reason: 'This strip is not in the project' };
+      const metres = formatMetersValue(stripMeters(
+        (Number.isFinite(strip.svgLength) && strip.svgLength > 0) ? strip.svgLength : svgPathLength(strip.pathData),
+        pxPerMm));
+      return { metres, reason: connectedFamilyForStrip(sectionFamilies, stripId) ? 'Set each part by its LEDs' : '' };
+    },
+    setLength: (stripId, metres) => {
+      if (connectedFamilyForStrip(sectionFamilies, stripId)) return 'Set each part by its LEDs';
+      if (!(Number.isFinite(metres) && metres > 0)) return 'Enter a length above 0.';
+      setStripPhysical(stripId, { lengthM: metres });
+      return '';
+    },
+    scaleLength: (stripId, direction) => {
+      if (connectedFamilyForStrip(sectionFamilies, stripId)) return 'Set each part by its LEDs';
+      scaleStrip(stripId, direction > 0 ? 1 / 0.9 : 0.9);
+      return '';
+    },
+    // Turns the drawn path around (the inspector's "Flip path direction"). A part of a divided strip cannot.
+    flipPathInfo: stripId => (connectedFamilyForStrip(sectionFamilies, stripId) ? 'Merge the parts before flipping the whole path' : ''),
+    flipPath: stripId => {
+      if (!stripById.get(stripId)) return 'This strip is not in the project';
+      if (connectedFamilyForStrip(sectionFamilies, stripId)) return 'Merge the parts before flipping the whole path';
+      reverseStrip(stripId);
+      return '';
+    },
+    // The parts of a divided strip, in order, with what each may do. Null when the strip is not divided.
+    partsInfo: stripId => {
+      const family = connectedFamilyForStrip(sectionFamilies, stripId);
+      if (!family) return null;
+      const members = family.memberIds.map(id => stripById.get(id)).filter(Boolean);
+      const status = familyGeometryStatus(family, strips);
+      return {
+        familyId: family.id,
+        parentName: family.parentName,
+        ok: status.ok,
+        error: status.ok ? '' : status.error,
+        parts: members.map((member, index) => {
+          const next = members[index + 1];
+          const samePin = next ? outputForStrip(next.id)?.pin === (outputForStrip(member.id)?.pin ?? 16) : false;
+          return {
+            id: member.id,
+            name: connectedPartDisplayName(member, family),
+            pixelCount: member.pixelCount,
+            hasNext: Boolean(next),
+            canMerge: Boolean(next) && !wiring.locked && samePin,
+            mergeReason: !next ? '' : wiring.locked ? 'Unlock wiring in Wiring first' : samePin ? '' : 'Put both parts on the same output to merge',
+            canSplit: !wiring.locked && member.pixelCount >= 2,
+            splitReason: wiring.locked ? 'Unlock wiring in Wiring first' : member.pixelCount < 2 ? 'At least 2 LEDs are needed' : '',
+          };
+        }),
+      };
+    },
+    // Merge a part with the one after it; the same call the inspector's "Merge" button makes.
+    mergeNext: stripId => {
+      const result = mergeConnectedSection(stripId);
+      setConnectedError(result.ok ? '' : result.error);
+      return result.ok ? '' : result.error;
+    },
+    detachParts: stripId => {
+      const family = connectedFamilyForStrip(sectionFamilies, stripId);
+      if (!family) return 'This strip is not divided';
+      detachSectionFamily(family.id);
+      return '';
+    },
+    // A strip split across several runs can be separated at those runs, as the inspector offers.
+    separateRunsInfo: stripId => {
+      const strip = stripById.get(stripId);
+      if (!strip || !splitStripIds.has(stripId)) return { offered: false, can: false, reason: '', count: 0, changesRanges: false };
+      const plan = planSectionsAtRunBoundaries(strip, wiring);
+      const group = layerGroups.find(item => (item.members || []).some(member =>
+        (typeof member === 'string' ? member : member?.stripId) === stripId));
+      const mappingIssue = runSeparationMappingIssue(strip, layoutSymmetry);
+      const reason = !plan?.ok ? (plan?.error || '')
+        : group ? `${group.name || 'This group'} renders as one card section. Ungroup it before choosing separate patterns.`
+        : mappingIssue;
+      return {
+        offered: true, can: !reason, reason, count: plan?.counts?.length || 0,
+        changesRanges: Boolean(plan?.ok && !group && !mappingIssue && separationChangesPatternRanges(stripId, compiledWiring)),
+      };
+    },
+    separateRuns: stripId => {
+      const info = wiringActionsRef.current.separateRunsInfo(stripId);
+      if (!info.offered) return { error: 'This strip is not split across runs', ids: [] };
+      if (!info.can) return { error: info.reason || 'The sections could not be separated.', ids: [] };
+      const result = separateExistingRuns(stripId);
+      setRunSeparationError(result?.ok ? '' : result?.error || 'The sections could not be separated.');
+      if (!result?.ok) return { error: result?.error || 'The sections could not be separated.', ids: [] };
+      if (info.changesRanges) enableLightPreview();
+      return { error: '', ids: [] };
+    },
+    // Older projects: confirm the pins look right. Without it Save to card stays blocked.
+    legacyGpioPending: () => Boolean(patchBoard?.dataWireCountNeedsReview),
+    confirmLegacyGpio: () => { setPatchBoard(current => ({ ...current, dataWireCountNeedsReview: false })); return ''; },
+    // Reflection points: a strip that has them plays them on the card.
+    hasReflection: stripId => reflectionEditorPoints(stripById.get(stripId)).length > 0,
+    removeReflection: stripId => {
+      if (!reflectionEditorPoints(stripById.get(stripId)).length) return '';
+      if (!onClearReflection) return 'Reflection points could not be removed here.';
+      onClearReflection(stripId);
+      return '';
+    },
+    // Move one step along the wire, the keyboard route for the drag.
+    moveInfo: (stripId, direction) => (wiring.locked ? 'Wiring is locked' : stripMoveTarget(wiring, strips, stripId, direction) ? '' : 'Already at the end'),
+    moveStep: (stripId, direction) => {
+      if (wiring.locked) return 'Wiring is locked';
+      if (!stripMoveTarget(wiring, strips, stripId, direction)) return '';
+      moveStripStep(stripId, direction);
+      return '';
+    },
   };
   const newStripChoices = choicesForOutputs(addGpio, wiring.outputs.length < wiringCard.maxOutputs);
   const newStripPin = (newStripChoices.find(choice => choice.pin === addGpio && !choice.reason)
@@ -1158,7 +1289,9 @@ export function DrawModePanel({
   const artworkInspector = (
     <Fragment key="artwork-inspector">
         {/* ── Layer list ── */}
-        {layers.length > 0 && (
+        {/* For owners the imported layers are already strips in Wiring and Arrange,
+            so the list only shows while they are working on artwork paths. */}
+        {layers.length > 0 && (legacyInspector || pathSel.length > 0 || Boolean(selLayer)) && (
           <>
             <div className="panel-head">
               <span className="ttl">Artwork layers</span>
@@ -1711,7 +1844,18 @@ export function DrawModePanel({
         {arrangeInspector(
           <Fragment key="strip-inspector">
             {!stripsFirst && <div className="panel-divider"/>}
-            {!compactSingleWire && <div className="panel-head la-led-strips-heading">
+            {/* Owners edit strips in Wiring, Arrange and the options boxes. This
+                inspector shows only for the flow that needs it, so the strip
+                list and editor below stay out of it. */}
+            {!legacyInspector && firstLedPicker && (
+              <div className="la-first-light-flow" data-testid="first-light-flow">
+                <p className="hint">Click the LED on the strip that should be number 1.</p>
+                <button type="button" className="btn" aria-label="Cancel first LED selection"
+                        onClick={() => onCancelFirstLedPicker()}>Cancel first light</button>
+                {firstLedError && <div className="la-gpio-error" role="alert">{firstLedError.message}</div>}
+              </div>
+            )}
+            {legacyInspector && !compactSingleWire && <div className="panel-head la-led-strips-heading">
               <span className="ttl">LED strips</span>
               <span className="meta">
                 {selectedStrips.length > 1 ? `${selectedStrips.length} sel · ` : ''}
@@ -1720,7 +1864,7 @@ export function DrawModePanel({
                 {!stripsFirst && ` · ${totalLeds.toLocaleString()} LEDs`}
               </span>
             </div>}
-            {patchBoard?.dataWireCountNeedsReview && (
+            {legacyInspector && patchBoard?.dataWireCountNeedsReview && (
               <div className="lw-legacy-confirm" role="alert" data-testid="legacy-gpio-confirm">
                 <span>Older project — confirm each strip&apos;s GPIO looks right.</span>
                 <button type="button" className="btn"
@@ -1734,7 +1878,10 @@ export function DrawModePanel({
               return (
                 <div key={`${warning.stripId}:${warning.code}`} className="lw-legacy-confirm" role="alert">
                   <span>{warning.message || `${affected?.name || warning.stripId}: Kaleidoscope mapping needs recovery.`}</span>
-                  {affected?.pixelCount >= 2 && (
+                  {!legacyInspector && affected && onClearReflection && (
+                    <button type="button" className="btn" onClick={() => onClearReflection(affected.id)}>Remove reflection points</button>
+                  )}
+                  {legacyInspector && affected?.pixelCount >= 2 && (
                     <button type="button" className="btn" onClick={() => {
                       // Selecting is what opens the strip's panel now, and the
                       // kaleidoscope editor lives inside it.
@@ -1745,7 +1892,7 @@ export function DrawModePanel({
                 </div>
               );
             })}
-            {selectedStrips.length > 1 && (
+            {legacyInspector && selectedStrips.length > 1 && (
               <div className="la-batch">
                 <div className="la-batch-head">
                   <span>{selectedStrips.length} strips selected</span>
@@ -1775,7 +1922,7 @@ export function DrawModePanel({
                 </div>
               </div>
             )}
-            <div ref={stripListRef} className="layers" style={{ flex: '0 0 auto', minHeight: 0, paddingBottom: 4 }}>
+            {legacyInspector && <div ref={stripListRef} className="layers" style={{ flex: '0 0 auto', minHeight: 0, paddingBottom: 4 }}>
               {/* Without symmetry, GPIO groups are physical data chains ordered
                   from the card outward. With symmetry, each side is a group in
                   the order the pattern flows, then the strips on their own. */}
@@ -2699,7 +2846,7 @@ export function DrawModePanel({
                   }) : <div>Wiring needs review before address ranges are available.</div>}
                 </div>
               </details>}
-            </div>
+            </div>}
             {legacyInspector && strips.length > 0 && <div className="la-strip-toolbar">
               <div className="la-total-leds" data-testid="layout-total-led-control"
                    title="Distributes the total by path length and uses the counts to set the drawing’s physical scale.">

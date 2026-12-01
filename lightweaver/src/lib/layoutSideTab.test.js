@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { advancedBackLabel, initialSideTab, legacyInspectorDefault, shouldRememberSideTab } from './layoutSideTab.js';
+import { advancedBackLabel, canLeaveDetailsFlow, detailsFlowName, initialSideTab, legacyInspectorDefault, shouldRememberSideTab } from './layoutSideTab.js';
 
 test('owner mode opens on the new panel whatever the browser remembered', () => {
   assert.equal(initialSideTab({ stored: null, legacyDefault: false }), 'layers');
@@ -34,4 +34,22 @@ test('the legacy switch is on only for the exact value 1', () => {
 test('the Advanced bar names the mode it returns to', () => {
   assert.equal(advancedBackLabel('wiring'), 'Back to Wiring');
   assert.equal(advancedBackLabel('arrange'), 'Back to Arrange');
+});
+
+test('the details bar names the flow that needed the older inspector', () => {
+  assert.equal(detailsFlowName({ firstLedPicker: true, drawMode: true }), 'First light');
+  assert.equal(detailsFlowName({ kaleidoscopeEditor: true }), 'Reflection points');
+  assert.equal(detailsFlowName({ pendingDraw: true, drawMode: true }), 'New strip');
+  assert.equal(detailsFlowName({ shapesOpen: true }), 'New strip');
+  assert.equal(detailsFlowName({ drawMode: true }), 'Drawing');
+  assert.equal(detailsFlowName({ pathSelected: true }), 'Artwork paths');
+  assert.equal(detailsFlowName({}), 'Artwork layer');
+  assert.equal(detailsFlowName(), 'Artwork layer');
+});
+
+test('drawing and naming a strip are left by their own Cancel, not by Back', () => {
+  assert.equal(canLeaveDetailsFlow({ drawMode: true }), false);
+  assert.equal(canLeaveDetailsFlow({ pendingDraw: true }), false);
+  assert.equal(canLeaveDetailsFlow({}), true);
+  assert.equal(canLeaveDetailsFlow(), true);
 });

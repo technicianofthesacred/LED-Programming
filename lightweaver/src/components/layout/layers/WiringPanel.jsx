@@ -327,7 +327,20 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
            {...handlers('strip', [strip.id], strip.name)}
            onClick={pick}
            onDoubleClick={event => { if (!event.target.closest('button, input, select')) onOpenOptions?.(strip.id); }}
-           onKeyDown={event => { if (event.target === event.currentTarget && event.key === 'F2') { event.preventDefault(); setRenaming(strip.id); } }}>
+           onKeyDown={event => {
+             if (event.target !== event.currentTarget) return;
+             if (event.key === 'F2') { event.preventDefault(); setRenaming(strip.id); }
+             // The keyboard route for the drag: one step along the wire, focus stays on the row.
+             if (event.altKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+               event.preventDefault();
+               if (locked) { showMessage('Wiring is locked'); return; }
+               showMessage(actions.moveStep?.(strip.id, event.key === 'ArrowUp' ? 'up' : 'down') || '');
+               refresh();
+               window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
+                 panelRef.current?.querySelector(`[data-wire-row="${CSS.escape(strip.id)}"]`)?.focus();
+               }));
+             }
+           }}>
         <button type="button" className="lyr-eye" data-no-drag tabIndex={-1} data-testid={`wire-eye-${strip.id}`}
                 aria-label={`${isHidden ? 'Show' : 'Hide'} ${strip.name}`} title={isHidden ? 'Show this strip' : 'Hide this strip'}
                 onClick={event => { event.stopPropagation(); setHidden(current => ({ ...current, [strip.id]: !current[strip.id] })); }}>
@@ -392,6 +405,13 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
       </div>
 
       <div className="lyr-scroll">
+        {actions.legacyGpioPending?.() && (
+          <div className="lyr-row lyr-wire-notice" role="alert" data-testid="wire-legacy-confirm">
+            <span className="lyr-name">Check that these pins match your card.</span>
+            <button type="button" className="btn" data-testid="wire-legacy-confirm-ok"
+                    onClick={() => { actions.confirmLegacyGpio?.(); refresh(); }}>Looks right</button>
+          </div>
+        )}
         {groups.map(pinGroup)}
         {unplaced.length > 0 && (
           <div className="lyr-wire-group" role="group" aria-label="Strips not on a pin">

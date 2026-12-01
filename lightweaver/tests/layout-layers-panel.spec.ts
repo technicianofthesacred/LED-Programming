@@ -388,6 +388,72 @@ test('Strip options duplicates a strip', async ({ page }) => {
   await expect(rows).toHaveCount(2);
 });
 
+// The rarer strip jobs live under "More" in Strip options (the older inspector's
+// Advanced tab is gone for owners). These run in both modes: the test server
+// keeps the older inspector on screen, but Wiring and Strip options are the same.
+async function openStripOptionsFromWiring(page: any, index = 0) {
+  await page.getByTestId('mode-wiring').click();
+  await expect(page.getByTestId('wiring-panel')).toBeVisible();
+  await page.locator('[data-wire-row]').nth(index).locator('.lyr-tab').dblclick();
+  await expect(page.getByTestId('layer-options-dialog')).toBeVisible();
+}
+
+test('Strip options More lengthens a strip by 10 percent, and Wiring shows the new pixel count', async ({ page }) => {
+  await openArrange(page);
+  await page.getByTestId('mode-wiring').click();
+  const field = page.locator('[data-wire-pixels]').first();
+  const before = Number(await field.inputValue());
+  await openStripOptionsFromWiring(page);
+  const more = page.getByTestId('lopt-more');
+  await expect(more.getByTestId('lopt-length-up')).toBeHidden();
+  await more.locator('summary').click();
+  await expect(more.getByTestId('lopt-length-up')).toBeVisible();
+  await more.getByTestId('lopt-length-up').click();
+  await page.getByTestId('lopt-done').click();
+  await expect.poll(async () => Number(await field.inputValue())).toBeGreaterThan(before);
+});
+
+test('Strip options More edits the parts of a divided strip and merges them', async ({ page }) => {
+  await openArrange(page);
+  await page.locator('.lyr-scroll [data-testid^="layer-strip-"]').first().locator('.lyr-tab').dblclick();
+  await page.getByTestId('lopt-divide-count').fill('3');
+  await page.getByTestId('lopt-divide').click();
+  await page.getByTestId('lopt-done').click();
+
+  await openStripOptionsFromWiring(page);
+  await page.getByTestId('lopt-more').locator('summary').click();
+  const counts = page.locator('[data-testid^="lopt-part-count-"]');
+  await expect(counts).toHaveCount(3);
+  const firstTestId = await counts.first().getAttribute('data-testid');
+  const firstId = String(firstTestId).replace('lopt-part-count-', '');
+  const next = Number(await counts.first().inputValue()) - 1;
+  await counts.first().fill(String(next));
+  await counts.first().press('Tab');
+  await expect(counts.first()).toHaveValue(String(next));
+  await page.getByTestId('lopt-done').click();
+  await expect(page.getByTestId(`wire-pixels-${firstId}`)).toHaveValue(String(next));
+
+  await openStripOptionsFromWiring(page);
+  await page.getByTestId('lopt-more').locator('summary').click();
+  await page.getByTestId(`lopt-part-merge-${firstId}`).click();
+  await expect(page.locator('[data-testid^="lopt-part-count-"]')).toHaveCount(2);
+});
+
+test('Alt with the arrow keys moves a focused Wiring row one step along the wire', async ({ page }) => {
+  await openArrange(page);
+  await page.locator('.lyr-scroll [data-testid^="layer-strip-"]').first().locator('.lyr-tab').dblclick();
+  await page.getByTestId('lopt-duplicate-strip').click();
+  await page.getByTestId('lopt-done').click();
+  await page.getByTestId('mode-wiring').click();
+  const rows = page.locator('[data-wire-row]');
+  await expect(rows).toHaveCount(2);
+  const firstId = await rows.nth(0).getAttribute('data-wire-row');
+  await rows.nth(0).focus();
+  await page.keyboard.press('Alt+ArrowDown');
+  await expect(rows.nth(1)).toHaveAttribute('data-wire-row', String(firstId));
+  await expect(rows.nth(1)).toBeFocused();
+});
+
 test('Arrange has an On the lights switch that waits for a card', async ({ page }) => {
   await openArrange(page);
   const live = page.getByTestId('arrange-live');
