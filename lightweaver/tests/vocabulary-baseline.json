@@ -8,7 +8,7 @@
     "src/components/layout/hooks/useLayoutStrips.js": 1,
     "src/components/layout/layers/LayerOptions.jsx": 4,
     "src/components/layout/layers/LayersPanel.jsx": 7,
-    "src/components/layout/layers/WiringPanel.jsx": 9,
+    "src/components/layout/layers/WiringPanel.jsx": 8,
     "src/components/layout/modes/DrawModePanel.jsx": 13,
     "src/components/layout/modes/WirePlanTools.jsx": 1,
     "src/components/layout/wire/WireBuildSheet.jsx": 1,

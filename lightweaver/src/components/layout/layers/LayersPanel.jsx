@@ -97,7 +97,7 @@ const isLayerRef = ref => ref.startsWith('layer:');
 const idOfRef = ref => ref.slice(ref.indexOf(':') + 1);
 const nodeRef = node => (node.stripId ? stripRef(node.stripId) : layerRef(node.id));
 
-export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiringLocked, onLockWiring, onUnlockWiring, symmetryRequest = 0, onPatternDrop, onPatternLanded, liveSlot = null, livePhone = false }) {
+export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiringLocked, onLockWiring, onUnlockWiring, symmetryRequest = 0, onPatternDrop, onPatternLanded, liveSlot = null, livePhone = false, onGuideStrip = null }) {
   const { projectId, selectStrips, sectionTargets, standaloneController, setStandaloneController, compiledWiring, layoutSymmetry } = useProject();
   const {
     strips, gpioColors, hidden, setHidden, layers: vectorLayers, selStripId, selectedStripIds, selectStrip, toggleStripSel, renameStrip,
@@ -1509,7 +1509,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     return (
       <section className="lyr lyr-shell" data-testid="layers-panel" aria-label="Layers">
         <SelectionSection state={state}/>
-        <WiringPanel state={state} actionsRef={actionsRef} locked={wiringLocked} liveSlot={liveSlot} livePhone={livePhone}
+        <WiringPanel state={state} actionsRef={actionsRef} locked={wiringLocked} liveSlot={liveSlot} livePhone={livePhone} onGuideStrip={onGuideStrip}
                      onLock={onLockWiring} onUnlock={onUnlockWiring}
                      onOpenOptions={stripId => setOptionsTarget({ kind: 'strip', id: stripId })}
                      onCombine={stripIds => {

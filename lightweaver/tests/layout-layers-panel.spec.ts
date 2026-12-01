@@ -730,19 +730,106 @@ test('dragging a Wiring row onto a line on the canvas places that strip on it', 
 test('Trace artwork puts the unplaced strips on free lines by size, and one Undo takes it back', async ({ page }) => {
   const [first, second] = await seedUnplacedStrips(page);
   await page.getByTestId('wire-trace').click();
-  await expect(page.getByTestId('wire-unplaced-note')).toHaveCount(0);
+  await expect(page.getByTestId('wire-unplaced-note')).toContainText('placed by size, which is a guess');
   for (const id of [first, second]) await expect(page.locator(`[data-strip-hit="${id}"]`)).not.toHaveAttribute('d', /^M 80 \d+ L 400 \d+$/);
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(page.getByTestId('wire-unplaced-note')).toContainText('2 strips are not on the artwork yet');
 });
 
-test('a project whose strips all came from the card is traced onto its artwork when Layout opens, keeping every LED count', async ({ page }) => {
-  const counts = async () => page.evaluate(() => JSON.parse(localStorage.getItem('lw_autosave_v3') || '{}').layout.strips.map((strip: any) => [strip.id, strip.pixelCount]));
+test('a project whose strips all came from the card is left as it is when Layout opens: nothing is guessed without the owner', async ({ page }) => {
   await seedUnplacedStrips(page, 'all');
-  const before = await counts();
-  // Nothing is left lying in rows, with no click.
-  await expect(page.locator('[data-strip-hit]').first()).toBeAttached();
-  await expect.poll(() => page.locator('[data-strip-hit]').evaluateAll(els => els.filter(el => /^M 80 \d+ L 400 \d+$/.test(el.getAttribute('d') || '')).length)).toBe(0);
-  await page.waitForTimeout(900);
-  expect(await counts()).toEqual(before);
+  await expect(page.getByTestId('wire-unplaced-note')).toContainText('strips are not on the artwork yet');
+  await page.waitForTimeout(800);
+  await expect.poll(() => page.locator('[data-strip-hit]').evaluateAll(els => els.filter(el => /^M 80 \d+ L 400 \d+$/.test(el.getAttribute('d') || '')).length)).toBeGreaterThan(0);
+});
+
+test('strips placed by Trace artwork are marked as guesses, and the guide lets the owner confirm or move each', async ({ page }) => {
+  const [first] = await seedUnplacedStrips(page, [0, 1]);
+  await page.getByTestId('wire-trace').click();
+  await expect(page.getByTestId('wire-unplaced-note')).toContainText('2 strips were placed by size, which is a guess');
+  await page.getByTestId('wire-guide-start').click();
+  await expect(page.getByTestId('wire-guide')).toContainText('Strip 1 of 2');
+  await page.getByTestId('wire-guide-right').click();
+  await expect(page.getByTestId('wire-guide')).toContainText('Strip 2 of 2');
+  await page.getByTestId('wire-guide-right').click();
+  await expect(page.getByTestId('wire-guide')).toHaveCount(0);
+  await expect(page.getByTestId('wire-unplaced-note')).toHaveCount(0);
+  await expect(page.getByTestId(`wire-check-${first}`)).toHaveCount(0);
+});
+
+// The strip the guide is on, read from its marked row in the Wiring list.
+async function guideStripId(page: any): Promise<string> {
+  const row = page.locator('.lyr-wire-row.is-guide').first();
+  await expect(row).toBeVisible();
+  return String(await row.getAttribute('data-testid')).replace(/^wire-strip-/, '');
+}
+
+test('Place with the lights: the first strip is marked, one click on a line places it and the guide moves on', async ({ page }) => {
+  await seedUnplacedStrips(page, [0, 1, 2]);
+  await page.getByTestId('wire-guide-start').click();
+  const bar = page.getByTestId('wire-guide');
+  await expect(bar).toContainText('Strip 1 of 3');
+  await expect(page.getByTestId('wire-unplaced-note')).toHaveCount(0);
+  const first = await guideStripId(page);
+  await expect(page.getByTestId(`wire-strip-${first}`)).toHaveClass(/is-guide/);
+
+  const linePath = await page.locator('[data-vector-path-id]').nth(0).getAttribute('d');
+  await pickLine(page, 0);
+  await expect(page.locator(`[data-strip-hit="${first}"]`)).toHaveAttribute('d', linePath!);
+  await expect(bar).toContainText('Strip 2 of 3');
+  expect(await guideStripId(page)).not.toBe(first);
+});
+
+test('Place with the lights: Skip then Back return to the same strip, and Done ends the guide with the note back', async ({ page }) => {
+  await seedUnplacedStrips(page, [0, 1, 2]);
+  await page.getByTestId('wire-guide-start').click();
+  const first = await guideStripId(page);
+  await expect(page.getByTestId('wire-guide-back')).toBeDisabled();
+  await page.getByTestId('wire-guide-skip').click();
+  await expect(page.getByTestId('wire-guide')).toContainText('Strip 2 of 3');
+  expect(await guideStripId(page)).not.toBe(first);
+  await page.getByTestId('wire-guide-back').click();
+  await expect(page.getByTestId('wire-guide')).toContainText('Strip 1 of 3');
+  expect(await guideStripId(page)).toBe(first);
+
+  await page.getByTestId('wire-guide-done').click();
+  await expect(page.getByTestId('wire-guide')).toHaveCount(0);
+  await expect(page.locator('.lyr-wire-row.is-guide')).toHaveCount(0);
+  await expect(page.getByTestId('wire-unplaced-note')).toContainText('3 strips are not on the artwork yet');
+  await expect(page.getByText('3 strips are still to place or check.')).toBeVisible();
+});
+
+test('Place with the lights: Shift-clicking two lines waits for Place on these lines, then joins them', async ({ page }) => {
+  await seedUnplacedStrips(page, [0, 1, 2]);
+  await page.getByTestId('wire-guide-start').click();
+  const first = await guideStripId(page);
+  const lines = page.locator('[data-vector-path-id]');
+  const [dA, dB] = [await lines.nth(0).getAttribute('d'), await lines.nth(1).getAttribute('d')];
+
+  await page.keyboard.down('Shift');
+  await pickLine(page, 0, true);
+  await pickLine(page, 1, true);
+  await page.keyboard.up('Shift');
+  // Nothing is placed by itself, even after Shift is released.
+  const many = page.getByTestId('wire-guide-place-many');
+  await expect(many).toContainText('Place on these 2 lines');
+  await expect(page.getByTestId('wire-guide')).toContainText('Strip 1 of 3');
+  await expect(page.locator(`[data-strip-hit="${first}"]`)).toHaveAttribute('d', /^M 80 \d+ L 400 \d+$/);
+
+  await many.click();
+  await expect(page.locator(`[data-strip-hit="${first}"]`)).toHaveAttribute('d', `${dA} ${dB}`);
+  await expect(page.getByTestId('wire-guide')).toContainText('Strip 2 of 3');
+});
+
+test('Place with the lights: placing the last strip ends the guide and the note is gone', async ({ page }) => {
+  const ids = await seedUnplacedStrips(page, [0, 1, 2]);
+  await page.getByTestId('wire-guide-start').click();
+  for (let step = 0; step < ids.length; step += 1) {
+    await expect(page.getByTestId('wire-guide')).toContainText(`Strip ${step + 1} of 3`);
+    await pickLine(page, step);
+  }
+  await expect(page.getByTestId('wire-guide')).toHaveCount(0);
+  await expect(page.getByTestId('wire-unplaced-note')).toHaveCount(0);
+  await expect(page.getByText('All strips are on the artwork.')).toBeVisible();
+  for (const id of ids) await expect(page.getByTestId(`wire-unplaced-${id}`)).toHaveCount(0);
 });
