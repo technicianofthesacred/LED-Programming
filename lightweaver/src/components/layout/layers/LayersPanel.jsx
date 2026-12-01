@@ -21,6 +21,7 @@ import { arrangeTints } from './layerTints.js';
 import { usePointerDrag, startTouchHold } from './usePointerDrag.js';
 import { PatternPanel, patternGradient, useRecentPatterns } from './PatternPanel.jsx';
 import { LayerOptions } from './LayerOptions.jsx';
+import { SelectionSection } from './SelectionSection.jsx';
 import { SwatchOptions } from './SwatchOptions.jsx';
 import { PlacedOptions } from './PlacedOptions.jsx';
 import { SymmetryOptions } from './SymmetryOptions.jsx';
@@ -868,9 +869,9 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
       { id: 'duplicate', label: 'Duplicate', disabled: !layerRefs.length, run: () => duplicateLayers(layerRefs, false) },
       { id: 'duplicate-mirror', label: 'Duplicate as mirror', disabled: !layerRefs.length || layerRefs.some(ref => mirrorSourceOfRef(ref)), run: () => duplicateLayers(layerRefs, true) },
       { id: 'mirror-halves', label: 'Mirror halves', disabled: refs.length !== 1 || !isLayerRef(refs[0]) || isLocked(refs[0]) || !halvesOf(idOfRef(refs[0])), run: () => mirrorHalves(idOfRef(refs[0])) },
-      { id: 'new-layer', label: 'New layer from selection', disabled: !unlocked.length, run: () => newLayer(unlocked) },
+      { id: 'new-layer', label: 'Group', disabled: !unlocked.length, run: () => newLayer(unlocked) },
       { id: 'new-sublayer', label: 'New sublayer', disabled: !onlyOneLayer, run: () => newSublayer() },
-      { id: 'release', label: 'Release to parent', disabled: !releasable.length, run: () => releaseRows(releasable) },
+      { id: 'release', label: 'Ungroup', disabled: !releasable.length, run: () => releaseRows(releasable) },
       { id: 'hide-others', label: 'Hide others', disabled: false, run: () => soloRows(refs) },
       { id: 'lock', label: allLocked ? 'Unlock' : 'Lock', disabled: !lockable.length, run: () => setRowsLocked(lockable, !allLocked) },
       { id: 'delete', label: 'Delete', disabled: !layerRefs.some(ref => !isLocked(ref)), run: () => deleteRows(refs) },
@@ -1454,9 +1455,50 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     });
   }
 
+  // Grouping works as it does in Illustrator, wherever the selection was made:
+  // Cmd+G turns the selected strips into a layer (a sublayer when they sit
+  // inside one), Cmd+Shift+G ungroups them, and a right-click on a strip in
+  // the artwork opens the same menu its row has. A focused row handles its own
+  // keys first; fields and open dialogs are left alone.
+  const groupingNow = useRef(null);
+  groupingNow.current = { mode, newLayer, releaseRows, selectionRefs, openContext, clearLayerSel: () => setLayerSel(current => (current.size ? new Set() : current)), lineCount: state.pathSel?.length || 0, groupLines: state.createLayerGroup };
+  useEffect(() => {
+    const busy = target => Boolean(target?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])'))
+      || Boolean(document.querySelector('[role="dialog"]'));
+    const onKey = event => {
+      const now = groupingNow.current;
+      if (event.defaultPrevented || now.mode === 'wiring' || !(event.metaKey || event.ctrlKey) || event.altKey) return;
+      if (event.key.toLowerCase() !== 'g' || busy(event.target)) return;
+      const refs = now.selectionRefs();
+      if (event.shiftKey) { if (!refs.length) return; event.preventDefault(); now.releaseRows(refs); return; }
+      if (refs.length) { event.preventDefault(); now.newLayer(refs); }
+      else if (now.lineCount >= 2) { event.preventDefault(); now.groupLines?.(); }
+    };
+    const onContext = event => {
+      const now = groupingNow.current;
+      const stripId = event.target?.closest?.('[data-strip-hit]')?.getAttribute('data-strip-hit');
+      if (!stripId || now.mode === 'wiring' || event.defaultPrevented) return;
+      now.openContext(event, stripRef(stripId));
+    };
+    // Picking a strip on the artwork is a new selection: layers picked in the
+    // list before it are no longer part of it.
+    const onPick = event => {
+      if (event.target?.closest?.('[data-strip-hit]')) groupingNow.current.clearLayerSel();
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('contextmenu', onContext);
+    window.addEventListener('click', onPick, true);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('contextmenu', onContext);
+      window.removeEventListener('click', onPick, true);
+    };
+  }, []);
+
   if (mode === 'wiring') {
     return (
       <section className="lyr lyr-shell" data-testid="layers-panel" aria-label="Layers">
+        <SelectionSection state={state}/>
         <WiringPanel state={state} actionsRef={actionsRef} locked={wiringLocked} liveSlot={liveSlot} livePhone={livePhone}
                      onLock={onLockWiring} onUnlock={onUnlockWiring}
                      onOpenOptions={stripId => setOptionsTarget({ kind: 'strip', id: stripId })}
@@ -1493,6 +1535,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
 
   return (
     <section ref={panelRef} className={`lyr${drag || swatchDrag ? ' is-dragging' : ''}`} data-testid="layers-panel" aria-label="Layers">
+      <SelectionSection state={state}/>
       <PatternPanel groupings={groupings} groupingId={grouping.id} target={patternTarget} update={update}
                     recent={recent} onPicked={patternClicked} onEditSwatch={setEditingSwatch}
                     swatchDrag={{ handlers: swatchHandlers, suppressClickRef: swatchSuppressClick, draggingId: swatchDrag?.swatchId }}

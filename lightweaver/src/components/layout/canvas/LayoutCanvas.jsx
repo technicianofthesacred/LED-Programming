@@ -719,6 +719,7 @@ export function LayoutCanvas({
                         onPointerLeave={() => setHoverStripId(current => (current === s.id ? null : current))}
                         tabIndex="0"
                         role="button"
+                        data-strip-hit={s.id}
                         aria-label={`Select ${s.name} strip`}
                         onKeyDown={event => {
                           if (event.key === 'Enter' || event.key === ' ') {

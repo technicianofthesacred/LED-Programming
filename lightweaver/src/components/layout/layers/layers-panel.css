@@ -686,3 +686,25 @@
 .la-live-dot { width: 6px; height: 6px; margin-left: 4px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 6px color-mix(in oklab, var(--ok) 60%, transparent); }
 .la-live-btn.is-problem { color: var(--warn); }
 .la-live-btn.is-problem .la-live-dot { background: currentColor; box-shadow: none; }
+
+/* Selection: the artwork lines picked on the canvas, above the rest of the panel. */
+.sel { flex: none; display: flex; flex-direction: column; border-bottom: 1px solid var(--border); }
+.sel .pnl-bar-plain { border-top: 0; }
+.sel .pnl-bar .lyr-icon { width: 22px; height: 22px; }
+.sel .lyr-icon svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.sel-list { max-height: 144px; overflow-y: auto; }
+.sel-row { padding-left: 6px; }
+.sel-n { margin-right: 4px; color: var(--accent-hi); font-weight: 600; }
+.sel-row .lyr-name { flex: 1 1 auto; }
+.sel-len { margin-right: 2px; padding: 0 4px; color: var(--text-lo); cursor: inherit; }
+.sel-body { display: grid; gap: 6px; padding: 8px 10px; }
+.sel-name { width: 100%; box-sizing: border-box; height: 24px; border-color: var(--border); }
+.sel-name:focus { border-color: var(--accent-hi); }
+.sel-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.sel-actions .btn, .sel-make .btn { min-height: 26px; padding: 2px 9px; font-size: 12px; }
+.sel-make { display: flex; align-items: center; gap: 8px; }
+.sel-leds { display: inline-flex; align-items: center; gap: 6px; color: var(--text-mid); font-size: 12px; }
+.sel-led-field { width: 64px; height: 24px; border-color: var(--border); background: var(--bg-canvas); text-align: right; }
+.sel-led-field:focus { border-color: var(--accent-hi); }
+.sel-row:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: -2px; }
+.sel-len { white-space: nowrap; flex: none; width: auto; }

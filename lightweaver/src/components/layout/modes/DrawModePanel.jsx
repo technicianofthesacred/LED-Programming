@@ -246,6 +246,9 @@ export function DrawModePanel({
   // project LED total, Symmetry, the placed look) or Look designer. The older
   // browser specs run with this on until they move over.
   legacyInspector = true,
+  // The Layers panel shows the selected artwork lines and the unmapped layer's
+  // Make strip row, so the older blocks below stand down while it is showing.
+  selectionInPanel = false,
 }) {
   const {
     strips, layers, hidden, setHidden,
@@ -1552,7 +1555,7 @@ export function DrawModePanel({
         )}
 
         {/* ── Path selection panel (mockup .la-pathsel) ── */}
-        {pathSel.length > 0 && (
+        {pathSel.length > 0 && !selectionInPanel && (
           <div className="la-pathsel">
             <div className="la-sub-h">
               <span>{pathSel.length} path{pathSel.length > 1 ? 's' : ''} selected</span>
@@ -1630,7 +1633,7 @@ export function DrawModePanel({
 
         {/* Unmapped artwork has one creation action. Existing strips are edited
             only in their own row below, never in a second layer inspector. */}
-        {selLayer && !existingStrip && !selStripId && (
+        {selLayer && !existingStrip && !selStripId && !selectionInPanel && (
           <section className="la-artwork-create" aria-label="Add selected artwork as strip">
             <strong>{selLayer.name}</strong>
             <label>

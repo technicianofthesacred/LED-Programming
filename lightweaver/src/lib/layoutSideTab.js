@@ -47,3 +47,11 @@ export function detailsFlowName({ firstLedPicker = false, kaleidoscopeEditor = f
 export function canLeaveDetailsFlow({ drawMode = false, pendingDraw = false } = {}) {
   return !drawMode && !pendingDraw;
 }
+
+// Where the artwork selection (lines picked on the canvas, or an artwork layer
+// with no strip yet) is shown. Owners always get it in the Layers panel. The
+// older browser specs never choose the Layers tab, so with the legacy switch on
+// they keep the older inspector block until the Layers tab is chosen.
+export function selectionInLayersPanel({ legacyDefault = false, sideTab = 'details' } = {}) {
+  return !legacyDefault || sideTab === 'layers';
+}
