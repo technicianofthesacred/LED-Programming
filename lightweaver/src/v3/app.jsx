@@ -2872,7 +2872,10 @@ function Shell({ offlineUpdateController = null }) {
           firmwareStatus,
           transportConnected: isCardTransportConnected(cardLink),
           cardId: promptCardId,
-          onUpdateScreen: view === 'card' && cardRoute.section === 'install',
+          // Only on the Card screens: elsewhere (Layout, Patterns) a floating
+          // box sits over the working panel's own buttons, and the footer chip
+          // already says an update is waiting.
+          onUpdateScreen: view !== 'card' || cardRoute.section === 'install',
           dismissedBuild: updatePromptDismissed.cardId === promptCardId
             ? updatePromptDismissed.build : readDismissedCardUpdate(promptCardId),
         });
