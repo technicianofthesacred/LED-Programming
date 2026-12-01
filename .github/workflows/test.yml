@@ -201,9 +201,18 @@ jobs:
         working-directory: lightweaver
       - run: npx playwright install --with-deps chromium
         working-directory: lightweaver
+      # Two passes over the same shard number: the Real-timing specs (long
+      # waits by design) sort next to each other, so a single pass dealt them
+      # all to one shard. Dealing them separately gives every shard ~1/8 of
+      # each. Together the passes still run every journey test exactly once.
       - name: Run journey browser smoke
         working-directory: lightweaver
-        run: npm run ci:browser-smoke-journeys -- --fully-parallel --shard ${{ matrix.shard }}/8
+        env:
+          LW_REAL_TIMING_SPECS: 'slow-card-|step3-activate|https-direct-reconnect'
+        run: |
+          for pass in --grep-invert --grep; do
+            npm run ci:browser-smoke-journeys -- --fully-parallel --shard ${{ matrix.shard }}/8 "$pass" "$LW_REAL_TIMING_SPECS"
+          done
       - name: Upload failed browser traces
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
