@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
+import { projectAction } from './harness/projectActions';
 
 const session = { username: 'member', displayName: 'Studio member', role: 'customer', mustChangePassword: false };
 
@@ -60,7 +61,7 @@ test('local save is available before email verification opens the private librar
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/#screen=layout');
   await renameDraft(page, 'Local canvas');
-  await page.getByRole('button', { name: 'Save project', exact: true }).click();
+  await projectAction(page, 'Save project');
   await page.getByRole('button', { name: 'Save in browser' }).click();
   const saved = page.getByTestId('workspace-notice');
   await expect(saved).toContainText('Local canvas saved in browser library');
@@ -82,6 +83,8 @@ test('local save is available before email verification opens the private librar
   const signInPreview = testInfo.outputPath('passwordless-390px.png');
   await page.screenshot({ path: signInPreview });
   await testInfo.attach('passwordless phone options', { path: signInPreview, contentType: 'image/png' });
+  await expect(library.getByLabel('Email address')).toHaveCount(0);
+  await library.getByRole('button', { name: 'Use email instead' }).click();
   await library.getByLabel('Email address').fill('member@example.test');
   await library.getByRole('button', { name: 'Email me a code' }).click();
   await expect(library.getByLabel('Sign-in code')).toBeVisible();

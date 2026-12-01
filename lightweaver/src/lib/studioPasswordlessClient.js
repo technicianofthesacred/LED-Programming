@@ -1,4 +1,8 @@
 const LEGACY_SIGN_IN = Object.freeze({ enabled: false, google: false, email: false });
+// A local preview (plain `vite`) has no server, so there is no online library
+// to sign in to. The browser test server keeps the older username form, which
+// its specs drive with mocked library routes.
+const PREVIEW_WITHOUT_LIBRARY = Object.freeze({ enabled: false, google: false, email: false, previewOnly: true });
 const GOOGLE_RETURN_KEY = 'lw_studio_google_return_v1';
 let methodsInFlight = null;
 
@@ -18,9 +22,10 @@ export function readStudioPasswordlessMethods() {
   // Session loading and Projects can ask at the same time.
   methodsInFlight ||= accountRequest('methods').then(async response => {
     const contentType = response.headers.get('content-type') || '';
-    if (response.status === 404 || (response.ok && contentType.startsWith('text/html') && import.meta.env?.DEV)) {
-      return LEGACY_SIGN_IN;
+    if (response.ok && contentType.startsWith('text/html') && import.meta.env?.DEV) {
+      return import.meta.env?.VITE_LW_TEST_SERVER === '1' ? LEGACY_SIGN_IN : PREVIEW_WITHOUT_LIBRARY;
     }
+    if (response.status === 404) return LEGACY_SIGN_IN;
     if (!response.ok || !contentType.startsWith('application/json')) throw new Error('Sign-in options unavailable.');
     const methods = await response.json();
     if (typeof methods?.enabled !== 'boolean' || typeof methods.google !== 'boolean' || typeof methods.email !== 'boolean') {

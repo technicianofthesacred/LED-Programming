@@ -215,7 +215,7 @@ test('closing the light check preserves focus already moved outside the dialog',
   await page.getByTestId('fact-outputs').getByRole('link', { name: 'Change wiring', exact: true }).press('Enter');
   const dialog = page.getByRole('dialog', { name: 'Find my strips' });
   await expect(dialog.getByRole('heading', { name: 'Configured pins' })).toBeFocused();
-  const outside = page.getByRole('button', { name: 'New project', exact: true });
+  const outside = page.getByRole('button', { name: 'Projects', exact: true });
   await outside.evaluate(button => {
     const lightCheck = document.querySelector('[data-testid="card-setup-overlay"]');
     const observer = new MutationObserver(() => {

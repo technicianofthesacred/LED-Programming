@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { projectAction } from './harness/projectActions';
 
 const WORKER_ARTWORK = `
   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 180">
@@ -123,7 +124,7 @@ test('a worker can import artwork, count and split it, choose a pattern, save, a
   await page.getByRole('button', { name: 'Save look in project', exact: true }).click();
   await expect(page.getByTestId('look-save-status')).toContainText('Saved');
 
-  await page.getByRole('button', { name: 'Save project', exact: true }).click();
+  await projectAction(page, 'Save project');
   await page.getByRole('button', { name: 'Save in browser' }).click();
   await expect(page.getByTestId('workspace-notice')).toContainText('saved in browser library');
   await expect.poll(() => page.evaluate(() => {

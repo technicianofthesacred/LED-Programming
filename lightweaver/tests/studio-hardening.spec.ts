@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { createDefaultProject, migrateProject } from '../src/lib/projectModel.js';
 import { buildCardRuntimePackageFromProject } from '../src/lib/cardRuntimeProject.js';
 import { compileWiring } from '../src/lib/wiringCompiler.js';
+import { projectAction } from './harness/projectActions';
 
 const DEFAULT_PROJECT = migrateProject(createDefaultProject());
 const DEFAULT_RUNTIME = buildCardRuntimePackageFromProject({
@@ -512,7 +513,7 @@ test('a stale revision-zero install acknowledgement cannot label a replacement p
   await clickInstallOnCard(page);
   await expect.poll(() => configRequested).toBe(true);
 
-  await page.getByRole('button', { name: 'New project' }).click();
+  await projectAction(page, 'New project');
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('lw_project_lifecycle_v1') || '{}').dirty)).toBe(false);
   await expect(page.getByTestId('workspace-notice')).toHaveCount(0);
   releaseConfig?.();
@@ -875,7 +876,7 @@ test('installer signoff persists and exposes a ready state', async ({ page }) =>
 
 test('installer invalidates signoff when the current project changes', async ({ page }) => {
   await markInstallerReady(page);
-  await page.getByRole('button', { name: 'New project' }).click();
+  await projectAction(page, 'New project');
   const replacement = page.getByRole('dialog', { name: 'Replace current project?' });
   if (await replacement.count()) await replacement.getByRole('button', { name: 'Replace project' }).click();
   await expect(page.locator('.inst-signoff input[type="checkbox"]:checked')).toHaveCount(0);
@@ -1097,7 +1098,8 @@ test('top-bar file import Escape preserves the active browser-library record', a
 test('replacement dialog traps keyboard focus and restores its trigger', async ({ page }) => {
   await openPreferences(page);
   await page.getByRole('textbox', { name: 'Project name' }).fill('Current Mandala');
-  const trigger = page.getByRole('button', { name: 'New project' });
+  await page.getByTestId('topbar-projects').click();
+  const trigger = page.getByRole('dialog', { name: 'Projects' }).getByRole('button', { name: 'New project', exact: true });
   await trigger.click();
   const dialog = page.getByRole('dialog', { name: 'Replace current project?' });
   const keepEditing = dialog.getByRole('button', { name: 'Keep editing' });

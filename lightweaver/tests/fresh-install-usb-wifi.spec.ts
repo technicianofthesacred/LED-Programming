@@ -5,6 +5,7 @@ import { installHttpsStudio, STUDIO_ORIGIN } from './harness/bridgeTransport';
 import { testBaseURL } from './testPort.mjs';
 import { MIN_TAP } from './harness/tapSize';
 import { timingProfile } from './harness/practiceTiming';
+import { projectAction } from './harness/projectActions';
 
 const CARD_ID = 'lw-aabbccddeeff';
 const SSID = 'Gallery USB privacy sentinel';
@@ -530,7 +531,7 @@ test('Wi-Fi credentials never enter browser storage, exported projects, HTTP req
   await openFreshInstaller(page, request);
   await fillWifi(page);
   const exported = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Export project', exact: true }).click();
+  await projectAction(page, 'Export project');
   const file = await exported;
   const filePath = await file.path();
   expect(filePath).toBeTruthy();

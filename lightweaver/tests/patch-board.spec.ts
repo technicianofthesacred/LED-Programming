@@ -2,6 +2,7 @@ import { test, expect } from './studioTest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { projectAction } from './harness/projectActions';
 
 // Wire panel presentation: ordering, direction, and GPIO assignment all live
 // in Draw's GPIO-grouped strip list now; Wire is a single-flow page (one LED
@@ -79,7 +80,7 @@ async function seedDefaultCircles(page: any) {
 
 async function exportProject(page: any, tmp: string, name = 'saved.json') {
   const pending = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Export project', exact: true }).click();
+  await projectAction(page, 'Export project');
   const download = await pending;
   const file = path.join(tmp, name);
   await download.saveAs(file);

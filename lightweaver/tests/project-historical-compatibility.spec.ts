@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import type { FileChooser, Page, TestInfo } from '@playwright/test';
 import { expect, stubSaveFilePicker, test } from './studioTest';
+import { projectAction } from './harness/projectActions';
 
 const fixture = (path: string) => fileURLToPath(new URL(`./fixtures/${path}`, import.meta.url));
 const legacy = (version: 1 | 2) => fixture(`project-compatibility/v${version}-7d77a2c3.json`);
@@ -16,7 +17,7 @@ async function importFile(page: Page, file: Parameters<FileChooser['setFiles']>[
 
 async function download(page: Page, testInfo: TestInfo, name: string) {
   const requested = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Export project', exact: true }).click();
+  await projectAction(page, 'Export project');
   const output = await requested;
   expect(output.suggestedFilename()).toMatch(/\.lw\.json$/);
   const path = testInfo.outputPath(name);
@@ -39,7 +40,7 @@ for (const [path, version] of [[legacy(1), 1], [legacy(2), 2], [archived, 3]] as
     await expect(page.getByTestId('workspace-notice')).toContainText('from file');
     await expect(page.locator('.la-strip-row')).toHaveCount(version === 3 ? 5 : 1);
     await rename(page, `Historical project v${version}`);
-    await page.getByRole('button', { name: 'Save project', exact: true }).click();
+    await projectAction(page, 'Save project');
     await page.getByRole('button', { name: 'Save in browser' }).click();
     await expect(page.getByTestId('workspace-notice')).toContainText('saved in browser library');
     const saved = await download(page, info, 'historical.lw.json');
@@ -106,7 +107,7 @@ test('recovers the archived v1 browser autosave and keeps its raw copy', async (
 test('rejects corrupt and future files without touching the current draft or its saved record', async ({ page }) => {
   await page.goto('/#screen=layout');
   await rename(page, 'Saved compatibility project');
-  await page.getByRole('button', { name: 'Save project', exact: true }).click();
+  await projectAction(page, 'Save project');
   await page.getByRole('button', { name: 'Save in browser' }).click();
   await expect(page.getByTestId('workspace-notice')).toContainText('saved in browser library');
   await rename(page, 'Unsaved work to protect');

@@ -233,6 +233,11 @@ export function AccountAccessPanel({ googleOutcome, methods, methodsError, retry
       }}>Try again</button>
     </section>
   );
+  if (!authenticated && methods?.previewOnly) return (
+    <p className="cloud-preview-note" data-testid="cloud-preview-note">
+      Online sign-in works at <a href="https://led.mandalacodes.com" target="_blank" rel="noreferrer">led.mandalacodes.com</a>. This local preview keeps projects in this browser.
+    </p>
+  );
   if ((!methods && !methodsError) || library.session.status === 'loading') return <p role="status">Checking online library access…</p>;
   if (methods?.enabled && !authenticated) {
     return <PasswordlessSignIn methods={methods} googleOutcome={googleOutcome} onSignedIn={library.retrySession} saveProjectId={saveProjectId} />;

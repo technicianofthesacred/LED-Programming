@@ -63,7 +63,7 @@ export default defineConfig({
     // server only; owners (npm run dev, production) open on Wiring or Arrange.
     // Move those specs over file by file, then delete this line (TODO.md,
     // "Layout legacy inspector").
-    env: { ...(process.env as Record<string, string>), VITE_LW_LAYOUT_LEGACY_INSPECTOR: '1' },
+    env: { ...(process.env as Record<string, string>), VITE_LW_LAYOUT_LEGACY_INSPECTOR: '1', VITE_LW_TEST_SERVER: '1' },
     // Playwright runs webServer.command from the CONFIG's directory, and this
     // config lives in tests/. Without cwd, vite serves tests/ instead of the
     // app and every spec fails on a page that never mounted.
