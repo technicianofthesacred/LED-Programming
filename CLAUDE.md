@@ -178,14 +178,24 @@ failures that are not real. So the heavy proof runs on GitHub's machines:
   time, see the three test tools rule) and the Practice card.
 - **`Tests` on `main` is unchanged** and still gates the deploy. A green
   `Branch tests` is evidence about the pull request, not about `main`.
-- **`main` lands through the merge queue** (ruleset "Lightweaver protected PR
-  merges", squash). The queue runs `Tests` once on the exact merge commit, whose
-  `pr-checks` job is the required check there; the `main` push that follows
-  reuses that result and selects no lanes, so Deploy starts about a minute
-  after the merge. Keep the required check names `pr-checks` and
-  `merge-danger` stable in both `branch-tests.yml` and `test.yml`, or the
-  queue stalls. Browser lanes are split five ways (smoke) and eight ways
-  (journeys, test-level shards) to keep each run near five minutes.
+- **Merge queue: ready but not available.** GitHub offers the merge queue only
+  to organization-owned repositories, and this one belongs to a personal
+  account (checked 2026-12-01: the ruleset editor has no merge-queue rule).
+  The plumbing is in place for the day the repo moves to an organization:
+  `test.yml` runs on `merge_group` and its `pr-checks` job reports the
+  required check there, `merge-danger.yml` answers in the queue, and a `main`
+  push reuses a passed merge-group run for the same commit. Keep the required
+  check names `pr-checks` and `merge-danger` stable in both workflows.
+- **`main` reuses the pull request's proof.** Branch tests records the exact
+  tree it passed on (artifact `branch-tests-proved-tree-<tree>`). When the
+  squash merge lands that same tree on `main` (the PR was tested against the
+  `main` it merged onto), `Tests` skips the source, browser, cloud and
+  production lanes and still runs firmware and artifact when selected. If
+  `main` moved after the PR's last test, the trees differ and `Tests` runs in
+  full. Deploy then starts within a couple of minutes of the merge.
+- **Browser lanes are split for speed**: smoke five ways, journeys eight ways
+  (test-level shards, Real-timing specs dealt out separately). Each job runs
+  in about 1 to 6 minutes, so a run takes about 6.
 - **This is free only while the repository is public.** Never register a
   self-hosted runner while it is public: any outside pull request could then
   run code on that machine. When the repository goes private, hosted minutes

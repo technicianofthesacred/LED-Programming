@@ -243,6 +243,19 @@ test('fast Tests workflow relies on selected lane conclusions without a runner-o
   }
   assert.match(workflow, /id: reuse\n\s+if: github\.event_name == 'push'[\s\S]*?event=merge_group&status=success/);
   assert.match(workflow, /id: lanes\n\s+if: steps\.reuse\.outputs\.reused != 'true'/);
+  // Without a merge queue, a push reuses the PR's Branch tests proof only for
+  // the lanes Branch tests runs, and only for the exact tested tree.
+  for (const lane of ['source', 'browser', 'cloud', 'production']) {
+    assert.match(workflow, new RegExp(`^      ${lane}: \\$\\{\\{ steps\\.reuse\\.outputs\\.pr_proved == 'true' && 'false' \\|\\| steps\\.lanes\\.outputs\\.${lane} \\}\\}$`, 'm'));
+  }
+  for (const lane of ['firmware', 'artifact']) {
+    assert.match(workflow, new RegExp(`^      ${lane}: \\$\\{\\{ steps\\.lanes\\.outputs\\.${lane} \\}\\}$`, 'm'), `${lane} is never skipped on a PR proof`);
+  }
+  assert.match(workflow, /branch-tests-proved-tree-\$tree/);
+  assert.match(workflow, /head_repository_id == \.workflow_run\.repository_id/);
+  const branch = (await readFile(resolve(repoRoot, '.github/workflows/branch-tests.yml'), 'utf8')).replace(/\r\n/g, '\n');
+  const branchChecks = branch.slice(branch.indexOf('\n  pr-checks:\n'));
+  assert.ok(branchChecks.indexOf('Require every selected lane') < branchChecks.indexOf('branch-tests-proved-tree-'), 'proof is uploaded only after the lanes are confirmed');
   assert.doesNotMatch(workflow, /npm run launch:(?:source|check)/, 'fast lanes must not rerun the monolithic launch gate');
   assert.doesNotMatch(workflow, /test:release-ui|--shard=/, 'blocking browser validation must remain a focused smoke set');
   for (const [job, nextJob] of [
