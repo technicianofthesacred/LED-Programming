@@ -25,24 +25,38 @@ async function openLayoutWithCard(page: Page) {
   return { card, status };
 }
 
-test('Arrange: On the lights streams the artwork to the card and hands the card back when it goes off', async ({ page }) => {
+test('Arrange: with a card connected the strip follows the artwork from the first edit, and turning it off hands the card back and is remembered', async ({ page }) => {
   const { card, status } = await openLayoutWithCard(page);
+  expect(card.frames.length).toBe(0);
   await page.getByTestId('mode-arrange').click();
   const live = page.getByTestId('arrange-live');
+  // Opening Arrange alone never touches the card.
   await expect(live).toBeEnabled({ timeout: 15_000 });
+  await page.waitForTimeout(1200);
   await expect(live).not.toBeChecked();
   expect(card.frames.length).toBe(0);
-
-  await live.check();
+  // The first edit is what starts it: no tick needed.
+  await page.locator('.lyr-scroll .lyr-row').first().click();
+  await page.getByTestId('pattern-swatch-plasma').click();
+  await expect(live).toBeChecked({ timeout: 15_000 });
   await expect.poll(() => card.frames.length).toBeGreaterThan(0);
   expect(await status()).toMatchObject({ streaming: true });
 
   await live.uncheck();
   await expect.poll(async () => (await status()).streaming).toBe(false);
   expect(await status()).toMatchObject({ currentLookId: 'installed-evening' });
+
+  // Off is the owner's choice and stays off across a reload.
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.getByTestId('mode-arrange').click();
+  await expect(live).toBeEnabled({ timeout: 15_000 });
+  await page.locator('.lyr-scroll .lyr-row').first().click();
+  await page.getByTestId('pattern-swatch-fire').click();
+  await page.waitForTimeout(1500);
+  await expect(live).not.toBeChecked();
 });
 
-test('Wiring: On the lights streams the marker, and Arrange takes over when its switch is ticked', async ({ page }) => {
+test('Wiring: On the lights streams the marker, and leaving Wiring hands the card back', async ({ page }) => {
   const { card, status } = await openLayoutWithCard(page);
   await page.getByTestId('mode-wiring').click();
   const wire = page.getByTestId('wire-live');
@@ -51,7 +65,7 @@ test('Wiring: On the lights streams the marker, and Arrange takes over when its 
   await expect.poll(() => card.frames.length).toBeGreaterThan(0);
   expect(await status()).toMatchObject({ streaming: true });
 
-  // Leaving Wiring stops its stream; Arrange does not start by itself.
+  // Leaving Wiring stops its stream.
   await page.getByTestId('mode-arrange').click();
   await expect.poll(async () => (await status()).streaming).toBe(false);
   await expect(page.getByTestId('arrange-live')).not.toBeChecked();

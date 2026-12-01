@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback } from 'react';
 import './layers-panel.css';
 import { useProject } from '../../../state/ProjectContext.jsx';
 import {
@@ -23,6 +23,7 @@ import { PatternPanel, patternGradient, useRecentPatterns } from './PatternPanel
 import { LayerOptions } from './LayerOptions.jsx';
 import { SwatchOptions } from './SwatchOptions.jsx';
 import { PlacedOptions } from './PlacedOptions.jsx';
+import { SymmetryOptions } from './SymmetryOptions.jsx';
 import { LedTotal, NameField, WiringPanel, useTimedMessage } from './WiringPanel.jsx';
 import { useCardStatus } from '../../../hooks/useCardStatus.js';
 import { layoutPhysicalFrame } from '../../../lib/layoutLiveFrame.js';
@@ -45,6 +46,7 @@ const Icon = {
   chevron: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg>,
   flip: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 5.5h10m-2.5-2.5 2.5 2.5-2.5 2.5M13.5 10.5h-10m2.5-2.5-2.5 2.5 2.5 2.5"/></svg>,
   mirror: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v12M5.500 5 2.500 8l3 3zM10.500 5l3 3-3 3z"/></svg>,
+  symmetry: <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.500"/><path d="M8 2.500v11M2.500 8h11M4.100 4.100l7.800 7.800M11.900 4.100l-7.800 7.800"/></svg>,
   plus: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>,
   more: <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3.500" cy="8" r="0.800"/><circle cx="8" cy="8" r="0.800"/><circle cx="12.500" cy="8" r="0.800"/></svg>,
   eye: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.500 8S4 3.500 8 3.500 14.500 8 14.500 8 12 12.500 8 12.500 1.500 8 1.500 8z"/><circle cx="8" cy="8" r="2"/></svg>,
@@ -92,13 +94,20 @@ const isLayerRef = ref => ref.startsWith('layer:');
 const idOfRef = ref => ref.slice(ref.indexOf(':') + 1);
 const nodeRef = node => (node.stripId ? stripRef(node.stripId) : layerRef(node.id));
 
-export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiringLocked, onLockWiring, onUnlockWiring, onPatternDrop, onPatternLanded }) {
+export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiringLocked, onLockWiring, onUnlockWiring, onOpenAdvanced, onPatternDrop, onPatternLanded }) {
   const { projectId, selectStrips, sectionTargets, standaloneController, setStandaloneController, compiledWiring, layoutSymmetry } = useProject();
   const {
     strips, gpioColors, hidden, setHidden, layers: vectorLayers, selStripId, selectedStripIds, selectStrip, toggleStripSel, renameStrip,
     previewPlaying, togglePreviewPlaying, enableLightPreview,
   } = state;
-  const [groupings, update] = useGroupings(projectId, strips);
+  const [groupings, writeGroupings] = useGroupings(projectId, strips);
+  // The owner's first real edit in Arrange (a pattern dropped, a layer moved)
+  // is what lets the lights follow. Opening Layout alone never touches the card.
+  const [liveArmed, setLiveArmed] = useState(false);
+  const update = useCallback((change, options) => {
+    if (options?.history !== false) setLiveArmed(true);
+    writeGroupings(change, options);
+  }, [writeGroupings]);
   const grouping = activeGrouping(groupings);
   // Looks are stored as swatch ids. Everything that reads a look reads this copy, where each one is resolved.
   const resolved = useMemo(() => resolveGrouping(groupings, grouping), [groupings, grouping]);
@@ -122,6 +131,8 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
   const [optionsTarget, setOptionsTarget] = useState(null); // { kind: 'layer' | 'strip', id }
   const [editingSwatch, setEditingSwatch] = useState(null); // a swatch id while Swatch options is open
   const [editingPlaced, setEditingPlaced] = useState(false); // while Placed look options is open
+  const [editingSymmetry, setEditingSymmetry] = useState(false); // while Symmetry options is open
+  const focusSymmetryAfter = useRef(false); // hand focus back to the Symmetry button once the box closes
   const placedLook = usePlacedLookPreview();
   const key = closedKey(projectId, grouping.id);
   const [closedStore, setClosedStore] = useState(() => ({ key, set: readClosed(key) }));
@@ -151,7 +162,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
   const [ledError, showLedError] = useTimedMessage();
 
   // "On the lights": the real strips show the frame the artwork is drawing, live,
-  // while the owner arranges. Live frames only, never saved, never on by itself;
+  // while the owner arranges. Live frames only, never saved;
   // the card's own look comes back when it stops. These hooks sit before the
   // Wiring return, so `running` keeps the stream to Arrange.
   const card = useCardStatus({ enabled: true });
@@ -186,6 +197,19 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     }
     setLiveWanted(on);
   };
+  // In Arrange with a card connected the strip plays what the artwork shows by
+  // itself from the owner's first edit, as choosing a pattern in Layout always did. The owner can turn it
+  // off, and that choice is remembered in this browser.
+  const [liveOff, setLiveOffState] = useState(() => {
+    try { return window.localStorage.getItem('lw_layout_arrange_live') === '0'; } catch { return false; }
+  });
+  const setLiveOff = off => {
+    setLiveOffState(off);
+    try { window.localStorage.setItem('lw_layout_arrange_live', off ? '0' : '1'); } catch { /* Kept for this visit. */ }
+  };
+  const chooseLive = on => { setLiveOff(!on); switchLive(on); };
+  const autoLive = liveArmed && mode !== 'wiring' && liveAllowed && !liveOff && !liveWanted && !streamOwner && live?.state !== 'stopping';
+  useEffect(() => { if (autoLive) switchLive(true); }, [autoLive]); // eslint-disable-line react-hooks/exhaustive-deps
   const panelRef = useRef(null);
 
   // Arrangement tabs. Every tab keeps at least TAB_MIN_PX; tabs that cannot fit go
@@ -420,6 +444,13 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     const panel = panelRef.current;
     const target = id === 'edit' ? panel?.querySelector('[data-testid="placed-edit"]') : panel?.querySelector(`[data-testid="placed-swatch-${id}"]`);
     (target || panel?.querySelector('[data-testid^="placed-swatch-"]'))?.focus();
+  });
+
+  // Escape or Done in Symmetry options hands focus back to the Symmetry button.
+  useEffect(() => {
+    if (!focusSymmetryAfter.current || editingSymmetry) return;
+    focusSymmetryAfter.current = false;
+    panelRef.current?.querySelector('[data-testid="arrange-symmetry-button"]')?.focus();
   });
 
   useEffect(() => {
@@ -1099,6 +1130,8 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
   };
   const openPlacedOptions = () => { focusPlacedAfter.current = 'edit'; setEditingPlaced(true); };
   const closePlacedOptions = () => setEditingPlaced(false);
+  const openSymmetryOptions = () => { focusSymmetryAfter.current = true; setEditingSymmetry(true); };
+  const closeSymmetryOptions = () => setEditingSymmetry(false);
   const dropPlaced = (hit, swatch) => {
     placePlaced(swatch, { ids: hit.stripIds, refit: true });
     land(landingRefsOf(hit.effective), null, swatch.gradient);
@@ -1519,6 +1552,8 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
           {menu === 'more' ? <>
             <button type="button" role="menuitem" className="arr-item" data-testid="grouping-duplicate" onClick={duplicateArrangement}>Duplicate "{grouping.name}"</button>
             <button type="button" role="menuitem" className="arr-item" data-testid="grouping-from-pins" onClick={arrangementFromPins}>New from GPIO pins</button>
+            <button type="button" role="menuitem" className="arr-item" data-testid="arrange-symmetry"
+                    onClick={() => { closeMenu(); openSymmetryOptions(); }}>Symmetry</button>
             <button type="button" role="menuitem" className="arr-item" data-testid="grouping-rename-open"
                     onClick={() => { setMenu(null); setRenaming({ kind: 'grouping', id: grouping.id }); }}>Rename</button>
             <button type="button" role="menuitem" className="arr-item" data-testid="grouping-remove" aria-disabled={arrangementCount < 2 || undefined}
@@ -1583,7 +1618,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
           <input type="checkbox" data-testid="arrange-live" checked={liveWanted}
                  aria-label="On the lights"
                  disabled={Boolean(liveReason) || live?.state === 'stopping'}
-                 onChange={event => switchLive(event.target.checked)}/>
+                 onChange={event => chooseLive(event.target.checked)}/>
           <span className="lyr-foot-live-text">On the lights</span>
         </label>
         <button type="button" className="lyr-icon" data-layer-new data-testid="layer-new" aria-label="New layer" title="New layer"
@@ -1602,6 +1637,9 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
                   : setLayerMirror(current, grouping.id, mirrorAction.copy.id, null))))}>
           {Icon.mirror}<span>{mirrorAction?.kind === 'halves' ? 'Mirror halves' : 'Mirror'}</span>
         </button>
+        <button type="button" className="lyr-icon" data-testid="arrange-symmetry-button" aria-label="Symmetry"
+                title="Symmetry: say the piece has 2 to 8 matching sides"
+                aria-haspopup="dialog" onClick={openSymmetryOptions}>{Icon.symmetry}</button>
         <button type="button" className="lyr-icon" data-testid="layer-duplicate" disabled={!onlyOneLayer}
                 aria-label="Duplicate selected layer" title="Duplicate the selected layer (structure and patterns, not strips)"
                 onClick={duplicateSelected}>{Icon.duplicate}</button>
@@ -1623,6 +1661,10 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
       {editingPlaced && (
         <PlacedOptions strips={strips} hidden={hidden} symmetry={layoutSymmetry || null} compiledWiring={compiledWiring}
                        artworkCentre={artworkCentre} onClose={closePlacedOptions}/>
+      )}
+
+      {editingSymmetry && (
+        <SymmetryOptions symmetry={layoutSymmetry || null} actionsRef={actionsRef} onOpenAdvanced={onOpenAdvanced} onClose={closeSymmetryOptions}/>
       )}
 
       {swatchDrag && (() => {

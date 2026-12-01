@@ -609,6 +609,10 @@
 .lopt[data-placement="side"] { inset: 8px 8px auto auto; margin: 0; max-height: calc(100dvh - 16px); }
 .lopt[data-placement="side"]::backdrop { background: transparent; }
 .lopt-placed-body .la-placed { margin: 8px 12px 10px; }
+.lopt-symmetry-body { margin: 8px 12px 10px; }
+.lopt-symmetry-body .la-symmetry { margin: 0; }
+.lopt-symmetry-hint { margin: 10px 0 0; color: var(--text-faint); font-size: 11.5px; line-height: 1.5; }
+.lopt-symmetry-hint .ptn-text-button { vertical-align: baseline; background: var(--bg-elev-2); }
 @media (pointer: coarse), (max-width: 600px) {
   .ptn-text-button { min-height: 28px; }
 }

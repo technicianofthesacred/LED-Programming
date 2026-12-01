@@ -784,11 +784,13 @@ export function LayoutCanvas({
                       d={s.pathData}
                       fill="none"
                       stroke={sideTint(sidePlaces.get(s.id).sideIndex)}
-                      strokeWidth={annotationScale * 21}
+                      // A quiet side marker: wide enough to read the side's colour, thin
+                      // enough that zoomed far out it does not swallow the lights on it.
+                      strokeWidth={annotationScale * 10}
                       strokeLinecap="round"
                       strokeLinejoin="round"
                       pointerEvents="none"
-                      opacity={0.62}
+                      opacity={0.38}
                     />
                   )}
                   {!isSel && mirrorFocusId === s.id && (

@@ -30,6 +30,11 @@ const reveal = createStore(0);
 //    amber copies and the centre mark until they say Done. `centre` is null
 //    until they drag the mark. Never saved: it is a way of looking.
 const focus = createStore(null);
+// 3b. Symmetry readout: the problems and Studio's best guess for the number of
+//    sides. The inspector works them out (it knows which strips cannot join a
+//    side) and publishes them here so the Symmetry options box in Arrange shows
+//    the same words without working them out twice.
+const symmetryReadout = createStore({ problems: [], guess: 0 });
 
 export function setMirrorEchoFocus(stripId) {
   echo.set(stripId || null);
@@ -45,6 +50,16 @@ export function setSymmetryFocus(value) {
 
 export function useSymmetryFocus() {
   return useSyncExternalStore(focus.subscribe, focus.get, () => null);
+}
+
+export function publishSymmetryReadout(next) {
+  const current = symmetryReadout.get();
+  if (current.guess === next.guess && JSON.stringify(current.problems) === JSON.stringify(next.problems)) return;
+  symmetryReadout.set(next);
+}
+
+export function useSymmetryReadout() {
+  return useSyncExternalStore(symmetryReadout.subscribe, symmetryReadout.get, () => symmetryReadout.get());
 }
 
 export function requestSymmetryReveal() {
