@@ -518,3 +518,104 @@ test('the arrangement menu also opens Symmetry options, and Escape closes it', a
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
 });
+
+// Lines picked on the canvas are shown inside the Layers panel, not in the older inspector.
+// The two lines of the first layer (Outer ring) are picked by sending the canvas's own click
+// to their hit paths, the second with Shift so it joins the selection.
+async function pickLine(page: any, index: number, shift = false) {
+  await page.locator('[data-vector-path-id]').nth(index).evaluate((element: Element, withShift: boolean) => {
+    element.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, shiftKey: withShift }));
+  }, shift);
+}
+async function selectTwoLines(page: any) {
+  await arrangeFourLayers(page);
+  await expect(page.locator('[data-vector-path-id]').first()).toBeAttached();
+  await pickLine(page, 0);
+  await pickLine(page, 1, true);
+  await expect(page.getByTestId('selection-section')).toBeVisible();
+}
+
+test('selecting two artwork lines keeps the Layers panel and lists them in the Selection section', async ({ page }) => {
+  await selectTwoLines(page);
+  await expect(page.getByTestId('layers-panel')).toBeVisible();
+  await expect(page.getByTestId('selection-count')).toHaveText('2 lines');
+  await expect(page.locator('[data-testid^="selection-row-"]')).toHaveCount(2);
+  await expect(page.getByTestId('selection-one-strip')).toBeVisible();
+  await expect(page.getByTestId('selection-separate')).toBeVisible();
+  await expect(page.getByTestId('selection-grouped')).toBeVisible();
+  await expect(page.getByTestId('selection-group-lines')).toBeVisible();
+  await expect(page.locator('.la-pathsel')).toBeHidden();
+});
+
+test('One strip makes a strip from the selected lines and the Selection section goes away', async ({ page }) => {
+  await selectTwoLines(page);
+  await page.getByTestId('selection-name').fill('Outer pair');
+  await page.getByTestId('selection-one-strip').click();
+  await expect(page.getByTestId('selection-section')).toBeHidden();
+  await expect(page.getByTestId('layers-panel')).toBeVisible();
+});
+
+test('the small X on a Selection row drops that line from the selection', async ({ page }) => {
+  await selectTwoLines(page);
+  await page.getByTestId('selection-drop-0').click();
+  await expect(page.locator('[data-testid^="selection-row-"]')).toHaveCount(1);
+  await expect(page.getByTestId('selection-count')).toHaveText('1 line');
+  await expect(page.getByTestId('selection-separate')).toBeHidden();
+});
+
+test('the X in the Selection bar clears the selection', async ({ page }) => {
+  await selectTwoLines(page);
+  await page.getByTestId('selection-clear').click();
+  await expect(page.getByTestId('selection-section')).toBeHidden();
+  await expect(page.getByTestId('layers-panel')).toBeVisible();
+});
+
+test('dragging a Selection row below the other swaps the order the strip will run', async ({ page }) => {
+  await selectTwoLines(page);
+  const names = () => page.locator('[data-testid^="selection-row-"] .lyr-name').allTextContents();
+  const before = await names();
+  const first = await page.getByTestId('selection-row-0').boundingBox();
+  const second = await page.getByTestId('selection-row-1').boundingBox();
+  await page.mouse.move(first!.x + 40, first!.y + first!.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(first!.x + 40, first!.y + first!.height / 2 + 10, { steps: 4 });
+  await page.mouse.move(second!.x + 40, second!.y + second!.height * 0.85, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(names).toEqual([before[1], before[0]]);
+});
+
+test('Cmd+G groups strips selected on the artwork into a layer, inside a layer it makes a sublayer, and Cmd+Shift+G ungroups', async ({ page }) => {
+  await arrangeFourLayers(page);
+  const hits = page.locator('[data-strip-hit]');
+  await hits.nth(0).dispatchEvent('click');
+  await hits.nth(1).dispatchEvent('click', { shiftKey: true });
+  const layers = page.locator('.lyr-scroll [data-layer-ref^="layer:"]');
+  const before = await layers.count();
+  // Focus is on the artwork, not on a row.
+  await page.locator('.la svg').first().focus().catch(() => {});
+  await page.keyboard.press('ControlOrMeta+g');
+  await expect(layers).toHaveCount(before + 1);
+  await page.keyboard.press('Escape');
+  // The two strips now sit one level down, inside the new layer.
+  const depthOf = (index: number) => page.locator('.lyr-scroll [data-layer-ref^="strip:"][aria-selected="true"]').nth(index).getAttribute('aria-level');
+  await hits.nth(0).dispatchEvent('click');
+  await hits.nth(1).dispatchEvent('click', { shiftKey: true });
+  const grouped = Number(await depthOf(0));
+  // Grouping again, inside that layer, makes a sublayer one level deeper.
+  await page.keyboard.press('ControlOrMeta+g');
+  await expect(layers).toHaveCount(before + 2);
+  await page.keyboard.press('Escape');
+  await hits.nth(0).dispatchEvent('click');
+  await hits.nth(1).dispatchEvent('click', { shiftKey: true });
+  await expect.poll(async () => Number(await depthOf(0))).toBe(grouped + 1);
+  // Ungroup lifts them one level back up.
+  await page.keyboard.press('ControlOrMeta+Shift+g');
+  await expect.poll(async () => Number(await depthOf(0))).toBe(grouped);
+});
+
+test('a right-click on a strip in the artwork opens the row menu with Group and Ungroup', async ({ page }) => {
+  await arrangeFourLayers(page);
+  await page.locator('[data-strip-hit]').first().dispatchEvent('contextmenu', { clientX: 400, clientY: 300, bubbles: true });
+  await expect(page.getByTestId('layer-menu-new-layer')).toHaveText('Group');
+  await expect(page.getByTestId('layer-menu-release')).toHaveText('Ungroup');
+});

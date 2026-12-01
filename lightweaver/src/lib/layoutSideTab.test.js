@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { advancedBackLabel, canLeaveDetailsFlow, detailsFlowName, initialSideTab, legacyInspectorDefault, shouldRememberSideTab } from './layoutSideTab.js';
+import { advancedBackLabel, canLeaveDetailsFlow, detailsFlowName, initialSideTab, legacyInspectorDefault, selectionInLayersPanel, shouldRememberSideTab } from './layoutSideTab.js';
 
 test('owner mode opens on the new panel whatever the browser remembered', () => {
   assert.equal(initialSideTab({ stored: null, legacyDefault: false }), 'layers');
@@ -52,4 +52,12 @@ test('drawing and naming a strip are left by their own Cancel, not by Back', () 
   assert.equal(canLeaveDetailsFlow({ pendingDraw: true }), false);
   assert.equal(canLeaveDetailsFlow({}), true);
   assert.equal(canLeaveDetailsFlow(), true);
+});
+
+test('the artwork selection lives in the Layers panel for owners and when Layers is chosen', () => {
+  assert.equal(selectionInLayersPanel({ legacyDefault: false, sideTab: 'details' }), true);
+  assert.equal(selectionInLayersPanel({ legacyDefault: false, sideTab: 'layers' }), true);
+  assert.equal(selectionInLayersPanel({ legacyDefault: true, sideTab: 'layers' }), true);
+  assert.equal(selectionInLayersPanel({ legacyDefault: true, sideTab: 'details' }), false);
+  assert.equal(selectionInLayersPanel(), true);
 });

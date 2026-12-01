@@ -12,7 +12,7 @@ import { arrangeTints, wiringTints } from './layout/layers/layerTints.js';
 import { wiringMarkerColours } from '../lib/wiringMarker.js';
 import { WireHoverDescription } from './layout/shared/WireHoverDescription.jsx';
 import { DrawModePanel } from './layout/modes/DrawModePanel.jsx';
-import { SIDE_TAB_STORAGE_KEY, advancedBackLabel, canLeaveDetailsFlow, detailsFlowName, initialSideTab, legacyInspectorDefault, shouldRememberSideTab } from '../lib/layoutSideTab.js';
+import { SIDE_TAB_STORAGE_KEY, advancedBackLabel, canLeaveDetailsFlow, detailsFlowName, initialSideTab, legacyInspectorDefault, selectionInLayersPanel, shouldRememberSideTab } from '../lib/layoutSideTab.js';
 import { WirePlanTools } from './layout/modes/WirePlanTools.jsx';
 import { WireBuildSheet } from './layout/wire/WireBuildSheet.jsx';
 import { InstallerWiringSheetButton } from './layout/wire/InstallerWiringSheet.jsx';
@@ -535,13 +535,21 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
   const starterStripsSuppressed = state.starterLayoutActive && mode === 'draw';
   // Anything that needs the inspector's own controls shows Details while it lasts.
   const layersAvailable = !installerSetup && !state.starterLayoutActive && strips.length > 0;
+  // Selected artwork lines and an unmapped artwork layer are shown inside the
+  // Layers panel (owners always; the legacy test server once Layers is chosen).
+  // Otherwise they still bring up the older inspector, as they always did.
+  const selectionRule = selectionInLayersPanel({ legacyDefault, sideTab });
   const detailsNeeded = shapesOpen || drawMode || Boolean(state.pendingDraw) || Boolean(firstLedPicker)
-    || Boolean(kaleidoscopeEditor) || pathSel.length > 0 || Boolean(selLayer && !existingStrip);
+    || Boolean(kaleidoscopeEditor)
+    || (!selectionRule && (pathSel.length > 0 || Boolean(selLayer && !existingStrip)));
   // Owners have no Advanced tab: the new panels are the only home, and the old
   // inspector shows by itself only for the flows that need it (detailsNeeded).
   const wantsLayers = sideTab === 'layers' || !legacyDefault;
   const showLayers = layersAvailable && wantsLayers && !detailsNeeded;
   const detailsPressed = !specsOpen && !showLayers;
+  // True only while the Layers panel is on screen to carry the selection; the
+  // older inspector's own selection blocks stand down then.
+  const selectionInPanel = selectionRule && showLayers && !specsOpen;
   // Owners have no Advanced tab. When the old inspector shows, it shows for a
   // flow, and the bar names that flow. Drawing and naming a new strip have
   // their own Cancel, so Back appears only for flows it can end.
@@ -951,6 +959,7 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
             <DrawModePanel state={state}
                          installerSetup={installerSetup}
                          legacyInspector={legacyDefault}
+                         selectionInPanel={selectionInPanel}
                          addChooserOpen={shapesOpen}
                          setAddChooserOpen={setShapesOpen}
                          onCloseShapes={closeShapes}
