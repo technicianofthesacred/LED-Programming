@@ -186,6 +186,13 @@ failures that are not real. So the heavy proof runs on GitHub's machines:
   required check there, `merge-danger.yml` answers in the queue, and a `main`
   push reuses a passed merge-group run for the same commit. Keep the required
   check names `pr-checks` and `merge-danger` stable in both workflows.
+- **`main` reuses the pull request's proof.** Branch tests records the exact
+  tree it passed on (artifact `branch-tests-proved-tree-<tree>`). When the
+  squash merge lands that same tree on `main` (the PR was tested against the
+  `main` it merged onto), `Tests` skips the source, browser, cloud and
+  production lanes and still runs firmware and artifact when selected. If
+  `main` moved after the PR's last test, the trees differ and `Tests` runs in
+  full. Deploy then starts within a couple of minutes of the merge.
 - **Browser lanes are split for speed**: smoke five ways, journeys eight ways
   (test-level shards, Real-timing specs dealt out separately). Each job runs
   in about 1 to 6 minutes, so a run takes about 6.
