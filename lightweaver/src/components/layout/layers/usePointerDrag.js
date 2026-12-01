@@ -77,6 +77,7 @@ export function captureRowOrigin(element, pointerX, pointerY) {
   }
   return {
     html: clone.outerHTML,
+    left: box.left,
     width: box.width,
     height: box.height,
     offsetX: Math.max(0, Math.min(box.width, pointerX - box.left)),
@@ -283,22 +284,47 @@ export function rowShifts(rows) {
   });
 }
 
+// Where the gap opens, for the same rows: the index the carried rows would be
+// inserted at, how far the rows before it have closed up, and the gap's height.
+export function rowGap(rows) {
+  const target = rows.findIndex(row => row.drop === 'before' || row.drop === 'after');
+  if (target < 0) return null;
+  const insertAt = rows[target].drop === 'before' ? target : target + 1;
+  let closed = 0;
+  let height = 0;
+  rows.forEach((row, index) => { if (row.lifted) { height += row.height; if (index < insertAt) closed += row.height; } });
+  return { insertAt, offset: closed ? -closed : 0, height };
+}
+
 // While a row is carried, the rows it passes over slide apart to show where it
 // will land, as a list in a drawing tool does. Only what is INSIDE each row
 // slides (the row's own box stays where it is and its contents stop taking the
 // pointer), so finding what is under the pointer is not disturbed by the motion
 // and the landing place cannot flicker.
 export function useRowShift(drag, getContainer) {
+  // The landing slot on screen ({ left, top, width, height }), or null.
+  const [slot, setSlot] = useState(null);
   const dropKey = drag ? `${drag.allowed ? 1 : 0}:${JSON.stringify(drag.drop ?? null)}:${(drag.ids || []).join(',')}` : '';
   useLayoutEffect(() => {
     const container = getContainer?.();
     if (!container) return undefined;
     const rows = [...container.querySelectorAll('.lyr-row')].filter(row => row.offsetParent !== null);
     const clear = () => rows.forEach(row => { row.style.removeProperty('--row-shift'); row.removeAttribute('data-row-carried'); });
-    if (!drag) { clear(); return undefined; }
+    if (!drag) { clear(); setSlot(null); return undefined; }
     const shifts = drag.allowed ? rowShifts(rows.map(row => ({
       height: row.offsetHeight, lifted: row.classList.contains('is-lifted'), drop: row.getAttribute('data-drop'),
     }))) : null;
+    const measured = rows.map(row => ({
+      height: row.offsetHeight, lifted: row.classList.contains('is-lifted'), drop: row.getAttribute('data-drop'),
+    }));
+    const gap = shifts ? rowGap(measured) : null;
+    if (gap && rows.length) {
+      // Row boxes never move (only their contents slide), so their rects are the resting layout.
+      const anchor = gap.insertAt < rows.length ? rows[gap.insertAt].getBoundingClientRect() : rows[rows.length - 1].getBoundingClientRect();
+      const top = (gap.insertAt < rows.length ? anchor.top : anchor.bottom) + gap.offset;
+      const next = { left: anchor.left, top, width: anchor.width, height: gap.height };
+      setSlot(current => (current && current.left === next.left && current.top === next.top && current.width === next.width && current.height === next.height ? current : next));
+    } else setSlot(null);
     rows.forEach((row, index) => {
       if (shifts && shifts[index]) row.style.setProperty('--row-shift', `${shifts[index]}px`);
       else row.style.removeProperty('--row-shift');
@@ -307,4 +333,5 @@ export function useRowShift(drag, getContainer) {
     });
     return clear;
   }, [dropKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  return slot;
 }

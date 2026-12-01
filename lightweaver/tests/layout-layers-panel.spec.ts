@@ -942,7 +942,7 @@ test('New GPIO adds an empty pin to Wiring, and the selected strips move onto it
   await choice.click();
   // An empty GPIO group is in the list, saying what to do with it.
   await expect(page.getByTestId(`wire-pin-${pin}`)).toBeVisible();
-  await expect(page.getByTestId('wire-new-gpio-pins')).toHaveCount(0);
+  await expect(page.getByTestId('wire-new-gpio-dialog')).toHaveCount(0);
 
   const row = page.locator('[data-testid^="wire-strip-"]').first();
   const name = await row.locator('.lyr-name').textContent();
