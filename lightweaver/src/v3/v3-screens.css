@@ -1782,3 +1782,8 @@ input[type=range].lw::-moz-range-thumb { width: 14px; height: 14px; border-radiu
   .projects-panel .projects-file .btn { min-height: var(--lw-tap, 44px); }
   .projects-panel .topbar-dialog-close { width: var(--lw-tap, 44px); }
 }
+.projects-panel .cloud-create-row { grid-template-columns: minmax(0, 1fr) auto; }
+.projects-panel .cloud-create-row .pm-input { min-width: 0; min-height: 30px; }
+.projects-panel .cloud-create-row label { font-size: 11px; }
+.projects-panel .cloud-account-session-actions { flex-wrap: nowrap; }
+.projects-panel .cloud-account-admin { max-width: 100%; overflow-x: auto; }
