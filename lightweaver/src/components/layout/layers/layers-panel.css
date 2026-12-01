@@ -634,7 +634,7 @@
 .lyr-wire-notice.is-guide-bar { flex-wrap: wrap; }
 .lyr-wire-guide-btns { display: inline-flex; flex-wrap: wrap; gap: 4px; flex: none; }
 .lyr-guide-quiet { color: var(--text-lo, var(--text-mid)); }
-.lyr-wire-row.is-guide { background: var(--bg-sel); box-shadow: inset 2px 0 0 var(--accent-hi); }
+.lyr-wire-row.is-guide { background: var(--bg-sel); box-shadow: inset 0 0 0 1px var(--accent-hi); }
 
 /* A strip a card rebuilt that is not on the artwork yet: a small dashed ring before its name. */
 .lyr-unplaced-dot { flex: none; box-sizing: border-box; width: 8px; height: 8px; margin-right: 5px; border: 1px dashed var(--text-lo); border-radius: 50%; background: transparent; }
