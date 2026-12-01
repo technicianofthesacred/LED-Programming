@@ -747,6 +747,16 @@ button.sb-firmware { background: var(--bg-sel); border-color: var(--accent-line)
 button.sb-firmware:hover { background: var(--bg-elev-2); color: var(--text-hi); }
 .sb-firmware.is-current { color: var(--ok); }
 .sb-firmware.is-release-unknown { color: var(--text-lo); }
+.card-update-prompt {
+  position: fixed; right: 16px; bottom: 44px; z-index: 40;
+  width: min(340px, calc(100vw - 32px)); padding: 14px 16px;
+  background: var(--bg-elev-2); color: var(--text-hi);
+  border: 1px solid var(--accent-line); border-radius: var(--r-sm);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+}
+.card-update-prompt-title { display: block; font-size: 14px; }
+.card-update-prompt-body { margin: 6px 0 12px; font-size: 12.5px; line-height: 1.45; color: var(--text-mid); }
+.card-update-prompt-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .sb-freshness {
   min-width: 0; flex: 0 0 auto;
   display: inline-flex; align-items: center; gap: 6px;
@@ -1092,6 +1102,8 @@ button.sb-firmware:hover { background: var(--bg-elev-2); color: var(--text-hi); 
   .sb-card { min-width: 0; flex: 0 1 auto; }
   .card-status-control { max-width: 100%; }
   .sb-teststrip { flex: 0 0 auto; }
+  /* The footer wraps to several rows here; sit the prompt clear of it. */
+  .card-update-prompt { bottom: auto; top: 64px; }
 }
 
 @media (max-width: 640px) {

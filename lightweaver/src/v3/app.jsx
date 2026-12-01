@@ -115,6 +115,10 @@ import { assembleSetupJourney } from '../lib/setupJourneyInputs.js';
 import { getCardJourneyEvidence } from '../lib/cardJourneyEvidence.js';
 import { OPEN_CONNECT_PANEL_EVENT, hasResumablePreservingUsbUpdate, openCardFlow } from '../lib/cardFlowEntry.js';
 import { rememberCardReturnIntent } from '../lib/cardReturnIntent.js';
+import {
+  cardUpdatePromptCopy, dismissCardUpdate, readDismissedCardUpdate,
+  requestCardUpdateAutostart, shouldOfferCardUpdate,
+} from '../lib/cardUpdatePrompt.js';
 import { deriveCardLifecycle } from '../lib/cardLifecycle.js';
 import { chooseCardResumePlace, rememberCardResumePlace } from '../lib/cardResumePlace.js';
 import { deriveCardSessionView } from '../lib/cardSessionView.js';
@@ -572,6 +576,19 @@ function FirmwareStatusControl({ status, installedBuildId, releaseBuildId, relea
     : <span {...common}>{status.label}</span>;
 }
 
+function CardUpdatePrompt({ copy, onStart, onLater }) {
+  return (
+    <div className="card-update-prompt" role="dialog" aria-label={copy.title} data-testid="card-update-prompt">
+      <strong className="card-update-prompt-title">{copy.title}</strong>
+      <p className="card-update-prompt-body">{copy.body}</p>
+      <div className="card-update-prompt-actions">
+        <button type="button" className="btn-lg" data-testid="card-update-prompt-start" onClick={onStart}>{copy.action}</button>
+        <button type="button" className="btn" data-testid="card-update-prompt-later" onClick={onLater}>{copy.later}</button>
+      </div>
+    </div>
+  );
+}
+
 function OfflineStatusControl({ state, onActivate }) {
   if (!state || state.status === 'disabled') return null;
   if (state.status === 'update-waiting') {
@@ -823,6 +840,7 @@ function Shell({ offlineUpdateController = null }) {
   const commissioningActiveRef = useRef(commissioningActive);
   const installRouteRef = useRef('#screen=card&section=install');
   const [connectionCenterOpen, setConnectionCenterOpen] = useState(false);
+  const [updatePromptDismissed, setUpdatePromptDismissed] = useState({ cardId: '', build: null });
   const [restoringCardConnection, setRestoringCardConnection] = useState(() => Boolean(readPersistedCardIdentity()?.id));
   const [boardSetupEntry, setBoardSetupEntry] = useState(null);
   const [cardSavePending, setCardSavePending] = useState(false);
@@ -2847,6 +2865,32 @@ function Shell({ offlineUpdateController = null }) {
       )}
 
       <NoticeLayer />
+
+      {(() => {
+        const promptCardId = cardLink.card?.id || cardLink.readiness?.cardId || '';
+        const offer = shouldOfferCardUpdate({
+          firmwareStatus,
+          transportConnected: isCardTransportConnected(cardLink),
+          cardId: promptCardId,
+          onUpdateScreen: view === 'card' && cardRoute.section === 'install',
+          dismissedBuild: updatePromptDismissed.cardId === promptCardId
+            ? updatePromptDismissed.build : readDismissedCardUpdate(promptCardId),
+        });
+        if (!offer || connectionCenterOpen) return null;
+        return (
+          <CardUpdatePrompt
+            copy={cardUpdatePromptCopy(firmwareStatus)}
+            onStart={() => {
+              requestCardUpdateAutostart(promptCardId);
+              openSetupTask('update-firmware');
+            }}
+            onLater={() => {
+              dismissCardUpdate(promptCardId, firmwareStatus.releaseBuildNumber);
+              setUpdatePromptDismissed({ cardId: promptCardId, build: firmwareStatus.releaseBuildNumber });
+            }}
+          />
+        );
+      })()}
 
       <StatusBar
         footerSurface={footerSurface}
