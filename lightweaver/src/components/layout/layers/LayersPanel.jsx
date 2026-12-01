@@ -28,6 +28,7 @@ import { PlacedOptions } from './PlacedOptions.jsx';
 import { SymmetryOptions } from './SymmetryOptions.jsx';
 import { LiveSwitch, liveStreamProblem, NameField, WiringPanel, useTimedMessage } from './WiringPanel.jsx';
 import { useCardStatus } from '../../../hooks/useCardStatus.js';
+import { isCardPlaceholderStrip } from '../../../lib/cardPlaceholderStrip.js';
 import { layoutPhysicalFrame } from '../../../lib/layoutLiveFrame.js';
 import { claimLiveStream, releaseLiveStream, useLiveFrameStream, useLiveStreamOwner } from '../hooks/useLiveFrameStream.js';
 
@@ -1289,8 +1290,10 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     const flip = actions().flipInfo?.(strip.id) || { flipped: false, reason: '' };
     const pin = pinOf.get(strip.id);
     const isRenaming = renaming?.kind === 'strip' && renaming.id === strip.id;
+    const offArtwork = isCardPlaceholderStrip(strip);
+    const props = rowProps(ref, depth, strip.name, selected, isHidden);
     return (
-      <div key={ref} {...rowProps(ref, depth, strip.name, selected, isHidden)}
+      <div key={ref} {...props} className={`${props.className}${offArtwork ? ' is-unplaced' : ''}`}
            title={rowTitle(strip.name)}
            data-testid={`layer-strip-${strip.id}`} aria-keyshortcuts="F2 Enter Alt+ArrowUp Alt+ArrowDown"
            onClick={event => pickRow(ref, event)} onDoubleClick={openOptionsFromRow('strip', strip.id)}
@@ -1303,6 +1306,8 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
           : <span className="lyr-tab" style={{ background: schematicStripColor(strip, gpioColors) }} title={`GPIO ${pin}`} aria-hidden="true">{pin}</span>}
         <span className="lyr-indent" aria-hidden="true"/>
         <span className="lyr-arrow-gap" aria-hidden="true"/>
+        {offArtwork && <span className="lyr-unplaced-dot" data-testid={`layer-unplaced-${strip.id}`} title="Not on the artwork yet" role="img" aria-label="Not on the artwork yet"/>}
+        {!offArtwork && strip.traceCheck && <span className="lyr-unplaced-dot is-check" data-testid={`layer-check-${strip.id}`} title="Placed by size. Check this strip is on the right line." role="img" aria-label="Check this strip is on the right line"/>}
         {isRenaming
           ? <NameField value={strip.name} label={`New name for ${strip.name}`}
                        onCommit={name => renameStrip(strip.id, name)} onDone={() => setRenaming(null)}/>

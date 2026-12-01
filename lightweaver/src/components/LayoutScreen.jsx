@@ -12,6 +12,7 @@ import { arrangeTints, wiringTints } from './layout/layers/layerTints.js';
 import { wiringMarkerColours } from '../lib/wiringMarker.js';
 import { WireHoverDescription } from './layout/shared/WireHoverDescription.jsx';
 import { DrawModePanel } from './layout/modes/DrawModePanel.jsx';
+import { isCardPlaceholderStrip } from '../lib/cardPlaceholderStrip.js';
 import { SIDE_TAB_STORAGE_KEY, advancedBackLabel, canLeaveDetailsFlow, detailsFlowName, initialSideTab, legacyInspectorDefault, selectionInLayersPanel, shouldRememberSideTab } from '../lib/layoutSideTab.js';
 import { WirePlanTools } from './layout/modes/WirePlanTools.jsx';
 import { WireBuildSheet } from './layout/wire/WireBuildSheet.jsx';
@@ -598,6 +599,20 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
     if (!layers.some(layer => layer.pathData)) return;
     state.addAllStrips({ history: false });
     chooseLayersMode('wiring');
+  }); // eslint-disable-line react-hooks/exhaustive-deps
+  // Strips that came from the card have no place on the artwork. When artwork
+  // is there and every strip is still such a row, they are traced onto its
+  // lines by size, once for that set of strips (so an Undo is respected). It is
+  // not an undo step of its own after an import, which already made one.
+  const tracedFor = useRef('');
+  useEffect(() => {
+    if (installerSetup || !strips.length || !layers.some(layer => layer.pathData)) return;
+    if (!strips.every(isCardPlaceholderStrip)) return;
+    const key = `${state.projectId || ''}:${strips.map(strip => `${strip.id}/${strip.pixelCount}`).join(',')}:${layers.map(layer => layer.layerId).join(',')}`;
+    if (tracedFor.current === key) return;
+    tracedFor.current = key;
+    const result = state.traceStripsOntoArtwork?.();
+    if (result?.ok) chooseLayersMode('wiring');
   }); // eslint-disable-line react-hooks/exhaustive-deps
   // Colour on the artwork follows the panel that is showing: layer colours in
   // Arrange, alternating GPIO tones in Wiring. Nothing else shows tints.
