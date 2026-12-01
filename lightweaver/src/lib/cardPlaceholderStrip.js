@@ -85,7 +85,9 @@ export function allPathEntries(layers) {
 // the owner to drag. A kept pair is marked `check` when another strip has the
 // same LED count, because size alone cannot say which line is which.
 // Lines already carrying a strip are not offered. Nothing here touches wiring.
-export function traceStripsToLines(strips, lines, { tolerance = 0.25 } = {}) {
+export function traceStripsToLines(strips, lines, { tolerance = 0.25, wireGroups = null } = {}) {
+  const byWire = wireGroups ? traceByWire(strips, lines, wireGroups, tolerance) : null;
+  if (byWire) return byWire;
   const waiting = (strips || []).filter(isCardPlaceholderStrip).filter(strip => strip.pixelCount > 0);
   // A line is taken when a placed strip names it, runs along the same path, or
   // was made from the whole layer the line belongs to.
@@ -108,4 +110,89 @@ export function traceStripsToLines(strips, lines, { tolerance = 0.25 } = {}) {
     .map(pair => ({ stripId: pair.strip.id, path: pair.path, check: counts.get(pair.strip.pixelCount) > 1 }));
   const traced = new Set(pairs.map(pair => pair.stripId));
   return { pairs, left: waiting.filter(strip => !traced.has(strip.id)).map(strip => strip.id) };
+}
+
+// Strips in the order the card's wiring runs them, one group per GPIO:
+// [{ pin, stripIds }]. Built from the wiring model (outputs -> runs -> strips).
+export function wireGroupsFromWiring(wiring) {
+  const runs = new Map((wiring?.runs || []).map(run => [run.id, run]));
+  const groups = [];
+  for (const output of wiring?.outputs || []) {
+    const stripIds = [];
+    for (const runId of output.runIds || []) {
+      const stripId = runs.get(runId)?.source?.stripId;
+      if (stripId && !stripIds.includes(stripId)) stripIds.push(stripId);
+    }
+    if (stripIds.length) groups.push({ pin: output.pin, stripIds });
+  }
+  return groups;
+}
+
+const WIRE_TRACE_MAX_GROUPS = 8;
+
+function permutations(items) {
+  if (items.length <= 1) return [items];
+  const out = [];
+  items.forEach((item, index) => {
+    for (const rest of permutations([...items.slice(0, index), ...items.slice(index + 1)])) out.push([item, ...rest]);
+  });
+  return out;
+}
+
+// The trace that uses the wiring. Artwork is drawn the way it is wired: the
+// strips on one GPIO are the lines of one artwork layer, in the same order. So
+// each GPIO group is given a layer with the same number of lines, strips and
+// lines are paired in order, and the choice of layer per GPIO is the one where
+// LED spacing agrees best across the whole piece. That tells apart strips with
+// the same LED count, which size alone cannot.
+// Returns null when it does not apply (a strip already placed, the numbers of
+// lines do not line up, a pair's spacing is out of tolerance, or too many
+// groups to try), and the caller falls back to pairing by size.
+function traceByWire(strips, lines, wireGroups, tolerance) {
+  const all = strips || [];
+  if (!all.length || !all.every(isCardPlaceholderStrip)) return null;
+  const byId = new Map(all.map(strip => [strip.id, strip]));
+  const groups = wireGroups.map(group => group.stripIds.map(id => byId.get(id)).filter(Boolean)).filter(group => group.length);
+  if (groups.reduce((sum, group) => sum + group.length, 0) !== all.length) return null;
+  if (groups.some(group => group.some(strip => !(strip.pixelCount > 0)))) return null;
+  const layers = [];
+  for (const line of lines || []) {
+    if (!(line.svgLength > 0)) continue;
+    let layer = layers.find(item => item.layerId === line.layerId);
+    if (!layer) { layer = { layerId: line.layerId, lines: [] }; layers.push(layer); }
+    layer.lines.push(line);
+  }
+  if (groups.length > layers.length || layers.length > WIRE_TRACE_MAX_GROUPS) return null;
+  if (groups.some(group => !layers.some(layer => layer.lines.length === group.length))) return null;
+
+  // Each candidate gives every group its own layer with the same number of lines.
+  const seen = new Set();
+  let best = null;
+  let second = Infinity;
+  for (const order of permutations(layers.map((_, index) => index))) {
+    const chosen = order.slice(0, groups.length);
+    const label = chosen.join(',');
+    if (seen.has(label)) continue;
+    seen.add(label);
+    if (chosen.some((layerIndex, groupIndex) => layers[layerIndex].lines.length !== groups[groupIndex].length)) continue;
+    const spacings = [];
+    chosen.forEach((layerIndex, groupIndex) => {
+      groups[groupIndex].forEach((strip, index) => spacings.push(layers[layerIndex].lines[index].svgLength / strip.pixelCount));
+    });
+    const sorted = [...spacings].sort((a, b) => a - b);
+    const middle = sorted.length % 2 ? sorted[(sorted.length - 1) / 2] : (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2;
+    if (!spacings.every(spacing => Math.abs(spacing - middle) <= middle * tolerance)) continue;
+    const cost = spacings.reduce((sum, spacing) => sum + Math.abs(Math.log(spacing / middle)), 0);
+    if (!best || cost < best.cost) { if (best) second = Math.min(second, best.cost); best = { chosen, cost }; }
+    else second = Math.min(second, cost);
+  }
+  if (!best) return null;
+  // Two layouts that fit almost equally well cannot be told apart from here.
+  // (a total spacing difference under about three percent).
+  const unsure = second - best.cost < 0.03;
+  const pairs = [];
+  best.chosen.forEach((layerIndex, groupIndex) => {
+    groups[groupIndex].forEach((strip, index) => pairs.push({ stripId: strip.id, path: layers[layerIndex].lines[index], check: unsure }));
+  });
+  return { pairs, left: [], byWire: true };
 }
