@@ -44,6 +44,8 @@ export function useLiveFrameStream({ running, getFrame, host, cardId, projectId,
   useEffect(() => {
     if (!running) return undefined;
     let cancelled = false;
+    // A new run never inherits the last run's ending.
+    setStatus({ state: 'starting' });
     const started = Date.now();
     const frameNow = () => latest.current((Date.now() - started) / 1000);
     const session = createPatternLabPreviewSession({

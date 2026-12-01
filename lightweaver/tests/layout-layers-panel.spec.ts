@@ -138,10 +138,10 @@ test('Wiring marks the picked strip with white chips and a red pixel at each end
   expect(count).toBeGreaterThan(2);
   await expect(chips.nth(Math.floor(count / 2))).toHaveAttribute('data-marker', 'white');
 
-  // No card is connected: the toggle is there, unticked and disabled, and says why.
+  // No card is connected: the Live key is there, not pressed and disabled, and says why.
   const live = page.getByTestId('wire-live');
   await expect(live).toBeVisible();
-  await expect(live).not.toBeChecked();
+  await expect(live).toHaveAttribute('aria-pressed', 'false');
   await expect(live).toBeDisabled();
 });
 
@@ -454,23 +454,46 @@ test('Alt with the arrow keys moves a focused Wiring row one step along the wire
   await expect(rows.nth(1)).toBeFocused();
 });
 
-test('Arrange has an On the lights switch that waits for a card', async ({ page }) => {
+test('Arrange has a Live key in the toolbar that waits for a card', async ({ page }) => {
   await openArrange(page);
   const live = page.getByTestId('arrange-live');
   await expect(live).toBeVisible();
-  await expect(live).not.toBeChecked();
+  await expect(live).toHaveAttribute('aria-pressed', 'false');
   await expect(live).toBeDisabled();
-  await expect(page.locator('label.lyr-foot-live-arrange')).toHaveAttribute('title', 'Connect the card to see this on the strips.');
+  await expect(live).toHaveAttribute('title', 'Connect the card to see this on the strips.');
+});
+
+test('the Arrange footer is a total and three icon buttons, and Live sits in the toolbar beside LEDs', async ({ page }) => {
+  await arrangeFourLayers(page);
+  const foot = page.locator('[data-testid="layers-panel"] .lyr-foot');
+  await expect(foot.getByTestId('layer-total-leds')).toHaveText(/^\d+$/);
+  await expect(foot.getByTestId('layer-totals')).toContainText('LEDs');
+  await expect(foot.locator('input')).toHaveCount(0);
+  await expect(foot.getByRole('button')).toHaveCount(3);
+  await expect(foot.getByTestId('layer-new')).toBeVisible();
+  await expect(foot.getByTestId('layer-mirror')).toBeVisible();
+  await expect(foot.getByTestId('layer-delete')).toBeVisible();
+  expect((await foot.boundingBox())!.height).toBeLessThanOrEqual(27);
+  // The removed footer buttons stay reachable from menus.
+  await page.locator('.lyr-scroll [data-testid^="layer-row-"]').first().click({ button: 'right' });
+  await expect(page.getByTestId('layer-menu-duplicate')).toBeVisible();
+  await expect(page.getByTestId('layer-menu-new-layer')).toBeVisible();
+  await expect(page.getByTestId('layer-menu-new-sublayer')).toBeVisible();
+  await page.keyboard.press('Escape');
+  // Live shares a toolbar element with the LEDs button.
+  const toolbar = page.locator('.toolbar').filter({ has: page.getByRole('button', { name: 'LEDs' }) }).first();
+  await expect(toolbar.getByTestId('arrange-live')).toBeVisible();
 });
 
 // Symmetry lives in Arrange now: a button beside Mirror opens the same control
 // the older inspector carried, in a side box like Placed look options.
-test('the Symmetry button opens Symmetry options, choosing 2 sides puts side bands on the artwork, and Done closes it', async ({ page }) => {
+test('Symmetry opens from the arrangement menu, choosing 2 sides puts side bands on the artwork, and Done closes it', async ({ page }) => {
   await arrangeFourLayers(page);
   await expect(page.locator('[data-testid^="side-band-"]')).toHaveCount(0);
 
-  const opener = page.getByTestId('arrange-symmetry-button');
+  const opener = page.getByTestId('grouping-menu');
   await opener.click();
+  await page.getByTestId('arrange-symmetry').click();
   const dialog = page.getByTestId('symmetry-options-dialog');
   await expect(dialog).toBeVisible();
   await expect(dialog).toHaveAttribute('data-placement', 'side');

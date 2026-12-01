@@ -623,15 +623,6 @@
 .lyr-wire-out { gap: 4px; }
 .lyr-wire-out .lyr-name { padding-left: 0; }
 
-/* "On the lights" in the Wiring footer: one small checkbox, left of the scissors. */
-.lyr-foot-live { display: inline-flex; flex: none; align-items: center; gap: 4px; margin-right: 2px; color: var(--text-lo); font-size: 11.5px; white-space: nowrap; cursor: pointer; }
-.lyr-foot-live input { margin: 0; accent-color: var(--accent-hi); }
-.lyr-foot-live input:disabled { cursor: not-allowed; }
-.lyr-foot-live:has(input:disabled) { opacity: 0.6; cursor: not-allowed; }
-.lyr-foot-live:has(input:focus-visible) { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
-/* In Arrange the footer is crowded: under this width the label hides and the checkbox keeps its title. */
-@container (max-width: 330px) { .lyr-foot-live-arrange .lyr-foot-live-text { display: none; } }
-
 /* The older-project pin check: one row tall, above the wire list. */
 .lyr-wire-notice { cursor: default; justify-content: space-between; gap: 8px; padding: 0 6px 0 8px; background: var(--bg-elev); color: var(--text-hi); }
 .lyr-wire-notice .lyr-name { flex: 1 1 auto; padding-left: 0; }
@@ -675,3 +666,23 @@
 /* The first-light flow in the older inspector: one hint, Cancel, and any error. */
 .la-first-light-flow { display: grid; gap: 6px; justify-items: start; padding: 8px 10px; }
 .la-first-light-flow .hint { margin: 0; }
+
+/* Arrange footer: the LED total as text on the left, three small icons on the right, one row. */
+.lyr-foot.lyr-foot-arrange { height: 26px; min-height: 26px; }
+.lyr-foot-arrange .lyr-icon { width: 22px; height: 22px; }
+.lyr-foot-arrange .lyr-foot-count { gap: 4px; }
+.lyr-foot-arrange .lyr-foot-count [data-testid="layer-total-leds"] { color: var(--text-hi); font-variant-numeric: tabular-nums; }
+.lyr-foot-unit { color: var(--text-lo); }
+@media (pointer: coarse), (max-width: 600px) {
+  .lyr-foot.lyr-foot-arrange { height: auto; min-height: 36px; }
+  .lyr-foot-arrange .lyr-icon { width: 32px; height: 32px; }
+}
+
+/* The Live switch: a toolbar key beside Light and LEDs, filled in by whichever panel is showing. */
+.la-live-slot { display: inline-flex; align-items: center; }
+.la-live-slot:empty { display: none; }
+.la-live-btn { position: relative; }
+.la-live-btn svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.700; stroke-linecap: round; stroke-linejoin: round; }
+.la-live-dot { width: 6px; height: 6px; margin-left: 4px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 6px color-mix(in oklab, var(--ok) 60%, transparent); }
+.la-live-btn.is-problem { color: var(--warn); }
+.la-live-btn.is-problem .la-live-dot { background: currentColor; box-shadow: none; }

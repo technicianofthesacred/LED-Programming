@@ -170,6 +170,8 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
   const wiringActionsRef = useRef(null);
   // The frame the canvas is drawing, kept for the Arrange "On the lights" stream.
   const liveFrameRef = useRef(null);
+  // Where the Layers panel puts its Live switch: in the toolbar, after the LEDs button.
+  const [liveSlot, setLiveSlot] = useState(null);
   // The side column reads two ways: the new panel (Wiring or Arrange) and
   // Advanced (the older inspector). Owners open on the new panel every time;
   // Advanced is a visit that is not remembered. The older browser specs still
@@ -882,6 +884,7 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
                     aria-pressed={showLeds} title="Toggle LED dots">
               {TbIcon.grid}LEDs
             </button>
+            <span className="la-live-slot" data-live-slot ref={setLiveSlot}/>
           </div>
           {saveInToolbar && <WireHoverDescription className="la-toolbar-end la-install-actions">
             {legacyDefault && <button type="button" className="btn la-icon-btn" data-testid="layout-tab-details" aria-pressed={detailsPressed}
@@ -938,7 +941,7 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
         </WireHoverDescription>
         {phone && sideSwitch}
         <div className="la-mode-content is-draw" id="layout-inspector-content">
-          {showLayers && !specsOpen && <LayersPanel state={state} actionsRef={wiringActionsRef} liveFrameRef={liveFrameRef}
+          {showLayers && !specsOpen && <LayersPanel state={state} actionsRef={wiringActionsRef} liveFrameRef={liveFrameRef} liveSlot={liveSlot} livePhone={phone}
                                                  onPatternDrop={setPatternDrop} onPatternLanded={setPatternLanded}
                                                  mode={layersMode} wiringLocked={wiringLocked}
                                                  onLockWiring={() => changeLayersMode('arrange', true)}
