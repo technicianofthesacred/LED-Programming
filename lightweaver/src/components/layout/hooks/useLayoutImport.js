@@ -5,6 +5,7 @@ import {
 } from '../../../lib/layoutGeometry.js';
 import { normalizePatchBoard } from '../../../lib/patchBoard.js';
 import { prepareSvgDocumentForImport } from '../../../lib/svgImportGeometry.js';
+import { isCardPlaceholderStrip } from '../../../lib/cardPlaceholderStrip.js';
 
 // SVG artwork import from the file picker or canvas drop.
 // `ctx` is the shared layout bundle; view-state resets flow in via `deps`.
@@ -72,7 +73,14 @@ export function useLayoutImport(ctx, deps) {
       setError('No layers found. In Illustrator use File → Export As → SVG (not Save As).');
       return;
     }
-    if ((svgText || layers.length || (!starterLayoutActive && strips.length)) && !window.confirm(
+    // Strips that came from the card and have no place yet are the card's own
+    // wiring: artwork is loaded under them, and they are then traced onto it.
+    const keepCardStrips = strips.length > 0 && strips.every(isCardPlaceholderStrip);
+    if (keepCardStrips) {
+      if ((svgText || layers.length) && !window.confirm(
+        'Replace the current artwork? The strips from your card and their wiring are kept. Choose Cancel to keep this artwork.',
+      )) return;
+    } else if ((svgText || layers.length || (!starterLayoutActive && strips.length)) && !window.confirm(
       'Replace the current artwork and LED strips? This clears the existing layout and its strip connections. Review affected looks before installing again. Choose Cancel to keep this layout.',
     )) return;
     colorIdxRef.current = 0;
@@ -83,12 +91,14 @@ export function useLayoutImport(ctx, deps) {
     setPxPerMm(newPxPerMm);
     setSvgText(text);
     setLayers(newLayers);
-    setStrips([]);
-    setPatchBoard(normalizePatchBoard(null, []));
+    if (!keepCardStrips) {
+      setStrips([]);
+      setPatchBoard(normalizePatchBoard(null, []));
+      setSectionFamilies([]);
+    }
     setEditCounts({});
     setHidden({});
     setLayerGroups([]);
-    setSectionFamilies([]);
     setLayerOrder(newLayerOrder);
     clearLayoutSelection();
     setDrawMode(false);

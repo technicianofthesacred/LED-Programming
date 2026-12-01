@@ -627,6 +627,12 @@
 .lyr-wire-notice { cursor: default; justify-content: space-between; gap: 8px; padding: 0 6px 0 8px; background: var(--bg-elev); color: var(--text-hi); }
 .lyr-wire-notice .lyr-name { flex: 1 1 auto; padding-left: 0; }
 .lyr-wire-notice .btn { flex: none; min-height: 19px; padding: 0 8px; font-size: 11.5px; }
+/* The neutral kind: a plain line, not a warning. It may wrap to two lines. */
+.lyr-wire-notice.is-quiet { height: auto; min-height: 22px; padding-top: 3px; padding-bottom: 3px; color: var(--text-mid); font-size: 12px; }
+.lyr-wire-notice.is-quiet .lyr-name { white-space: normal; line-height: 1.35; }
+
+/* A strip a card rebuilt that is not on the artwork yet: a small dashed ring before its name. */
+.lyr-unplaced-dot { flex: none; box-sizing: border-box; width: 8px; height: 8px; margin-right: 5px; border: 1px dashed var(--text-lo); border-radius: 50%; background: transparent; }
 
 /* The "More" fold at the bottom of Strip options. */
 .lopt-more { margin-top: 6px; border-top: 1px solid var(--border-hair); padding-top: 4px; }
@@ -701,6 +707,8 @@
 .sel-name { width: 100%; box-sizing: border-box; height: 24px; border-color: var(--border); }
 .sel-name:focus { border-color: var(--accent-hi); }
 .sel-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.sel-place { width: 100%; box-sizing: border-box; height: 24px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-elev); color: var(--text-mid); font-size: 12px; }
+.sel-place:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
 .sel-actions .btn, .sel-make .btn { min-height: 26px; padding: 2px 9px; font-size: 12px; }
 .sel-make { display: flex; align-items: center; gap: 8px; }
 .sel-leds { display: inline-flex; align-items: center; gap: 6px; color: var(--text-mid); font-size: 12px; }
@@ -708,3 +716,5 @@
 .sel-led-field:focus { border-color: var(--accent-hi); }
 .sel-row:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: -2px; }
 .sel-len { white-space: nowrap; flex: none; width: auto; }
+
+.lyr-unplaced-dot.is-check { border-style: solid; border-color: var(--warn); }

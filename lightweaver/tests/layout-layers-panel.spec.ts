@@ -619,3 +619,130 @@ test('a right-click on a strip in the artwork opens the row menu with Group and 
   await expect(page.getByTestId('layer-menu-new-layer')).toHaveText('Group');
   await expect(page.getByTestId('layer-menu-release')).toHaveText('Ungroup');
 });
+
+// A project rebuilt from a card has straight placeholder strips and no link to the
+// artwork. The seed here imports artwork, waits for the autosave, then rewrites the
+// first two strips to the placeholder form (both the autosave and its backup copy,
+// since boot prefers the primary and falls back to the backup) and reloads.
+async function seedUnplacedStrips(page: any, which: number[] | 'all' = [0, 1]) {
+  await arrangeFourLayers(page);
+  await expect.poll(() => page.evaluate(() => {
+    try { return JSON.parse(localStorage.getItem('lw_autosave_v3') || 'null')?.layout?.strips?.length || 0; } catch { return 0; }
+  })).toBeGreaterThan(1);
+  // Let the debounced autosave settle so nothing rewrites the copies after the edit.
+  await page.waitForTimeout(900);
+  const ids: string[] = await page.evaluate((which: number[] | 'all') => {
+    let picked: string[] = [];
+    for (const key of ['lw_autosave_v3', 'lw_autosave_v3_backup']) {
+      const raw = localStorage.getItem(key);
+      if (!raw) continue;
+      const project = JSON.parse(raw);
+      const strips = project.layout.strips;
+      picked = (which === 'all' ? strips.map((_: unknown, index: number) => index) : which).map((index: number) => {
+        const strip = strips[index];
+        const y = 100 + index * 70;
+        strip.pathData = `M 80 ${y} L 400 ${y}`;
+        strip.svgLength = 320;
+        strip.closed = false;
+        strip.x = 0;
+        strip.y = 0;
+        strip.pixels = Array.from({ length: strip.pixelCount }, (_, i) => ({
+          x: strip.pixelCount === 1 ? 80 : 80 + (320 * i) / (strip.pixelCount - 1), y, index: i,
+        }));
+        delete strip.sourceLayerId;
+        delete strip.sourcePathId;
+        delete strip.calibratedFromArtwork;
+        delete strip.svgLayerWired;
+        return strip.id as string;
+      });
+      localStorage.setItem(key, JSON.stringify(project));
+    }
+    return picked;
+  }, which);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.getByTestId('mode-wiring').click();
+  await expect(page.getByTestId('wiring-panel')).toBeVisible();
+  return ids;
+}
+
+test('Wiring marks strips that are not on the artwork yet and says how many', async ({ page }) => {
+  const [first, second] = await seedUnplacedStrips(page);
+  await expect(page.getByTestId('wire-unplaced-note')).toContainText('2 strips are not on the artwork yet. Drag a line onto a strip, or a strip onto a line.');
+  await expect(page.getByTestId(`wire-unplaced-${first}`)).toBeVisible();
+  await expect(page.getByTestId(`wire-unplaced-${second}`)).toBeVisible();
+  await expect(page.getByTestId(`wire-strip-${first}`)).toHaveClass(/is-unplaced/);
+});
+
+test('choosing a strip for one selected line puts that strip on the line and keeps its wiring', async ({ page }) => {
+  const [first] = await seedUnplacedStrips(page);
+  const row = page.getByTestId(`wire-strip-${first}`);
+  const pinBefore = await row.getAttribute('data-wire-pin');
+  const pixelsBefore = await page.getByTestId(`wire-pixels-${first}`).inputValue();
+  const linePath = await page.locator('[data-vector-path-id]').nth(0).getAttribute('d');
+
+  await pickLine(page, 0);
+  const place = page.getByTestId('selection-place-strip');
+  await expect(place).toBeVisible();
+  await place.selectOption(first);
+
+  await expect(page.getByTestId(`wire-unplaced-${first}`)).toHaveCount(0);
+  await expect(page.getByTestId('wire-unplaced-note')).toContainText('1 strip is not on the artwork yet. Drag a line onto a strip, or a strip onto a line.');
+  await expect(page.locator(`[data-strip-hit="${first}"]`)).toHaveAttribute('d', linePath!);
+  await expect(page.getByTestId(`wire-strip-${first}`)).toHaveAttribute('data-wire-pin', pinBefore!);
+  await expect(page.getByTestId(`wire-pixels-${first}`)).toHaveValue(pixelsBefore);
+});
+
+test('one Undo takes a placed strip back off the artwork', async ({ page }) => {
+  const [first] = await seedUnplacedStrips(page);
+  await pickLine(page, 0);
+  await page.getByTestId('selection-place-strip').selectOption(first);
+  await expect(page.getByTestId(`wire-unplaced-${first}`)).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByTestId(`wire-unplaced-${first}`)).toBeVisible();
+  await expect(page.locator(`[data-strip-hit="${first}"]`)).toHaveAttribute('d', /^M 80 100 L 400 100$/);
+});
+
+test('dragging a Wiring row onto a line on the canvas places that strip on it', async ({ page }) => {
+  const [first] = await seedUnplacedStrips(page);
+  // The Trunk, a single line well away from both placeholder strips.
+  const target = page.locator('[data-vector-path-id]').nth(4);
+  const linePath = await target.getAttribute('d');
+  // Aim a few pixels off the middle of the line: the nearest line takes the drop.
+  const aim = await target.evaluate((element: SVGGeometryElement) => {
+    const point = element.getPointAtLength(element.getTotalLength() / 2);
+    const m = element.getScreenCTM()!;
+    return { x: point.x * m.a + point.y * m.c + m.e + 6, y: point.x * m.b + point.y * m.d + m.f + 6 };
+  });
+
+  const row = await page.getByTestId(`wire-strip-${first}`).boundingBox();
+  const start = { x: row!.x + 70, y: row!.y + row!.height / 2 };
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(start.x + 12, start.y, { steps: 3 });
+  await page.mouse.move(aim.x, aim.y, { steps: 12 });
+  await page.mouse.up();
+
+  await expect(page.getByTestId(`wire-unplaced-${first}`)).toHaveCount(0);
+  await expect(page.locator(`[data-strip-hit="${first}"]`)).toHaveAttribute('d', linePath!);
+});
+
+test('Trace artwork puts the unplaced strips on free lines by size, and one Undo takes it back', async ({ page }) => {
+  const [first, second] = await seedUnplacedStrips(page);
+  await page.getByTestId('wire-trace').click();
+  await expect(page.getByTestId('wire-unplaced-note')).toHaveCount(0);
+  for (const id of [first, second]) await expect(page.locator(`[data-strip-hit="${id}"]`)).not.toHaveAttribute('d', /^M 80 \d+ L 400 \d+$/);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByTestId('wire-unplaced-note')).toContainText('2 strips are not on the artwork yet');
+});
+
+test('a project whose strips all came from the card is traced onto its artwork when Layout opens, keeping every LED count', async ({ page }) => {
+  const counts = async () => page.evaluate(() => JSON.parse(localStorage.getItem('lw_autosave_v3') || '{}').layout.strips.map((strip: any) => [strip.id, strip.pixelCount]));
+  await seedUnplacedStrips(page, 'all');
+  const before = await counts();
+  // Nothing is left lying in rows, with no click.
+  await expect(page.locator('[data-strip-hit]').first()).toBeAttached();
+  await expect.poll(() => page.locator('[data-strip-hit]').evaluateAll(els => els.filter(el => /^M 80 \d+ L 400 \d+$/.test(el.getAttribute('d') || '')).length)).toBe(0);
+  await page.waitForTimeout(900);
+  expect(await counts()).toEqual(before);
+});

@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import { schematicStripColor } from '../shared/gpioColors.js';
 import { usePointerDrag } from './usePointerDrag.js';
 import { wiringTints } from './layerTints.js';
+import { hasArtworkPaths, pathEntryForId, unplacedStripIds } from '../../../lib/cardPlaceholderStrip.js';
+import { nearestArtworkLine } from './nearestLine.js';
 import { DensitySelect } from './LayerOptions.jsx';
 import { useProject } from '../../../state/ProjectContext.jsx';
 import { useCardStatus } from '../../../hooks/useCardStatus.js';
@@ -207,7 +209,8 @@ function PinOptions({ pin, strips, actionsRef, locked, onClose, onApplied }) {
 
 export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSplit, onCombine, onOpenOptions, liveSlot = null, livePhone = false }) {
   const {
-    strips, gpioColors, hidden, setHidden, selStripId, selectedStripIds, selectStrip, toggleStripSel, renameStrip,
+    strips, layers, gpioColors, hidden, setHidden, selStripId, selectedStripIds, selectStrip, toggleStripSel, renameStrip,
+    placeStripOnPath,
   } = state;
   const panelRef = useRef(null);
   const [renaming, setRenaming] = useState(null); // strip id
@@ -265,6 +268,9 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
   for (const group of groups) for (const strip of group.strips) pinOf.set(strip.id, group.output.pin);
   const unplaced = (strips || []).filter(strip => !pinOf.has(strip.id));
   const selectedIds = new Set([...(selectedStripIds || []), selStripId].filter(Boolean));
+  // Strips a card rebuilt as straight placeholders, not yet on the artwork.
+  const notOnArtwork = new Set(unplacedStripIds(strips));
+  const showUnplacedNote = notOnArtwork.size > 0 && hasArtworkPaths(layers);
   const pinCount = groups.length;
   const stripCount = (strips || []).length;
 
@@ -279,6 +285,13 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
     disabled: locked || Boolean(renaming),
     resolve: (kind, ids, x, y) => {
       const element = document.elementFromPoint(x, y);
+      // Over an artwork line on the canvas: the strip would be placed on it.
+      // The nearest line counts, so a hairline does not have to be hit exactly.
+      if (!element || !panelRef.current?.contains(element)) {
+        const pathId = nearestArtworkLine(x, y);
+        const entry = pathId ? pathEntryForId(layers, pathId) : null;
+        return entry ? { kind: 'path', entry } : null;
+      }
       if (!element || !panelRef.current?.contains(element)) return null;
       const chip = element.closest('[data-wire-free]');
       if (chip) return { kind: 'pin', pin: Number(chip.dataset.wireFree) };
@@ -294,6 +307,7 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
     },
     allows: (kind, ids, drop) => {
       const id = ids[0];
+      if (drop.kind === 'path') return Boolean(placeStripOnPath) && drop.entry?.svgLength > 0;
       const from = pinOf.get(id);
       if (drop.kind === 'row') {
         if (drop.targetId === id) return false;
@@ -303,6 +317,11 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
     },
     commit: (kind, ids, drop) => {
       const id = ids[0];
+      if (drop.kind === 'path') {
+        const result = placeStripOnPath?.(id, drop.entry);
+        if (result && result.ok === false) showMessage(result.error);
+        return;
+      }
       if (drop.kind === 'row' && drop.pin === pinOf.get(id)) {
         actions.moveStripsInGpioOrder?.([id], drop.targetId, drop.mode);
         refresh();
@@ -325,7 +344,7 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
     return drag.drop.pin === pinOf.get(drag.ids[0]) ? drag.drop.mode : undefined;
   };
   const headMark = pin => {
-    if (!drag?.allowed || !drag.drop || drag.drop.pin !== pin || drag.drop.pin === pinOf.get(drag.ids[0])) return undefined;
+    if (!drag?.allowed || !drag.drop || drag.drop.kind === 'path' || drag.drop.pin !== pin || drag.drop.pin === pinOf.get(drag.ids[0])) return undefined;
     return 'into';
   };
 
@@ -345,13 +364,14 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
     const reverseOff = locked || Boolean(flip.reason);
     const lifted = drag?.ids.includes(strip.id);
     const isRenaming = renaming === strip.id;
+    const offArtwork = notOnArtwork.has(strip.id);
     const pick = event => {
       if (suppressClickRef.current) return;
       if (event.shiftKey || event.metaKey || event.ctrlKey) toggleStripSel(strip.id); else selectStrip(strip.id);
     };
     return (
       <div key={strip.id}
-           className={`lyr-row lyr-wire-row${selected ? ' is-selected' : ''}${isHidden ? ' is-hidden' : ''}${lifted ? ' is-lifted' : ''}${locked ? ' is-locked' : ''}`}
+           className={`lyr-row lyr-wire-row${selected ? ' is-selected' : ''}${isHidden ? ' is-hidden' : ''}${lifted ? ' is-lifted' : ''}${locked ? ' is-locked' : ''}${offArtwork ? ' is-unplaced' : ''}`}
            data-testid={`wire-strip-${strip.id}`} data-wire-row={strip.id} data-wire-pin={pin ?? ''} data-drop={rowMark(strip)}
            tabIndex={-1} style={{ '--depth': 1, '--drop-depth': 1 }}
            title={`${strip.name}. Double-click for options, or its name to rename.`}
@@ -382,6 +402,8 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
           : <span className="lyr-tab" style={{ background: tints.get(strip.id) || schematicStripColor(strip, gpioColors) }} title={`GPIO ${pin}`} aria-hidden="true">{pin}</span>}
         <span className="lyr-indent" aria-hidden="true"/>
         <span className="lyr-wire-n" title="Place along the wire" aria-hidden="true">{order}</span>
+        {offArtwork && <span className="lyr-unplaced-dot" data-testid={`wire-unplaced-${strip.id}`} title="Not on the artwork yet" role="img" aria-label="Not on the artwork yet"/>}
+        {!offArtwork && strip.traceCheck && <span className="lyr-unplaced-dot is-check" data-testid={`wire-check-${strip.id}`} title="Placed by size. Another strip has the same LED count, so check this one is on the right line. Drag it onto another line to move it." role="img" aria-label="Check this strip is on the right line"/>}
         {isRenaming
           ? <NameField value={strip.name} label={`New name for ${strip.name}`}
                        onCommit={name => renameStrip(strip.id, name)} onDone={() => setRenaming(null)}/>
@@ -441,6 +463,19 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
             <span className="lyr-name">Check that these pins match your card.</span>
             <button type="button" className="btn" data-testid="wire-legacy-confirm-ok"
                     onClick={() => { actions.confirmLegacyGpio?.(); refresh(); }}>Looks right</button>
+          </div>
+        )}
+        {showUnplacedNote && (
+          <div className="lyr-row lyr-wire-notice is-quiet" role="note" data-testid="wire-unplaced-note">
+            <span className="lyr-name">
+              {notOnArtwork.size === 1 ? '1 strip is' : `${notOnArtwork.size} strips are`} not on the artwork yet. Drag a line onto a strip, or a strip onto a line.
+            </span>
+            <button type="button" className="btn" data-testid="wire-trace" title="Put each strip on an artwork line by size: the most LEDs on the longest line. Wiring does not change."
+                    onClick={() => {
+                      const result = state.traceStripsOntoArtwork?.();
+                      if (!result?.ok) showMessage('No line fits these strips by size. Drag each strip onto its line.');
+                      else if (result.left) showMessage(`${result.placed} placed. ${result.left} did not fit a line by size: drag ${result.left === 1 ? 'it' : 'them'} on.`);
+                    }}>Trace artwork</button>
           </div>
         )}
         {groups.map(pinGroup)}
