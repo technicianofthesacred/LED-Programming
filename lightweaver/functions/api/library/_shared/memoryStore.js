@@ -1,6 +1,8 @@
 import { createLibraryBackup } from './backup.js';
 import {
   DEFAULT_MAX_BACKUP_BYTES,
+  boundCardIdOf,
+  boundCardRevisionOf,
   validateBaseRevision,
   validateMasterBackup,
   validatePortableProject,
@@ -45,6 +47,7 @@ function editor(actor) {
 }
 
 function publicMetadata(record, { redactAudit = false } = {}) {
+  const head = record.revisions?.find(item => item.revision === record.revision)?.document;
   const metadata = {
     id: record.id,
     embeddedProjectId: record.embeddedProjectId,
@@ -55,6 +58,8 @@ function publicMetadata(record, { redactAudit = false } = {}) {
     bytes: record.bytes,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
+    boundCardId: boundCardIdOf(head),
+    boundCardRevision: boundCardRevisionOf(head),
   };
   if (!redactAudit) {
     metadata.createdBy = record.createdBy;
@@ -282,6 +287,7 @@ export function createMemoryLibraryStore(seed = {}) {
     const document = clone(head.document);
     document.id = `lwproj-${crypto.randomUUID()}`;
     document.name = cleanTitle;
+    delete document.cardBinding; // a copy is not on the card yet
     const remoteId = crypto.randomUUID();
     const createdAt = timestamp();
     const revision = await makeRevision(1, document, actor, { createdAt });

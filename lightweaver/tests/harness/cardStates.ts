@@ -79,6 +79,14 @@ export type CardStateSpec = {
    */
   runtimePhase?: 'ready' | 'starting' | 'factory';
   commandReady?: boolean;
+
+  /** Firmware 1.2.6+: nothing on the card needs touching (capabilities.ownerNoTouch). */
+  ownerNoTouch?: boolean;
+  /**
+   * The card's project store already holds an offline layout backup (strips and
+   * wiring, no artwork) for the project it plays, saved by the named owner.
+   */
+  storedLayoutBackup?: { projectName: string; ownerName: string };
 };
 
 function base(overrides: Partial<CardStateSpec> & Pick<CardStateSpec, 'id' | 'describe'>): CardStateSpec {
@@ -205,3 +213,17 @@ export const REAL_CARD_STATE: CardStateSpec = {
 };
 
 CARD_STATES.push(REAL_CARD_STATE);
+
+/**
+ * A no-touch card whose project store holds an offline layout backup of
+ * "Gallery Lotus", written while Adrian was signed in. Not in CARD_STATES: the
+ * matrix specs walk that list and this state exists for the backup lane only.
+ */
+export const LAYOUT_BACKUP_CARD_STATE: CardStateSpec = base({
+  id: 'layout-backup-stored',
+  describe: 'holding an offline layout backup of Gallery Lotus saved by Adrian',
+  projectId: 'lwproj-gallery-lotus',
+  projectName: 'Gallery Lotus',
+  ownerNoTouch: true,
+  storedLayoutBackup: { projectName: 'Gallery Lotus', ownerName: 'Adrian' },
+});

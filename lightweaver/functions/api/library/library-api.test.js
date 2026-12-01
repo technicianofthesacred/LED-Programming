@@ -1922,3 +1922,48 @@ test('router preserves safe errors from any store implementation without leaking
   assert.equal(result.payload.error.code, 'revision_conflict');
   assert.doesNotMatch(JSON.stringify(result.payload), /secret project content/i);
 });
+
+test('projects expose the card they were last saved to, and a duplicate does not inherit it', async () => {
+  const store = createMemoryLibraryStore();
+  const binding = { cardId: 'lw-b0fe81f61b44', projectRevision: 3, at: 1700000000000 };
+  const unbound = await createRemoteProject(store);
+  assert.equal(unbound.boundCardId, null);
+  const bound = await createRemoteProject(store, {
+    title: 'Bound',
+    project: { ...portableProject({ id: 'lwproj-bound' }), cardBinding: binding },
+  });
+  assert.equal(bound.boundCardId, 'lw-b0fe81f61b44');
+  assert.equal(bound.boundCardRevision, 3);
+  assert.equal(unbound.boundCardRevision, null);
+  const listed = (await call(store, { path: '/projects' })).payload.projects;
+  assert.equal(listed.find(p => p.id === bound.id).boundCardId, 'lw-b0fe81f61b44');
+
+  const badId = await createRemoteProject(store, {
+    title: 'Bad',
+    project: { ...portableProject({ id: 'lwproj-bad' }), cardBinding: { ...binding, cardId: 'nope' } },
+  });
+  assert.equal(badId.boundCardId, null);
+
+  const duplicate = await call(store, {
+    method: 'POST',
+    path: `/projects/${bound.id}/duplicate`,
+    body: {},
+  });
+  assert.equal(duplicate.payload.project.boundCardId, null);
+
+  const moved = await call(store, {
+    method: 'PUT',
+    path: `/projects/${bound.id}`,
+    body: {
+      baseRevision: 1,
+      project: { ...portableProject({ id: 'lwproj-bound' }), cardBinding: { ...binding, cardId: 'lw-aaaaaaaaaaaa' } },
+    },
+  });
+  assert.equal(moved.payload.project.boundCardId, 'lw-aaaaaaaaaaaa');
+  const restored = await call(store, {
+    method: 'POST',
+    path: `/projects/${bound.id}/revisions/1/restore`,
+    body: { baseRevision: 2 },
+  });
+  assert.equal(restored.payload.project.boundCardId, 'lw-b0fe81f61b44');
+});

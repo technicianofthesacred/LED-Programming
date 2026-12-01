@@ -13,6 +13,7 @@ import { WiringPreflight } from '../layout/wire/WiringPreflight.jsx';
 import { evaluateCardInstallGate, readCardAccessLevel, readCardCommissioningVerification } from '../../lib/cardInstallGate.js';
 import { STRIP_DISCOVERY_BLANK_MESSAGE, STRIP_DISCOVERY_LABEL, STRIP_DISCOVERY_ROUTE, needsStripDiscovery } from '../../lib/cardAction.js';
 import { BENCH_PROJECT_ID } from '../../lib/benchConfig.js';
+import { useCardProjectLink } from '../../v3/useCardProjectLink.js';
 import '../../styles/lw-wire.css';
 
 // Guided find-strips / finish-wire / LED check / color-order / install flow.
@@ -44,6 +45,8 @@ export function CardInstallAction({
   // `cta` is the class every headline button in this component uses. Kept as
   // one binding so a future branch cannot forget the rule.
   const cta = yieldPrimary || demote ? 'btn lww-cta' : 'btn primary lww-cta';
+  // Names the project the card plays (lib/cardProjectLink.js), where this used to say "a different project".
+  const { link: projectLink } = useCardProjectLink();
   const {
     wiring, updateWiring, compiledWiring, patchBoard,
     projectId, projectName, standaloneController, strips,
@@ -225,7 +228,7 @@ export function CardInstallAction({
         </>
       ) : differentProjectOnCard && !replaceProjectIntent ? (
         <>
-          {!compact && <p className="lww-flow-message">This card holds a different project. Save the open Studio project to replace it on this exact card.</p>}
+          {!compact && <p className="lww-flow-message" data-testid="card-different-project">{projectLink?.line || 'This card plays a different project'}. Saving the open Studio project replaces it on this exact card.</p>}
           <button type="button" className={cta} data-testid="replace-card-project" onClick={openProjectReplacement}>
             Save to card
           </button>

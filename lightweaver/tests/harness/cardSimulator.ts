@@ -24,6 +24,9 @@ import { CUSTOMER_CONTROL_WIRE_FIELDS } from '../../src/lib/cardCustomerControlC
 import { CARD_HARDWARE_CONTRACT } from '../../src/lib/cardHardwareContract.js';
 import { DEFAULT_CARD_CONTROLS } from '../../src/lib/cardRuntimeContract.js';
 import type { CardStateSpec, PatternEntry } from './cardStates.js';
+import { createDefaultProject } from '../../src/lib/projectModel.js';
+import { canonicalProjectJson, createProjectEnvelope, sha256Canonical } from '../../src/lib/projectRepository.js';
+import { layoutBackupFromProject } from '../../src/lib/cardLayoutBackup.js';
 import { MATRIX_CARD_ID, MATRIX_FIRMWARE_VERSION, MATRIX_BUILD_ID, cardState } from './cardStates.js';
 
 /** Every host Studio might reach a card on. */
@@ -178,6 +181,12 @@ export type CardSimulator = {
     /** Per-zone brightness/speed/colour/breathe/drift, as `/api/control`
      * writes have actually left it — see `zoneControlsFor`. */
     zoneControls: Map<string, ZoneControlValues>;
+    /**
+     * The card's editable project store (/api/projects/*): ONE project, up to
+     * 768 KB, as firmware's LightweaverProjectRepository holds it. `text` is
+     * the canonical envelope JSON the card streams back on read.
+     */
+    projectStore: { projectId: string; head: string; text: string } | null;
   };
   install(page: Page): Promise<void>;
   /** The pattern the card is actually playing right now. */
@@ -460,7 +469,7 @@ function statusBody(state: CardSimulator['state']) {
     projectId: state.projectId,
     projectRevision: state.projectRevision,
     projectFingerprint: state.projectFingerprint,
-    projectHead: state.projectFingerprint || '',
+    projectHead: state.projectStore?.head || state.projectFingerprint || '',
     productionJobId: '',
     productionJobDigest: '',
     capabilities: {
@@ -470,6 +479,7 @@ function statusBody(state: CardSimulator['state']) {
       // fixtures that predate it keep today's shape.
       ...((state as { symmetrySides?: boolean }).symmetrySides ? { symmetrySides: 1 } : {}),
       firmwareUpdate: { version: 1, network: true, softwareGrant: true },
+      ...(state.ownerNoTouch ? { ownerNoTouch: 1 } : {}),
       ...(state.outputTopology && !state.omitOutputTopology && {
         outputTopology: {
           version: 1,
@@ -789,6 +799,7 @@ export function createCardSimulator(
     // time it is asked for, and `/api/control` mutates real entries here so
     // `/api/zones` stops reporting the same fixed numbers forever.
     zoneControls: new Map<string, ZoneControlValues>(),
+    projectStore: null as { projectId: string; head: string; text: string } | null,
     // Wiring the card is holding but has not adopted — the candidate slot.
     stagedPixels: undefined as number | undefined,
     stagedPin: undefined as number | undefined,
@@ -871,6 +882,22 @@ export function createCardSimulator(
     for (const zone of previewPlayback.zones) {
       if (zone.brightness !== undefined) zoneControlsFor(state, zone.id).brightness = zone.brightness;
     }
+  }
+
+  // The project store's limits, as firmware's LightweaverProjectRepository sets them.
+  const PROJECT_MAX_BYTES = 768 * 1024;
+  const PROJECT_QUOTA_BYTES = 3 * 1024 * 1024;
+  let projectQuery = new URLSearchParams();
+  let projectStaging: { projectId: string; totalBytes: number; contentHash: string; chunks: Buffer[]; received: number; expectedHead: string } | null = null;
+  if (spec.storedLayoutBackup) {
+    const backup = createDefaultProject();
+    backup.id = spec.projectId;
+    backup.name = spec.storedLayoutBackup.projectName;
+    const envelope = createProjectEnvelope(
+      layoutBackupFromProject(backup, { owner: { accountId: 'adrian', name: spec.storedLayoutBackup.ownerName }, at: 1 }),
+      { source: { kind: 'card', cardId: state.cardId } },
+    );
+    state.projectStore = { projectId: envelope.projectId, head: envelope.contentHash, text: canonicalProjectJson(envelope) };
   }
   let dropped = 0;
   let offline = false;
@@ -1178,6 +1205,54 @@ export function createCardSimulator(
       return { body: refusal.body, status: refusal.status };
     }
     switch (path) {
+      case '/api/owner/capability':
+        // Firmware 1.2.6+ grants this with no touch; an older card wants a press first.
+        if (!state.ownerNoTouch) return { body: { ok: false, error: 'touch a card control to pair' }, status: 403 };
+        return ok({ ok: true, capability: 'practice-owner-capability', cardId: state.cardId, bootId: state.bootId, expiresInMs: 60000, projectHead: payload.expectedProjectHead || '' });
+      case '/api/projects/list':
+        return ok({
+          ok: true, quotaBytes: PROJECT_QUOTA_BYTES, usedBytes: state.projectStore ? state.projectStore.text.length : 0,
+          projects: state.projectStore ? [{ projectId: state.projectStore.projectId, head: state.projectStore.head, knownGood: state.projectStore.head }] : [],
+        });
+      case '/api/projects/read':
+        if (!state.projectStore || projectQuery.get('id') !== state.projectStore.projectId) return { body: { ok: false, error: 'project not found' }, status: 404 };
+        return ok(JSON.parse(state.projectStore.text));
+      case '/api/projects/preflight': {
+        const total = Number(payload.totalBytes) || 0;
+        if (!total || total > PROJECT_MAX_BYTES) return ok({ ok: false, reason: 'quota-exceeded', message: 'complete project exceeds card capacity' });
+        if (state.projectStore && String(payload.expectedHead || '') !== state.projectStore.head) return ok({ ok: false, reason: 'head-conflict', message: 'stale expected head' });
+        return ok({ ok: true, chunkSize: 2048 });
+      }
+      case '/api/projects/begin': {
+        const total = Number(payload.totalBytes) || 0;
+        if (!total || total > PROJECT_MAX_BYTES) return { body: { ok: false, error: 'complete project exceeds card capacity' }, status: 507 };
+        projectStaging = { projectId: String(payload.projectId), totalBytes: total, contentHash: String(payload.contentHash), chunks: [], received: 0, expectedHead: String(payload.expectedHead || '') };
+        return ok({ ok: true });
+      }
+      case '/api/projects/chunk': {
+        if (!projectStaging) return { body: { ok: false, error: 'no project staging transaction' }, status: 409 };
+        const bytes = Buffer.from(String(payload.data || ''), 'base64');
+        projectStaging.chunks.push(bytes);
+        projectStaging.received += bytes.length;
+        return ok({ ok: true });
+      }
+      case '/api/projects/commit': {
+        const staged = projectStaging;
+        if (!staged || staged.received !== staged.totalBytes) return { body: { ok: false, error: 'project upload incomplete' }, status: 409 };
+        projectStaging = null;
+        const text = Buffer.concat(staged.chunks).toString('utf8');
+        const envelope = JSON.parse(text);
+        if (envelope.contentHash !== staged.contentHash || sha256Canonical(envelope) !== payload.transferHash) {
+          return { body: { ok: false, error: 'project hash mismatch' }, status: 409 };
+        }
+        state.projectStore = { projectId: staged.projectId, head: envelope.contentHash, text };
+        state.stateRevision += 1;
+        return ok({ ok: true, head: envelope.contentHash, capabilityHeadAdvanced: true });
+      }
+      case '/api/projects/delete':
+        if (!state.projectStore || state.projectStore.projectId !== String(payload.projectId)) return { body: { ok: false, error: 'project not found' }, status: 404 };
+        state.projectStore = null;
+        return ok({ ok: true });
       case '/api/status':
         return ok({
           ...statusBody(state),
@@ -1645,6 +1720,7 @@ export function createCardSimulator(
     // swallows it too: the card went away before it could answer.
     if (await waitOutQuiet()) return route.abort('timedout').catch(() => {});
 
+    projectQuery = new URL(request.url()).searchParams;
     const answer = respond(method, path, body);
 
     // The write already landed above — respond() mutated state — but the

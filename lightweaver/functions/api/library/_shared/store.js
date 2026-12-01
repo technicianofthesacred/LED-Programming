@@ -1,5 +1,7 @@
 import { createLibraryBackup } from './backup.js';
 import {
+  boundCardIdOf,
+  boundCardRevisionOf,
   DEFAULT_MAX_BACKUP_BYTES,
   validateBaseRevision,
   validateMasterBackup,
@@ -52,6 +54,8 @@ function publicProject(row, { redactAudit = false } = {}) {
     bytes: row.current_bytes,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    boundCardId: row.bound_card_id || null,
+    boundCardRevision: row.bound_card_id ? (row.bound_card_revision ?? 0) : null,
   };
   if (!redactAudit) {
     project.createdBy = row.created_by;
@@ -321,11 +325,13 @@ export function createD1R2LibraryStore(env, options = {}) {
       db.prepare(`
         INSERT INTO projects (
           id, embedded_project_id, title, archived, current_revision, current_object_key,
-          current_hash, current_bytes, created_at, updated_at, created_by, last_editor
-        ) VALUES (?, ?, ?, 0, 1, ?, ?, ?, ?, ?, ?, ?)
+          current_hash, current_bytes, created_at, updated_at, created_by, last_editor,
+          bound_card_id, bound_card_revision
+        ) VALUES (?, ?, ?, 0, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).bind(
         id, document.id, cleanTitle, objectKey, details.hash, details.bytes,
-        createdAt, createdAt, actorEmail(actor), actorEmail(actor),
+        createdAt, createdAt, actorEmail(actor), actorEmail(actor), boundCardIdOf(document),
+        boundCardRevisionOf(document),
       ),
       db.prepare(`
         INSERT INTO project_revisions (
@@ -410,11 +416,11 @@ export function createD1R2LibraryStore(env, options = {}) {
       db.prepare(`
         UPDATE projects SET
           title = ?, current_revision = ?, current_object_key = ?, current_hash = ?,
-          current_bytes = ?, updated_at = ?, last_editor = ?
+          current_bytes = ?, updated_at = ?, last_editor = ?, bound_card_id = ?, bound_card_revision = ?
         WHERE id = ? AND current_revision = ? AND deleted_at IS NULL ${reviewCondition}
       `).bind(
         cleanTitle, revision, objectKey, details.hash, details.bytes, updatedAt,
-        actorEmail(actor), id, baseRevision, ...reviewValues,
+        actorEmail(actor), boundCardIdOf(document), boundCardRevisionOf(document), id, baseRevision, ...reviewValues,
       ),
       mutationStatement(db, {
         actor,
@@ -456,6 +462,7 @@ export function createD1R2LibraryStore(env, options = {}) {
     const document = structuredClone(source.document);
     document.id = `lwproj-${crypto.randomUUID()}`;
     document.name = cleanTitle;
+    delete document.cardBinding; // a copy is not on the card yet
     return createProject({ title: cleanTitle, project: document, actor, idempotencyKey });
   }
 
@@ -673,11 +680,11 @@ export function createD1R2LibraryStore(env, options = {}) {
       ),
       db.prepare(`
         UPDATE projects SET title = ?, current_revision = ?, current_object_key = ?, current_hash = ?,
-          current_bytes = ?, updated_at = ?, last_editor = ?
+          current_bytes = ?, updated_at = ?, last_editor = ?, bound_card_id = ?, bound_card_revision = ?
         WHERE id = ? AND current_revision = ? AND deleted_at IS NULL ${assignmentCondition}
       `).bind(
         title, nextRevision, objectKey, details.hash, details.bytes, updatedAt,
-        actorEmail(actor), id, baseRevision, ...assignmentValues,
+        actorEmail(actor), boundCardIdOf(document), boundCardRevisionOf(document), id, baseRevision, ...assignmentValues,
       ),
       mutationStatement(db, {
         actor,
@@ -953,12 +960,14 @@ export function createD1R2LibraryStore(env, options = {}) {
       statements.push(db.prepare(`
         INSERT INTO projects (
           id, embedded_project_id, title, archived, current_revision, current_object_key,
-          current_hash, current_bytes, created_at, updated_at, created_by, last_editor
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          current_hash, current_bytes, created_at, updated_at, created_by, last_editor,
+          bound_card_id, bound_card_revision
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).bind(
         id, embeddedProjectId, title, source.archived ? 1 : 0, source.currentRevision,
         head.objectKey, head.details.hash, head.details.bytes, planned[0].createdAt,
-        head.createdAt, actorEmail(actor), actorEmail(actor),
+        head.createdAt, actorEmail(actor), actorEmail(actor), boundCardIdOf(head.document),
+        boundCardRevisionOf(head.document),
       ));
       for (const revision of planned) {
         statements.push(db.prepare(`
@@ -1149,9 +1158,9 @@ export function createD1R2LibraryStore(env, options = {}) {
         INSERT INTO projects (
           id, embedded_project_id, title, archived, current_revision, current_object_key,
           current_hash, current_bytes, created_at, updated_at, created_by, last_editor,
-          draft_of_project_id, draft_owner_account_id
+          draft_of_project_id, draft_owner_account_id, bound_card_id, bound_card_revision
         )
-        SELECT ?, embedded_project_id, title, 0, 1, ?, ?, ?, ?, ?, ?, ?, id, ?
+        SELECT ?, embedded_project_id, title, 0, 1, ?, ?, ?, ?, ?, ?, ?, id, ?, bound_card_id, bound_card_revision
         FROM projects
         WHERE id = ? AND deleted_at IS NULL AND draft_of_project_id IS NULL
           AND NOT EXISTS (
