@@ -221,6 +221,9 @@ struct LookConfig {
   uint8_t zoneCount = 0;
   bool hasZoneLooks = false;
   bool hasNativeRecipe = false;
+  // Zone sets (LightweaverZoneSymmetry.h): 0 plays zones[], k plays
+  // RuntimeConfig.zoneSets[k-1]. Parse clamps an unknown set to 0.
+  uint8_t zoneSet = 0;
   lightweaver::NativeRecipe nativeRecipe;
 };
 
@@ -330,6 +333,22 @@ struct ZoneConfig {
   bool blackout = false;
 };
 
+// One zone of an alternative arrangement (RuntimeConfig.zoneSets). Geometry
+// only: id, ranges and symmetry. Appearance comes from the look that plays it.
+// Mirrors are stored as an index into the SAME set, like ZoneConfig.
+struct ZoneSetZone {
+  String id;
+  PixelRange ranges[LW_MAX_RANGES_PER_ZONE];
+  uint8_t rangeCount = 0;
+  uint8_t mirrorSource = LW_ZONE_NO_MIRROR;
+  uint8_t symmetryFlags = 0;
+};
+
+struct ZoneSetConfig {
+  ZoneSetZone zones[LW_MAX_ZONES];
+  uint8_t zoneCount = 0;
+};
+
 struct RuntimeConfig {
   String mode = "factory-flash";
   RuntimeSource source = SOURCE_DEFAULTS;
@@ -381,6 +400,9 @@ struct RuntimeConfig {
   String activeHostname;
   ZoneConfig zones[LW_MAX_ZONES];
   uint8_t zoneCount = 0;
+  // Zone sets 1..zoneSetCount (looks[].zoneSet = k plays zoneSets[k-1]).
+  ZoneSetConfig zoneSets[LW_MAX_ZONE_SETS];
+  uint8_t zoneSetCount = 0;
   int16_t kaleidoscopeOffsets[LW_MAX_KALEIDOSCOPE_OFFSETS] = {};
   uint16_t kaleidoscopeOrderedPoints[LW_MAX_KALEIDOSCOPE_OFFSETS] = {};
   uint16_t kaleidoscopePointPoolCount = 0;

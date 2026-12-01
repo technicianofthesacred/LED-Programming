@@ -122,8 +122,16 @@ function wingsArrangement(ids: Record<string, string>) {
   };
 }
 
-async function blankCardAndWings(page: Page, capabilities: Record<string, number>) {
-  const { card, profile } = createPracticeCard(cardState('factory-blank'), {
+// A second arrangement: one line through all four strips, nothing mirrored.
+function secondArrangement(ids: Record<string, string>) {
+  return {
+    id: 'g2', name: 'One line', seeded: false, stripLooks: {},
+    layers: [{ id: 'm1', name: 'Line', mirrorOf: null, look: null, children: Object.values(ids).map(stripId => ({ stripId })) }],
+  };
+}
+
+async function blankCardAndWings(page: Page, capabilities: Record<string, number>, options: { twoArrangements?: boolean } = {}) {
+  const { card, profile } = createPracticeCard({ ...cardState('factory-blank'), lookZoneSets: Boolean(capabilities.lookZoneSets), frameReadback: Boolean(capabilities.frameReadback) }, {
     restartAfterSaveMs: RESTART_AFTER_SAVE_MS,
     seed: 11,
   });
@@ -138,7 +146,7 @@ async function blankCardAndWings(page: Page, capabilities: Record<string, number
 
   const ids = await seedPiece(page, WINGS);
   // Right wing on a second GPIO, so Right's line and its source are on different pins.
-  await page.evaluate(({ arrangement, rightIds }) => {
+  await page.evaluate(({ arrangement, second, rightIds }: { arrangement: any; second: any; rightIds: string[] }) => {
     const project = JSON.parse(localStorage.getItem('lw_autosave_v3') || 'null');
     const moved = new Set(project.layout.wiring.runs.filter((run: any) => rightIds.includes(run.source?.stripId)).map((run: any) => run.id));
     const first = project.layout.wiring.outputs[0];
@@ -147,8 +155,14 @@ async function blankCardAndWings(page: Page, capabilities: Record<string, number
       { id: 'out2', name: 'Output 2', pin: 18, runIds: first.runIds.filter((id: string) => moved.has(id)) },
     ];
     project.layout.groupings = arrangement;
+    if (second) {
+      // A playlist that plays Wings on one entry and a single line on the next.
+      project.layout.groupings.groupings.push(second);
+      const entry = (id: string, patternId: string, groupingId: string) => ({ id, type: 'pattern', patternId, label: id, enabled: true, dwellSeconds: 30, createdAt: 0, groupingId });
+      project.devices.standaloneController.playlist = [entry('ocean', 'ocean', 'g1'), entry('fire', 'fire', 'g2')];
+    }
     localStorage.setItem('lw_autosave_v3', JSON.stringify(project));
-  }, { arrangement: wingsArrangement(ids), rightIds: [ids['Right inner'], ids['Right tip']] });
+  }, { arrangement: wingsArrangement(ids), second: options.twoArrangements ? secondArrangement(ids) : null, rightIds: [ids['Right inner'], ids['Right tip']] });
   await page.reload({ waitUntil: 'domcontentloaded' });
   await expect(page.locator('.la-strip-row')).toHaveCount(WINGS.length);
   await expect.poll(async () => (await saved(page))?.layout?.groupings?.groupings?.[0]?.layers?.length).toBe(2);
@@ -237,4 +251,51 @@ test('a card that cannot play the arrangement is refused, and nothing is written
   expect(writes(card), 'the refusal comes before any write').toEqual([]);
   expect(card.state.projectId).toBe('');
   expect((await lifecycle(page))?.installation ?? null).toBeNull();
+});
+
+test('a playlist over two arrangements saves zone sets, and an older card is not sent them', async ({ page }) => {
+  const { card } = await blankCardAndWings(page, { symmetrySides: 1, layerArrangements: 1, lookZoneSets: 1, frameReadback: 1 }, { twoArrangements: true });
+  await saveFromLayout(page);
+  await answerFirstInstallCheck(page, { timeout: SETTLE_MS });
+  await expect(page.getByText('Installed on card', { exact: true })).toBeVisible({ timeout: SETTLE_MS });
+  const posts = configPosts(card);
+  expect(posts, 'one press, one write').toHaveLength(1);
+  const config = posts[0].body as Record<string, any>;
+  expect(Buffer.byteLength(JSON.stringify(config))).toBeLessThan(CARD_STORAGE_BYTES);
+  // Set 0 is the first entry's arrangement (Wings, with its mirror).
+  expect(config.zones.some((zone: any) => zone.mirrorOf)).toBe(true);
+  expect(config.zoneSets, 'the second arrangement is the card\'s zone set 1').toHaveLength(1);
+  const line = config.zoneSets[0].find((zone: any) => zone.label === 'Line');
+  expect(line.r.length, 'a line through four strips on two outputs is at most two runs').toBeLessThanOrEqual(4);
+  expect(config.zoneSets[0].every((zone: any) => !('ranges' in zone) && Array.isArray(zone.r))).toBe(true);
+  const zoneSetOf = (id: string) => config.looks.find((look: any) => look.id === id)?.zoneSet ?? 0;
+  expect([zoneSetOf('ocean'), zoneSetOf('fire')], 'each entry plays on its own arrangement').toEqual([0, 1]);
+  expect((card.state as any).installedZoneSets, 'the practice card validated and kept the sets').toHaveLength(1);
+  expect(card.unhandled).toEqual([]);
+});
+
+test('the same playlist on a card without zone sets is built the old way, with no sets', async ({ page }) => {
+  const { card } = await blankCardAndWings(page, { symmetrySides: 1, layerArrangements: 1, lookZoneSets: 0 }, { twoArrangements: true });
+  await saveFromLayout(page);
+  await answerFirstInstallCheck(page, { timeout: SETTLE_MS });
+  await expect(page.getByText('Installed on card', { exact: true })).toBeVisible({ timeout: SETTLE_MS });
+  const config = configPosts(card)[0].body as Record<string, any>;
+  expect(config.zoneSets).toBeUndefined();
+  expect(config.looks.every((look: any) => look.zoneSet === undefined)).toBe(true);
+});
+
+test('after a save, Check the wall reads the card and says the wall matches', async ({ page }) => {
+  const { card } = await blankCardAndWings(page, { symmetrySides: 1, layerArrangements: 1, frameReadback: 1 });
+  await saveFromLayout(page);
+  await answerFirstInstallCheck(page, { timeout: SETTLE_MS });
+  await expect(page.getByText('Installed on card', { exact: true })).toBeVisible({ timeout: SETTLE_MS });
+  const writes = configPosts(card).length;
+  await page.goto('/#screen=card&section=setup&task=install-project', { waitUntil: 'domcontentloaded' });
+  await expect.poll(() => linkConnected(page), { timeout: SETTLE_MS }).toBe(true);
+  await page.getByTestId('layout-check-wall').click();
+  // The practice card has no pixel model and answers a dark frame, so the
+  // mirrors match pixel for pixel; what this proves is the structure: the
+  // parts the card plays are the parts this project builds.
+  await expect(page.getByTestId('wall-check-result')).toHaveText(/^The wall matches Studio: 3 parts in the right place, 1 mirror copying pixel for pixel\.$/, { timeout: SETTLE_MS });
+  expect(configPosts(card).length, 'the check writes nothing').toBe(writes);
 });

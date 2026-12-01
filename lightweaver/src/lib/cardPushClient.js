@@ -29,7 +29,7 @@ import { classifyCardReadiness } from './cardReadiness.js';
 import { assertCardOutputCapacity } from './cardHardwareContract.js';
 import { stageCardWiringCandidate } from './cardWiringSafety.js';
 import { runtimeConfigUsesKaleidoscope } from './cardKaleidoscope.js';
-import { runtimeConfigUsesArrangementLines, runtimeConfigUsesSymmetry, runtimeConfigUsesWarmFade } from './cardRuntimeContract.js';
+import { runtimeConfigUsesArrangementLines, runtimeConfigUsesSymmetry, runtimeConfigUsesWarmFade, runtimeConfigUsesZoneSets } from './cardRuntimeContract.js';
 import { BENCH_DEFAULT_PORT_PIXELS, BENCH_PROJECT_ID } from './benchConfig.js';
 import { hasColorJourneyRecipeCapability, runtimeConfigUsesColorJourney } from './colorJourneyNative.js';
 import { assignProductionWiringIdentity, productionWiringDigest } from './productionWiringIdentity.js';
@@ -108,6 +108,12 @@ export function assertCardKaleidoscopeSupport(runtimePackage, evidence) {
 // A card whose firmware does not report `capabilities.symmetrySides` would
 // ignore both silently and play each strip separately, so refuse to install.
 export function assertCardSymmetrySupport(runtimePackage, evidence) {
+  // A look that plays on its own set of zones needs firmware that holds sets;
+  // older firmware would ignore `zoneSets` and play every look on the live zones.
+  if (runtimeConfigUsesZoneSets(runtimePackage?.config || runtimePackage)
+    && !(Number(evidence?.capabilities?.lookZoneSets) >= 1)) {
+    throw new CardPushError('arrangement-unsupported', 'Update this card to play a different arrangement for each look in the playlist.');
+  }
   if (!runtimeConfigUsesSymmetry(runtimePackage?.config || runtimePackage)) return true;
   if (!(Number(evidence?.capabilities?.symmetrySides) >= 1)) {
     throw new CardPushError('symmetry-unsupported', 'Update this card to play mirrored sides.');

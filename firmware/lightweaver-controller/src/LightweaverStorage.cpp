@@ -430,6 +430,17 @@ void resetConfig(RuntimeConfig& config) {
   config.activeHostname = "";
   for (uint8_t i = 0; i < LW_MAX_ZONES; i++) resetZone(config.zones[i]);
   config.zoneCount = 0;
+  for (uint8_t set = 0; set < LW_MAX_ZONE_SETS; set++) {
+    for (uint8_t i = 0; i < LW_MAX_ZONES; i++) {
+      ZoneSetZone& zone = config.zoneSets[set].zones[i];
+      zone.id = "";
+      zone.rangeCount = 0;
+      zone.mirrorSource = LW_ZONE_NO_MIRROR;
+      zone.symmetryFlags = 0;
+    }
+    config.zoneSets[set].zoneCount = 0;
+  }
+  config.zoneSetCount = 0;
   for (uint16_t i = 0; i < LW_MAX_KALEIDOSCOPE_OFFSETS; i++) {
     config.kaleidoscopeOffsets[i] = 0;
     config.kaleidoscopeOrderedPoints[i] = 0;
@@ -469,6 +480,80 @@ static JsonArray configLooksJson(JsonDocument& doc) {
   return looks;
 }
 
+// ---- Zone sets: zoneSets[][] / looks[].zoneSet ----
+// See LightweaverZoneSymmetry.h. A set zone is geometry only; its mirrorOf is
+// resolved to an index inside the same set.
+
+static uint8_t findSetZoneIndex(const ZoneSetConfig& set, const char* id) {
+  if (!id || !id[0]) return LW_ZONE_UNKNOWN_MIRROR;
+  for (uint8_t index = 0; index < set.zoneCount; index++) {
+    if (set.zones[index].id == id) return index;
+  }
+  return LW_ZONE_UNKNOWN_MIRROR;
+}
+
+// Reads a set zone's flat "r" array through the shared strict decoder.
+static LwFlatRangesError decodeSetZoneRanges(JsonVariantConst value, uint32_t totalPixels,
+                                             ZoneSetZone& zone) {
+  zone.rangeCount = 0;
+  if (!value.is<JsonArrayConst>()) return LwFlatRangesError::Empty;
+  JsonArrayConst array = value.as<JsonArrayConst>();
+  const size_t size = array.size();
+  if (size > 2U * LW_ZONE_SET_MAX_RANGE_PAIRS) return LwFlatRangesError::TooMany;
+  int64_t values[2 * LW_ZONE_SET_MAX_RANGE_PAIRS] = {};
+  size_t index = 0;
+  for (JsonVariantConst element : array) {
+    if (!element.is<int32_t>()) return LwFlatRangesError::NotInteger;
+    values[index++] = element.as<int32_t>();
+  }
+  uint8_t count = 0;
+  const LwFlatRangesError error = lwDecodeFlatRanges(
+      values, static_cast<uint32_t>(size), totalPixels, zone.ranges,
+      LW_MAX_RANGES_PER_ZONE, count);
+  zone.rangeCount = count;
+  return error;
+}
+
+// Lenient parse of zoneSets[]. Whatever strict validation would reject is
+// dropped here (a zone whose ranges do not decode, sets past the limit), so a
+// config that reaches the renderer only ever holds geometry that decoded.
+static void parseZoneSets(JsonDocument& doc, RuntimeConfig& config, uint32_t totalPixels) {
+  config.zoneSetCount = 0;
+  JsonArray sets = doc["zoneSets"].as<JsonArray>();
+  if (sets.isNull()) return;
+  for (JsonVariant setValue : sets) {
+    if (config.zoneSetCount >= LW_MAX_ZONE_SETS) break;
+    JsonArray zones = setValue.as<JsonArray>();
+    if (zones.isNull()) continue;
+    ZoneSetConfig& set = config.zoneSets[config.zoneSetCount];
+    set.zoneCount = 0;
+    for (JsonVariant zoneValue : zones) {
+      if (set.zoneCount >= LW_MAX_ZONES) break;
+      ZoneSetZone& zone = set.zones[set.zoneCount];
+      zone.id = String(zoneValue["id"] | "");
+      zone.mirrorSource = LW_ZONE_NO_MIRROR;
+      zone.symmetryFlags = 0;
+      if (zone.id.length() == 0) continue;
+      if (decodeSetZoneRanges(zoneValue["r"], totalPixels, zone) != LwFlatRangesError::None) continue;
+      if (zoneValue["continuous"] | false) zone.symmetryFlags |= LW_ZONE_FLAG_CONTINUOUS;
+      if (zoneValue["mirrorFlip"] | false) zone.symmetryFlags |= LW_ZONE_FLAG_MIRROR_FLIP;
+      if (zoneValue["sourceOnly"] | false) zone.symmetryFlags |= LW_ZONE_FLAG_SOURCE_ONLY;
+      set.zoneCount++;
+    }
+    if (set.zoneCount == 0) continue;
+    // mirrorOf resolves inside the set once every zone of it is known.
+    for (JsonVariant zoneValue : zones) {
+      const uint8_t target = findSetZoneIndex(set, zoneValue["id"] | "");
+      if (target == LW_ZONE_UNKNOWN_MIRROR) continue;
+      if (!zoneValue["mirrorOf"].is<const char*>() || lwZoneSourceOnly(set.zones[target])) continue;
+      const uint8_t source = findSetZoneIndex(set, zoneValue["mirrorOf"].as<const char*>());
+      set.zones[target].mirrorSource =
+          source == LW_ZONE_UNKNOWN_MIRROR || source == target ? LW_ZONE_NO_MIRROR : source;
+    }
+    config.zoneSetCount++;
+  }
+}
+
 // Lenient parse. Strict validation (validateZoneSymmetryStrict) rejects every
 // config this has to forgive, so anything unresolvable simply plays its own
 // pattern here; the renderer additionally refuses to copy along a chain.
@@ -488,6 +573,8 @@ static void resolveZoneSymmetry(JsonDocument& doc, RuntimeConfig& config) {
   for (JsonVariant lookValue : configLooksJson(doc)) {
     if (lookIndex >= config.lookCount) break;
     LookConfig& look = config.looks[lookIndex++];
+    // A set look's mirrors come from its set, never from the look.
+    if (look.zoneSet != 0) continue;
     JsonArray lookZones = lookValue["zones"].as<JsonArray>();
     for (JsonVariant zoneValue : lookZones) {
       if (!zoneValue["mirrorOf"].is<const char*>()) continue;
@@ -508,18 +595,23 @@ static bool optionalJsonBool(JsonVariantConst value) {
   return value.isNull() || value.is<bool>();
 }
 
-static bool zoneMirrorErrorMessage(const RuntimeConfig& parsed, const uint8_t* sources,
-                                   const String& prefix, String& message) {
+template <typename Zone>
+static bool zoneMirrorErrorMessageFor(const Zone* zones, uint8_t zoneCount, const uint8_t* sources,
+                                      const String& prefix, String& message) {
   uint8_t badZone = 0;
-  const LwZoneMirrorError error =
-      lwValidateZoneMirrors(parsed.zones, parsed.zoneCount, sources, badZone);
+  const LwZoneMirrorError error = lwValidateZoneMirrors(zones, zoneCount, sources, badZone);
   if (error == LwZoneMirrorError::None) return false;
-  message = prefix + "zone " + parsed.zones[badZone].id + " " + lwZoneMirrorErrorText(error);
+  message = prefix + "zone " + zones[badZone].id + " " + lwZoneMirrorErrorText(error);
   const uint8_t source = sources[badZone];
-  if (source < parsed.zoneCount && error != LwZoneMirrorError::SelfSource) {
-    message += String(" (") + parsed.zones[source].id + ")";
+  if (source < zoneCount && error != LwZoneMirrorError::SelfSource) {
+    message += String(" (") + zones[source].id + ")";
   }
   return true;
+}
+
+static bool zoneMirrorErrorMessage(const RuntimeConfig& parsed, const uint8_t* sources,
+                                   const String& prefix, String& message) {
+  return zoneMirrorErrorMessageFor(parsed.zones, parsed.zoneCount, sources, prefix, message);
 }
 
 // Strict half of the contract, run on the already-parsed config so ids resolve
@@ -585,6 +677,8 @@ static bool validateZoneSymmetryStrict(JsonDocument& doc, const RuntimeConfig& p
   for (JsonVariant lookValue : configLooksJson(doc)) {
     JsonArray lookZones = lookValue["zones"].as<JsonArray>();
     if (lookZones.isNull()) continue;
+    // A set look names zones of its own set; validateZoneSetsStrict owns it.
+    if ((lookValue["zoneSet"] | 0) != 0) continue;
     const String lookId = String(lookValue["id"] | "");
     uint8_t lookSources[LW_MAX_ZONES];
     memcpy(lookSources, liveSources, sizeof(lookSources));
@@ -614,6 +708,148 @@ static bool validateZoneSymmetryStrict(JsonDocument& doc, const RuntimeConfig& p
     }
     if (zoneMirrorErrorMessage(parsed, lookSources, String("look ") + lookId + " ", message)) {
       return false;
+    }
+  }
+  return true;
+}
+
+// Strict half of the zone-set contract (todo/plans/card-zone-sets.md), run on
+// the raw document: every set is decoded here with the same decoder the lenient
+// parse uses, so what is accepted is exactly what plays.
+//   - zoneSets is an array of 1..LW_MAX_ZONE_SETS non-empty arrays of at most
+//     LW_MAX_ZONES zones, each with a unique id and a valid flat "r".
+//   - mirrors are validated inside their own set by the shared rules.
+//   - zones[] (set 0) must exist, and no kaleidoscope mapping or provisional
+//     project may ride along (both are bound to one geometry).
+//   - looks[].zoneSet is a whole number 0..zoneSets.length; a look of set k
+//     names only zones of that set and carries no mirrorOf.
+static bool validateZoneSetsStrict(JsonDocument& doc, uint32_t totalPixels, String& message) {
+  JsonVariantConst setsValue = doc["zoneSets"];
+  uint8_t setCount = 0;
+  if (!setsValue.isNull()) {
+    if (!setsValue.is<JsonArrayConst>()) {
+      message = "zoneSets must be an array";
+      return false;
+    }
+    JsonArrayConst sets = setsValue.as<JsonArrayConst>();
+    if (sets.size() == 0 || sets.size() > LW_MAX_ZONE_SETS) {
+      message = String("zoneSets must hold 1 to ") + LW_MAX_ZONE_SETS + " arrangements";
+      return false;
+    }
+    if (!doc["zones"].is<JsonArray>() || doc["zones"].as<JsonArray>().size() == 0) {
+      message = "zoneSets need zones for the base arrangement";
+      return false;
+    }
+    if (doc["provisional"] | false) {
+      message = "zoneSets cannot be combined with provisional";
+      return false;
+    }
+    JsonVariantConst kaleidoscope = doc["kaleidoscopeMappings"];
+    if (!kaleidoscope.isNull() && !(kaleidoscope.is<JsonArrayConst>() &&
+                                    kaleidoscope.as<JsonArrayConst>().size() == 0)) {
+      message = "zoneSets cannot be combined with kaleidoscopeMappings";
+      return false;
+    }
+    for (JsonVariantConst setValue : sets) {
+      const String setLabel = String("zoneSets[") + (setCount + 1) + "] ";
+      if (!setValue.is<JsonArrayConst>()) {
+        message = setLabel + "must be an array of zones";
+        return false;
+      }
+      JsonArrayConst zones = setValue.as<JsonArrayConst>();
+      if (zones.size() == 0 || zones.size() > LW_MAX_ZONES) {
+        message = setLabel + "must hold 1 to " + LW_MAX_ZONES + " zones";
+        return false;
+      }
+      ZoneSetConfig set;
+      for (JsonVariantConst zoneValue : zones) {
+        ZoneSetZone& zone = set.zones[set.zoneCount];
+        if (!zoneValue["id"].is<const char*>() || !zoneValue["id"].as<const char*>()[0]) {
+          message = setLabel + "zone id missing";
+          return false;
+        }
+        zone.id = String(zoneValue["id"].as<const char*>());
+        for (uint8_t previous = 0; previous < set.zoneCount; previous++) {
+          if (set.zones[previous].id == zone.id) {
+            message = setLabel + "duplicate zone id " + zone.id;
+            return false;
+          }
+        }
+        const LwFlatRangesError rangeError = decodeSetZoneRanges(zoneValue["r"], totalPixels, zone);
+        if (rangeError != LwFlatRangesError::None) {
+          message = setLabel + "zone " + zone.id + " " + lwFlatRangesErrorText(rangeError);
+          return false;
+        }
+        for (const char* flag : {"continuous", "mirrorFlip", "sourceOnly"}) {
+          if (!optionalJsonBool(zoneValue[flag])) {
+            message = setLabel + "zone " + zone.id + " " + flag + " must be a boolean";
+            return false;
+          }
+        }
+        JsonVariantConst label = zoneValue["label"];
+        if (!label.isNull() && !label.is<const char*>()) {
+          message = setLabel + "zone " + zone.id + " label must be a string";
+          return false;
+        }
+        zone.mirrorSource = LW_ZONE_NO_MIRROR;
+        zone.symmetryFlags = 0;
+        if (zoneValue["continuous"] | false) zone.symmetryFlags |= LW_ZONE_FLAG_CONTINUOUS;
+        if (zoneValue["mirrorFlip"] | false) zone.symmetryFlags |= LW_ZONE_FLAG_MIRROR_FLIP;
+        if (zoneValue["sourceOnly"] | false) zone.symmetryFlags |= LW_ZONE_FLAG_SOURCE_ONLY;
+        set.zoneCount++;
+      }
+      uint8_t sources[LW_MAX_ZONES];
+      for (uint8_t index = 0; index < LW_MAX_ZONES; index++) sources[index] = LW_ZONE_NO_MIRROR;
+      uint8_t zoneIndex = 0;
+      for (JsonVariantConst zoneValue : zones) {
+        const uint8_t target = zoneIndex++;
+        JsonVariantConst mirrorOf = zoneValue["mirrorOf"];
+        if (mirrorOf.isNull()) continue;
+        if (!mirrorOf.is<const char*>() || !mirrorOf.as<const char*>()[0]) {
+          message = setLabel + "zone " + set.zones[target].id + " mirrorOf must be a zone id";
+          return false;
+        }
+        sources[target] = findSetZoneIndex(set, mirrorOf.as<const char*>());
+        if (sources[target] == LW_ZONE_UNKNOWN_MIRROR) {
+          message = setLabel + "zone " + set.zones[target].id + " mirrors unknown zone " +
+                    mirrorOf.as<const char*>();
+          return false;
+        }
+      }
+      if (zoneMirrorErrorMessageFor(set.zones, set.zoneCount, sources, setLabel, message)) {
+        return false;
+      }
+      setCount++;
+    }
+  }
+
+  for (JsonVariantConst lookValue : configLooksJson(doc)) {
+    JsonVariantConst setValue = lookValue["zoneSet"];
+    if (setValue.isNull()) continue;
+    const String lookId = String(lookValue["id"] | "");
+    if (!setValue.is<int32_t>() || setValue.as<int32_t>() < 0 ||
+        setValue.as<int32_t>() > setCount) {
+      message = String("look ") + lookId + " zoneSet must be a whole number from 0 to " + setCount;
+      return false;
+    }
+    const int32_t setIndex = setValue.as<int32_t>();
+    if (setIndex == 0) continue;
+    JsonArrayConst setZones = doc["zoneSets"].as<JsonArrayConst>()[static_cast<size_t>(setIndex - 1)].as<JsonArrayConst>();
+    for (JsonVariantConst lookZone : lookValue["zones"].as<JsonArrayConst>()) {
+      const String id = String(lookZone["id"] | "");
+      if (!lookZone["mirrorOf"].isNull()) {
+        message = String("look ") + lookId + " zone " + id +
+                  " cannot carry mirrorOf: its mirrors come from zoneSets[" + setIndex + "]";
+        return false;
+      }
+      bool found = false;
+      for (JsonVariantConst setZone : setZones) {
+        if (id == (setZone["id"] | "")) found = true;
+      }
+      if (!found) {
+        message = String("look ") + lookId + " zone " + id + " is not in zoneSets[" + setIndex + "]";
+        return false;
+      }
     }
   }
   return true;
@@ -701,6 +937,8 @@ void applyJsonToConfig(JsonDocument& doc, RuntimeConfig& config, RuntimeSource s
     config.outputCount++;
   }
 
+  parseZoneSets(doc, config, totalPixels);
+
   JsonArray looks = doc["looks"].as<JsonArray>();
   if (looks.isNull()) looks = doc["patterns"].as<JsonArray>();
   for (JsonVariant lookValue : looks) {
@@ -719,6 +957,12 @@ void applyJsonToConfig(JsonDocument& doc, RuntimeConfig& config, RuntimeSource s
     look.fadeOutMs = lookJson["fadeOutMs"] | 320;
     look.fadeInMs = lookJson["fadeInMs"] | 420;
     look.brightness = clampUnit(lookJson["brightness"] | 0.65f);
+    {
+      // An unknown set plays the base zones; strict validation rejects it.
+      const int requestedSet = lookJson["zoneSet"] | 0;
+      look.zoneSet = requestedSet > 0 && requestedSet <= config.zoneSetCount
+          ? static_cast<uint8_t>(requestedSet) : 0;
+    }
     JsonVariantConst recipeValue = lookJson["nativeRecipe"];
     if (recipeValue.isNull()) recipeValue = lookJson["recipe"];
     if (!recipeValue.isNull()) {
@@ -1453,6 +1697,8 @@ bool validateRuntimeConfigJsonStrict(const String& json,
     }
   }
 
+  if (!validateZoneSetsStrict(doc, totalPixels, message)) return false;
+
   for (JsonVariant value : looks) {
     JsonArray lookZones = value["zones"].as<JsonArray>();
     for (JsonVariant zoneValue : lookZones) {
@@ -1471,6 +1717,8 @@ bool validateRuntimeConfigJsonStrict(const String& json,
       String id = String(zoneValue["id"] | "");
       bool found = false;
       for (uint8_t i = 0; i < zoneCount; i++) if (zoneIds[i] == id) found = true;
+      // A look of zone set k names that set's zones, checked by validateZoneSetsStrict.
+      if ((value["zoneSet"] | 0) != 0) found = true;
       if (!found) {
         message = String("unknown zone reference ") + id;
         return false;
@@ -3376,6 +3624,8 @@ String runtimeStatusJson(const RuntimeConfig& config, ErrorCode errorCode, uint1
   doc["capabilities"]["ownerNoTouch"] = LW_OWNER_NO_TOUCH_VERSION;
   doc["capabilities"]["symmetrySides"] = LW_SYMMETRY_SIDES_VERSION;
   doc["capabilities"]["layerArrangements"] = LW_LAYER_ARRANGEMENTS_VERSION;
+  doc["capabilities"]["lookZoneSets"] = LW_LOOK_ZONE_SETS_VERSION;
+  doc["capabilities"]["frameReadback"] = LW_FRAME_READBACK_VERSION;
   doc["capabilities"]["warmFade"] = 1;
   lightweaverReportRecordedMedia(doc["capabilities"].as<JsonObject>());
   doc["capabilities"]["firmwareUpdate"]["version"] = LW_FIRMWARE_UPDATE_VERSION;
@@ -3403,6 +3653,9 @@ String runtimeStatusJson(const RuntimeConfig& config, ErrorCode errorCode, uint1
   doc["limits"]["outputs"] = LW_MAX_OUTPUTS;
   doc["limits"]["looks"] = LW_MAX_LOOKS;
   doc["limits"]["zones"] = LW_MAX_ZONES;
+  doc["limits"]["zoneSets"] = LW_MAX_ZONE_SETS;
+  // Which arrangement is playing: 0 = zones[], k = zoneSets[k-1].
+  doc["zoneSet"] = runtimeActiveZoneSet();
   doc["limits"]["rangesPerZone"] = LW_MAX_RANGES_PER_ZONE;
   doc["limits"]["configStorageBytes"] = runtimeConfigStorageLimitBytes();
   serializeKaleidoscopeMappings(

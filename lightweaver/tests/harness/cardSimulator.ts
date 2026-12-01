@@ -423,14 +423,24 @@ function zonesFor(state: CardStateSpec & { zoneIds?: string[]; zoneControls: Map
   // stale zone shape behind.
   const ids = state.zoneIds && state.zoneIds.length ? state.zoneIds : [ZONE_ID];
   const configured = (state as CardSimulator['state']).installedZones;
-  return ids.map(id => ({
+  return ids.map(id => {
+    const own = configured?.find(zone => zone.id === id) as Record<string, unknown> | undefined;
+    // As firmware's runtimeZonesJson: the arrangement facts appear only when set.
+    const shape = {
+      ...(own?.continuous === true ? { continuous: true } : {}),
+      ...(own?.sourceOnly === true ? { sourceOnly: true } : {}),
+      ...(typeof own?.mirrorOf === 'string' && own.mirrorOf ? { mirrorOf: own.mirrorOf, mirrorFlip: own.mirrorFlip === true } : {}),
+    };
+    return {
     id,
+    ...shape,
     label: String(configured?.find(zone => zone.id === id)?.label || 'All lights'),
     patternId: String(configured?.find(zone => zone.id === id)?.patternId || state.currentId),
     ...zoneControlsFor(state, id),
     blackout: state.currentId === 'blackout',
     ranges: configured?.find(zone => zone.id === id)?.ranges || [{ start: 0, count: state.pixels }],
-  }));
+  };
+  });
 }
 
 function statusBody(state: CardSimulator['state']) {
@@ -480,6 +490,8 @@ function statusBody(state: CardSimulator['state']) {
       ...((state as { symmetrySides?: boolean }).symmetrySides ? { symmetrySides: 1 } : {}),
       firmwareUpdate: { version: 1, network: true, softwareGrant: true },
       ...(state.ownerNoTouch ? { ownerNoTouch: 1 } : {}),
+      ...(state.lookZoneSets ? { lookZoneSets: 1 } : {}),
+      ...(state.frameReadback ? { frameReadback: 1 } : {}),
       ...(state.outputTopology && !state.omitOutputTopology && {
         outputTopology: {
           version: 1,
@@ -521,7 +533,7 @@ function statusBody(state: CardSimulator['state']) {
       active: state.wiringTestActive === true,
       remainingMs: state.wiringTestActive ? state.wiringProbationRemainingMs : 0,
     },
-    limits: { pixels: 65535, outputs: state.outputTopology?.maxOutputs ?? 4, looks: 32, zones: 12, rangesPerZone: 6, configStorageBytes: 3968 },
+    limits: { pixels: 65535, outputs: state.outputTopology?.maxOutputs ?? 4, looks: 32, zones: 12, rangesPerZone: 6, configStorageBytes: 3968, ...(state.lookZoneSets ? { zoneSets: 3 } : {}) },
     kaleidoscopeMappings: [],
     recipeCapabilities: {
       version: 1,
@@ -1072,6 +1084,53 @@ export function createCardSimulator(
   }
 
   /**
+   * The firmware's strict validation of `zoneSets` and `looks[].zoneSet`
+   * (LightweaverStorage.cpp), only on a card that reports lookZoneSets; an
+   * older card ignores both keys. Returns an error sentence or null.
+   */
+  function zoneSetsError(payload: Record<string, unknown>): string | null {
+    if (!state.lookZoneSets) return null;
+    const sets = payload.zoneSets;
+    const looks = (Array.isArray(payload.looks) ? payload.looks : []) as { id?: string; zoneSet?: number; zones?: { id?: string; mirrorOf?: string }[] }[];
+    const total = Number(((payload.led || {}) as { pixels?: number }).pixels ?? state.pixels);
+    if (sets === undefined) return looks.some(look => Number(look.zoneSet) >= 1) ? 'look names a zone set the config does not have' : null;
+    if (!Array.isArray(sets) || sets.length > 3) return 'zoneSets must be an array of at most 3 sets';
+    if (payload.provisional === true || (Array.isArray(payload.kaleidoscopeMappings) && payload.kaleidoscopeMappings.length)) {
+      return 'zoneSets cannot be combined with kaleidoscopeMappings or provisional';
+    }
+    for (const [index, set] of sets.entries()) {
+      if (!Array.isArray(set) || !set.length || set.length > 12) return `zone set ${index + 1} must hold 1 to 12 zones`;
+      const ids = new Set<string>();
+      for (const zone of set as { id?: string; r?: number[]; mirrorOf?: string; sourceOnly?: boolean }[]) {
+        const id = String(zone?.id || '');
+        if (!id || ids.has(id)) return `zone set ${index + 1} ids must be unique`;
+        ids.add(id);
+        const r = zone.r;
+        if (!Array.isArray(r) || r.length < 2 || r.length > 12 || r.length % 2) return `zone set ${index + 1} zone ${id} needs 1 to 6 start,count pairs`;
+        for (let i = 0; i < r.length; i += 2) {
+          if (!Number.isInteger(r[i]) || !Number.isInteger(r[i + 1]) || r[i] < 0 || r[i + 1] < 1 || r[i] + r[i + 1] > total) return `zone set ${index + 1} zone ${id} range is out of bounds`;
+        }
+      }
+      for (const zone of set as { id: string; mirrorOf?: string; sourceOnly?: boolean }[]) {
+        if (!zone.mirrorOf) continue;
+        const source = (set as { id: string; mirrorOf?: string }[]).find(item => item.id === zone.mirrorOf);
+        if (!source || source.mirrorOf || zone.sourceOnly) return `zone set ${index + 1} zone ${zone.id} mirrors a zone that does not draw`;
+      }
+    }
+    for (const look of looks) {
+      const k = Number(look.zoneSet || 0);
+      if (!k) continue;
+      if (!Number.isInteger(k) || k < 1 || k > sets.length) return `look ${look.id} names a zone set the config does not have`;
+      const ids = new Set((sets[k - 1] as { id: string }[]).map(zone => zone.id));
+      for (const zone of look.zones || []) {
+        if (zone.mirrorOf) return `look ${look.id} mirrors on a zone set`;
+        if (!ids.has(String(zone.id))) return `look ${look.id} lists a zone that is not in its zone set`;
+      }
+    }
+    return null;
+  }
+
+  /**
    * Apply a full /api/config payload's project fields to the live state —
    * everything a non-wiring-changing save has always applied immediately
    * (pixels/pin/projectId/projectName/projectRevision/projectFingerprint/
@@ -1096,6 +1155,8 @@ export function createCardSimulator(
     state.projectRevision = Number(payload.projectRevision ?? state.projectRevision);
     state.projectFingerprint = String(payload.projectFingerprint ?? state.projectFingerprint);
     state.provisionalSetup = payload.provisional === true;
+    // What a card that holds zone sets reports back: the sets it was given.
+    (state as { installedZoneSets?: unknown }).installedZoneSets = state.lookZoneSets && Array.isArray(payload.zoneSets) ? payload.zoneSets : null;
     if (state.outputTopology) {
       state.installedWiringRevision = Number(payload.wiringRevision ?? 0);
       state.installedWiringDigest = String(payload.wiringDigest ?? '');
@@ -1560,6 +1621,8 @@ export function createCardSimulator(
         const nextPixels = Number(led.pixels ?? state.pixels);
         const outputs = configOutputs(led.outputs);
         const nextPin = Number(outputs[0]?.pin ?? state.pin);
+        const zoneSetProblem = zoneSetsError(payload);
+        if (zoneSetProblem) return { body: { ok: false, error: zoneSetProblem }, status: 400 };
         if (state.outputTopology) {
           const error = validateOutputTopology(state.outputTopology, outputs, nextPixels, simulatedControlPins(payload));
           if (error) return { body: { ok: false, error }, status: 400 };
@@ -1721,6 +1784,24 @@ export function createCardSimulator(
     if (await waitOutQuiet()) return route.abort('timedout').catch(() => {});
 
     projectQuery = new URL(request.url()).searchParams;
+    if (path === '/api/frame' && method === 'GET' && state.frameReadback) {
+      // The practice card has no pixel model, so every LED reads black. The
+      // header is the real one (see lib/wallCheck.js, parseCardFrame).
+      const start = Math.max(0, Number(projectQuery.get('start') || 0) | 0);
+      const count = Math.max(0, Math.min(2048, Number(projectQuery.get('count') || 0) | 0, Math.max(0, state.pixels - start)));
+      const frame = Buffer.alloc(20 + count * 3);
+      frame.write('LWF1', 0, 'ascii');
+      frame[4] = (previewPlayback?.streaming ? 1 : 0) | (state.currentId === 'blackout' ? 2 : 0);
+      frame[5] = Math.max(0, state.currentIndex || 0) & 0xff;
+      frame[6] = 0;
+      frame[7] = 255;
+      frame.writeUInt16LE(state.pixels, 8);
+      frame.writeUInt16LE(start, 10);
+      frame.writeUInt16LE(count, 12);
+      frame.writeUInt32LE(Date.now() >>> 0, 14);
+      frame.writeUInt16LE(state.stateRevision & 0xffff, 18);
+      return route.fulfill({ status: 200, contentType: 'application/octet-stream', headers: { 'Access-Control-Allow-Origin': '*' }, body: frame });
+    }
     const answer = respond(method, path, body);
 
     // The write already landed above — respond() mutated state — but the

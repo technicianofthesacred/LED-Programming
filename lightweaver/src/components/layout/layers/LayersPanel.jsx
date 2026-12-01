@@ -7,6 +7,7 @@ import {
   resolveGrouping, selectGrouping, setLayerLook, setLayerLookOn, setStripLook, stripIdsIn, stripLookOf, stripRef, swatchOf, unsortedStripIds,
 } from '../../../lib/groupings.js';
 import { arrangementUseCounts, repointPlaylistArrangement } from '../../../lib/playlistArrangements.js';
+import { arrangementCardFit } from '../../../lib/cardArrangement.js';
 import { mirrorNeedsFlip } from '../../../lib/mirrorDirection.js';
 import { splitHalves } from '../../../lib/mirrorHalves.js';
 import { REAL_PATTERN_BY_ID } from '../../../v3/v3-data.js';
@@ -357,9 +358,13 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
   const tints = useMemo(() => arrangeTints(grouping, strips, gpioColors), [grouping, strips, gpioColors]);
   // The separately playing parts: players, strips with their own look, and strips in no layer. A card plays about 12.
   const partsMap = useMemo(() => compileGroupingMap(resolved, strips), [resolved, strips]);
-  const partsPlaying = partsMap.players.length + partsMap.stripPlayers.length
+  // Exactly the parts a save would send (lib/cardArrangement.js), mirrors and
+  // source lines included, when the wiring compiles; the layer count otherwise.
+  const cardFit = useMemo(() => arrangementCardFit({ groupings, groupingId: grouping.id, compiled: compiledWiring }), [groupings, grouping.id, compiledWiring]);
+  const partsPlaying = compiledWiring?.ok ? cardFit.parts : partsMap.players.length + partsMap.stripPlayers.length
     + partsMap.unsorted.filter(id => !partsMap.stripPlayers.some(entry => entry.stripId === id)).length;
-  const partsOver = partsPlaying > PARTS_AT_ONCE;
+  const partsProblem = compiledWiring?.ok ? cardFit.problem : null;
+  const partsOver = Boolean(partsProblem) || partsPlaying > PARTS_AT_ONCE;
   const info = useMemo(() => {
     const map = new Map();
     for (const row of rows) map.set(row.type === 'layer' ? layerRef(row.layer.id) : stripRef(row.stripId), { parentId: row.parentId ?? null, depth: row.depth, row });
@@ -1550,7 +1555,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
         <span className="pnl-title">Layers</span>
         <span className="pnl-sub">{layerCount === 1 ? '1 layer' : `${layerCount} layers`}
           <span className={`lyr-parts${partsOver ? ' is-over' : ''}`} data-testid="layers-parts"
-                title={partsOver ? 'A card plays about 12 parts at once.' : undefined}>{` · playing ${partsPlaying} of ${PARTS_AT_ONCE}`}</span>
+                title={partsProblem ? partsProblem.message : partsOver ? 'A card plays up to 12 parts at once.' : 'Parts this arrangement needs on the card, mirrors included.'}>{` · playing ${partsPlaying} of ${PARTS_AT_ONCE}`}</span>
         </span>
       </div>
 

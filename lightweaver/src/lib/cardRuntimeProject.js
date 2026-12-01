@@ -3,7 +3,7 @@ import { DEFAULT_CARD_CONTROLS, DEFAULT_CARD_LED, DEFAULT_CARD_PATTERN_BANK, mak
 import { DEFAULT_STANDALONE_OUTPUTS, deriveStandaloneOutputsFromStrips, normalizeStandaloneOutputs, totalStandalonePixels } from './standaloneController.js';
 import { normalizeCardVisualLook } from './cardVisualLook.js';
 import { getCardPatternById, getCardPatternRuntimeId, orderedCardPatterns } from './cardPatternBank.js';
-import { arrangementCardZones } from './cardArrangement.js';
+import { arrangementCardZones, arrangementCardZoneSets } from './cardArrangement.js';
 import { applySavedLookToPatchBoard, deriveSectionTargets, findSavedSectionLook, normalizeSavedLooks } from './sectionLookModel.js';
 import { chainAddressCount } from './patchBoard.js';
 import { sideFlipped } from './pieceSymmetry.js';
@@ -44,6 +44,7 @@ export function buildCardRuntimePackageFromProject({
   sidesMirrored = true,
   symSettings = null,
   groupings = null,
+  cardCapabilities = null,
   standaloneController = {},
 } = {}) {
   const usesKaleidoscope = strips.some(strip => strip?.kaleidoscope?.enabled === true);
@@ -123,13 +124,24 @@ export function buildCardRuntimePackageFromProject({
   // Layout's active arrangement (lib/cardArrangement.js): layers play as one
   // line each, mirrors copy their source layer, so the wall matches the Layout
   // preview. Without one the card plays the sections exactly as before.
-  const arrangement = compiled ? arrangementCardZones({ groupings: groupings ?? compiled.groupings ?? null, zones: sectionZones, compiled, playlist: rawPlaylist || [] }) : null;
-  const runtimeZones = arrangement ? arrangement.zones : sectionZones;
+  let arrangement = compiled ? arrangementCardZones({ groupings: groupings ?? compiled.groupings ?? null, zones: sectionZones, compiled, playlist: rawPlaylist || [] }) : null;
+  let runtimeZones = arrangement ? arrangement.zones : sectionZones;
   const playlist = normalizeCardPlaylist(rawPlaylist, {
     savedLooks,
     sequenceAssets,
     fallbackPatternIds: [visualLook.patternId, ...legacyCycleIds],
   });
+  // A playlist whose entries name different arrangements: the card holds a set
+  // of zones for each (docs/layout-layers-design.md, "How it plays on the
+  // card"). Only for a card that reports `lookZoneSets`; any other card, and
+  // any playlist over one arrangement, takes the path above unchanged.
+  const zoneSetPlan = compiled && Number(cardCapabilities?.lookZoneSets) >= 1 && !compiled.kaleidoscopeMappings?.length
+    ? arrangementCardZoneSets({ groupings: groupings ?? compiled.groupings ?? null, zones: sectionZones, compiled, playlist })
+    : null;
+  if (zoneSetPlan) {
+    arrangement = zoneSetPlan.base;
+    runtimeZones = zoneSetPlan.baseZones;
+  }
   // The playlist-wide "played on the card" settings (fadeMs, whether the card
   // auto-plays it) live at controls.playlist — see cardPlaylist.js's
   // normalizePlaylistTiming doc comment for why they are stored there rather
@@ -179,9 +191,16 @@ export function buildCardRuntimePackageFromProject({
     wiring,
     symSettings,
     symmetry: appliedSymmetry,
-  }).map(look => (arrangement && Array.isArray(look.zones) && look.zones.length
-    ? { ...look, zones: arrangement.lookZones(look.zones) }
-    : look));
+  }).map(look => {
+    if (zoneSetPlan) {
+      const setNumber = zoneSetPlan.setOfEntry.get(look.id) || 0;
+      const zones = Array.isArray(look.zones) && look.zones.length ? zoneSetPlan.lookZones(setNumber, look.zones) : null;
+      return { ...look, ...(zones ? { zones } : {}), ...(setNumber ? { zoneSet: setNumber } : {}) };
+    }
+    return arrangement && Array.isArray(look.zones) && look.zones.length
+      ? { ...look, zones: arrangement.lookZones(look.zones) }
+      : look;
+  });
   // A plain startup look replaces every zone's pattern at boot. When sections
   // have different appearances, give a non-autoplay project a startup combo
   // that reproduces them. An enabled playlist deliberately chooses its own
@@ -259,6 +278,7 @@ export function buildCardRuntimePackageFromProject({
     looks,
     startupPatternId,
     zones: runtimeZones,
+    ...(zoneSetPlan ? { zoneSets: zoneSetPlan.zoneSets } : {}),
     kaleidoscopeMappings: compiled?.kaleidoscopeMappings,
     syncZones: runtimeZones.length <= 1,
     playlist: playlistConfig,

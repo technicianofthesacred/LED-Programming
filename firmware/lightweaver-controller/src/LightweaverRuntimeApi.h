@@ -74,6 +74,13 @@ uint32_t runtimeStateRevision();
 void runtimeSetSyncZones(bool on);
 bool runtimeGetSyncZones();
 String runtimeZonesJson();
+uint8_t runtimeActiveZoneSet();
+// Fills buffer (LW_FRAME_READBACK_HEADER_BYTES + count * 3 bytes) with the LWF1
+// header and the logical pixels [start, start + count). The caller has
+// validated 0 < count <= LW_FRAME_READBACK_MAX_COUNT and start + count <= the
+// pixel total reported by runtimeFrameReadbackPixelTotal().
+uint16_t runtimeFrameReadbackPixelTotal();
+void runtimeWriteFrameReadback(uint16_t start, uint16_t count, uint8_t* buffer);
 String runtimeRecoverLights(const String& patternId, float brightness, bool syncZones);
 String runtimeWiringSafetyStatus();
 uint32_t runtimeWiringProbationRemainingMs();
