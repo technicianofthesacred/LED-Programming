@@ -1669,121 +1669,171 @@ input[type=range].lw::-moz-range-thumb { width: 14px; height: 14px; border-radiu
 .studio-sign-in > .studio-sign-in-lede { margin: -6px 0 0; color: var(--text-lo); font-size: 12px; }
 
 /* ── Compact Projects panel (2026-12-01) ─────────────────────────────────
-   Adrian: the panel was far too big for what it shows. One header row
-   (title, tabs, close), the current project as one line, list rows at
-   ~44px, quiet text actions, and rarely used tools folded away. */
-.projects-panel { width: min(460px, calc(100vw - 24px)); bottom: auto; max-height: calc(100vh - var(--studio-header-height, 52px) - 16px); }
-.projects-header { padding: 6px 8px 0 14px; }
-.projects-header .cloud-dialog-heading { gap: 14px; }
-.projects-header h2 { font-size: 15px; }
-.projects-header .projects-navigation { margin-right: auto; gap: 12px; }
-.projects-header .projects-navigation button { font-size: 12px; }
-.projects-panel .topbar-dialog-close { width: 30px; height: 30px; min-height: 30px; }
-.projects-panel .projects-content { padding: 10px 14px 12px; }
-.projects-panel .projects-current {
-  display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px;
-  margin: 0 0 10px; padding: 0; border: 0; background: none;
+   Adrian: far too big for what it shows; narrower, more compact, and the
+   same layout whichever tab is open. One scale for everything inside:
+   rows are 32px, primary text 12px, secondary 11px, one hairline between
+   rows, no boxes inside the panel. */
+.projects-panel {
+  --pp-row: 32px;
+  --pp-gap: 8px;
+  --pp-pad: 12px;
+  width: min(340px, calc(100vw - 24px));
+  bottom: auto;
+  max-height: calc(100vh - var(--studio-header-height, 52px) - 16px);
+  font-size: 12px;
 }
-.projects-panel .projects-current-association { font-size: 11px; }
+.projects-panel .btn { min-height: 26px; padding: 2px 8px; font-size: 11px; }
+.projects-panel .pm-input { min-height: 28px; font-size: 12px; }
+
+/* Header: title, tabs and close in one row. */
+.projects-header { padding: 4px 4px 0 var(--pp-pad); }
+.projects-header .cloud-dialog-heading { gap: 10px; align-items: center; }
+.projects-header h2 { font-size: 13px; }
+.projects-header .projects-navigation { margin-right: auto; gap: 10px; }
+.projects-header .projects-navigation button { padding: 8px 0 7px; font-size: 11px; }
+.projects-panel .topbar-dialog-close { width: 28px; height: 28px; min-height: 28px; }
+.projects-panel .topbar-dialog-close svg { width: 14px; height: 14px; }
+.projects-panel .projects-content { padding: var(--pp-gap) var(--pp-pad); }
+
+/* Current project: one row, actions on the right. */
+.projects-panel .projects-current-bar {
+  display: flex; align-items: center; gap: var(--pp-gap);
+  min-height: var(--pp-row); margin: 0 0 var(--pp-gap); padding-bottom: var(--pp-gap);
+  border-bottom: 1px solid var(--border-hair);
+}
+.projects-panel .projects-current-bar > .projects-current {
+  display: grid; gap: 0; flex: 1 1 auto; min-width: 0; margin: 0; padding: 0; border: 0; background: none;
+}
+.projects-panel .projects-current-name { gap: 6px; }
+.projects-panel .projects-current-name strong { font-size: 12px; }
+.projects-panel .projects-current-name .proj-status { font-size: 10.5px; }
+.projects-panel .projects-current-association { overflow: hidden; color: var(--text-faint); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.projects-panel .projects-current-actions { display: flex; gap: 4px; flex: none; }
+
+/* Lists: the same row on both tabs. Name on the left, Open on the right,
+   the row's other actions on a quiet second line. */
 .projects-panel .projects-source-heading:empty { display: none; }
-.projects-panel .topbar-project-search { margin-top: 0; }
-.projects-panel .topbar-project-search .pm-input { min-height: 32px; }
-.projects-panel .topbar-project-list { gap: 0; margin-top: 6px; }
-.projects-panel .topbar-project-row {
-  min-height: 40px; padding: 4px 0; gap: 8px;
-  border: 0; border-bottom: 1px solid var(--border-hair); border-radius: 0;
+.projects-panel .topbar-project-search { margin: 0 0 4px; }
+.projects-panel .topbar-project-search .pm-input { width: 100%; min-height: 28px; }
+.projects-panel .topbar-project-list,
+.projects-panel .cloud-project-list { gap: 0; margin: 0; }
+.projects-panel .topbar-project-row,
+.projects-panel .cloud-project-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 var(--pp-gap);
+  min-height: var(--pp-row); padding: 4px 0;
+  border: 0; border-bottom: 1px solid var(--border-hair); border-radius: 0; background: none;
 }
-.projects-panel .topbar-project-row .btn { min-height: 28px; padding: 2px 8px; font-size: 11px; }
-.projects-panel .projects-row-actions { gap: 0; flex-wrap: nowrap; }
+.projects-panel .topbar-project-row > span,
+.projects-panel .cloud-project-main > strong { font-size: 12px; font-weight: 500; color: var(--text-hi); }
+.projects-panel .cloud-project-main > span { font-size: 10.5px; }
+.projects-panel .cloud-project-row.is-active .cloud-project-main > strong { color: var(--accent); }
+.projects-panel .projects-row-actions { display: contents; }
+.projects-panel .projects-row-actions > .btn:first-child,
+.projects-panel .cloud-project-open { grid-column: 2; grid-row: 1; }
+.projects-panel .topbar-project-row { grid-template-columns: auto auto auto minmax(0, 1fr) auto; }
+.projects-panel .topbar-project-row > span { grid-column: 1 / 5; grid-row: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.projects-panel .topbar-project-row .projects-row-actions > .btn:first-child { grid-column: 5; }
+.projects-panel .topbar-project-row .projects-row-actions > .btn:not(:first-child) { grid-row: 2; }
+.projects-panel .topbar-project-row > .cloud-rename { grid-column: 1 / -1; }
+.projects-panel .cloud-project-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0; margin-left: -6px; }
 .projects-panel .projects-row-actions .btn:not(:first-child),
 .projects-panel .cloud-project-actions .btn {
-  min-height: 24px; padding: 2px 6px; border: 0; background: none;
-  color: var(--text-lo); font-size: 11px;
+  min-height: 20px; padding: 0 6px; border: 0; background: none;
+  color: var(--text-faint); font-size: 10.5px;
 }
 .projects-panel .projects-row-actions .btn:not(:first-child):hover,
 .projects-panel .cloud-project-actions .btn:hover { color: var(--text-hi); }
-.projects-panel .projects-recovery { margin-top: 8px; }
-.projects-panel .projects-recovery .set-recovery { margin-top: 0; font-size: 10.5px; color: var(--text-faint); }
+.projects-panel .cloud-project-row > .cloud-open-error { grid-column: 1 / -1; }
+.projects-panel .topbar-project-empty { padding: var(--pp-gap) 0; font-size: 11px; }
+.projects-panel .projects-recovery { margin-top: var(--pp-gap); }
+.projects-panel .projects-recovery .set-recovery { margin: 0; color: var(--text-faint); font-size: 10.5px; line-height: 1.4; }
 
-/* Online library */
-.projects-panel .cloud-library { gap: 8px; padding: 0; border-top: 0; }
+/* Online library: identity, filter and tools in the same 32px rhythm. */
+.projects-panel .cloud-library { gap: 0; padding: 0; border-top: 0; }
 .projects-panel .cloud-library > .cloud-account-session {
-  padding: 0 0 8px; border: 0; border-bottom: 1px solid var(--border-hair); border-radius: 0; background: none;
+  min-height: var(--pp-row); padding: 0; border: 0; border-bottom: 1px solid var(--border-hair); border-radius: 0; background: none;
 }
-.projects-panel .cloud-library > .cloud-account-session .cloud-identity {
-  display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 6px;
-}
-.projects-panel .cloud-library > .cloud-account-session .cloud-identity strong { font-size: 12px; }
-.projects-panel .cloud-identity-kicker { margin: 0; font-size: 11px; letter-spacing: 0; text-transform: none; color: var(--text-lo); font-family: inherit; }
-.projects-panel .cloud-account-session-actions .btn { min-height: 26px; padding: 2px 6px; font-size: 11px; }
+.projects-panel .cloud-library > .cloud-account-session .cloud-identity { display: flex; align-items: baseline; gap: 0 6px; min-width: 0; overflow: hidden; white-space: nowrap; }
+.projects-panel .cloud-library > .cloud-account-session .cloud-identity strong { font-size: 12px; font-weight: 500; }
+.projects-panel .cloud-library > .cloud-account-session .cloud-identity span { font-size: 10.5px; }
+.projects-panel .cloud-identity-kicker { margin: 0; color: var(--text-faint); font-family: inherit; font-size: 10.5px; letter-spacing: 0; text-transform: none; }
+.projects-panel .cloud-account-session-actions { flex-wrap: nowrap; }
+.projects-panel .cloud-account-session-actions .btn { border: 0; background: none; color: var(--text-lo); }
+.projects-panel .cloud-sync-line { min-height: 24px; display: flex; align-items: center; }
 .projects-panel .cloud-sync { min-height: 0; padding: 0; border: 0; background: none; }
 .projects-panel .cloud-sync strong { font-size: 11px; font-weight: 500; }
-.projects-panel .cloud-library-filter { padding-top: 0; }
-.projects-panel .cloud-library-filter .pm-input { min-height: 28px; }
-.projects-panel .cloud-project-list { gap: 0; }
-.projects-panel .cloud-project-row {
-  grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 8px;
-  padding: 6px 0; border: 0; border-bottom: 1px solid var(--border-hair); border-radius: 0; background: none;
-}
-.projects-panel .cloud-project-row.is-active .cloud-project-main > strong { color: var(--accent); }
-.projects-panel .cloud-project-main > strong { font-size: 12px; }
-.projects-panel .cloud-project-open { min-height: 28px; padding: 2px 10px; font-size: 11px; }
-.projects-panel .cloud-project-actions { grid-column: 1 / -1; gap: 0; margin-left: -6px; }
-.projects-panel .cloud-project-row > .cloud-open-error { grid-column: 1 / -1; }
-.projects-panel .project-library-management { display: grid; gap: 6px; }
-.projects-panel .cloud-create-row .btn,
-.projects-panel .cloud-claim-browser { min-height: 30px; justify-self: start; font-size: 11.5px; }
+.projects-panel .cloud-library-filter { gap: var(--pp-gap); padding: var(--pp-gap) 0 4px; }
+.projects-panel .cloud-library-filter .pm-input { flex: 1 1 auto; width: auto; min-height: 28px; }
+.projects-panel .mini-seg button { min-height: 26px; padding: 2px 8px; font-size: 11px; }
+.projects-panel .set-lib-empty { padding: var(--pp-gap) 0; font-size: 11px; color: var(--text-lo); }
+.projects-panel .project-library-management { display: grid; gap: 0; margin-top: var(--pp-gap); }
+.projects-panel .cloud-create-row { display: flex; flex-wrap: wrap; gap: 4px var(--pp-gap); padding: 4px 0 var(--pp-gap); }
+.projects-panel .cloud-create-row label { flex: 1 1 100%; color: var(--text-lo); font-size: 11px; }
+.projects-panel .cloud-create-row .pm-input { flex: 1 1 140px; min-width: 0; }
+.projects-panel .cloud-claim-browser { justify-self: start; margin: 4px 0; }
 .cloud-library-fold > summary,
 .projects-panel .cloud-account-admin > summary {
-  display: flex; align-items: center; gap: 6px; min-height: 28px;
-  color: var(--text-lo); font-size: 11.5px; cursor: pointer; list-style: none;
+  display: flex; align-items: center; gap: 6px; min-height: var(--pp-row, 32px);
+  border-top: 1px solid var(--border-hair);
+  color: var(--text-lo); font-size: 11px; cursor: pointer; list-style: none;
 }
 .cloud-library-fold > summary::-webkit-details-marker { display: none; }
-.cloud-library-fold > summary::after { content: '▸'; color: var(--text-faint); font-size: 11px; }
+.cloud-library-fold > summary::after { content: '▸'; margin-left: auto; color: var(--text-faint); font-size: 10px; }
 .cloud-library-fold[open] > summary::after { content: '▾'; }
-.cloud-library-fold .cloud-library-tools { gap: 4px; padding: 2px 0 6px; }
-.cloud-library-fold .cloud-library-tools .btn { min-height: 28px; font-size: 11px; }
-.projects-panel .cloud-account-admin { padding: 0; border: 0; background: none; }
-.projects-panel .cloud-account-admin > summary h4 { font-size: 11.5px; font-weight: 500; color: var(--text-lo); }
-.projects-panel .cloud-account-admin[open] { padding-bottom: 8px; }
+.cloud-library-fold .cloud-library-tools { gap: 4px; padding: 0 0 var(--pp-gap); }
+.projects-panel .cloud-account-admin { gap: 6px; padding: 0; border: 0; border-radius: 0; background: none; max-width: 100%; overflow-x: auto; }
+.projects-panel .cloud-account-admin > summary h4 { margin: 0; color: var(--text-lo); font-size: 11px; font-weight: 400; }
+.projects-panel .cloud-account-admin[open] { padding-bottom: var(--pp-gap); }
+.projects-panel .cloud-account-create,
+.projects-panel .cloud-account-create.is-passwordless { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.projects-panel .cloud-library-notice { margin: 4px 0; padding: 6px 8px; font-size: 11px; }
 
-/* Signed out: one Google button, email behind a link. */
-.projects-panel .studio-sign-in { gap: 8px; padding: 12px; }
-.projects-panel .studio-sign-in > strong { font-size: 12px; font-weight: 500; }
+/* Signed out: no box, one Google button, email behind a link. */
+.projects-panel .studio-sign-in { gap: var(--pp-gap); padding: 0; border: 0; background: none; }
+.projects-panel .studio-sign-in > strong { color: var(--text-lo); font-size: 11px; font-weight: 400; }
 .projects-panel .studio-sign-in .btn,
-.projects-panel .studio-sign-in .pm-input { min-height: 36px; }
+.projects-panel .studio-sign-in .pm-input { min-height: var(--pp-row); }
+.projects-panel .studio-sign-in-google { font-size: 12px; }
 .studio-sign-in-email-link {
   justify-self: start; padding: 2px 0; border: 0; background: none;
-  color: var(--text-lo); font: inherit; font-size: 11.5px; text-decoration: underline; cursor: pointer;
+  color: var(--text-lo); font: inherit; font-size: 11px; text-decoration: underline; cursor: pointer;
 }
 .studio-sign-in-email-link:hover { color: var(--text-hi); }
-.cloud-preview-note { margin: 0; color: var(--text-lo); font-size: 11.5px; line-height: 1.5; }
+.cloud-preview-note { margin: 0; color: var(--text-lo); font-size: 11px; line-height: 1.5; }
 .cloud-preview-note a { color: var(--accent); }
 
-/* Footer: the file actions are secondary, so they read as a quiet row. */
-.projects-panel .projects-file { padding: 8px 14px; border-top: 1px solid var(--border-hair); }
-.projects-panel .projects-file h3 { font-size: 11px; font-weight: 500; color: var(--text-lo); }
-.projects-panel .projects-file .btn { min-height: 28px; padding: 2px 10px; font-size: 11px; }
+/* Footer: the project file actions in the same quiet row. */
+.projects-panel .projects-file { gap: var(--pp-gap); padding: 6px var(--pp-pad); border-top: 1px solid var(--border-hair); }
+.projects-panel .projects-file h3 { color: var(--text-faint); font-size: 11px; font-weight: 400; }
+.projects-panel .projects-file .topbar-project-secondary { gap: 4px; }
+
+/* Phones keep touch-sized targets; the layout stays the same. */
 @media (max-width: 640px) {
-  .projects-panel .projects-navigation button { min-height: 40px; }
-  .projects-panel .cloud-project-open,
-  .projects-panel .cloud-project-actions .btn,
-  .projects-panel .topbar-project-row .btn { min-height: 36px; }
-}
-.projects-panel .projects-current-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; margin: 0 0 10px; }
-.projects-panel .projects-current-bar > .projects-current { margin: 0; min-width: 0; flex: 1 1 180px; }
-.projects-panel .projects-current-actions { display: flex; gap: 6px; flex: none; }
-.projects-panel .projects-current-actions .btn { min-height: 30px; padding: 2px 10px; font-size: 11.5px; }
-@media (max-width: 640px) {
-  .projects-panel .projects-current-actions .btn,
-  .projects-panel .topbar-dialog-close,
+  .projects-panel { --pp-row: var(--lw-tap, 44px); width: calc(100vw - 16px); }
+  .projects-panel .btn,
+  .projects-panel .pm-input,
+  .projects-panel .mini-seg button,
+  .projects-panel .projects-header .projects-navigation button,
   .projects-panel .topbar-project-search .pm-input,
-  .projects-panel .cloud-library-filter .pm-input,
-  .projects-panel .projects-file .btn { min-height: var(--lw-tap, 44px); }
-  .projects-panel .topbar-dialog-close { width: var(--lw-tap, 44px); }
+  .projects-panel .cloud-library-filter .pm-input { min-height: var(--lw-tap, 44px); }
+  .projects-panel .topbar-dialog-close { width: var(--lw-tap, 44px); height: var(--lw-tap, 44px); }
+  .projects-panel .projects-row-actions .btn:not(:first-child),
+  .projects-panel .cloud-project-actions .btn { min-height: var(--lw-tap, 44px); }
 }
-.projects-panel .cloud-create-row { grid-template-columns: minmax(0, 1fr) auto; }
-.projects-panel .cloud-create-row .pm-input { min-width: 0; min-height: 30px; }
-.projects-panel .cloud-create-row label { font-size: 11px; }
-.projects-panel .cloud-account-session-actions { flex-wrap: nowrap; }
-.projects-panel .cloud-account-admin { max-width: 100%; overflow-x: auto; }
+.projects-panel .projects-content,
+.projects-panel .cloud-library,
+.projects-panel .project-library-management { min-width: 0; }
+.projects-panel .cloud-library,
+.projects-panel .project-library-management { grid-template-columns: minmax(0, 1fr); }
+.projects-panel .projects-current-name .proj-status { display: none; }
+.projects-panel .cloud-project-actions { flex-wrap: nowrap; overflow: hidden; }
+.projects-panel .projects-row-actions .btn:not(:first-child),
+.projects-panel .cloud-project-actions .btn { padding: 0 4px; white-space: nowrap; }
+.projects-panel .cloud-project-actions { margin-left: -4px; }
+.projects-panel .projects-file { flex-wrap: nowrap; justify-content: flex-start; }
+.projects-panel .projects-file h3 {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+}
+.projects-panel .cloud-library > .cloud-account-session .cloud-identity { flex: 1 1 auto; }
+.projects-panel .cloud-library > .cloud-account-session .cloud-identity strong { flex: 0 1 auto; min-width: 48px; overflow: hidden; text-overflow: ellipsis; }
+.projects-panel .cloud-library > .cloud-account-session .cloud-identity span { flex: 0 2 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
