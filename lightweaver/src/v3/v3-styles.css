@@ -1102,8 +1102,9 @@ button.sb-firmware:hover { background: var(--bg-elev-2); color: var(--text-hi); 
   .sb-card { min-width: 0; flex: 0 1 auto; }
   .card-status-control { max-width: 100%; }
   .sb-teststrip { flex: 0 0 auto; }
-  /* The footer wraps to several rows here; sit the prompt clear of it. */
-  .card-update-prompt { bottom: auto; top: 64px; }
+  /* The footer wraps to several rows here and a floating box would cover the
+     screen's own buttons; the footer chip still opens the update. */
+  .card-update-prompt { display: none; }
 }
 
 @media (max-width: 640px) {

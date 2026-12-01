@@ -578,7 +578,7 @@ function FirmwareStatusControl({ status, installedBuildId, releaseBuildId, relea
 
 function CardUpdatePrompt({ copy, onStart, onLater }) {
   return (
-    <div className="card-update-prompt" role="dialog" aria-label={copy.title} data-testid="card-update-prompt">
+    <div className="card-update-prompt" role="region" aria-label={copy.title} data-testid="card-update-prompt">
       <strong className="card-update-prompt-title">{copy.title}</strong>
       <p className="card-update-prompt-body">{copy.body}</p>
       <div className="card-update-prompt-actions">
