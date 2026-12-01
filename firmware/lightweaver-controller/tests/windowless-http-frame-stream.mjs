@@ -44,12 +44,12 @@ assert.match(web, /registerLightweaverHttpFrameStream/,
 function streamModel() {
   let lease = null;
   return {
-    lease(binding, now) { lease = { ...binding, expires: now + 1500, nextSequence: 1 }; },
+    lease(binding, now) { lease = { ...binding, expires: now + 6000, nextSequence: 1 }; },
     frame(binding, sequence, now) {
       if (!lease || now > lease.expires) { lease = null; return 'expired'; }
       for (const key of Object.keys(binding)) if (lease[key] !== binding[key]) { lease = null; return 'revoked'; }
       if (sequence !== lease.nextSequence) return 'sequence';
-      lease.nextSequence += 1; lease.expires = now + 1500; return 'accepted';
+      lease.nextSequence += 1; lease.expires = now + 6000; return 'accepted';
     },
     stop() { lease = null; return 'stopped'; },
   };
@@ -64,5 +64,15 @@ assert.equal(model.frame(binding, 2, 40), 'expired');
 model.lease(binding, 100);
 assert.equal(model.stop(), 'stopped');
 assert.equal(model.frame(binding, 1, 110), 'expired');
+
+// Live rides through a busy card: the lease is several seconds long, the same
+// Studio session re-leasing keeps the canvas (no flash of the card's own look),
+// and while the lease holds it, not the 2 s watchdog, decides when Live ends.
+const ttl = Number(header.match(/LW_HTTP_STREAM_LEASE_TTL_MS = (\d+)/)?.[1]);
+assert.ok(ttl >= 5000, `stream lease must survive a few seconds of a busy card, got ${ttl} ms`);
+assert.match(source, /g_streamLeaseActive && !sameStreamBinding\(g_streamBinding, requested\)\) stopLightweaverHttpFrameStream\(\)/,
+  'a re-lease from the same session does not cancel the running stream');
+assert.match(source, /void handleLightweaverHttpFrameStream\(\)[\s\S]*active == FRAME_HTTP \|\| active == FRAME_HTTP_PHYSICAL\) frameSourceMarkExternal\(active\)/,
+  'an active lease keeps the HTTP source on the canvas through watchdog-length gaps');
 
 console.log('windowless HTTP frame stream tests passed');

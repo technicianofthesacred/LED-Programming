@@ -12,6 +12,7 @@
 #include "LightweaverRuntimeApi.h"
 #include "LightweaverWeb.h"
 #include "LightweaverCardStudio.h"
+#include "LightweaverFrameSource.h"
 
 namespace {
 WebServer* g_streamServer = nullptr;
@@ -121,7 +122,10 @@ void handleLease() {
       requested.host != g_streamServer->hostHeader()) {
     stopLightweaverHttpFrameStream(); streamError(403, "owner capability rejected for stream lease"); return;
   }
-  if (g_streamLeaseActive) stopLightweaverHttpFrameStream();
+  // The same Studio session asking again (a lost reply, a sequence it lost
+  // track of) takes a fresh lease without handing the canvas back: the last
+  // frame stays on the lights instead of flashing the card's own look.
+  if (g_streamLeaseActive && !sameStreamBinding(g_streamBinding, requested)) stopLightweaverHttpFrameStream();
   g_streamBinding = requested;
   g_streamLeaseId = makeLeaseId();
   g_streamExpiresAtMs = millis() + LW_HTTP_STREAM_LEASE_TTL_MS;
@@ -246,8 +250,18 @@ void stopLightweaverHttpFrameStream() {
 }
 
 void handleLightweaverHttpFrameStream() {
-  if (g_streamLeaseActive && static_cast<int32_t>(millis() - g_streamExpiresAtMs) > 0)
+  if (g_streamLeaseActive && static_cast<int32_t>(millis() - g_streamExpiresAtMs) > 0) {
     stopLightweaverHttpFrameStream();
+    return;
+  }
+  // While the lease holds, the Live stream keeps the canvas even through a gap
+  // longer than the frame-source watchdog: the lease, not the 2 s watchdog,
+  // decides when Live has ended. A local look tap still cancels at once,
+  // because it moves the source off HTTP and this only refreshes an HTTP owner.
+  if (g_streamLeaseActive) {
+    const FrameSource active = frameSourceActive();
+    if (active == FRAME_HTTP || active == FRAME_HTTP_PHYSICAL) frameSourceMarkExternal(active);
+  }
 }
 
 bool lightweaverHttpFrameStreamActive() { return g_streamLeaseActive; }
