@@ -731,6 +731,17 @@ function StatusBar({ link, lifecycle, footerSurface, atFirmwareVerification, con
   );
 }
 
+// The Lightweaver mark, its two strokes lighting in turn. Same drawing as the
+// page's own startup loader in index.html, so opening reads as one moment.
+function StudioLoader({ label }) {
+  return (
+    <div className="lw-loader" role="status" aria-live="polite">
+      <svg viewBox="96 112 320 256" aria-hidden="true"><path d="M104 360 214 120h62L166 360z" /><path d="M266 360 352 172h56l-86 188z" /></svg>
+      <span className="lw-loader-label">{label}</span>
+    </div>
+  );
+}
+
 /* ---------- Shell (inside ProjectProvider, real data wired in) ---------- */
 
 function applyStoredStudioTheme() {
@@ -2740,7 +2751,7 @@ function Shell({ offlineUpdateController = null }) {
       <CardPickup cardLink={cardLink} active={underlyingView !== 'card'} />
 
       <ScreenErrorBoundary key={underlyingView} onBeforeReload={flushProjectAutosave} onRecover={() => navigateStudio('layout')}>
-        <Suspense fallback={<div className="screen route-loading" role="status" aria-live="polite">Loading Studio screen…</div>}>
+        <Suspense fallback={<div className="screen route-loading"><StudioLoader label="Loading Studio screen…" /></div>}>
           {Screen ? <>
             <Screen
               connected={connected}

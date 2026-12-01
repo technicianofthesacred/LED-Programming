@@ -1,0 +1,22 @@
+/* The Studio loader: the same mark the page shows while Studio opens, so a screen
+   that is still loading looks like the same moment, not a second flash. It waits
+   before appearing, so a screen that loads quickly shows nothing at all. */
+.route-loading {
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  flex: 1;
+}
+.lw-loader { display: grid; place-items: center; animation: lw-loader-in 360ms ease-out 280ms both; }
+.lw-loader svg { width: 64px; height: 64px; overflow: visible; }
+.lw-loader path { fill: var(--accent-hi); opacity: 0.22; animation: lw-loader-glow 1.5s ease-in-out infinite; }
+.lw-loader path + path { animation-delay: 0.38s; }
+.lw-loader-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@keyframes lw-loader-in { from { opacity: 0; transform: scale(0.94); } to { opacity: 1; transform: none; } }
+@keyframes lw-loader-glow {
+  0%, 100% { opacity: 0.22; filter: none; }
+  40% { opacity: 1; filter: drop-shadow(0 0 10px var(--accent-line)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lw-loader, .lw-loader path { animation: none; opacity: 1; }
+}
