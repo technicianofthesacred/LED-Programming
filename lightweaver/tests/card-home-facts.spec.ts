@@ -9,7 +9,7 @@ import { cardState, MATRIX_CARD_ID, MATRIX_BUILD_ID, MATRIX_FIRMWARE_VERSION, ty
 import { BENCH_DEFAULT_PORT_PIXELS, BENCH_PROJECT_ID } from '../src/lib/benchConfig.js';
 
 async function seedCardAndDraft(page: Page, spec: CardStateSpec, led: Record<string, unknown>, {
-  draftPixels = spec.pixels, withBenchPort = false,
+  draftPixels = spec.pixels, withBenchPort = false, pairedBuildId = MATRIX_BUILD_ID,
 } = {}) {
   const card = createCardSimulator(spec);
   await card.install(page);
@@ -17,7 +17,7 @@ async function seedCardAndDraft(page: Page, spec: CardStateSpec, led: Record<str
     localStorage.setItem('lw_card_identity_v1', JSON.stringify({ version: 1, id, firmwareVersion, buildId }));
     localStorage.setItem('lw_card_host', 'lightweaver.local');
     localStorage.setItem('lw_chip_card_host', 'lightweaver.local');
-  }, { id: MATRIX_CARD_ID, firmwareVersion: MATRIX_FIRMWARE_VERSION, buildId: MATRIX_BUILD_ID });
+  }, { id: MATRIX_CARD_ID, firmwareVersion: MATRIX_FIRMWARE_VERSION, buildId: pairedBuildId });
   await page.addInitScript((s) => {
     if (sessionStorage.getItem('lw-card-facts-seeded')) return;
     sessionStorage.setItem('lw-card-facts-seeded', '1');
@@ -62,6 +62,7 @@ test('Card Home distinguishes the editable project limit from the current card l
   await expect(page.getByTestId('setup-progress')).toHaveText('Installed project', { timeout: 20000 });
 
   const facts = page.getByTestId('card-facts');
+  await expect(facts.getByTestId('fact-release').locator('.lw-rv')).toHaveText(String(spec.buildNumber));
   await expect(facts.getByTestId('fact-outputs')).toContainText(`GPIO ${spec.pin}`);
   await expect(facts.getByRole('spinbutton', { name: 'Light count' })).toHaveValue('41');
   await expect(facts.getByTestId('fact-color-order')).toContainText('GRB');
@@ -101,6 +102,22 @@ test('Card Home distinguishes the editable project limit from the current card l
   await expect(power.getByTestId('fact-card-power-limit')).toHaveCount(0);
   await expect(power.getByTestId('fact-power-limit')).toHaveText('3200 mA');
 });
+
+for (const { buildId, expectedLabel } of [
+  { buildId: 'dev', expectedLabel: 'dev' },
+  { buildId: MATRIX_BUILD_ID, expectedLabel: 'Unknown' },
+]) {
+  test(`Card Home shows ${expectedLabel} for a card reporting firmware build zero`, async ({ page }) => {
+    const spec = { ...cardState('installed-match'), buildId, buildNumber: 0 };
+    await seedCardAndDraft(page, spec, {}, { pairedBuildId: buildId });
+    await page.goto('/#screen=card&section=overview', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByTestId('setup-progress')).toHaveText('Installed project', { timeout: 20000 });
+
+    const facts = page.getByTestId('card-facts');
+    await expect(facts.getByTestId('fact-release').locator('.lw-rv')).toHaveText(expectedLabel);
+    await expect(facts.locator('.lw-mod-head .m')).toHaveText(buildId === 'dev' ? 'ESP32-S3 · build dev' : 'ESP32-S3');
+  });
+}
 
 test('a card-reported GRB setting is not described as a color check on the strip', async ({ page }) => {
   await seedCardAndDraft(page, cardState('installed-match'), { confirmedColorOrder: '' });
