@@ -34,6 +34,33 @@ export function wiringMarkerColours(strips = [], { selectedIds = null } = {}) {
   return result;
 }
 
+/**
+ * Where a strip would be cut: the LEDs up to and including `afterLed` are white and the LED right
+ * after the cut is red; the rest of the strip is dim. `afterLed` is a whole number from 1 to
+ * count - 1 (the first part ends at that LED); anything else returns null (nothing to show).
+ */
+export function cutPreviewColours(count, afterLed) {
+  const total = Math.max(0, Math.floor(Number(count) || 0));
+  const cut = Number(afterLed);
+  if (!Number.isSafeInteger(cut) || cut < 1 || cut > total - 1) return null;
+  return Array.from({ length: total }, (_, index) => (index < cut ? 'white' : index === cut ? 'red' : 'dim'));
+}
+
+/**
+ * The marker for a cut preview: the chosen strip shows its cut, every other strip is dim.
+ * `cut` is `{ stripId, afterLed }`. Null when the strip is not there or the LED is not a real cut.
+ */
+export function wiringMarkerWithCut(strips = [], cut = null) {
+  if (!cut) return null;
+  const strip = (strips || []).find(item => String(item.id) === String(cut.stripId));
+  const colours = strip ? cutPreviewColours(pixelsIn(strip), cut.afterLed) : null;
+  if (!colours) return null;
+  const result = new Map();
+  for (const other of strips || []) result.set(other.id, Array.from({ length: pixelsIn(other) }, () => 'dim'));
+  result.set(strip.id, colours);
+  return result;
+}
+
 const hex2 = value => value.toString(16).padStart(2, '0');
 
 /**

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   customSwatches, duplicateLayer, duplicateSwatch, swatchOf, swatchUsage, updateSwatch, findLayer, flattenGrouping, insertStripAfter, mirrorChoices, parentOf, renameLayer, setLayerLook, setLayerLookOn,
   setLayerMirror, setLayerMirrorFlip, setStripLook, stripIdsIn, stripLookOf,
@@ -7,8 +7,8 @@ import { REAL_PATTERNS, REAL_PATTERN_BY_ID } from '../../../v3/v3-data.js';
 import { LookSliders } from './PatternPanel.jsx';
 import { schematicStripColor } from '../shared/gpioColors.js';
 
-// Layer Options, laid out like Illustrator's dialog: a small modal, labels on
-// the left and controls on the right. Changes apply as you make them, so there
+// Layer Options, laid out like Illustrator's dialog: a box over the side panel (the artwork
+// stays in view, clickable and undimmed), labels on the left and controls on the right. Changes apply as you make them, so there
 // is no Cancel and OK pair, just Done. Escape closes it too. A pattern is a
 // global swatch: this dialog picks which one, and "Edit swatch..." opens Swatch
 // options, where its speed, brightness and hue are set for everything using it.
@@ -17,6 +17,14 @@ const Icon = {
   options: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.500 4.500h6m3 0h2M2.500 11.500h2m3 0h6M9 3v3M6 10v3"/></svg>,
 };
 export const OptionsIcon = Icon.options;
+
+// Half the strip, rounded down, and never below 1.
+const defaultCutAfter = count => (count >= 2 ? Math.max(1, Math.floor(count / 2)) : 1);
+// The LED the first part ends at, or 0 when the typed text is not a whole number from 1 to count - 1.
+function clampCutAfter(text, count) {
+  const value = Number(text);
+  return String(text).trim() !== '' && Number.isSafeInteger(value) && value >= 1 && value <= count - 1 ? value : 0;
+}
 
 function TextField({ id, value, label, onCommit }) {
   const [draft, setDraft] = useState(value);
@@ -316,11 +324,25 @@ function StripMore({ strip, actions, wiringLocked, setError, refresh, update }) 
 export function LayerOptions({
   groupings, resolved, onEditSwatch,
   target, onClose, grouping, groupingId, update, stripById, pinOf, gpioColors, hidden, setHidden, actionsRef, renameStrip,
-  layerPath, onDuplicated, wiringLocked = false, mirrorFlipIn = null,
+  layerPath, onDuplicated, wiringLocked = false, mirrorFlipIn = null, onCutPreview = null,
 }) {
   const dialogRef = useRef(null);
   const [error, setError] = useState('');
   const [sections, setSections] = useState('2');
+  // Divide at a chosen LED: the number typed, and whether the field is in use (that shows the cut on the artwork).
+  const stripLedCount = target.kind === 'layer' ? 0 : Math.max(0, Math.trunc(Number(stripById.get(target.id)?.pixelCount) || 0));
+  const [cutDraft, setCutDraft] = useState(String(defaultCutAfter(stripLedCount)));
+  const [cutActive, setCutActive] = useState(false);
+  const onCutPreviewRef = useRef(onCutPreview);
+  onCutPreviewRef.current = onCutPreview;
+  useEffect(() => setCutDraft(String(defaultCutAfter(stripLedCount))), [target.id, stripLedCount]);
+  const cutAfter = clampCutAfter(cutDraft, stripLedCount);
+  useEffect(() => {
+    onCutPreviewRef.current?.(cutActive && cutAfter ? { stripId: target.id, afterLed: cutAfter } : null);
+  }, [cutActive, cutAfter, target.id]);
+  useEffect(() => () => onCutPreviewRef.current?.(null), []);
+  // Where the side panel is, so the box can cover exactly that and nothing of the artwork.
+  const [panelBox, setPanelBox] = useState(null);
   // The card actions read the project as it is now. After one runs, ask for a
   // fresh read now and again next frame, since the project state lands later.
   const [, setTick] = useState(0);
@@ -334,11 +356,32 @@ export function LayerOptions({
   const strip = !isLayer ? stripById.get(target.id) : null;
   const gone = isLayer ? !layer : !strip;
 
-  // Open modally once, on mount; the native dialog handles Escape and focus.
+  // Open once, on mount, as a plain (not modal) dialog: a modal would make the artwork inert
+  // and put its backdrop over it. So Escape is handled on the box, and show() moves focus in.
   useEffect(() => {
     const dialog = dialogRef.current;
-    if (dialog && !dialog.open) dialog.showModal();
+    if (dialog && !dialog.open) dialog.show();
     return () => { if (dialog?.open) dialog.close(); };
+  }, []);
+  // Cover the Layers panel: measure it when the box opens and whenever the window changes.
+  // On a phone the shared side-box placement (CSS) is kept.
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    const measure = () => {
+      const panel = dialog?.closest?.('[data-testid="layers-panel"]');
+      if (!panel || window.matchMedia?.('(max-width: 600px)').matches) { setPanelBox(null); return; }
+      const rect = panel.getBoundingClientRect();
+      const top = Math.max(0, rect.top);
+      const bottom = Math.min(window.innerHeight, rect.bottom);
+      if (!(rect.width > 0) || !(bottom - top > 0)) { setPanelBox(null); return; }
+      setPanelBox(previous => (previous && previous.left === rect.left && previous.top === top && previous.width === rect.width && previous.height === bottom - top
+        ? previous : { left: rect.left, top, width: rect.width, height: bottom - top }));
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    const observer = typeof ResizeObserver === 'function' && dialog?.parentElement ? new ResizeObserver(measure) : null;
+    if (observer) observer.observe(dialog.parentElement);
+    return () => { window.removeEventListener('resize', measure); observer?.disconnect(); };
   }, []);
   // The thing being edited was deleted from somewhere else: nothing to show.
   useEffect(() => { if (gone) onClose(); }, [gone]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -384,13 +427,24 @@ export function LayerOptions({
   const divideInfo = isLayer ? null : actions.divideInfo?.(strip.id) || { can: false, reason: '', max: 2 };
   const divideMax = divideInfo ? Math.max(2, divideInfo.max || 2) : 2;
   const divideValue = Math.min(divideMax, Math.max(2, Math.trunc(Number(sections)) || 2));
-  const divideStrip = () => {
-    const made = actions.divide?.(strip.id, divideValue);
+  const divideStrip = (sectionCount = divideValue, counts = undefined) => {
+    const made = actions.divide?.(strip.id, sectionCount, counts);
     if (!made || made.error) { setError(made?.error || 'This strip could not be divided.'); refresh(); return; }
     setError('');
     // Each new section sits right after the one before it, in every arrangement.
     update(current => made.ids.reduce((state, id, index) => insertStripAfter(state, index ? made.ids[index - 1] : strip.id, id), current));
     refresh();
+  };
+  // Two parts, the first ending at the chosen LED. A strip already divided into parts is refused by
+  // the card action itself (divideInfo), so this says what to do instead.
+  const alreadyParts = isLayer ? false : Boolean(actions.partsInfo?.(strip.id));
+  const divideAtReason = isLayer ? '' : alreadyParts ? 'Merge the parts first to divide at a different LED.'
+    : divideInfo.reason || (stripLedCount < 2 ? 'Needs at least 2 LEDs to divide.' : '');
+  const divideAtDisabled = wiringLocked || Boolean(divideAtReason);
+  const divideHere = () => {
+    if (!cutAfter) return;
+    setCutActive(false);
+    divideStrip(2, [cutAfter, stripLedCount - cutAfter]);
   };
   const firstLight = () => {
     const message = actions.startFirstLightPick?.(strip.id);
@@ -418,8 +472,15 @@ export function LayerOptions({
   };
 
   return (
-    <dialog ref={dialogRef} className="lopt" data-testid="layer-options-dialog" aria-labelledby="lopt-title"
+    <dialog ref={dialogRef} className="lopt lopt-over-panel" data-placement="side" data-testid="layer-options-dialog" aria-labelledby="lopt-title"
+            style={panelBox ? { position: 'fixed', inset: 'auto', margin: 0, left: panelBox.left, top: panelBox.top, width: panelBox.width, height: panelBox.height, maxHeight: panelBox.height } : undefined}
             onClose={onClose} onCancel={() => { /* Escape closes it; the close event follows. */ }}
+            onKeyDown={event => {
+              if (event.key !== 'Escape' || event.defaultPrevented) return;
+              event.preventDefault();
+              event.stopPropagation();
+              dialogRef.current?.close();
+            }}
             onClick={event => { if (event.target === dialogRef.current) dialogRef.current.close(); }}>
       <div className="lopt-card">
         <h2 id="lopt-title" className="lopt-title">{title}</h2>
@@ -550,9 +611,26 @@ export function LayerOptions({
                          onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); } }}/>
                   <span>sections</span>
                   <button type="button" className="btn" data-testid="lopt-divide" disabled={wiringLocked || !divideInfo.can}
-                          title={divideInfo.reason || 'Divide this strip into equal connected sections'} onClick={divideStrip}>Divide</button>
+                          title={divideInfo.reason || 'Divide this strip into equal connected sections'} onClick={() => divideStrip()}>Divide</button>
                 </span>
                 {divideInfo.reason && <span className="lopt-help" data-testid="lopt-divide-reason">{divideInfo.reason}</span>}
+              </span>
+              <label className="lopt-label" htmlFor="lopt-divide-at">Divide at LED</label>
+              <span className="lopt-density">
+                <span className="lopt-buttons">
+                  <input id="lopt-divide-at" className="lopt-input lopt-number" type="number" min="1" max={Math.max(1, stripLedCount - 1)} step="1" inputMode="numeric"
+                         data-testid="lopt-divide-at" aria-label="LED to divide after" value={cutDraft}
+                         disabled={divideAtDisabled}
+                         onFocus={event => { event.target.select(); setCutActive(true); }}
+                         onChange={event => { setCutDraft(event.target.value); setCutActive(true); }}
+                         onBlur={() => { setCutActive(false); setCutDraft(String(cutAfter || defaultCutAfter(stripLedCount))); }}
+                         onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); divideHere(); } }}/>
+                  <button type="button" className="btn" data-testid="lopt-divide-here" disabled={divideAtDisabled || !cutAfter}
+                          title={divideAtReason || 'Divide this strip into two parts at this LED'} onClick={divideHere}>Divide here</button>
+                </span>
+                {divideAtReason
+                  ? <span className="lopt-help" data-testid="lopt-divide-at-reason">{divideAtReason}</span>
+                  : <span className="lopt-help" data-testid="lopt-divide-at-help">The first part ends at this LED. The second part starts at the next one.</span>}
               </span>
             </div>
             <div className="lopt-buttons">
