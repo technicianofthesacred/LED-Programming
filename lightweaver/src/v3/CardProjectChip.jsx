@@ -2,15 +2,15 @@
 // "differs" mark when it is not the project open in Studio. Opens Card Home.
 import { useCardProjectLink } from './useCardProjectLink.js';
 
-const DIFFERS = new Set(['different-in-library', 'different-not-in-library']);
+const DIFFERS = new Set(['different-in-library', 'different-not-in-library', 'revision-differs', 'another-account']);
 
 export function CardProjectChip() {
   const { link } = useCardProjectLink();
   if (!link) return null;
   const differs = DIFFERS.has(link.state);
   const name = link.state === 'matches' ? link.line.replace(/ is on this card$/, '')
-    : link.state === 'different-in-library' ? link.title
-      : link.state === 'different-not-in-library' ? link.cardName : '';
+    : (link.state === 'different-in-library' || link.state === 'revision-differs') ? link.title
+      : (link.state === 'different-not-in-library' || link.state === 'another-account') ? link.cardName : '';
   if (!name) return null;
   return (
     <button

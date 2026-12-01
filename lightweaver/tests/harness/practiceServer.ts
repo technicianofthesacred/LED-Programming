@@ -17,7 +17,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import { spawn } from 'node:child_process';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { CARD_STATES, REAL_CARD_STATE, cardState } from './cardStates.js';
+import { CARD_STATES, LAYOUT_BACKUP_CARD_STATE, REAL_CARD_STATE, cardState } from './cardStates.js';
 import type { CardStateSpec } from './cardStates.js';
 import { createCardSimulator } from './cardSimulator.js';
 import type { CardSimulator } from './cardSimulator.js';
@@ -42,10 +42,11 @@ export { REAL_CARD_STATE };
 
 type LogEntry = { at: number; method: string; path: string; status: number | string; ms: number; note: string };
 
-const ALL_STATES: CardStateSpec[] = [...CARD_STATES, REAL_CARD_STATE, BENCH_DISCOVERY_STATE];
+const ALL_STATES: CardStateSpec[] = [...CARD_STATES, REAL_CARD_STATE, LAYOUT_BACKUP_CARD_STATE, BENCH_DISCOVERY_STATE];
 
 function specFor(id: string): CardStateSpec {
   if (id === REAL_CARD_STATE.id) return REAL_CARD_STATE;
+  if (id === LAYOUT_BACKUP_CARD_STATE.id) return LAYOUT_BACKUP_CARD_STATE;
   return cardState(id);
 }
 

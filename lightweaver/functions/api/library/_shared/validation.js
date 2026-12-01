@@ -57,6 +57,22 @@ function isRecord(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
+const BOUND_CARD_ID = /^lw-[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
+
+// The card a project document says it was last saved to, or null. Same format
+// rule as normalizeCardBinding in projectModel.js so what Studio writes indexes.
+export function boundCardIdOf(document) {
+  const cardId = document?.cardBinding?.cardId;
+  return typeof cardId === 'string' && BOUND_CARD_ID.test(cardId) ? cardId : null;
+}
+
+// Revision the card held when the project was last saved to it, or null.
+export function boundCardRevisionOf(document) {
+  if (!boundCardIdOf(document)) return null;
+  const revision = Number(document.cardBinding.projectRevision);
+  return Number.isSafeInteger(revision) && revision >= 0 ? revision : 0;
+}
+
 export function validatePortableProject(value, { maxBytes = DEFAULT_MAX_BYTES } = {}) {
   const clone = assertBoundedJson(value, maxBytes);
   if (!isRecord(clone) || !Number.isInteger(clone.version) || clone.version > PROJECT_VERSION) {

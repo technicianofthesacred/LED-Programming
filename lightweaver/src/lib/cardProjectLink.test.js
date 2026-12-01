@@ -88,3 +88,83 @@ test('no copy contains a dash used as punctuation', () => {
   const link = deriveCardProjectLink({ card: lotusCard, openProject: testStrip });
   assert.doesNotMatch(`${link.line}${link.primary.label}${link.secondary.label}`, /[—–]/);
 });
+
+const backup = { projectId: 'lotus', revision: 4, owner: { accountId: 'acct-adrian', name: 'Adrian' } };
+
+test('signed out with a backup: the offline copy is primary, sign in is secondary', () => {
+  const link = deriveCardProjectLink({ card: lotusCard, signedIn: false, openProject: testStrip, backup });
+  assert.equal(link.state, 'different-not-in-library');
+  assert.deepEqual(link.primary, { id: 'open-offline-backup', label: 'Open the offline copy' });
+  assert.deepEqual(link.secondary, { id: 'sign-in', label: 'Sign in' });
+});
+
+test('signed in with a backup replaces rebuild with the offline copy', () => {
+  const link = deriveCardProjectLink({ card: lotusCard, signedIn: true, account: { id: 'acct-adrian' }, openProject: testStrip, backup });
+  assert.equal(link.state, 'different-not-in-library');
+  assert.equal(link.primary.id, 'open-offline-backup');
+  assert.equal(link.secondary.id, 'keep-and-save');
+});
+
+test('a library match with a newer library revision does not silently load', () => {
+  const link = deriveCardProjectLink({
+    card: { ...lotusCard, projectRevision: 3 },
+    libraryMatch: { cloudId: 'c1', title: 'Gallery Lotus', cardRevision: 5 },
+    signedIn: true, openProject: testStrip, backup,
+  });
+  assert.equal(link.state, 'revision-differs');
+  assert.equal(link.line, 'This card plays Gallery Lotus from revision 3. Your library has a newer version.');
+  assert.deepEqual(link.primary, { id: 'open-library-project', label: 'Open library version' });
+  assert.deepEqual(link.secondary, { id: 'keep-card-version', label: "Keep the card's version" });
+});
+
+test('a card newer than the library says the library is older, with a date when known', () => {
+  const link = deriveCardProjectLink({
+    card: { ...lotusCard, projectRevision: 7, savedAt: Date.UTC(2026, 10, 4) },
+    libraryMatch: { cloudId: 'c1', title: 'Gallery Lotus', cardRevision: 5 },
+    signedIn: true, openProject: testStrip,
+  });
+  assert.equal(link.state, 'revision-differs');
+  assert.equal(link.line, 'This card plays Gallery Lotus from Nov 4. Your library has an older version.');
+});
+
+test('differing fingerprints with no ordering say a different version', () => {
+  const link = deriveCardProjectLink({
+    card: lotusCard,
+    libraryMatch: { cloudId: 'c1', title: 'Gallery Lotus', fingerprint: FP_A },
+    signedIn: true, openProject: testStrip,
+  });
+  assert.equal(link.state, 'revision-differs');
+  assert.equal(link.line, 'This card plays Gallery Lotus. Your library has a different version.');
+});
+
+test('no version evidence keeps the plain library state', () => {
+  const link = deriveCardProjectLink({ card: { ...lotusCard, projectRevision: 3 }, libraryMatch: { cloudId: 'c1', title: 'Gallery Lotus' }, signedIn: true, openProject: testStrip });
+  assert.equal(link.state, 'different-in-library');
+});
+
+test('another account owns the backup: say whose library it came from', () => {
+  const link = deriveCardProjectLink({ card: lotusCard, signedIn: true, account: { id: 'acct-guest' }, openProject: testStrip, backup });
+  assert.equal(link.state, 'another-account');
+  assert.equal(link.line, "This card plays Gallery Lotus from Adrian's library.");
+  assert.deepEqual(link.primary, { id: 'open-offline-backup', label: 'Open the offline copy' });
+  assert.deepEqual(link.secondary, { id: 'keep-and-save', label: 'Keep Test Strip and save to card' });
+});
+
+test('another account without a backup rebuilds from the card', () => {
+  const link = deriveCardProjectLink({ card: lotusCard, signedIn: true, account: { id: 'acct-guest' }, openProject: testStrip, backup: { projectId: 'lotus', owner: { accountId: 'acct-adrian', name: 'Adrian' } } });
+  assert.equal(link.state, 'another-account');
+  const none = deriveCardProjectLink({ card: lotusCard, signedIn: true, account: { id: 'acct-guest' }, openProject: testStrip });
+  assert.equal(none.state, 'different-not-in-library');
+  assert.equal(none.primary.id, 'rebuild-from-card');
+});
+
+test('an unknown owner keeps the not-in-library line', () => {
+  const link = deriveCardProjectLink({ card: lotusCard, signedIn: true, account: { id: 'acct-guest' }, openProject: testStrip, backup: { projectId: 'lotus', owner: null } });
+  assert.equal(link.state, 'different-not-in-library');
+  assert.equal(link.line, "This card plays Gallery Lotus, which isn't in your library");
+});
+
+test('new copy has no dash punctuation', () => {
+  const link = deriveCardProjectLink({ card: lotusCard, signedIn: true, account: { id: 'x' }, openProject: testStrip, backup });
+  assert.doesNotMatch(`${link.line}${link.primary.label}${link.secondary.label}`, /[—–]/);
+});

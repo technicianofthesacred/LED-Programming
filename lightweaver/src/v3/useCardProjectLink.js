@@ -3,13 +3,13 @@
 // This hook gathers the inputs (card link, open project, signed-in library,
 // this browser's memory), asks lib/cardProjectLink.js, and runs the action the
 // answer offers. Nothing here decides wording.
-import { useCallback, useEffect, useMemo, useReducer, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useState, useSyncExternalStore } from 'react';
 import { getCardLinkState, isCardLinkConnected, subscribeCardLink } from '../lib/cardLink.js';
 import { classifyCardReadiness, installedProjectIdFromCardStatus } from '../lib/cardReadiness.js';
 import { useProject } from '../state/ProjectContext.jsx';
 import { useCloudLibrary } from '../state/CloudLibraryContext.jsx';
 import { useCardActions } from './CardActionsProvider.jsx';
-import { useOpenCardProject } from './CardPickup.jsx';
+import { readCardBackupOnce, useOpenCardProject } from './CardPickup.jsx';
 import { deriveCardProjectLink } from '../lib/cardProjectLink.js';
 import { cardProjectFingerprint } from '../lib/cardProjectResolver.js';
 import { forgetCardProject, readCardProjectMemory, rememberCardProject } from '../lib/cardProjectMemory.js';
@@ -40,6 +40,8 @@ export function useCardProjectLink() {
   const openCardProject = useOpenCardProject();
   const [, bump] = useReducer(count => count + 1, 0);
 
+  const [backup, setBackup] = useState(null);
+
   const connected = isCardLinkConnected(cardLink);
   const readiness = cardLink?.readiness || null;
   const cardId = String(cardLink?.card?.id || readiness?.cardId || '').trim();
@@ -50,13 +52,38 @@ export function useCardProjectLink() {
     () => (connected && projectId ? cardProjectFingerprint(serializeProject()) : ''),
     [connected, projectId, serializeProject],
   );
-  const memory = cardId ? readCardProjectMemory()[cardId] || null : null;
+  const bootKey = `${cardId}:${readiness?.bootId || ''}`;
+  // The offline layout copy, read once per card boot while connected.
+  useEffect(() => {
+    let live = true;
+    setBackup(null);
+    if (connected && cardId) {
+      readCardBackupOnce(getCardLinkState()).then(found => { if (live) setBackup(found || null); });
+    }
+    return () => { live = false; };
+  }, [connected, bootKey]);
+  // A library record bound to this card follows the account to any browser;
+  // this browser's own note is the fallback.
+  const boundMatch = useMemo(() => {
+    const found = cardId && Array.isArray(library?.activeProjects)
+      ? library.activeProjects.find(project => project.boundCardId === cardId && project.embeddedProjectId) : null;
+    return found ? { projectId: found.embeddedProjectId, name: found.title || '', cloudId: found.id } : null;
+  }, [library?.activeProjects, cardId]);
+  const localMemory = cardId ? readCardProjectMemory()[cardId] || null : null;
+  const memory = boundMatch ? { ...(localMemory || {}), ...boundMatch } : localMemory;
   const signedIn = library?.session?.status === 'authenticated';
   const active = library?.activeProjects;
   const libraryMatch = useMemo(() => {
     const found = installedId && Array.isArray(active)
       ? active.find(project => project.embeddedProjectId === installedId) : null;
-    return found ? { cloudId: found.id, title: found.title || '', revision: found.revision } : null;
+    return found ? {
+      cloudId: found.id,
+      title: found.title || '',
+      revision: found.revision,
+      updatedAt: found.updatedAt,
+      cardRevision: found.boundCardRevision,
+      fingerprint: found.projectFingerprint,
+    } : null;
   }, [active, installedId]);
   // A wiped card has no project id to match: the remembered one stands in.
   const rememberedMatch = useMemo(() => {
@@ -73,15 +100,19 @@ export function useCardProjectLink() {
         projectId: installedId,
         projectName: readiness.projectName || readiness.piece?.name || '',
         projectFingerprint: readiness.projectFingerprint || '',
+        projectRevision: Number(readiness.projectRevision),
         provisionalSetup: readiness.provisionalSetup,
         outputs: readiness.outputs,
       },
       libraryMatch,
       signedIn,
+      backup,
+      account: library?.session?.status === 'authenticated'
+        ? { id: library.session.accountId || library.session.id || '', username: library.session.username || '' } : null,
       openProject: { id: projectId, name: projectName, fingerprint: openFingerprint, starterPending },
       memory: memory ? { ...memory, name: rememberedMatch?.title || memory.name } : null,
     });
-  }, [blank, connected, installedId, libraryMatch, memory, openFingerprint, projectId, projectName, readiness, rememberedMatch, signedIn, starterPending]);
+  }, [backup, blank, connected, installedId, library?.session, libraryMatch, memory, openFingerprint, projectId, projectName, readiness, rememberedMatch, signedIn, starterPending]);
 
   // Remember the library record beside the card, so another visit can find it.
   const staleCloudId = Boolean(libraryMatch && memory && cardId && memory.projectId === installedId
@@ -122,6 +153,12 @@ export function useCardProjectLink() {
     switch (actionId) {
       case 'open-library-project':
         return openCardProject({ cloudId: libraryMatch?.cloudId, report });
+      case 'open-offline-backup':
+        return openCardProject({ useBackup: true, backup, report });
+      case 'keep-card-version':
+        return backup
+          ? openCardProject({ useBackup: true, backup, report })
+          : openCardProject({ rebuild: true, report });
       case 'rebuild-from-card':
         return openCardProject({ rebuild: true, report });
       case 'sign-in':
@@ -145,7 +182,7 @@ export function useCardProjectLink() {
       default:
         return { ok: false, reason: 'unknown-action' };
     }
-  }, [cardId, libraryMatch, library, makeFromStrips, openCardProject, restoreRemembered]);
+  }, [backup, cardId, libraryMatch, library, makeFromStrips, openCardProject, restoreRemembered]);
 
   return { link, run, cardId, installedId };
 }
