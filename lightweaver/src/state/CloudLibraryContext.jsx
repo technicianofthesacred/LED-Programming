@@ -2116,3 +2116,8 @@ export function useCloudLibrary() {
   if (!value) throw new Error('useCloudLibrary must be used inside CloudLibraryProvider.');
   return value;
 }
+
+/** Like useCloudLibrary, but null outside the provider (small panels and tests render without it). */
+export function useOptionalCloudLibrary() {
+  return useContext(CloudLibraryContext);
+}

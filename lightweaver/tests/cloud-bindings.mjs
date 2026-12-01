@@ -437,6 +437,7 @@ async function localBindings() {
     '0003_account_session_generation.sql',
     '0004_studio_passwordless.sql',
     '0005_mandala_account_link.sql',
+    '0006_project_bound_card.sql',
   ]) {
     const migration = await readFile(new URL(`../migrations/${migrationName}`, import.meta.url), 'utf8');
     for (const statement of migration.split(';').map(value => value.trim()).filter(Boolean)) {
@@ -1493,4 +1494,36 @@ await appendFile(process.env.LIGHTWEAVER_NPM_RECORD, JSON.stringify(process.argv
   assert.deepEqual(npmCalls, [['run', 'build'], ['run', 'stage:pages'], ['run', 'verify:pages']]);
   await assert.rejects(access(record.redirectPath), error => error.code === 'ENOENT');
   await assert.rejects(access(record.configPath), error => error.code === 'ENOENT');
+});
+
+test('D1 stores the bound card id on create, update and restore, and never copies it on duplicate', async t => {
+  const { mf, db, bucket } = await localBindings();
+  t.after(() => mf.dispose());
+  const store = createD1R2LibraryStore(recordingBindings(db, bucket).env);
+  const actor = { role: 'worker', email: 'worker@example.test', subject: 'worker' };
+  const doc = (cardId) => ({
+    version: 3, id: 'lwproj-bound', name: 'Bound',
+    layout: { strips: [], starterPending: false, viewBox: '0 0 640 400' },
+    pattern: { activePatternId: 'aurora', masterBrightness: 1 }, show: {}, live: {}, devices: {},
+    ...(cardId ? { cardBinding: { cardId, projectRevision: 1, at: 1 } } : {}),
+  });
+  const created = await store.createProject({
+    title: 'Bound', project: doc('lw-b0fe81f61b44'), actor, idempotencyKey: crypto.randomUUID(),
+  });
+  assert.equal(created.boundCardId, 'lw-b0fe81f61b44');
+  assert.equal(created.boundCardRevision, 1);
+  const row = await db.prepare('SELECT bound_card_id FROM projects WHERE id = ?').bind(created.id).first();
+  assert.equal(row.bound_card_id, 'lw-b0fe81f61b44');
+  const copy = await store.duplicateProject({ id: created.id, actor, idempotencyKey: crypto.randomUUID() });
+  assert.equal(copy.boundCardId, null);
+  const updated = await store.updateProject({
+    id: created.id, project: doc('lw-aaaaaaaaaaaa'), baseRevision: 1, actor, idempotencyKey: crypto.randomUUID(),
+  });
+  assert.equal(updated.boundCardId, 'lw-aaaaaaaaaaaa');
+  const restored = await store.restoreRevision({
+    id: created.id, revision: 1, baseRevision: 2, actor, idempotencyKey: crypto.randomUUID(),
+  });
+  assert.equal(restored.boundCardId, 'lw-b0fe81f61b44');
+  const listed = await store.listProjects({ identity: actor });
+  assert.equal(listed.find(p => p.id === created.id).boundCardId, 'lw-b0fe81f61b44');
 });

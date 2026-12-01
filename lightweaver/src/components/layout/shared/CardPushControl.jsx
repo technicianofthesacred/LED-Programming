@@ -1,6 +1,10 @@
 import { useEffect, useReducer, useRef, useState } from 'react';
 import { useOpenCardProject } from '../../../v3/CardPickup.jsx';
 import { useProject } from '../../../state/ProjectContext.jsx';
+import { useOptionalCloudLibrary } from '../../../state/CloudLibraryContext.jsx';
+import { getActiveCardTransportAuthority, reacquireCardTransportAuthority } from '../../../lib/cardTransport.js';
+import { cardConnectionOptionsFor } from '../../../lib/cardConnection.js';
+import { LAYOUT_BACKUP_TOO_BIG_SENTENCE, writeCardLayoutBackup } from '../../../lib/cardLayoutBackup.js';
 import { StackSectionLinks } from '../../patterns/StackSectionLink.jsx';
 import { cardActionReducer, createCardActionState } from '../../../lib/cardAction.js';
 import {
@@ -185,7 +189,35 @@ export function CardPushControl({
   const openCardProject = useOpenCardProject();
   const { projectLifecycle, readProjectLifecycle, markProjectInstalled, markCardLookConfirmed,
     wiring, layoutLayerGroups, sectionFamilies, palette, hidden, bpm,
-    gammaEnabled, gammaValue, symSettings, sectionTargets, setStandaloneController } = useProject();
+    gammaEnabled, gammaValue, symSettings, sectionTargets, setStandaloneController, serializeProject } = useProject();
+  const cloudSession = useOptionalCloudLibrary()?.session;
+  // The quiet second stage of a verified save: a small layout-only copy (no
+  // artwork) goes into the card's own project store so the layout can be
+  // reopened with no internet. Nothing here can fail the save; the only thing
+  // it may add is one line when the copy was too big.
+  const writeOfflineBackup = async host => {
+    try {
+      // A save restarts the card, which retires the old transport authority:
+      // take a fresh one for this exact card, giving a slow restart a moment.
+      let authority = getActiveCardTransportAuthority(host);
+      const link = getCardLinkState();
+      const expectedCardId = link.card?.id || readPersistedCardIdentity()?.id || '';
+      for (let attempt = 0; !authority && expectedCardId && attempt < 3; attempt += 1) {
+        if (attempt) await new Promise(resolve => setTimeout(resolve, 1500));
+        const fresh = await reacquireCardTransportAuthority({ ...cardConnectionOptionsFor(link, host), expectedCardId }).catch(() => null);
+        if (fresh?.connected) authority = fresh;
+      }
+      if (!authority) return;
+      const signedIn = cloudSession?.status === 'authenticated' && cloudSession.username;
+      const result = await writeCardLayoutBackup({
+        authority,
+        project: serializeProject(),
+        owner: signedIn ? { accountId: cloudSession.username, name: cloudSession.displayName || cloudSession.username } : null,
+        card: getCardLinkState().readiness,
+      });
+      if (!result.ok && result.reason === 'too-big') setPushStatus(LAYOUT_BACKUP_TOO_BIG_SENTENCE);
+    } catch { /* a backup is never a reason to fail a save */ }
+  };
   // L1: a save that would remove looks from the card stops and asks.
   const [lookLoss, setLookLoss] = useState(null);
   const allowLookRemovalRef = useRef(false);
@@ -486,6 +518,8 @@ export function CardPushControl({
         setInstallAlreadyCurrent(true);
         setPushStatus(`This exact project is already on the card · ${attempt.zoneCount} zone${attempt.zoneCount === 1 ? '' : 's'} at ${cleanHost}. Nothing was sent.`);
         onInstalled?.();
+        // The card may hold the install but no offline copy yet (flashed earlier).
+        writeOfflineBackup(cleanHost);
         return;
       }
       let configPushAttempted = false;
@@ -710,6 +744,7 @@ export function CardPushControl({
         setInstallRestarting(false);
         setPushStatus(`Installed revision ${attempt.revision} on card · ${attempt.zoneCount} zone${attempt.zoneCount === 1 ? '' : 's'} at ${cleanHost}`);
         onInstalled?.();
+        writeOfflineBackup(cleanHost);
       } catch (postVerifyError) {
         // Exact card readback already succeeded. A later Studio publish or
         // local project change cannot turn that fact into "card missing".
@@ -819,6 +854,7 @@ export function CardPushControl({
       failedAttemptRef.current = null;
       setPushStatus(`Installed revision ${pending.revision} on card · ${pending.zoneCount} zone${pending.zoneCount === 1 ? '' : 's'} at ${pending.host}`);
       onInstalled?.();
+      writeOfflineBackup(pending.host);
     } catch (error) {
       const message = error?.reason === 'project-changed'
         ? `Installed revision ${pending.revision} on the card, but the Studio project changed. Start a new install for the current Studio project.`

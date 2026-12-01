@@ -63,6 +63,29 @@ function normalizeProjectOrigin(value) {
   };
 }
 
+// The card this project was last saved to, carried in the project itself so a
+// signed-in library knows which card plays it on any browser. It is NOT part
+// of what the card plays: cardProjectFingerprint never reads it.
+export function normalizeCardBinding(value) {
+  if (!value || typeof value !== 'object') return null;
+  const cardId = String(value.cardId || '').trim();
+  if (!/^lw-[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/.test(cardId)) return null;
+  const revision = Number(value.projectRevision);
+  return {
+    cardId,
+    projectRevision: Number.isSafeInteger(revision) && revision >= 0 ? revision : 0,
+    at: Number.isFinite(Number(value.at)) ? Number(value.at) : 0,
+  };
+}
+
+function withCardBinding(project) {
+  if (!project || typeof project !== 'object') return project;
+  const binding = normalizeCardBinding(project?.cardBinding);
+  if (binding) project.cardBinding = binding;
+  else delete project.cardBinding;
+  return project;
+}
+
 export function createProjectId() {
   const random = Math.random().toString(36).slice(2, 10);
   return `lwproj-${Date.now().toString(36)}-${random}`;
@@ -590,7 +613,7 @@ export function migrateProject(data) {
     pattern.motionSmoothing = normalizeMotionSmoothing(pattern.motionSmoothing);
     if (pattern.sidesMirrored === false) pattern.sidesMirrored = false;
     else delete pattern.sidesMirrored;
-    return alignChainToStripOrder({
+    return withCardBinding(alignChainToStripOrder({
       ...base,
       ...data,
       id: normalizeProjectId(data.id || data.projectId, base.id),
@@ -621,7 +644,7 @@ export function migrateProject(data) {
         physicalControls: normalizeWledPhysicalControls(data.devices?.physicalControls),
         standaloneController: data.devices?.standaloneController || {},
       },
-    });
+    }));
   }
 
   if (data.version === 1 || data.version === 2) {

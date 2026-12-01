@@ -15,11 +15,36 @@ import { cardPickupKey, projectFromCardParts } from '../lib/cardPickup.js';
 import { cardProjectFingerprint } from '../lib/cardProjectResolver.js';
 import { createProjectLibraryRecord, saveProjectLibraryRecord } from '../lib/projectStorage.js';
 import { createProjectId } from '../lib/projectModel.js';
+import { cardPartialOrigin } from '../lib/projectCopyLabel.js';
+import { getActiveCardTransportAuthority } from '../lib/cardTransport.js';
+import { readCardLayoutBackup } from '../lib/cardLayoutBackup.js';
+
+// The card's layout-only backup, read once per card boot (it never changes
+// without a save from this Studio, which clears it).
+const backupReads = new Map();
+export function readCardBackupOnce(cardLink) {
+  const cardId = String(cardLink?.card?.id || cardLink?.readiness?.cardId || '').trim();
+  const bootId = String(cardLink?.readiness?.bootId || '');
+  if (!cardId) return Promise.resolve(null);
+  const key = `${cardId}:${bootId}`;
+  if (!backupReads.has(key)) {
+    const authority = getActiveCardTransportAuthority();
+    if (!authority) return Promise.resolve(null);
+    const read = Promise.resolve()
+      .then(() => readCardLayoutBackup({ authority }))
+      .then(value => value || null, () => null);
+    backupReads.set(key, read);
+    // A miss is not final: let a later call with a fresh authority try again.
+    read.then(value => { if (!value) backupReads.delete(key); });
+  }
+  return backupReads.get(key);
+}
+export function forgetCardBackupReads() { backupReads.clear(); }
 
 export function useOpenCardProject() {
   const { serializeProject, replaceProject, markProjectInstalled } = useProject();
   const cardActions = useCardActions();
-  return useCallback(async ({ report = () => {}, keepCopy = false } = {}) => {
+  return useCallback(async ({ report = () => {}, keepCopy = false, rebuild = false, cloudId = '', backup = null, useBackup = false } = {}) => {
     if (!cardActions?.adoptCardProject) return { ok: false, reason: 'unavailable' };
     if (keepCopy) {
       // This window's work shares the card project's id, so the save barrier
@@ -51,9 +76,42 @@ export function useOpenCardProject() {
         projectFingerprint: status?.projectFingerprint || readiness.projectFingerprint || '',
         studioFingerprint: cardProjectFingerprint(replacement.project),
         verified: true,
-      });
+      }, { project: replacement.project });
       return { ok: true };
     };
+    // The card's offline layout copy: strips and wiring, no artwork.
+    const openBackup = async found => {
+      if (!found?.project) return { ok: false, reason: 'no-backup' };
+      const saved = await cardActions.saveBeforeSwitch?.();
+      if (saved && !saved.ok) {
+        report({ status: 'error', message: 'Studio could not save the current project first, so nothing was replaced.' });
+        return { ok: false, reason: saved.reason || 'save-failed' };
+      }
+      const cardId = String(getCardLinkState()?.card?.id || '').trim();
+      const replacement = await replaceProject({
+        ...found.project,
+        ...(found.projectId ? { id: found.projectId } : {}),
+        origin: cardPartialOrigin(cardId),
+      }, { confirmDiscard: () => true });
+      return replacement?.ok ? { ok: true, source: 'backup' } : { ok: false, reason: replacement?.reason || 'replace-failed' };
+    };
+    if (useBackup) return openBackup(backup || await readCardBackupOnce(getCardLinkState()));
+    // The library's own project first: it carries the real layout and artwork.
+    // Rebuilding straight strips from the card is the fallback, or the explicit
+    // "Rebuild from the card" request.
+    if (!rebuild && cardActions.openLibraryProject) {
+      const fromLibrary = await cardActions.openLibraryProject({ cloudId });
+      if (fromLibrary.ok) return { ok: true, source: 'library' };
+      if (fromLibrary.reason !== 'not-in-library') {
+        report({ status: 'error', message: 'Studio could not save the current project first, so nothing was replaced.' });
+        return { ok: false, reason: fromLibrary.reason };
+      }
+      if (cloudId) return { ok: false, reason: 'not-in-library' };
+      // Not in any library this browser can read: the card's own layout copy
+      // keeps the wiring and strips, which beats guessing straight strips.
+      const offline = await openBackup(await readCardBackupOnce(getCardLinkState()));
+      if (offline.ok || offline.reason !== 'no-backup') return offline;
+    }
     return cardActions.adoptCardProject({ strategy: 'reconstruct', applyCardParts, openPatterns: () => {}, report });
   }, [cardActions, serializeProject, replaceProject, markProjectInstalled]);
 }

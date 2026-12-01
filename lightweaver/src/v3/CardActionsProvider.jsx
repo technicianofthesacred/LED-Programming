@@ -33,6 +33,8 @@ import { loadProductionJobFromIndexEntry, loadProductionJobIndex } from '../lib/
 import { readCardPatternsFromCard, readCardZonesFromCard } from '../lib/cardLiveControl.js';
 import { recoverCardLightsVerified } from '../lib/cardRecoverLights.js';
 import { importProjectFromPickedFile } from '../lib/projectTransfer.js';
+import { installedProjectIdFromCardStatus } from '../lib/cardReadiness.js';
+import { cardProjectFingerprint } from '../lib/cardProjectResolver.js';
 import { getCardLinkState, isCardLinkConnected } from '../lib/cardLink.js';
 import { clearAbandonedCardEditIntent, readCardEditIntent } from '../lib/cardEditIntent.js';
 import {
@@ -149,10 +151,54 @@ export function CardActionsProvider({ deps, children }) {
   }, []);
 
   const openInstalledCardControl = useCallback(() => depsRef.current.openInstalledCardControl?.(), []);
+  // The project-switch save barrier, for a caller that is about to replace the open project.
+  const saveBeforeSwitch = useCallback(async () => {
+    try { return (await depsRef.current.saveBeforeCardProjectSwitch?.()) || { ok: false, reason: 'unavailable' }; }
+    catch { return { ok: false, reason: 'authoritative-save-failed' }; }
+  }, []);
+
+  // Open the library project the connected card plays: the signed-in library's
+  // record whose embedded project id is the card's installed project id. The
+  // current work is saved first (the project-switch barrier). A record whose
+  // fingerprint differs from the card (edited since it was saved) still opens;
+  // the existing save-to-card state then shows the edits as pending.
+  const openLibraryProject = useCallback(async ({ cloudId = '' } = {}) => {
+    const app = depsRef.current;
+    const link = getCardLinkState();
+    const readiness = link?.readiness || {};
+    const projectId = installedProjectIdFromCardStatus(readiness);
+    const active = Array.isArray(app.activeCloudProjects) ? app.activeCloudProjects : [];
+    const meta = cloudId
+      ? active.find(project => project.id === cloudId)
+      : active.find(project => project.embeddedProjectId && project.embeddedProjectId === projectId);
+    if (!meta || !app.openLibraryProject) return { ok: false, reason: 'not-in-library' };
+    let saved;
+    try { saved = await app.saveBeforeCardProjectSwitch?.(); } catch { saved = { ok: false, reason: 'authoritative-save-failed' }; }
+    if (!saved?.ok) return { ok: false, reason: saved?.reason || 'save-failed' };
+    const result = await app.openLibraryProject(meta.id, { force: true });
+    if (!result?.ok) return { ok: false, reason: result?.reason || 'open-failed' };
+    const document = result.project?.document;
+    const cardId = String(link?.card?.id || readiness.cardId || '').trim();
+    const cardFingerprint = String(readiness.projectFingerprint || '').trim().toLowerCase();
+    const studioFingerprint = document ? cardProjectFingerprint(document) : '';
+    if (document && cardId && document.id === projectId && cardFingerprint && studioFingerprint === cardFingerprint) {
+      const lifecycle = app.readProjectLifecycle?.() || {};
+      app.markProjectInstalled?.({
+        generation: lifecycle.generation,
+        revision: lifecycle.editedRevision,
+        cardId,
+        projectRevision: Number(readiness.projectRevision),
+        projectFingerprint: cardFingerprint,
+        studioFingerprint,
+        verified: true,
+      }, { project: document });
+    }
+    return { ok: true, cloudId: meta.id, title: meta.title || document?.name || '' };
+  }, []);
 
   const value = useMemo(
-    () => ({ adoptCardProject, recoverLights, importProjectFile, openInstalledCardControl, saveSceneDraft }),
-    [adoptCardProject, recoverLights, importProjectFile, openInstalledCardControl, saveSceneDraft],
+    () => ({ adoptCardProject, recoverLights, importProjectFile, openInstalledCardControl, saveSceneDraft, openLibraryProject, saveBeforeSwitch }),
+    [adoptCardProject, recoverLights, importProjectFile, openInstalledCardControl, saveSceneDraft, openLibraryProject, saveBeforeSwitch],
   );
   return <CardActionsContext.Provider value={value}>{children}</CardActionsContext.Provider>;
 }
