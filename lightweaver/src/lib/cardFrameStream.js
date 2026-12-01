@@ -452,14 +452,15 @@ export function createHttpFrameTransport(host = '', {
     if (!lease || nowImpl() >= lease.expiresAt - leaseRefreshMarginMs) await acquireLease(sequence);
   };
 
-  return Object.freeze({
-    kind: 'http',
-    async sendFrame(pixels, seg, { isCurrent = () => true, sequence, physicalOrder = false } = {}) {
+  const sendFrameOnce = async (pixels, seg, { isCurrent = () => true, sequence, physicalOrder = false } = {}) => {
       assertAuthority();
       if (!Array.isArray(pixels) || !pixels.length) return { ok: true };
       if (physicalOrder) await ensurePhysicalSupport();
-      const requestedSequence = Number.isSafeInteger(Number(sequence)) ? Number(sequence) : nextSequence;
-      await ensureLease(requestedSequence);
+      const named = Number.isSafeInteger(Number(sequence));
+      await ensureLease(named ? Number(sequence) : nextSequence);
+      // A caller that names no sequence takes the card's: a fresh lease starts
+      // the count again, so it is read after the lease, never before.
+      const requestedSequence = named ? Number(sequence) : nextSequence;
       if (requestedSequence < nextSequence) {
         const error = new Error('HTTP frame sequence must increase monotonically.');
         error.reason = 'non-monotonic-sequence';
@@ -480,6 +481,9 @@ export function createHttpFrameTransport(host = '', {
           ...(Number.isInteger(seg) ? { seg } : {}),
           ...(physicalOrder ? { lwPhysical: 1 } : {}),
         });
+        // Every accepted frame extends the card's lease; follow it, so a
+        // running stream is not stopped and re-leased every second.
+        if (lease && Number(last?.expiresInMs) > 0) lease.expiresAt = nowImpl() + Number(last.expiresInMs);
         const reportedNext = Number(last?.nextSequence);
         wireSequence = Number.isSafeInteger(reportedNext) && reportedNext > wireSequence
           ? reportedNext
@@ -487,6 +491,22 @@ export function createHttpFrameTransport(host = '', {
       }
       nextSequence = wireSequence;
       return last;
+  };
+
+  return Object.freeze({
+    kind: 'http',
+    async sendFrame(pixels, seg, options = {}) {
+      try {
+        return await sendFrameOnce(pixels, seg, options);
+      } catch (error) {
+        // One lost reply leaves this side and the card disagreeing about the
+        // next sequence, and the card answers every later frame with 409. A
+        // caller that names no sequence can take a fresh lease and send the
+        // frame again; only a second failure is reported.
+        if (error?.reason !== 'http-frame-failed' || Number.isSafeInteger(Number(options.sequence)) || revoked) throw error;
+        lease = null;
+        return sendFrameOnce(pixels, seg, options);
+      }
     },
     async sendCancel() {
       if (revoked) return { ok: true, revoked: true };
