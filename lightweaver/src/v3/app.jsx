@@ -2449,10 +2449,12 @@ function Shell({ offlineUpdateController = null }) {
       showWorkspaceEvent(`Could not save the project backup. ${reason}`, { kind: 'error', persistent: true });
     }
   }, [isProjectLifecycleMarkerCurrent, markProjectPersisted, showWorkspaceEvent]);
+  // A signed-in owner's work lives in the online library, so Open lands there.
+  const cloudSignedIn = cloudLibrary.session.status === 'authenticated';
   const onLoad = useCallback(() => {
-    setProjectsView('device');
+    setProjectsView(cloudSignedIn ? 'online' : 'device');
     setProjectsPanelOpen(true);
-  }, []);
+  }, [cloudSignedIn]);
   const openOnlineProjects = useCallback(() => {
     setProjectsView('online');
     setProjectsPanelOpen(true);

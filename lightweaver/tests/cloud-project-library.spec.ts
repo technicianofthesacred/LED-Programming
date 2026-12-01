@@ -1002,6 +1002,54 @@ test('top-bar Projects lists only active online projects, filters them, and open
   await expect(page.locator('.crumb .proj')).toHaveText('Blue Current');
 });
 
+test('signing out keeps the open online project linked for the same account to pick up again', async ({ page }) => {
+  const fixture = new LibraryFixture('worker');
+  await fixture.install(page);
+  const sessionResponse = page.waitForResponse('**/api/account/session');
+  await page.goto('/#screen=layout', { waitUntil: 'domcontentloaded' });
+  await sessionResponse;
+  await page.getByRole('button', { name: 'Save project', exact: true }).click();
+  const save = page.getByRole('dialog', { name: 'Save project' });
+  await save.getByLabel('Project title').fill('Amber Canopy');
+  await save.getByRole('button', { name: 'Save online' }).click();
+  await expect.poll(() => fixture.projects.size).toBe(1);
+
+  const dialog = await openTopBarOnlineLibrary(page);
+  await expect(dialog.getByTestId('projects-association')).toHaveText('Linked to the online library');
+  await dialog.getByRole('button', { name: 'Sign out' }).click();
+  await expect(dialog.getByTestId('projects-association')).toHaveText('Saved online. Sign in to keep it in sync.');
+
+  await dialog.getByLabel('Username').fill('worker');
+  await dialog.getByLabel('Password').fill('temporary-password');
+  await dialog.getByRole('button', { name: 'Sign in' }).click();
+  await expect(dialog.getByTestId('projects-association')).toHaveText('Linked to the online library');
+  await expect(page.getByText(/conflict/i)).toHaveCount(0);
+  expect(fixture.projects.size).toBe(1);
+});
+
+test('a new draft started while signed out does not pick up the old online link', async ({ page }) => {
+  const fixture = new LibraryFixture('worker');
+  fixture.seed('Amber Canopy');
+  await fixture.install(page);
+  await page.goto('/#screen=layout', { waitUntil: 'domcontentloaded' });
+  let dialog = await openTopBarOnlineLibrary(page);
+  await dialog.getByRole('button', { name: 'Open Amber Canopy' }).click();
+  dialog = await openTopBarOnlineLibrary(page);
+  await dialog.getByRole('button', { name: 'Sign out' }).click();
+  await dialog.getByRole('button', { name: 'Close Projects' }).click();
+
+  await page.getByRole('button', { name: 'New project' }).click();
+  dialog = await openTopBarOnlineLibrary(page);
+  await expect(dialog.getByTestId('projects-association')).not.toContainText('Saved online');
+  await dialog.getByLabel('Username').fill('worker');
+  await dialog.getByLabel('Password').fill('temporary-password');
+  await dialog.getByRole('button', { name: 'Sign in' }).click();
+  await expect(dialog.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  await expect(dialog.getByTestId('projects-association')).not.toHaveText('Linked to the online library');
+  await expect(page.getByText(/conflict/i)).toHaveCount(0);
+  await expect(page.locator('.crumb .proj')).not.toHaveText('Amber Canopy');
+});
+
 test('top-bar Load imports a project from the computer through replacement flow', async ({ page }) => {
   const fixture = new LibraryFixture('worker');
   await fixture.install(page);

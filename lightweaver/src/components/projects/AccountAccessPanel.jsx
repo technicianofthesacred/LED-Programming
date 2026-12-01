@@ -118,11 +118,13 @@ function OwnerAccounts({ library, passwordless = false }) {
   };
 
   return (
-    <section className="cloud-account-admin" aria-labelledby="cloud-account-admin-title">
-      <div>
-        <span className="cloud-kicker">Owner controls</span>
-        <h4 id="cloud-account-admin-title">Accounts</h4>
-      </div>
+    // Managing who can sign in is occasional owner work, so it stays folded
+    // under the library instead of filling the panel every time it opens.
+    <details className="cloud-account-admin" open={!passwordless}>
+      <summary>
+        <h4 id="cloud-account-admin-title">Manage accounts</h4>
+        <span className="cloud-account-admin-count">{accounts.length ? `${accounts.length} account${accounts.length === 1 ? '' : 's'}` : ''}</span>
+      </summary>
       <form className={`cloud-account-create${passwordless ? ' is-passwordless' : ''}`} onSubmit={create}>
         {passwordless
           ? <input className="pm-input" aria-label="New account email" placeholder="Email address" type="email" required maxLength={254}
@@ -175,11 +177,11 @@ function OwnerAccounts({ library, passwordless = false }) {
         </table>
       </div>
       {notice && <p className="cloud-library-notice" role="status">{notice}</p>}
-    </section>
+    </details>
   );
 }
 
-export function AccountAccessPanel({ googleOutcome, methods, methodsError, retryMethods, saveProjectId }) {
+export function AccountAccessPanel({ googleOutcome, methods, methodsError, retryMethods, saveProjectId, part = 'all' }) {
   const library = useCloudLibrary();
   const [login, setLogin] = useState({ username: '', password: '' });
   const [bootstrap, setBootstrap] = useState({ username: '', displayName: '', temporaryPassword: '' });
@@ -266,12 +268,13 @@ export function AccountAccessPanel({ googleOutcome, methods, methodsError, retry
     </form>
   );
 
-  return (
-    <>
-      <div className="cloud-account-session">
+  const identity = (
+    <div className="cloud-account-session" data-testid="cloud-account-session">
         <div className="cloud-identity">
+          <span className="cloud-identity-kicker">Signed in as</span>
           <strong title={library.session.displayName}>{library.session.displayName}</strong>
-          {library.session.username && <span title={library.session.username}>@{library.session.username}</span>}
+          {/* Passwordless accounts never type a username, so it means nothing to them. */}
+          {library.session.username && methods?.enabled !== true && <span title={library.session.username}>@{library.session.username}</span>}
           {library.session.email && library.session.email !== library.session.displayName && (
             <span title={library.session.email}>{library.session.email}</span>
           )}
@@ -281,9 +284,15 @@ export function AccountAccessPanel({ googleOutcome, methods, methodsError, retry
           {methods?.enabled === false && <button type="button" className="btn ghost-sm" onClick={() => setChangingPassword(true)}>Change password</button>}
           <button type="button" className="btn ghost-sm" onClick={library.logout}>Sign out</button>
         </div>
-      </div>
+    </div>
+  );
+  const admin = (
+    <>
       {methods?.enabled === false && changingPassword && <PasswordChange key={`personal:${sessionBoundary}`} library={library} onCancel={() => setChangingPassword(false)} onDone={() => setChangingPassword(false)} />}
       {nativeOwner && methods && <OwnerAccounts key={sessionBoundary} library={library} passwordless={methods.enabled} />}
     </>
   );
+  if (part === 'identity') return identity;
+  if (part === 'admin') return admin;
+  return <>{identity}{admin}</>;
 }

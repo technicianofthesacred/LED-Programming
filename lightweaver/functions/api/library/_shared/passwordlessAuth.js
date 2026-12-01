@@ -12,6 +12,7 @@ const MANDALA_FLOW = 'mandala'; // Direct Google nonces are random 43-character 
 const GOOGLE_ISSUERS = ['https://accounts.google.com', 'accounts.google.com'];
 const googleKeys = createRemoteJWKSet(new URL('https://www.googleapis.com/oauth2/v3/certs'));
 const encoder = new TextEncoder();
+const NOT_APPROVED = Object.freeze({ notApproved: true });
 
 export function studioPasswordlessEnabled(env) {
   return env?.STUDIO_PASSWORDLESS_AUTH_ENABLED === 'true';
@@ -75,8 +76,8 @@ function redirect(location, ...cookies) {
   return new Response(null, { status: 302, headers });
 }
 
-function studioReturn(success, cookie) {
-  return redirect(success ? '/?lwSignIn=success' : '/?lwSignIn=error',
+function studioReturn(success, cookie, outcome = success ? 'success' : 'error') {
+  return redirect(`/?lwSignIn=${outcome}`,
     oauthCookie('', 0), ...(cookie ? [cookie] : []));
 }
 
@@ -323,7 +324,9 @@ function createPasswordlessAuth(env, options) {
         WHERE e.email = ? AND e.mandala_subject = ? AND a.status = 'active'
       `).bind(email, subject),
     ]);
-    return linked.results.length && login.results.length ? { ...login.results[0], email } : null;
+    // A verified identity with no approved Studio account is a wrong account,
+    // not a failed sign-in, so the owner is told to pick another account.
+    return linked.results.length && login.results.length ? { ...login.results[0], email } : NOT_APPROVED;
   }
 
   async function finishGoogle(request, requestUrl, viaMandala) {
@@ -356,7 +359,7 @@ function createPasswordlessAuth(env, options) {
         WHERE e.email = ? AND e.google_subject = ? AND a.status = 'active'
       `).bind(email, subject),
     ]);
-    return link.results.length && login.results.length ? { ...login.results[0], email } : null;
+    return link.results.length && login.results.length ? { ...login.results[0], email } : NOT_APPROVED;
   }
 
   return { requestEmailCode, consumeEmailCode, startGoogle, finishGoogle };
@@ -383,6 +386,7 @@ export async function handleStudioPasswordless({ context, options, segments, rea
       if (path === 'google/start') return await auth.startGoogle(request, requestUrl);
       const result = await auth.finishGoogle(request, requestUrl, viaMandala);
       if (!result) return studioReturn(false);
+      if (result.notApproved) return studioReturn(false, undefined, 'not-approved');
       const { cookie } = await openSession(result, result.email);
       return studioReturn(true, cookie);
     } catch {

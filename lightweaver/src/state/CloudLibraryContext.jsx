@@ -54,6 +54,8 @@ function readActiveRemoteAssociation() {
       if (value && typeof value.id === 'string' && value.id) {
         return {
           id: value.id,
+          signedOut: value.signedOut === true,
+          projectId: typeof value.projectId === 'string' ? value.projectId : '',
           revision: Number.isInteger(value.revision) && value.revision >= 1 ? value.revision : null,
           syncedDigests: Array.isArray(value.syncedDigests)
             ? value.syncedDigests.filter(item => typeof item === 'string').slice(-SYNCED_DIGEST_LIMIT)
@@ -94,6 +96,34 @@ function writeActiveRemoteAssociation(project, syncedDocument = project?.documen
   } catch {
     // Cloud association still works for this tab when storage is unavailable.
   }
+}
+
+// Sign-out keeps the link to the open online project, marked as signed out,
+// so the same account picks it up again on sign-in. It holds no project data:
+// a different account never lists this id, and a different draft never
+// matches projectId, so either drops it.
+function keepActiveRemoteAssociationSignedOut(projectId) {
+  try {
+    const previous = readActiveRemoteAssociation();
+    if (!previous?.id || !projectId) {
+      localStorage.removeItem(ACTIVE_REMOTE_KEY);
+      return;
+    }
+    localStorage.setItem(ACTIVE_REMOTE_KEY, JSON.stringify({
+      id: previous.id,
+      ...(previous.revision ? { revision: previous.revision } : {}),
+      ...(previous.syncedDigests.length ? { syncedDigests: previous.syncedDigests } : {}),
+      signedOut: true,
+      projectId,
+    }));
+  } catch {
+    // Without storage the owner reopens the project from the library instead.
+  }
+}
+
+export function signedOutOnlineCopyFor(projectId) {
+  const association = readActiveRemoteAssociation();
+  return Boolean(projectId && association?.signedOut && association.projectId === projectId);
 }
 
 function readClaimedBrowserProjectIds() {
@@ -497,7 +527,7 @@ export function CloudLibraryProvider({ children, client: suppliedClient }) {
     }
   }, []);
 
-  const setActiveRemote = useCallback((project, acknowledgedMarker = null, syncedDocument = project?.document) => {
+  const setActiveRemote = useCallback((project, acknowledgedMarker = null, syncedDocument = project?.document, { keepStored = false } = {}) => {
     const pending = pendingSaveOperationRef.current;
     const pendingWasSuperseded = Boolean(pending && project
       && pending.remoteId === project.id
@@ -510,7 +540,7 @@ export function CloudLibraryProvider({ children, client: suppliedClient }) {
     activeRemoteEpochRef.current += 1;
     activeRemoteRef.current = project;
     setActiveRemoteProject(project);
-    writeActiveRemoteAssociation(project, syncedDocument);
+    if (!keepStored) writeActiveRemoteAssociation(project, syncedDocument);
     acknowledgedMarkerRef.current = acknowledgedMarker;
     if (pendingWasSuperseded) resumeAfterSupersededSave(acknowledgedMarker);
   }, [resumeAfterSupersededSave]);
@@ -1008,7 +1038,12 @@ export function CloudLibraryProvider({ children, client: suppliedClient }) {
       setSession(authenticated);
       const lists = await refreshProjects();
       if (!authEpochIsCurrent(authEpoch) || lists.stale) return { ok: false, reason: 'stale-session' };
-      const rememberedAssociation = readActiveRemoteAssociation();
+      let rememberedAssociation = readActiveRemoteAssociation();
+      if (rememberedAssociation?.signedOut && rememberedAssociation.projectId !== documentRef.current?.id) {
+        // The owner moved to another draft while signed out; that link is stale.
+        writeActiveRemoteAssociation(null);
+        rememberedAssociation = null;
+      }
       const remembered = [...lists.active, ...lists.archived].find(project => project.id === rememberedAssociation?.id);
       if (remembered) {
         try {
@@ -1980,7 +2015,9 @@ export function CloudLibraryProvider({ children, client: suppliedClient }) {
     setCurrentConflict(null);
     setSyncError(null);
     setSyncStatus('idle');
-    setActiveRemote(null);
+    const linkedProjectId = activeRemoteRef.current ? documentRef.current?.id : '';
+    setActiveRemote(null, null, undefined, { keepStored: true });
+    keepActiveRemoteAssociationSignedOut(linkedProjectId);
     setProjectsByState({ active: [], archived: [] });
     const signedOut = { status: 'unauthenticated', username: '', displayName: '', role: null, error: null };
     sessionRef.current = signedOut;

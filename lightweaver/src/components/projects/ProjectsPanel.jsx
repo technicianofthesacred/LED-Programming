@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useProject } from '../../state/ProjectContext.jsx';
-import { useCloudLibrary } from '../../state/CloudLibraryContext.jsx';
+import { signedOutOnlineCopyFor, useCloudLibrary } from '../../state/CloudLibraryContext.jsx';
 import {
   AUTOSAVE_STORAGE_LIMITED_EVENT,
   PROJECT_LIBRARY_CHANGED_EVENT,
@@ -39,6 +39,7 @@ function describeAssociation({ project, activeRemoteProject, browserRecord, pers
   const association = { activeRemoteProject, browserRecord, persistedDestination };
   const kind = projectCopyKind(project, association);
   if (kind === 'cloud') return 'Linked to the online library';
+  if (!activeRemoteProject && signedOutOnlineCopyFor(project?.id)) return 'Saved online. Sign in to keep it in sync.';
   if (kind === 'browser' && browserRecord?.name === project.name) return 'Saved in this browser';
   return projectCopyLabel(kind, browserRecord?.name || '');
 }
@@ -252,7 +253,7 @@ export function ProjectsPanel({
             {projectHasUnsavedChanges && (
               <span className="proj-dirty" data-testid="projects-current-dirty" role="img" aria-label="Unsaved changes" title="Unsaved changes" />
             )}
-            {!library.activeRemoteProject && projectLifecycleLabel && <span className="proj-status">{projectLifecycleLabel}</span>}
+            {!library.activeRemoteProject && !signedOutOnlineCopyFor(project?.id) && projectLifecycleLabel && <span className="proj-status">{projectLifecycleLabel}</span>}
           </div>
           <span className="projects-current-association" data-testid="projects-association">
             {describeAssociation({

@@ -6,7 +6,7 @@ function json(route: Route, body: unknown, status = 200) {
   return route.fulfill({ status, json: body });
 }
 
-async function installSignInFixture(page: Page, options: { cancelGoogle?: boolean; owner?: boolean } = {}) {
+async function installSignInFixture(page: Page, options: { cancelGoogle?: boolean; owner?: boolean; wrongAccount?: boolean } = {}) {
   let signedIn = options.owner === true;
   const activeSession = options.owner ? { ...session, role: 'owner' } : session;
   const accounts: unknown[] = [];
@@ -30,8 +30,9 @@ async function installSignInFixture(page: Page, options: { cancelGoogle?: boolea
       return json(route, { session });
     }
     if (path === '/api/account/google/start') {
-      signedIn = !options.cancelGoogle;
-      return route.fulfill({ status: 302, headers: { location: `/?lwSignIn=${signedIn ? 'success' : 'error'}` } });
+      signedIn = !options.cancelGoogle && !options.wrongAccount;
+      const outcome = options.wrongAccount ? 'not-approved' : signedIn ? 'success' : 'error';
+      return route.fulfill({ status: 302, headers: { location: `/?lwSignIn=${outcome}` } });
     }
     if (path === '/api/library/projects') return json(route, { projects: [] });
     if (path === '/api/library/accounts') {
@@ -125,12 +126,42 @@ test('a cancelled Google sign-in returns to the same draft with another sign-in 
   await expect(page.getByTestId('project-name-edit')).toHaveText('Keep this draft');
 });
 
+test('a Google account that is not set up for Studio is named, and the draft stays', async ({ page }) => {
+  await installSignInFixture(page, { wrongAccount: true });
+  await page.goto('/#screen=layout');
+  await renameDraft(page, 'Wrong account draft');
+  await page.getByTestId('topbar-projects').click();
+  await page.getByRole('button', { name: 'Online library', exact: true }).click();
+  await page.getByRole('button', { name: 'Continue with Google' }).click({ timeout: 3000 });
+  const projects = page.getByRole('dialog', { name: 'Projects' });
+  await expect(projects.getByRole('alert')).toContainText('isn’t set up for this Studio');
+  await expect(projects.getByRole('button', { name: 'Continue with Google' })).toBeVisible();
+  await expect(projects.getByRole('button', { name: 'Sign out' })).toHaveCount(0);
+  await expect(page.getByTestId('project-name-edit')).toHaveText('Wrong account draft');
+});
+
+test('a signed-in owner opening Projects lands on the online library', async ({ page }) => {
+  await installSignInFixture(page, { owner: true });
+  const sessionRead = page.waitForResponse(response => new URL(response.url()).pathname === '/api/account/session');
+  await page.goto('/#screen=layout');
+  await sessionRead;
+  await page.getByTestId('topbar-projects').click();
+  const projects = page.getByRole('dialog', { name: 'Projects' });
+  await expect(projects.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  await expect(projects.getByTestId('project-library-panel')).toBeVisible();
+  // Who is signed in leads the library, before the project list.
+  await expect(projects.getByTestId('cloud-account-session')).toContainText('Signed in as');
+});
+
 test('owners add a buyer by email without a temporary password', async ({ page }) => {
   const requests = await installSignInFixture(page, { owner: true });
   await page.goto('/#screen=layout');
   await page.getByTestId('topbar-projects').click();
   await page.getByRole('button', { name: 'Online library', exact: true }).click();
   const library = page.getByTestId('project-library-panel');
+  // Account management is folded away until the owner asks for it.
+  await expect(library.getByLabel('New account email')).toBeHidden();
+  await library.getByText('Manage accounts').click();
   await library.getByLabel('New account email').fill('buyer@example.test');
   await library.getByLabel('New account display name').fill('Artwork buyer');
   await library.getByLabel('New account role').selectOption('customer');
