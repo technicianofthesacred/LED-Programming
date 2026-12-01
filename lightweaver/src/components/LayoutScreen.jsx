@@ -12,7 +12,7 @@ import { arrangeTints, wiringTints } from './layout/layers/layerTints.js';
 import { wiringMarkerColours } from '../lib/wiringMarker.js';
 import { WireHoverDescription } from './layout/shared/WireHoverDescription.jsx';
 import { DrawModePanel } from './layout/modes/DrawModePanel.jsx';
-import { SIDE_TAB_STORAGE_KEY, advancedBackLabel, initialSideTab, legacyInspectorDefault, shouldRememberSideTab } from '../lib/layoutSideTab.js';
+import { SIDE_TAB_STORAGE_KEY, advancedBackLabel, canLeaveDetailsFlow, detailsFlowName, initialSideTab, legacyInspectorDefault, shouldRememberSideTab } from '../lib/layoutSideTab.js';
 import { WirePlanTools } from './layout/modes/WirePlanTools.jsx';
 import { WireBuildSheet } from './layout/wire/WireBuildSheet.jsx';
 import { InstallerWiringSheetButton } from './layout/wire/InstallerWiringSheet.jsx';
@@ -446,6 +446,12 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
     updateKaleidoscope(stripId, next.kaleidoscope, { reflectionPointDraft: next.reflectionPointDraft });
     setKaleidoscopeEditor(current => ({ ...current, selectedPointIndex: 0, error: null }));
   };
+  // Removes every reflection point of a strip, so it plays straight. The same
+  // write as removing the last point by hand, without the one-by-one clicks.
+  const clearReflection = stripId => {
+    updateKaleidoscope(stripId, null, { reflectionPointDraft: null });
+    setKaleidoscopeEditor(current => (current?.stripId === stripId ? null : current));
+  };
   const nudgeKaleidoscopeSet = (stripId, delta) => {
     const strip = strips.find(item => item.id === stripId);
     if (reflectionEditorPoints(strip).length === 1) {
@@ -529,9 +535,24 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
   const layersAvailable = !installerSetup && !state.starterLayoutActive && strips.length > 0;
   const detailsNeeded = shapesOpen || drawMode || Boolean(state.pendingDraw) || Boolean(firstLedPicker)
     || Boolean(kaleidoscopeEditor) || pathSel.length > 0 || Boolean(selLayer && !existingStrip);
-  const wantsLayers = sideTab === 'layers';
+  // Owners have no Advanced tab: the new panels are the only home, and the old
+  // inspector shows by itself only for the flows that need it (detailsNeeded).
+  const wantsLayers = sideTab === 'layers' || !legacyDefault;
   const showLayers = layersAvailable && wantsLayers && !detailsNeeded;
   const detailsPressed = !specsOpen && !showLayers;
+  // Owners have no Advanced tab. When the old inspector shows, it shows for a
+  // flow, and the bar names that flow. Drawing and naming a new strip have
+  // their own Cancel, so Back appears only for flows it can end.
+  const detailsFlow = detailsFlowName({
+    firstLedPicker: Boolean(firstLedPicker), kaleidoscopeEditor: Boolean(kaleidoscopeEditor), pendingDraw: Boolean(state.pendingDraw),
+    drawMode, shapesOpen, pathSelected: pathSel.length > 0,
+  });
+  const canLeaveFlow = canLeaveDetailsFlow({ drawMode, pendingDraw: Boolean(state.pendingDraw) });
+  const leaveDetailsFlow = () => {
+    if (firstLedPicker) cancelFirstLedPicker();
+    if (kaleidoscopeEditor) setKaleidoscopeEditor(null);
+    if (pathSel.length > 0 || (selLayer && !existingStrip)) state.clearLayoutSelection?.();
+  };
   const chooseLayersMode = nextMode => {
     setShapesOpen(false);
     setSpecsOpen(false);
@@ -704,14 +725,18 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
 
   const openDetails = () => { setSpecsOpen(false); setSideTab('details'); };
   // "Choose sides myself" on the canvas ends with the owner seeing the side
-  // lists, which live in Advanced while the new panel is showing. Owners only:
-  // the legacy test lane keeps the inspector as its home.
+  // lists, which live in Symmetry options in Arrange. Owners only: the legacy
+  // test lane keeps the inspector as its home. `openSymmetry` counts the
+  // requests; the Arrange panel opens the box when it changes.
   const symmetryReveal = useSymmetryRevealRequest();
   const seenSymmetryReveal = useRef(symmetryReveal);
+  const [openSymmetry, setOpenSymmetry] = useState(0);
   useEffect(() => {
     if (seenSymmetryReveal.current === symmetryReveal) return;
     seenSymmetryReveal.current = symmetryReveal;
-    if (!legacyDefault && showLayers) openDetails();
+    if (legacyDefault || !showLayers) return;
+    if (layersMode !== 'arrange') chooseLayersMode('arrange');
+    setOpenSymmetry(count => count + 1);
   }); // eslint-disable-line react-hooks/exhaustive-deps
   const sideSwitch = layersAvailable && (
     <div className="la-side-switch" role="group" aria-label="Side panel view">
@@ -722,7 +747,7 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
       </button>
       <button type="button" data-testid="mode-arrange" data-testid-alt="layout-tab-layers" aria-pressed={showLayers && !specsOpen && layersMode === 'arrange'}
               title="Layers, arrangements and patterns" onClick={() => chooseLayersMode('arrange')}>Arrange</button>
-      {phone && <button type="button" data-testid="layout-tab-details" aria-pressed={detailsPressed}
+      {phone && legacyDefault && <button type="button" data-testid="layout-tab-details" aria-pressed={detailsPressed}
               title="The full inspector" onClick={openDetails}>Advanced</button>}
       <button type="button" className="la-side-switch-hidden" data-testid="layout-tab-layers" tabIndex={-1} aria-hidden="true"
               onClick={() => chooseLayersMode(layersMode)}>Layers</button>
@@ -859,9 +884,9 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
             </button>
           </div>
           {saveInToolbar && <WireHoverDescription className="la-toolbar-end la-install-actions">
-            <button type="button" className="btn la-icon-btn" data-testid="layout-tab-details" aria-pressed={detailsPressed}
-                    aria-label="Advanced" title={legacyDefault ? 'Advanced: drawing settings, artwork layers, divide, first light, reflection points, symmetry and placed looks' : 'Advanced: drawing settings, artwork layers, divide, first light and reflection points'}
-                    onClick={openDetails}>{Icon.details}</button>
+            {legacyDefault && <button type="button" className="btn la-icon-btn" data-testid="layout-tab-details" aria-pressed={detailsPressed}
+                    aria-label="Advanced" title="Advanced: drawing settings, artwork layers, divide, first light, reflection points, symmetry and placed looks"
+                    onClick={openDetails}>{Icon.details}</button>}
             {renderSideActions(true)}
           </WireHoverDescription>}
           {saveInToolbar && refreshWarning}
@@ -878,10 +903,10 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
         {!phone && sideSwitch}
         {!phone && layersAvailable && detailsPressed && (
           <div className="pnl-bar la-details-bar" data-testid="layout-details-bar">
-            <span className="pnl-title">Advanced</span>
-            <button type="button" className="la-details-back" data-testid="layout-details-back"
+            <span className="pnl-title">{legacyDefault ? 'Advanced' : detailsFlow}</span>
+            {(legacyDefault || canLeaveFlow) && <button type="button" className="la-details-back" data-testid="layout-details-back"
                     title={`Go back to ${layersMode === 'wiring' ? 'Wiring' : 'Arrange'}`}
-                    onClick={() => chooseLayersMode(layersMode)}>{advancedBackLabel(layersMode)}</button>
+                    onClick={() => { if (!legacyDefault) leaveDetailsFlow(); chooseLayersMode(layersMode); }}>{advancedBackLabel(layersMode)}</button>}
           </div>
         )}
         <WireHoverDescription className={`la-mode-nav${installerSetup ? ' la-installer-nav' : ''}${saveInToolbar ? ' la-nav-empty' : ''}`}>
@@ -918,7 +943,7 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
                                                  mode={layersMode} wiringLocked={wiringLocked}
                                                  onLockWiring={() => changeLayersMode('arrange', true)}
                                                  onUnlockWiring={() => changeLayersMode('wiring', false)}
-                                                 onOpenAdvanced={openDetails}/>}
+                                                 symmetryRequest={openSymmetry}/>}
           <div className={`la-inspector-main${shapesOpen && !state.starterLayoutActive ? ' is-choosing-shape' : ''}`} hidden={specsOpen || showLayers}>
             <DrawModePanel state={state}
                          installerSetup={installerSetup}
@@ -938,6 +963,7 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
                          onCloseKaleidoscope={() => setKaleidoscopeEditor(null)}
                          onChangeKaleidoscopeCount={changeKaleidoscopeCount}
                          onRemoveKaleidoscopePoint={removeKaleidoscopePoint}
+                         onClearReflection={clearReflection}
                          onNudgeKaleidoscopeSet={nudgeKaleidoscopeSet}
                          onPickKaleidoscopeStart={stripId => setKaleidoscopeEditor(current => ({ ...current, stripId, mode: 'pick', error: null }))}
                          onSelectKaleidoscopePoint={(stripId, pointIndex) => setKaleidoscopeEditor({ stripId, mode: 'fine', selectedPointIndex: pointIndex, error: null })}

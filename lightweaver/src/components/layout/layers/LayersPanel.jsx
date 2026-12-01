@@ -94,7 +94,7 @@ const isLayerRef = ref => ref.startsWith('layer:');
 const idOfRef = ref => ref.slice(ref.indexOf(':') + 1);
 const nodeRef = node => (node.stripId ? stripRef(node.stripId) : layerRef(node.id));
 
-export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiringLocked, onLockWiring, onUnlockWiring, onOpenAdvanced, onPatternDrop, onPatternLanded }) {
+export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiringLocked, onLockWiring, onUnlockWiring, symmetryRequest = 0, onPatternDrop, onPatternLanded }) {
   const { projectId, selectStrips, sectionTargets, standaloneController, setStandaloneController, compiledWiring, layoutSymmetry } = useProject();
   const {
     strips, gpioColors, hidden, setHidden, layers: vectorLayers, selStripId, selectedStripIds, selectStrip, toggleStripSel, renameStrip,
@@ -1132,6 +1132,13 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
   const closePlacedOptions = () => setEditingPlaced(false);
   const openSymmetryOptions = () => { focusSymmetryAfter.current = true; setEditingSymmetry(true); };
   const closeSymmetryOptions = () => setEditingSymmetry(false);
+  // "Choose sides myself" on the canvas asks for this box to open (a count, so each ask counts once).
+  const seenSymmetryRequest = useRef(symmetryRequest);
+  useEffect(() => {
+    if (seenSymmetryRequest.current === symmetryRequest) return;
+    seenSymmetryRequest.current = symmetryRequest;
+    openSymmetryOptions();
+  }); // eslint-disable-line react-hooks/exhaustive-deps
   const dropPlaced = (hit, swatch) => {
     placePlaced(swatch, { ids: hit.stripIds, refit: true });
     land(landingRefsOf(hit.effective), null, swatch.gradient);
@@ -1664,7 +1671,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
       )}
 
       {editingSymmetry && (
-        <SymmetryOptions symmetry={layoutSymmetry || null} actionsRef={actionsRef} onOpenAdvanced={onOpenAdvanced} onClose={closeSymmetryOptions}/>
+        <SymmetryOptions symmetry={layoutSymmetry || null} strips={strips} sectionFamilies={state.sectionFamilies || []} actionsRef={actionsRef} onClose={closeSymmetryOptions}/>
       )}
 
       {swatchDrag && (() => {

@@ -193,6 +193,126 @@ function SwatchEditor({ look, groupings, update, disabled, onOwn }) {
   );
 }
 
+// A whole-number field that commits on blur or Enter, for one part of a divided strip.
+function PartCountField({ part, disabled, onCommit }) {
+  const [draft, setDraft] = useState(null);
+  useEffect(() => setDraft(null), [part.id, part.pixelCount]);
+  const commit = () => {
+    const had = draft;
+    setDraft(null);
+    const count = Number(had);
+    if (had !== null && String(had).trim() !== '' && Number.isSafeInteger(count) && count >= 1 && count !== part.pixelCount) onCommit(count);
+  };
+  return <input className="lopt-input lopt-number" type="number" min="1" inputMode="numeric" value={draft ?? part.pixelCount}
+    data-testid={`lopt-part-count-${part.id}`} aria-label={`${part.name} LEDs`} disabled={disabled}
+    onFocus={event => event.target.select()} onChange={event => setDraft(event.target.value)} onBlur={commit}
+    onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur(); }}/>;
+}
+
+// The length in meters, a field that commits on blur or Enter.
+function LengthField({ value, disabled, onCommit }) {
+  const [draft, setDraft] = useState(null);
+  useEffect(() => setDraft(null), [value]);
+  const shown = Number.isFinite(Number(value)) && value !== '' ? Number(value).toFixed(2) : '';
+  const commit = () => {
+    const had = draft;
+    setDraft(null);
+    if (had !== null && String(had).trim() !== '') onCommit(Number(had));
+  };
+  return <input id="lopt-length" className="lopt-input lopt-number" type="number" min="0.01" step="0.01" inputMode="decimal" value={draft ?? shown}
+    data-testid="lopt-length" aria-label="Length in meters" disabled={disabled}
+    onFocus={event => event.target.select()} onChange={event => setDraft(event.target.value)} onBlur={commit}
+    onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur(); }}/>;
+}
+
+// The rarer strip jobs, folded away so the box stays short: length in meters,
+// flipping the drawn path, the parts of a divided strip, separating at run
+// boundaries, and removing reflection points. Each calls the same handler the
+// matching control in the older inspector calls (wiringActionsRef).
+function StripMore({ strip, actions, wiringLocked, setError, refresh, update }) {
+  const length = actions.lengthInfo?.(strip.id) || { metres: '', reason: '' };
+  const flipReason = actions.flipPathInfo?.(strip.id) || '';
+  const parts = actions.partsInfo?.(strip.id) || null;
+  const runs = actions.separateRunsInfo?.(strip.id) || { offered: false };
+  const hasReflection = Boolean(actions.hasReflection?.(strip.id));
+  const run = message => { setError(message || ''); refresh(); };
+  const splitPart = part => {
+    const made = actions.split?.(part.id);
+    if (!made) { run(part.splitReason || 'This part could not be split.'); return; }
+    update(current => insertStripAfter(current, part.id, made));
+    run('');
+  };
+  return (
+    <details className="lopt-more" data-testid="lopt-more">
+      <summary>More</summary>
+      <div className="lopt-more-body">
+        <div className="lopt-more-row">
+          <label className="lopt-label" htmlFor="lopt-length">Length</label>
+          <span className="lopt-length">
+            <button type="button" className="btn" data-testid="lopt-length-down" aria-label="Make the strip 10% shorter"
+                    disabled={wiringLocked || Boolean(length.reason)} onClick={() => run(actions.scaleLength?.(strip.id, -1))}>-10%</button>
+            <LengthField value={length.metres} disabled={wiringLocked || Boolean(length.reason)}
+                         onCommit={metres => run(actions.setLength?.(strip.id, metres))}/>
+            <span>m</span>
+            <button type="button" className="btn" data-testid="lopt-length-up" aria-label="Make the strip 10% longer"
+                    disabled={wiringLocked || Boolean(length.reason)} onClick={() => run(actions.scaleLength?.(strip.id, 1))}>+10%</button>
+          </span>
+        </div>
+        {length.reason && <p className="lopt-help">{length.reason}.</p>}
+
+        <div>
+          <button type="button" className="btn" data-testid="lopt-flip-path" disabled={Boolean(flipReason)}
+                  title={flipReason || 'Turns the drawn line around'} onClick={() => run(actions.flipPath?.(strip.id))}>Flip path</button>
+          <p className="lopt-help">{flipReason || 'Turns the drawn line around. Use Reverse direction for the data wire.'}</p>
+        </div>
+
+        {parts && (
+          <div className="lopt-parts" data-testid="lopt-parts" role="group" aria-label={`Parts of ${parts.parentName}`}>
+            <span className="lopt-label">Parts of {parts.parentName}</span>
+            {parts.parts.map(part => (
+              <div key={part.id} className="lopt-part">
+                <span className="lopt-part-name" title={part.name}>{part.name}</span>
+                <PartCountField part={part} disabled={wiringLocked || !parts.ok}
+                                onCommit={count => run(actions.setCount?.(part.id, count))}/>
+                {part.hasNext
+                  ? <button type="button" className="btn" data-testid={`lopt-part-merge-${part.id}`} disabled={!part.canMerge}
+                            title={part.mergeReason || 'Joins this part with the next one'} onClick={() => run(actions.mergeNext?.(part.id))}>Merge with next</button>
+                  : <span aria-hidden="true"/>}
+                <button type="button" className="btn" data-testid={`lopt-part-split-${part.id}`} disabled={!part.canSplit}
+                        title={part.splitReason || 'Adds a split inside this part'} onClick={() => splitPart(part)}>Add split</button>
+              </div>
+            ))}
+            {parts.error && <p className="lopt-help" role="alert">{parts.error}</p>}
+            <div>
+              <button type="button" className="btn" data-testid="lopt-detach" onClick={() => run(actions.detachParts?.(strip.id))}>Detach sections</button>
+              <p className="lopt-help">The parts become separate strips.</p>
+            </div>
+          </div>
+        )}
+
+        {runs.offered && (
+          <div>
+            <button type="button" className="btn" data-testid="lopt-separate-runs" disabled={!runs.can}
+                    title={runs.reason || `Cuts the strip into ${runs.count} sections where its wiring already changes`}
+                    onClick={() => {
+                      const made = actions.separateRuns?.(strip.id);
+                      run(made?.error || '');
+                    }}>Separate at run boundaries</button>
+            <p className="lopt-help">{runs.reason || `Output, LED addresses and data direction stay the same.${runs.changesRanges ? ' Patterns will play separately on the new sections.' : ''}`}</p>
+          </div>
+        )}
+
+        {hasReflection && (
+          <div>
+            <button type="button" className="btn" data-testid="lopt-remove-reflection" onClick={() => run(actions.removeReflection?.(strip.id))}>Remove reflection points</button>
+            <p className="lopt-help">This strip mirrors its pattern at set points. Removing them makes it play straight.</p>
+          </div>
+        )}
+      </div>
+    </details>
+  );
+}
+
 export function LayerOptions({
   groupings, resolved, onEditSwatch,
   target, onClose, grouping, groupingId, update, stripById, pinOf, gpioColors, hidden, setHidden, actionsRef, renameStrip,
@@ -443,6 +563,7 @@ export function LayerOptions({
             </div>
             <p className="lopt-help">Then click the LED that should be number 1.</p>
             {removeReason && <p className="lopt-help">{removeReason}.</p>}
+            <StripMore strip={strip} actions={actions} wiringLocked={wiringLocked} setError={setError} refresh={refresh} update={update}/>
           </div>
         )}
 
