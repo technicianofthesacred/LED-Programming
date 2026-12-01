@@ -24,7 +24,7 @@ import { LayerOptions } from './LayerOptions.jsx';
 import { SwatchOptions } from './SwatchOptions.jsx';
 import { PlacedOptions } from './PlacedOptions.jsx';
 import { SymmetryOptions } from './SymmetryOptions.jsx';
-import { LedTotal, NameField, WiringPanel, useTimedMessage } from './WiringPanel.jsx';
+import { LiveSwitch, liveStreamProblem, NameField, WiringPanel, useTimedMessage } from './WiringPanel.jsx';
 import { useCardStatus } from '../../../hooks/useCardStatus.js';
 import { layoutPhysicalFrame } from '../../../lib/layoutLiveFrame.js';
 import { claimLiveStream, releaseLiveStream, useLiveFrameStream, useLiveStreamOwner } from '../hooks/useLiveFrameStream.js';
@@ -94,7 +94,7 @@ const isLayerRef = ref => ref.startsWith('layer:');
 const idOfRef = ref => ref.slice(ref.indexOf(':') + 1);
 const nodeRef = node => (node.stripId ? stripRef(node.stripId) : layerRef(node.id));
 
-export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiringLocked, onLockWiring, onUnlockWiring, symmetryRequest = 0, onPatternDrop, onPatternLanded }) {
+export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiringLocked, onLockWiring, onUnlockWiring, symmetryRequest = 0, onPatternDrop, onPatternLanded, liveSlot = null, livePhone = false }) {
   const { projectId, selectStrips, sectionTargets, standaloneController, setStandaloneController, compiledWiring, layoutSymmetry } = useProject();
   const {
     strips, gpioColors, hidden, setHidden, layers: vectorLayers, selStripId, selectedStripIds, selectStrip, toggleStripSel, renameStrip,
@@ -183,13 +183,21 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
   useEffect(() => { setLiveWanted(false); }, [projectId, cardId]);
   useEffect(() => { if (mode === 'wiring') setLiveWanted(false); }, [mode]);
   useEffect(() => { if (liveWanted && !compiledWiring?.ok) setLiveWanted(false); }, [liveWanted, compiledWiring]);
+  // A stream that fails says so and stands down: the key never claims the
+  // strip is following when nothing is reaching it.
+  const [liveProblem, setLiveProblem] = useState('');
   useEffect(() => {
-    if (live?.state === 'error') showLedError(`The lights could not follow: ${live.error?.message?.replace(/\.$/, '') || 'the card did not take the stream'}.`);
-  }, [live, showLedError]);
+    const problem = liveStreamProblem(live);
+    if (!problem || !liveWanted) return;
+    setLiveProblem(problem);
+    setLiveWanted(false);
+    showLedError(`The lights are not following: ${problem}.`);
+  }, [live, liveWanted, showLedError]);
   const liveReason = !card.connected
     ? 'Connect the card to see this on the strips.'
     : !compiledWiring?.ok ? 'The wiring is not complete yet, so the lights cannot follow it.' : '';
   const switchLive = on => {
+    setLiveProblem('');
     if (on) {
       claimLiveStream('arrange');
       // The lights keep moving only while the preview does: start it, and a pause holds the last frame.
@@ -208,7 +216,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     try { window.localStorage.setItem('lw_layout_arrange_live', off ? '0' : '1'); } catch { /* Kept for this visit. */ }
   };
   const chooseLive = on => { setLiveOff(!on); switchLive(on); };
-  const autoLive = liveArmed && mode !== 'wiring' && liveAllowed && !liveOff && !liveWanted && !streamOwner && live?.state !== 'stopping';
+  const autoLive = liveArmed && mode !== 'wiring' && liveAllowed && !liveOff && !liveWanted && !liveProblem && !streamOwner && live?.state !== 'stopping';
   useEffect(() => { if (autoLive) switchLive(true); }, [autoLive]); // eslint-disable-line react-hooks/exhaustive-deps
   const panelRef = useRef(null);
 
@@ -446,11 +454,11 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     (target || panel?.querySelector('[data-testid^="placed-swatch-"]'))?.focus();
   });
 
-  // Escape or Done in Symmetry options hands focus back to the Symmetry button.
+  // Escape or Done in Symmetry options hands focus back to the arrangement menu button.
   useEffect(() => {
     if (!focusSymmetryAfter.current || editingSymmetry) return;
     focusSymmetryAfter.current = false;
-    panelRef.current?.querySelector('[data-testid="arrange-symmetry-button"]')?.focus();
+    panelRef.current?.querySelector('[data-testid="grouping-menu"]')?.focus();
   });
 
   useEffect(() => {
@@ -861,6 +869,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
       { id: 'duplicate-mirror', label: 'Duplicate as mirror', disabled: !layerRefs.length || layerRefs.some(ref => mirrorSourceOfRef(ref)), run: () => duplicateLayers(layerRefs, true) },
       { id: 'mirror-halves', label: 'Mirror halves', disabled: refs.length !== 1 || !isLayerRef(refs[0]) || isLocked(refs[0]) || !halvesOf(idOfRef(refs[0])), run: () => mirrorHalves(idOfRef(refs[0])) },
       { id: 'new-layer', label: 'New layer from selection', disabled: !unlocked.length, run: () => newLayer(unlocked) },
+      { id: 'new-sublayer', label: 'New sublayer', disabled: !onlyOneLayer, run: () => newSublayer() },
       { id: 'release', label: 'Release to parent', disabled: !releasable.length, run: () => releaseRows(releasable) },
       { id: 'hide-others', label: 'Hide others', disabled: false, run: () => soloRows(refs) },
       { id: 'lock', label: allLocked ? 'Unlock' : 'Lock', disabled: !lockable.length, run: () => setRowsLocked(lockable, !allLocked) },
@@ -1378,6 +1387,12 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
   })();
   const hasLayers = grouping.layers.length > 0;
   const onlyOneLayer = liveLayerSel.length === 1;
+  const totalLeds = (state.strips || []).reduce((sum, strip) => sum + (Number(strip.pixelCount) || 0), 0);
+  const mirrorLabel = mirrorAction?.kind === 'halves' ? 'Mirror halves' : mirrorAction?.kind === 'remove' ? 'Remove mirror' : 'Mirror';
+  const mirrorTitle = mirrorAction?.kind === 'halves' ? 'Mirror halves: split this layer into two halves and mirror them'
+    : mirrorAction?.kind === 'link' ? `Make ${mirrorAction.copy.name} mirror ${mirrorAction.source.name}: it will show the same thing, top to bottom`
+    : mirrorAction?.kind === 'remove' ? `Remove mirror: ${mirrorAction.copy.name} mirrors another layer. Press to remove the link.`
+    : 'Mirror: select two layers. The lower one will show what the upper one shows.';
   const layerCount = rows.filter(row => row.type === 'layer').length;
 
   // What the Pattern panel edits: one selected layer, or else one selected strip.
@@ -1442,7 +1457,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
   if (mode === 'wiring') {
     return (
       <section className="lyr lyr-shell" data-testid="layers-panel" aria-label="Layers">
-        <WiringPanel state={state} actionsRef={actionsRef} locked={wiringLocked}
+        <WiringPanel state={state} actionsRef={actionsRef} locked={wiringLocked} liveSlot={liveSlot} livePhone={livePhone}
                      onLock={onLockWiring} onUnlock={onUnlockWiring}
                      onOpenOptions={stripId => setOptionsTarget({ kind: 'strip', id: stripId })}
                      onCombine={stripIds => {
@@ -1616,44 +1631,32 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
 
       {ledError && <p className="lyr-foot-error" role="alert">{ledError}</p>}
 
-      <div className="lyr-foot">
-        <LedTotal state={state} testId="layer-total-leds" wrapTestId="layer-totals" onError={showLedError}/>
-        <label className="lyr-foot-live lyr-foot-live-arrange"
-               title={liveReason || (liveWanted
-                 ? 'Live only. The card goes back to its saved look when you turn this off. Pausing the preview holds the lights on the last frame.'
-                 : 'Show what the artwork shows on the real strips, live, while you arrange. Pausing the preview holds the lights on the last frame.')}>
-          <input type="checkbox" data-testid="arrange-live" checked={liveWanted}
-                 aria-label="On the lights"
-                 disabled={Boolean(liveReason) || live?.state === 'stopping'}
-                 onChange={event => chooseLive(event.target.checked)}/>
-          <span className="lyr-foot-live-text">On the lights</span>
-        </label>
+      <div className="lyr-foot lyr-foot-arrange">
+        <span className="lyr-foot-count" data-testid="layer-totals" title="Every LED in the project">
+          <span data-testid="layer-total-leds">{totalLeds}</span>
+          <span className="lyr-foot-unit">LEDs</span>
+        </span>
         <button type="button" className="lyr-icon" data-layer-new data-testid="layer-new" aria-label="New layer" title="New layer"
                 data-drop={drag?.allowed && drag.drop?.kind === 'new' || undefined} onClick={() => newLayer()}>{Icon.plus}</button>
-        <button type="button" className="lyr-icon" data-testid="layer-new-sublayer" disabled={!onlyOneLayer}
-                aria-label="New sublayer" title="New sublayer inside the selected layer"
-                onClick={newSublayer}>{Icon.sublayer}</button>
-        <button type="button" className="lyr-mirror-btn" data-testid="layer-mirror" disabled={!mirrorAction}
+        <button type="button" className="lyr-icon" data-testid="layer-mirror" disabled={!mirrorAction}
                 aria-pressed={mirrorAction?.kind === 'remove'}
-                title={mirrorAction?.kind === 'halves' ? 'Split this layer into two halves and mirror them'
-                  : mirrorAction?.kind === 'link' ? `Make ${mirrorAction.copy.name} mirror ${mirrorAction.source.name}: it will show the same thing, top to bottom`
-                  : mirrorAction?.kind === 'remove' ? `${mirrorAction.copy.name} mirrors another layer. Press to remove the link.`
-                  : 'Mirror: select two layers. The lower one will show what the upper one shows.'}
+                aria-label={mirrorLabel} title={mirrorTitle}
                 onClick={() => (mirrorAction.kind === 'halves' ? mirrorHalves(mirrorAction.layer.id) : update(current => (mirrorAction.kind === 'link'
                   ? setLayerMirror(current, grouping.id, mirrorAction.copy.id, mirrorAction.source.id, { flip: mirrorFlipIn(current, mirrorAction.copy.id, mirrorAction.source.id) })
                   : setLayerMirror(current, grouping.id, mirrorAction.copy.id, null))))}>
-          {Icon.mirror}<span>{mirrorAction?.kind === 'halves' ? 'Mirror halves' : 'Mirror'}</span>
+          {Icon.mirror}
         </button>
-        <button type="button" className="lyr-icon" data-testid="arrange-symmetry-button" aria-label="Symmetry"
-                title="Symmetry: say the piece has 2 to 8 matching sides"
-                aria-haspopup="dialog" onClick={openSymmetryOptions}>{Icon.symmetry}</button>
-        <button type="button" className="lyr-icon" data-testid="layer-duplicate" disabled={!onlyOneLayer}
-                aria-label="Duplicate selected layer" title="Duplicate the selected layer (structure and patterns, not strips)"
-                onClick={duplicateSelected}>{Icon.duplicate}</button>
         <button type="button" className="lyr-icon lyr-trash" data-testid="layer-delete" disabled={!liveLayerSel.length}
                 aria-label="Delete selected layers" title="Delete the selected layers. Their strips go back to Loose strips."
                 onClick={() => deleteLayers(liveLayerSel)}>{Icon.trash}</button>
       </div>
+      <LiveSwitch slot={liveSlot} phone={livePhone} testId="arrange-live" on={liveWanted}
+                  sending={liveWanted && live?.state === 'live' && live?.delivered === true} problem={liveProblem}
+                  disabled={Boolean(liveReason) || live?.state === 'stopping'}
+                  title={liveReason || (liveProblem ? `The lights are not following: ${liveProblem}. Click to try again.` : liveWanted
+                    ? 'Live is on: the real strip follows the artwork. Click to stop.'
+                    : 'Live: play what the artwork shows on the real strip')}
+                  onToggle={() => chooseLive(!liveWanted)}/>
 
       {optionsTarget && (
         <LayerOptions groupings={groupings} resolved={resolved} onEditSwatch={editSwatchFromOptions}
