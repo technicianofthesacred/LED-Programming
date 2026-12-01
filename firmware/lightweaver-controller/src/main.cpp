@@ -150,6 +150,20 @@ static_assert(LW_MAX_ZONES == 12, "activeZoneMirrorSource's initializer lists on
 // copy (12 zones, and 32 looks x 12 look zones), so it must be a decision.
 static_assert(sizeof(ZoneConfig) == 96, "ZoneConfig grew; it is copied per RuntimeConfig");
 static_assert(sizeof(LookZoneConfig) == 68, "LookZoneConfig grew; 384 of them live in every RuntimeConfig");
+// Zone sets (LightweaverZoneSymmetry.h): a set zone is geometry only, and its
+// copy lives inside RuntimeConfig (3 sets x 12 zones). Pinned so growing it is
+// a decision: 16-byte String + 6 ranges x 4 + three bytes, padded to 4.
+static_assert(sizeof(ZoneSetZone) == sizeof(String) + 28,
+              "ZoneSetZone grew; 36 of them live in every RuntimeConfig");
+static_assert(LW_MAX_ZONE_SETS == 3, "capabilities and Studio pin three extra arrangements");
+// Which arrangement runtimeConfig.zones holds right now: 0 = the project's
+// zones[], k = zoneSets[k-1]. While a set is active, savedBaseZones keeps the
+// base zones (geometry and appearance) so the next base look restores them
+// exactly. Runtime-only globals, never inside RuntimeConfig.
+uint8_t activeZoneSet = 0;
+bool savedBaseZonesValid = false;
+uint8_t savedBaseZoneCount = 0;
+ZoneConfig savedBaseZones[LW_MAX_ZONES];
 uint8_t activeZoneMirrorSource[LW_MAX_ZONES] = {
     LW_ZONE_NO_MIRROR, LW_ZONE_NO_MIRROR, LW_ZONE_NO_MIRROR, LW_ZONE_NO_MIRROR,
     LW_ZONE_NO_MIRROR, LW_ZONE_NO_MIRROR, LW_ZONE_NO_MIRROR, LW_ZONE_NO_MIRROR,
@@ -172,6 +186,8 @@ uint32_t ledMaxMilliamps = LW_DEFAULT_MAX_MILLIAMPS;
 // 1=GRB, 2=BRG, 3=BGR, 4=RBG, 5=GBR).
 uint8_t ledColorOrderCode = 1;
 float fadeScale = 1.0f;
+// Output frames pushed since boot (low 16 bits go in the /api/frame header).
+uint32_t outputFrameCounter = 0;
 uint16_t provisionalNativeArmedZones = 0;
 uint8_t lastRequestedOutputBrightnessByte = 0;
 uint8_t lastOutputBrightnessByte = 0;
@@ -382,6 +398,8 @@ bool renderPresetFrame(const String& preset);
 bool isRecoveryPresetPattern(const String& id);
 bool renderRecoveryPattern(const String& id, CRGB* target, uint16_t count, uint32_t now, const PatternModifiers& mods);
 void applyLookToRuntimeZones(const LookConfig& look);
+static void swapRuntimeZoneSet(const LookConfig& look);
+static void resetZoneAnimationClocks();
 void applyLookZoneToRuntimeZone(ZoneConfig& zone, const LookZoneConfig& lookZone);
 void resolveActiveZoneMirrors(const RuntimeConfig& config, const LookConfig* look);
 bool renderMirrorZone(const ZoneConfig& zone, uint8_t zoneIndex);
@@ -835,6 +853,10 @@ void applyRuntimeConfig(const RuntimeConfig& config) {
     looks[i] = config.looks[i];
   }
   rebuildKaleidoscopePixelLookup(config);
+  // The config's own zones[] are what runtimeConfig holds now, whichever
+  // arrangement was swapped in before; the next look start swaps again.
+  activeZoneSet = 0;
+  savedBaseZonesValid = false;
   // The zones may have changed shape, so no mirror from the previous config
   // survives; the next look start overlays its own on top of these.
   resolveActiveZoneMirrors(config, nullptr);
@@ -1650,7 +1672,9 @@ void resolveActiveZoneMirrors(const RuntimeConfig& config, const LookConfig* loo
     activeZoneMirrorFlip[zoneIndex] =
         live && (config.zones[zoneIndex].symmetryFlags & LW_ZONE_FLAG_MIRROR_FLIP);
   }
-  if (look && look->hasZoneLooks && look->zoneCount > 0) {
+  // A look of a zone set carries appearance only: its mirrors are the set's,
+  // already in config.zones[] by the time this runs.
+  if (look && look->zoneSet == 0 && look->hasZoneLooks && look->zoneCount > 0) {
     bool touched[LW_MAX_ZONES] = {};
     for (uint8_t lookZoneIndex = 0; lookZoneIndex < look->zoneCount; lookZoneIndex++) {
       const LookZoneConfig& lookZone = look->zones[lookZoneIndex];
@@ -1672,8 +1696,40 @@ void resolveActiveZoneMirrors(const RuntimeConfig& config, const LookConfig* loo
   }
 }
 
+// Zone sets: make runtimeConfig.zones hold the arrangement this look plays.
+// Runs only while a look starts, after the cross-fade has taken the output to
+// its floor, so no frame is ever drawn half in one arrangement and half in
+// another. A swap blanks the canvas and restarts every zone's animation clock:
+// both belong to the geometry that just went away. A recording (sequence look)
+// plays pixels 1:1 and never changes the arrangement.
+static void swapRuntimeZoneSet(const LookConfig& look) {
+  const uint8_t wanted = look.mode == "sequence" ? activeZoneSet : look.zoneSet;
+  if (wanted == activeZoneSet || wanted > runtimeConfig.zoneSetCount) return;
+  if (activeZoneSet == 0) {
+    for (uint8_t i = 0; i < LW_MAX_ZONES; i++) savedBaseZones[i] = runtimeConfig.zones[i];
+    savedBaseZoneCount = runtimeConfig.zoneCount;
+    savedBaseZonesValid = true;
+  }
+  if (wanted == 0) {
+    if (!savedBaseZonesValid) return;
+    for (uint8_t i = 0; i < LW_MAX_ZONES; i++) runtimeConfig.zones[i] = savedBaseZones[i];
+    runtimeConfig.zoneCount = savedBaseZoneCount;
+    savedBaseZonesValid = false;
+  } else {
+    const ZoneSetConfig& set = runtimeConfig.zoneSets[wanted - 1];
+    runtimeConfig.zoneCount =
+        lwApplyZoneSet(runtimeConfig.zones, LW_MAX_ZONES, set.zones, set.zoneCount);
+  }
+  activeZoneSet = wanted;
+  if (leds && totalPixels > 0) fill_solid(leds, totalPixels, CRGB::Black);
+  resetZoneAnimationClocks();
+}
+
+uint8_t runtimeActiveZoneSet() { return activeZoneSet; }
+
 void applyLookToRuntimeZones(const LookConfig& look) {
   removeActiveClientPatternOverrides(runtimeConfig);
+  swapRuntimeZoneSet(look);
   resolveActiveZoneMirrors(runtimeConfig, &look);
   if (runtimeConfig.zoneCount == 0) return;
 
@@ -1803,6 +1859,10 @@ struct ZoneAnimationClock {
   bool started = false;
 };
 static ZoneAnimationClock zoneAnimationClocks[LW_MAX_ZONES];
+
+static void resetZoneAnimationClocks() {
+  for (uint8_t i = 0; i < LW_MAX_ZONES; i++) zoneAnimationClocks[i] = ZoneAnimationClock{};
+}
 
 // millis() wraps every ~49.7 days; unsigned subtraction gives the true elapsed
 // time across the wrap, which is why the delta is taken rather than the total.
@@ -2156,6 +2216,7 @@ void showLeds(uint8_t brightnessByte) {
 }
 
 void pushPhysicalLeds(uint8_t brightnessByte, OutputSourceClass sourceClass) {
+  outputFrameCounter++;
   copyLogicalToPhysicalLeds(sourceClass);
   transmitPhysicalLeds(brightnessByte, sourceClass);
 }
@@ -3021,6 +3082,8 @@ String runtimeFirmwareInfo() {
   doc["capabilities"]["ownerNoTouch"] = LW_OWNER_NO_TOUCH_VERSION;
   doc["capabilities"]["symmetrySides"] = LW_SYMMETRY_SIDES_VERSION;
   doc["capabilities"]["layerArrangements"] = LW_LAYER_ARRANGEMENTS_VERSION;
+  doc["capabilities"]["lookZoneSets"] = LW_LOOK_ZONE_SETS_VERSION;
+  doc["capabilities"]["frameReadback"] = LW_FRAME_READBACK_VERSION;
   doc["capabilities"]["warmFade"] = 1;
   lightweaverReportRecordedMedia(doc["capabilities"].as<JsonObject>());
   doc["capabilities"]["firmwareUpdate"]["version"] = LW_FIRMWARE_UPDATE_VERSION;
@@ -3055,6 +3118,7 @@ String runtimeFirmwareInfo() {
   doc["limits"]["outputs"] = LW_MAX_OUTPUTS;
   doc["limits"]["looks"] = LW_MAX_LOOKS;
   doc["limits"]["zones"] = LW_MAX_ZONES;
+  doc["limits"]["zoneSets"] = LW_MAX_ZONE_SETS;
   doc["limits"]["rangesPerZone"] = LW_MAX_RANGES_PER_ZONE;
   doc["limits"]["configStorageBytes"] = runtimeConfigStorageLimitBytes();
   doc["freeHeap"] = ESP.getFreeHeap();
@@ -3645,6 +3709,47 @@ void runtimeServicePlaylist() {
 
 // ---- Frame-source state surfaced to the web/runtime layer ----
 bool runtimeIsStreaming() { return frameSourceIsStreaming(); }
+
+// GET /api/frame. Reads the logical canvas (leds[], after zone mirrors and
+// before brightness, gamma, colour order, power limit or the physical output
+// permutation), so Studio can compare it with what its own compile predicts.
+// Web handlers and loop() run on the same Arduino task (handleLightweaverWeb()
+// is called from loop()), so no render can interleave with this copy and a
+// fade, which blocks that task, is never half-way through one.
+// Header, little-endian, LW_FRAME_READBACK_HEADER_BYTES = 20:
+//   0  "LWF1"            4  flags: 1 streaming, 2 blackout, 4 sequence, 8 mid-fade
+//   5  look index        6  zone set      7  fade scale 0..255
+//   8  u16 total pixels  10 u16 start     12 u16 count
+//   14 u32 millis        18 u16 output frame counter (low 16 bits)
+uint16_t runtimeFrameReadbackPixelTotal() { return leds ? totalPixels : 0; }
+
+void runtimeWriteFrameReadback(uint16_t start, uint16_t count, uint8_t* buffer) {
+  const uint32_t now = millis();
+  buffer[0] = 'L'; buffer[1] = 'W'; buffer[2] = 'F'; buffer[3] = '1';
+  uint8_t flags = 0;
+  if (frameSourceIsStreaming()) flags |= 0x01;
+  if (blackedOut) flags |= 0x02;
+  if (sequenceOpen) flags |= 0x04;
+  if (fadeScale < 0.999f) flags |= 0x08;
+  buffer[4] = flags;
+  buffer[5] = currentLookIndex;
+  buffer[6] = activeZoneSet;
+  buffer[7] = static_cast<uint8_t>(constrain(int(fadeScale * 255.0f + 0.5f), 0, 255));
+  buffer[8] = totalPixels & 0xFF;  buffer[9] = (totalPixels >> 8) & 0xFF;
+  buffer[10] = start & 0xFF;       buffer[11] = (start >> 8) & 0xFF;
+  buffer[12] = count & 0xFF;       buffer[13] = (count >> 8) & 0xFF;
+  buffer[14] = now & 0xFF;         buffer[15] = (now >> 8) & 0xFF;
+  buffer[16] = (now >> 16) & 0xFF; buffer[17] = (now >> 24) & 0xFF;
+  buffer[18] = outputFrameCounter & 0xFF;
+  buffer[19] = (outputFrameCounter >> 8) & 0xFF;
+  uint8_t* out = buffer + LW_FRAME_READBACK_HEADER_BYTES;
+  for (uint16_t i = 0; i < count; i++) {
+    const CRGB& pixel = leds[start + i];
+    *out++ = pixel.r;
+    *out++ = pixel.g;
+    *out++ = pixel.b;
+  }
+}
 uint8_t runtimeFrameSource() { return uint8_t(frameSourceActive()); }
 void runtimeCancelStream() { frameSourceCancelStream(); }
 bool runtimeCanArmNativeZone(const String& zoneId, bool armed) {
@@ -3999,6 +4104,8 @@ String runtimeRecoverLights(const String& patternId, float brightness, bool sync
 String runtimeZonesJson() {
   JsonDocument doc;
   doc["syncZones"] = runtimeConfig.syncZones;
+  // Which arrangement these zones are: 0 = the project's zones[], k = zoneSets[k-1].
+  doc["zoneSet"] = activeZoneSet;
   doc["blackout"] = blackedOut;
   if (runtimeLookTuningAvailable()) runtimeWriteLookTuning(doc["lookTuning"].to<JsonObject>());
   serializeKaleidoscopeMappings(

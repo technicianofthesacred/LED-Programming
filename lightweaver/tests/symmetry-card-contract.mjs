@@ -120,7 +120,7 @@ const harness = `
 #include <sstream>
 #include "LightweaverZoneSymmetry.h"
 struct R { uint32_t start; uint32_t count; };
-struct Z { std::string id; R ranges[16]; uint8_t rangeCount = 0; };
+struct Z { std::string id; R ranges[16]; uint8_t rangeCount = 0; uint8_t symmetryFlags = 0; };
 int main() {
   std::string line; std::string name; std::vector<Z> zones; std::vector<int> src;
   while (std::getline(std::cin, line)) {

@@ -13,6 +13,9 @@ import { sanitizeProjectId } from './projectIdentity.js';
 
 export const CARD_RUNTIME_MODES = ['factory-flash', 'website-flash', 'sd-sequence', 'live-host'];
 export const CARD_RUNTIME_MAX_ZONES = CARD_HARDWARE_CONTRACT.maxZones;
+// Extra zone sets a look may name (capabilities.lookZoneSets). Pinned to the
+// firmware's LW_MAX_ZONE_SETS; the hardware manifest does not carry it.
+export const CARD_RUNTIME_MAX_ZONE_SETS = 3;
 export const CARD_PROJECT_FINGERPRINT_MAX_LENGTH = 64;
 export const CARD_PRODUCTION_JOB_ID_MAX_LENGTH = 96;
 export const CARD_PRODUCTION_JOB_DIGEST_LENGTH = 64;
@@ -181,6 +184,7 @@ export function normalizeCardRuntimeConfig(config = {}) {
   const totalPixels = led.pixels;
   const zones = normalizeZones(config.zones, totalPixels);
   assertMirrorTargets(zones, 'Live');
+  const zoneSets = normalizeZoneSets(config.zoneSets, totalPixels);
   const kaleidoscopeMappings = normalizeCardKaleidoscopeMappings(
     config.kaleidoscopeMappings,
     totalPixels,
@@ -188,6 +192,12 @@ export function normalizeCardRuntimeConfig(config = {}) {
   );
   const patterns = normalizePatterns(config.patterns);
   const looks = normalizeLooks(config.looks, patterns, totalPixels);
+  if (zoneSets.length) {
+    if (config.provisional === true || (Array.isArray(config.kaleidoscopeMappings) && config.kaleidoscopeMappings.length)) {
+      throw new RangeError('Zone sets cannot be combined with Kaleidoscope reflection points or a provisional project.');
+    }
+  }
+  assertLookZoneSets(looks, zoneSets);
   const lookIds = looks.map(look => look.id);
   const patternIds = requestedCycleIds.length ? requestedCycleIds : lookIds;
   const projectIdentity = normalizeCardProjectIdentity(config);
@@ -217,6 +227,10 @@ export function normalizeCardRuntimeConfig(config = {}) {
     looks,
     startupPatternId: sanitizeId(config.startupPatternId || config.startupLookId || patternIds[0] || DEFAULT_CARD_PATTERN_BANK[0].id),
     zones,
+    // Emitted only when a playlist names more than one arrangement and the
+    // card reports capabilities.lookZoneSets, so every other config is
+    // byte-identical to before.
+    ...(zoneSets.length ? { zoneSets } : {}),
     ...(Object.hasOwn(config, 'kaleidoscopeMappings') && kaleidoscopeMappings.length
       ? { kaleidoscopeMappings }
       : {}),
@@ -435,6 +449,65 @@ function normalizeZones(zones, totalPixels) {
     .filter(z => z.ranges.length > 0);
 }
 
+// A set zone is geometry and mirrors only: a look supplies the appearance.
+function normalizeZoneSets(zoneSets, totalPixels) {
+  if (zoneSets === undefined || zoneSets === null) return [];
+  if (!Array.isArray(zoneSets)) throw new RangeError('Zone sets must be an array.');
+  if (zoneSets.length > CARD_RUNTIME_MAX_ZONE_SETS) {
+    throw new RangeError(`Hardware supports at most ${CARD_RUNTIME_MAX_ZONE_SETS} zone sets.`);
+  }
+  return zoneSets.map((set, index) => {
+    const where = `Zone set ${index + 1}`;
+    if (!Array.isArray(set) || set.length === 0) throw new RangeError(`${where} must list at least one zone.`);
+    if (set.length > CARD_RUNTIME_MAX_ZONES) throw new RangeError(`${where} holds at most ${CARD_RUNTIME_MAX_ZONES} zones.`);
+    const ids = new Set();
+    const normalized = set.map((zone, zoneIndex) => {
+      const id = sanitizeId(zone?.id || `zone-${zoneIndex + 1}`);
+      if (ids.has(id)) throw new RangeError(`${where} zone ids must be unique.`);
+      ids.add(id);
+      const rawRanges = Array.isArray(zone?.ranges) ? zone.ranges : [];
+      if (rawRanges.length < 1 || rawRanges.length > CARD_HARDWARE_CONTRACT.maxRangesPerZone) {
+        throw new RangeError(`${where} zone ${id} needs 1 to ${CARD_HARDWARE_CONTRACT.maxRangesPerZone} ranges.`);
+      }
+      const ranges = rawRanges.map(range => {
+        const start = Number(range?.start);
+        const count = Number(range?.count);
+        if (!Number.isInteger(start) || start < 0 || !Number.isInteger(count) || count < 1 || start + count > totalPixels) {
+          throw new RangeError(`${where} zone ${id} has a range outside the configured pixels.`);
+        }
+        return { start, count };
+      });
+      return {
+        id,
+        label: String(zone?.label || id),
+        ...(zone?.continuous === true ? { continuous: true } : {}),
+        ...(zone?.sourceOnly === true ? { sourceOnly: true } : {}),
+        ...mirrorFields(zone),
+        ranges,
+      };
+    });
+    assertMirrorTargets(normalized, where);
+    return normalized;
+  });
+}
+
+// A look on a set names it (1..N), lists only zones of that set, and never
+// mirrors: the set holds the mirrors.
+function assertLookZoneSets(looks, zoneSets) {
+  for (const look of looks) {
+    if (look.zoneSet === undefined) continue;
+    const k = look.zoneSet;
+    if (!Number.isInteger(k) || k < 1 || k > zoneSets.length) {
+      throw new RangeError(`Look ${look.id} plays on zone set ${look.zoneSet}, which this project does not have.`);
+    }
+    const ids = new Set(zoneSets[k - 1].map(zone => zone.id));
+    for (const zone of look.zones || []) {
+      if (zone.mirrorOf) throw new RangeError(`Look ${look.id} zone ${zone.id} mirrors, but a look on a zone set takes its mirrors from the set.`);
+      if (!ids.has(zone.id)) throw new RangeError(`Look ${look.id} zone ${zone.id} is not in zone set ${k}.`);
+    }
+  }
+}
+
 function clampSpeed(value) {
   const n = Number(value);
   if (!Number.isFinite(n)) return 1.0;
@@ -456,6 +529,7 @@ export function buildCardRuntimeConfig({
   looks = [],
   startupPatternId = '',
   zones,
+  zoneSets,
   kaleidoscopeMappings,
   syncZones,
   playlist,
@@ -475,6 +549,7 @@ export function buildCardRuntimeConfig({
     looks,
     startupPatternId,
     zones,
+    zoneSets,
     kaleidoscopeMappings,
     syncZones,
     playlist,
@@ -663,6 +738,11 @@ function normalizeLooks(looks = [], patterns = normalizePatterns(DEFAULT_CARD_PA
       assertMirrorTargets(zones, `Look ${id}`);
       normalized.zones = zones;
     }
+    // `zoneSet`: the set of zones this look plays on (absent or 0 = the live
+    // zones, k = zoneSets[k - 1]). Checked against the sets in assertLookZoneSets.
+    if (look.zoneSet !== undefined && look.zoneSet !== null && Number(look.zoneSet) !== 0) {
+      normalized.zoneSet = Number(look.zoneSet);
+    }
     return normalized;
   });
 }
@@ -741,6 +821,16 @@ export function runtimeConfigUsesArrangementLines(configOrPackage = {}) {
     ? configOrPackage.config
     : configOrPackage;
   return Array.isArray(config?.zones) && config.zones.some(zone => zone?.sourceOnly === true);
+}
+
+// True when a card config needs firmware that lets a look name its own set of
+// zones: a `zoneSets` block, or any look with `zoneSet` >= 1.
+export function runtimeConfigUsesZoneSets(configOrPackage = {}) {
+  const config = configOrPackage?.config && typeof configOrPackage.config === 'object'
+    ? configOrPackage.config
+    : configOrPackage;
+  return (Array.isArray(config?.zoneSets) && config.zoneSets.length > 0)
+    || (Array.isArray(config?.looks) && config.looks.some(look => Number(look?.zoneSet) >= 1));
 }
 
 export function runtimeConfigUsesWarmFade(configOrPackage = {}) {

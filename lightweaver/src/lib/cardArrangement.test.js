@@ -5,8 +5,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { buildCardRuntimePackageFromProject } from './cardRuntimeProject.js';
+import fs from 'node:fs';
 import { assertCardSymmetrySupport } from './cardPushClient.js';
-import { arrangementCardZones, arrangementPlays, cardArrangementOf, cardHueShift, CardArrangementError } from './cardArrangement.js';
+import { prepareCardDeployment } from './cardDeployment.js';
+import { prepareCardStoragePayload } from './cardStoragePayload.js';
+import { arrangementCardZoneSets, arrangementCardFit, arrangementCardZones, arrangementPlays, cardArrangementOf, cardHueShift, CardArrangementError } from './cardArrangement.js';
 import { normalizeCardProjectEvidence } from './cardIdentity.js';
 import { runtimeConfigUsesArrangementLines } from './cardRuntimeContract.js';
 import { addGrouping, addBlankGrouping, selectGrouping, addLayer, normalizeGroupings, setLayerLook, setLayerMirror, setStripLook, mirrorSource, activeGrouping } from './groupings.js';
@@ -230,4 +233,225 @@ test('the card plays the arrangement of the first playlist entry when entries na
   assert.ok(config.zones.some(zone => zone.label === 'Both'), 'the zones are the first entry\'s arrangement');
   assert.ok(!config.zones.some(zone => zone.label === 'Only A'));
   assert.equal(selectGrouping(state, first).activeId, first);
+});
+
+test('the Layers panel meter counts exactly the parts a save sends', () => {
+  const p = piece({ a: 4, b: 4, c: 4 });
+  const compiled = compileWiring({ wiring: p.wiring, strips: p.strips });
+  const state = arrange(p.strips, s => {
+    let next = add(s, { name: 'One', refs: [ref('a')] });
+    next = add(next, { name: 'Two', refs: [ref('b')] });
+    return setLayerMirror(next, gid(next), layerId(next, 'Two'), layerId(next, 'One'));
+  });
+  const fit = arrangementCardFit({ groupings: state, compiled });
+  const sent = cardFor(p, state).config.zones.length;
+  assert.equal(fit.parts, sent, 'strip c in no layer keeps its own part, so the meter and the save agree');
+  assert.equal(fit.maxParts, 12);
+  assert.equal(fit.problem, null);
+});
+
+test('the meter names the limit before a save would stop', () => {
+  const counts = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`s${i}`, 2]));
+  const p = piece(counts);
+  const compiled = compileWiring({ wiring: p.wiring, strips: p.strips });
+  const state = arrange(p.strips, s => {
+    let next = s;
+    for (let i = 0; i < 4; i++) {
+      next = add(next, { name: `L${i}`, refs: [ref(`s${2 * i}`), ref(`s${2 * i + 1}`)] });
+      next = add(next, { name: `T${i}`, parentId: layerId(next, `L${i}`), refs: [ref(`s${2 * i + 1}`)] });
+      next = setLayerLook(next, gid(next), layerId(next, `T${i}`), { patternId: 'fire', speed: 1, brightness: 1, hueShift: 0 });
+      next = add(next, { name: `M${i}`, refs: [ref(`s${8 + i}`)] });
+      next = setLayerMirror(next, gid(next), layerId(next, `M${i}`), layerId(next, `L${i}`));
+    }
+    return next;
+  });
+  const fit = arrangementCardFit({ groupings: state, compiled });
+  assert.equal(fit.parts, 16, '8 drawing parts, 4 mirrors and 4 source lines');
+  assert.equal(fit.problem.code, 'arrangement-zone-limit');
+  assert.throws(() => cardFor(p, state), error => error.code === 'arrangement-zone-limit');
+});
+
+
+// ---- zone sets: a playlist over several arrangements -------------------------
+
+const LOOK_ZONE_SETS = { lookZoneSets: 1 };
+const entry = (id, groupingId, extra = {}) => ({ id, type: 'pattern', patternId: 'ocean', label: id, enabled: true, ...(groupingId ? { groupingId } : {}), ...extra });
+const playlistProject = playlist => ({ standaloneController: { playlist } });
+
+// Two arrangements over strips a, b, c: "One" mirrors b onto a; "Two" plays c and a as one line.
+function twoArrangements(p) {
+  let state = arrange(p.strips, s => {
+    let next = add(s, { name: 'Left', refs: [ref('a')] });
+    next = add(next, { name: 'Right', refs: [ref('b')] });
+    return setLayerMirror(next, gid(next), layerId(next, 'Right'), layerId(next, 'Left'), { flip: true });
+  });
+  const one = gid(state);
+  state = addBlankGrouping(state, 'Two');
+  const two = gid(state);
+  state = add(state, { name: 'Line', refs: [ref('c'), ref('a')] });
+  return { state, one, two };
+}
+
+test('without the capability a mixed playlist builds exactly what it did', () => {
+  const p = piece({ a: 6, b: 6, c: 4 });
+  const { state, one, two } = twoArrangements(p);
+  const extra = playlistProject([entry('x', one), entry('y', two)]);
+  const off = cardFor(p, state, extra).config;
+  const empty = cardFor(p, state, { ...extra, cardCapabilities: { symmetrySides: 1 } }).config;
+  assert.deepEqual(empty, off);
+  assert.equal('zoneSets' in off, false);
+  assert.ok(off.looks.every(look => look.zoneSet === undefined));
+});
+
+test('one arrangement across the playlist needs no zone sets, even on a capable card', () => {
+  const p = piece({ a: 6, b: 6, c: 4 });
+  const { state, one } = twoArrangements(p);
+  const extra = playlistProject([entry('x', one), entry('y', one), entry('z')]);
+  assert.deepEqual(cardFor(p, state, { ...extra, cardCapabilities: LOOK_ZONE_SETS }).config, cardFor(p, state, extra).config);
+});
+
+test('a mixed playlist: set 0 is the first entry, the others get a set, and set looks are lean', () => {
+  const p = piece({ a: 6, b: 6, c: 4 });
+  const { state, one, two } = twoArrangements(p);
+  const extra = playlistProject([entry('x', one), entry('y', two, { patternId: 'fire' }), entry('z', one), entry('w', two)]);
+  const config = cardFor(p, state, { ...extra, cardCapabilities: LOOK_ZONE_SETS }).config;
+  // Entries sharing an arrangement share a set: one extra set for "Two".
+  assert.equal(config.zoneSets.length, 1);
+  assert.deepEqual(config.looks.slice(0, 4).map(look => look.zoneSet ?? 0), [0, 1, 0, 1]);
+  const live = config.zones.find(zone => zone.label === 'Right');
+  assert.ok(live.mirrorOf, 'set 0 keeps its mirror');
+  const set = config.zoneSets[0];
+  assert.deepEqual(set.map(zone => zone.label), ['Line', 'Strip b']);
+  assert.deepEqual(set[0].ranges, [{ start: 12, count: 4 }, { start: 0, count: 6 }], 'listed order, c then a');
+  assert.equal(set[0].continuous, true);
+  assert.ok(!('patternId' in set[0]), 'a set zone carries geometry, not appearance');
+  // A set look is appearance only: no mirrorOf, ids from the set.
+  const setLook = config.looks[1];
+  assert.equal(setLook.zoneSet, 1);
+  // Compact wire form: flat r, no ranges, no label that equals the id.
+  const wire = prepareCardStoragePayload(cardFor(p, state, { ...extra, cardCapabilities: LOOK_ZONE_SETS })).config;
+  assert.deepEqual(wire.zoneSets[0][0].r, [12, 4, 0, 6]);
+  assert.ok(wire.zoneSets[0].every(zone => !('ranges' in zone) && zone.mirrorFlip !== false));
+});
+
+test('mirrors in a set stay in the set and flip travels only when true', () => {
+  const p = piece({ a: 6, b: 6, c: 4 });
+  const { state, one, two } = twoArrangements(p);
+  // "Two" first, so the mirrored arrangement "One" becomes set 1.
+  const config = cardFor(p, state, { ...playlistProject([entry('x', two), entry('y', one)]), cardCapabilities: LOOK_ZONE_SETS }).config;
+  const set = config.zoneSets[0];
+  const mirror = set.find(zone => zone.mirrorOf);
+  assert.ok(mirror);
+  assert.equal(mirror.mirrorFlip, true);
+  const look = config.looks.find(item => item.zoneSet === 1);
+  assert.ok(look.zoneSet === 1 && look.zones === undefined, 'a plain look on a set names the set and nothing else');
+  const wire = prepareCardStoragePayload(config).config;
+  assert.equal(wire.zoneSets[0].find(zone => zone.mirrorOf).mirrorFlip, true);
+});
+
+test('disabled and dangling entries do not make sets', () => {
+  const p = piece({ a: 6, b: 6, c: 4 });
+  const { state, one, two } = twoArrangements(p);
+  const off = playlistProject([entry('x', one), entry('y', two, { enabled: false })]);
+  assert.equal(cardFor(p, state, { ...off, cardCapabilities: LOOK_ZONE_SETS }).config.zoneSets, undefined);
+  // An id that names no arrangement plays on the first, so it is not a second one.
+  const dangling = playlistProject([entry('x', one), entry('y', 'gone')]);
+  const config = cardFor(p, state, { ...dangling, cardCapabilities: LOOK_ZONE_SETS }).config;
+  assert.equal(config.zoneSets, undefined);
+});
+
+test('two layerless arrangements with the same zones share one set', () => {
+  const p = piece({ a: 6, b: 6 });
+  let state = normalizeGroupings(null, p.strips);
+  const first = gid(state);
+  state = addBlankGrouping(state, 'Plain');
+  const plain = gid(state);
+  state = addBlankGrouping(state, 'Plain 2');
+  const plain2 = gid(state);
+  state = selectGrouping(state, first);
+  state = add(state, { name: 'Both', refs: [ref('a'), ref('b')] });
+  const config = cardFor(p, state, { ...playlistProject([entry('x', first), entry('y', plain), entry('z', plain2)]), cardCapabilities: LOOK_ZONE_SETS }).config;
+  assert.equal(config.zoneSets.length, 1, 'the two plain arrangements are one set');
+  assert.deepEqual(config.looks.slice(0, 3).map(look => look.zoneSet ?? 0), [0, 1, 1]);
+});
+
+test('a fifth arrangement stops the save with a sentence', () => {
+  const p = piece({ a: 4, b: 4, c: 4, d: 4, e: 4 });
+  let state = normalizeGroupings(null, p.strips);
+  const ids = [gid(state)];
+  state = add(state, { name: 'L0', refs: [ref('a')] });
+  for (let i = 1; i < 5; i++) {
+    state = addBlankGrouping(state, `Arr ${i}`);
+    ids.push(gid(state));
+    state = add(state, { name: `L${i}`, refs: [ref('abcde'[i])] });
+  }
+  const playlist = ids.map((id, i) => entry(`e${i}`, id));
+  assert.throws(
+    () => cardFor(p, state, { ...playlistProject(playlist), cardCapabilities: LOOK_ZONE_SETS }),
+    error => error instanceof CardArrangementError && error.code === 'arrangement-set-limit' && /fewer arrangements/.test(error.message),
+  );
+  // Four arrangements fit.
+  assert.ok(cardFor(p, state, { ...playlistProject(playlist.slice(0, 4)), cardCapabilities: LOOK_ZONE_SETS }).config.zoneSets.length === 3);
+});
+
+test('arrangementCardZoneSets gives nothing for one arrangement', () => {
+  const p = piece({ a: 6, b: 6, c: 4 });
+  const { state, one } = twoArrangements(p);
+  const compiled = compileWiring({ wiring: p.wiring, strips: p.strips });
+  assert.equal(arrangementCardZoneSets({ groupings: state, zones: compiled.zones, compiled, playlist: [entry('x', one)] }), null);
+});
+
+test('an older card refuses a config that carries zone sets', () => {
+  const p = piece({ a: 6, b: 6, c: 4 });
+  const { state, one, two } = twoArrangements(p);
+  const pkg = cardFor(p, state, { ...playlistProject([entry('x', one), entry('y', two)]), cardCapabilities: LOOK_ZONE_SETS });
+  const evidence = capabilities => normalizeCardProjectEvidence({
+    app: 'Lightweaver', cardId: 'lw-aabbccddeeff', firmwareVersion: '1.2.17', buildId: 'build-1',
+    projectRevision: 1, projectFingerprint: 'a'.repeat(16), capabilities,
+  });
+  assert.throws(() => assertCardSymmetrySupport(pkg, evidence({ symmetrySides: 1, layerArrangements: 1 })), error => error.reason === 'arrangement-unsupported');
+  assert.equal(assertCardSymmetrySupport(pkg, evidence({ symmetrySides: 1, layerArrangements: 1, lookZoneSets: 1, frameReadback: 1 })), true);
+  assert.deepEqual(evidence({ lookZoneSets: 2, frameReadback: 0 }).capabilities, { lookZoneSets: 1, frameReadback: 0 });
+});
+
+test('a real card project with a mixed playlist still fits the card', () => {
+  const snap = JSON.parse(fs.readFileSync(new URL('../../tests/fixtures/real-card-project-2026-11-24.json', import.meta.url), 'utf8'));
+  const strips = snap.layout.strips;
+  const [s1, s2, s3, s4] = strips.map(strip => `strip:${strip.id}`);
+  let state = normalizeGroupings(null, strips);
+  state = add(state, { name: 'Inner', refs: [s1, s2] });
+  const first = gid(state);
+  state = addBlankGrouping(state, 'Two');
+  const second = gid(state);
+  state = add(state, { name: 'A', refs: [s3] });
+  state = add(state, { name: 'B', refs: [s4] });
+  state = setLayerMirror(state, second, layerId(state, 'B'), layerId(state, 'A'), { flip: true });
+  const playlist = snap.devices.standaloneController.playlist.map((item, index) => ({ ...item, groupingId: index % 2 ? second : first }));
+  const build = cardCapabilities => prepareCardDeployment({
+    projectId: snap.id, projectName: snap.name, projectRevision: 1, projectFingerprint: 'a'.repeat(64),
+    strips, patchBoard: snap.layout.patchBoard, wiring: snap.layout.wiring, groupings: state, cardCapabilities,
+    standaloneController: { ...snap.devices.standaloneController, playlist },
+  });
+  const withSets = prepareCardStoragePayload(build(LOOK_ZONE_SETS).runtimePackage);
+  assert.ok(withSets.config.zoneSets.length >= 1);
+  assert.ok(withSets.bytes < 3968, `${withSets.bytes} bytes`);
+  assert.ok(prepareCardStoragePayload(build(undefined).runtimePackage).bytes < withSets.bytes);
+});
+
+test('lookZones on a set lists drawing zones only, without mirrors or labels the set already has', () => {
+  const p = piece({ a: 6, b: 6, c: 4 });
+  const { state, one, two } = twoArrangements(p);
+  const compiled = compileWiring({ wiring: p.wiring, strips: p.strips });
+  const sections = compiled.zones.map(zone => ({ ...zone, patternId: 'aurora', brightness: 1, speed: 1, hueShift: 0 }));
+  const plan = arrangementCardZoneSets({ groupings: state, zones: sections, compiled, playlist: [entry('x', two), entry('y', one)] });
+  assert.equal(plan.zoneSets.length, 1);
+  assert.equal(plan.setOfEntry.get('x'), 0);
+  assert.equal(plan.setOfEntry.get('y'), 1);
+  const asked = sections.map(zone => ({ id: zone.id, label: zone.id, patternId: 'fire', brightness: 0.5, speed: 1, hueShift: 0 }));
+  const lean = plan.lookZones(1, asked);
+  const set = plan.zoneSets[0];
+  const mirror = set.find(zone => zone.mirrorOf);
+  assert.ok(mirror && lean.length === set.length - 1);
+  assert.ok(lean.every(zone => zone.id !== mirror.id && zone.mirrorOf === undefined && zone.patternId === 'fire'));
+  assert.ok(lean.every(zone => zone.label === undefined || zone.label !== set.find(item => item.id === zone.id).label));
 });

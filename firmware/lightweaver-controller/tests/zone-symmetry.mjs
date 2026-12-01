@@ -125,4 +125,82 @@ assert.match(zonesJson, /obj\["mirrorOf"\] = runtimeConfig\.zones\[z\.mirrorSour
 assert.match(zonesJson, /if \(lwZoneSourceOnly\(z\)\) obj\["sourceOnly"\] = true;/);
 assert.match(web, /z\["mirrorOf"\] = cfg\.zones\[lookZone\.mirrorSource\]\.id;/);
 
+// ---- Zone sets and frame readback (todo/plans/card-zone-sets.md) ----
+const symmetryHeader = read('src/LightweaverZoneSymmetry.h');
+assert.match(symmetryHeader, /constexpr uint8_t LW_LOOK_ZONE_SETS_VERSION = 1;/);
+assert.match(symmetryHeader, /constexpr uint8_t LW_MAX_ZONE_SETS = 3;/);
+assert.match(symmetryHeader, /constexpr uint16_t LW_FRAME_READBACK_MAX_COUNT = 2048;/);
+assert.match(symmetryHeader, /constexpr uint8_t LW_FRAME_READBACK_VERSION = 1;/);
+
+// Capabilities and limits on both identity payloads.
+for (const [source, name] of [[firmwareInfo, '/api/firmware-info'], [runtimeStatus, '/api/status']]) {
+  assert.match(source, /doc\["capabilities"\]\["lookZoneSets"\] = LW_LOOK_ZONE_SETS_VERSION;/,
+    `${name} must report capabilities.lookZoneSets`);
+  assert.match(source, /doc\["capabilities"\]\["frameReadback"\] = LW_FRAME_READBACK_VERSION;/,
+    `${name} must report capabilities.frameReadback`);
+  assert.match(source, /doc\["limits"\]\["zoneSets"\] = LW_MAX_ZONE_SETS;/,
+    `${name} must report limits.zoneSets`);
+}
+assert.match(runtimeStatus, /doc\["zoneSet"\] = runtimeActiveZoneSet\(\);/, '/api/status reports the playing arrangement');
+assert.match(zonesJson, /doc\["zoneSet"\] = activeZoneSet;/, '/api/zones reports the playing arrangement');
+
+// Size pins: sets live inside every RuntimeConfig copy.
+assert.match(main, /static_assert\(sizeof\(ZoneSetZone\) == sizeof\(String\) \+ 28/, 'ZoneSetZone size is pinned');
+assert.match(main, /static_assert\(LW_MAX_ZONE_SETS == 3/, 'three extra arrangements are pinned');
+assert.match(slice(types, 'struct ZoneSetZone {', '};'), /uint8_t mirrorSource = LW_ZONE_NO_MIRROR;/,
+  'a set zone stores its mirror as an index within the set');
+assert.doesNotMatch(slice(types, 'struct ZoneSetZone {', '};'), /String\s+(label|mirrorOf)/,
+  'a set zone carries no label or mirrorOf string');
+assert.match(types, /ZoneSetConfig zoneSets\[LW_MAX_ZONE_SETS\];/);
+assert.match(slice(types, 'struct LookConfig {', '};'), /uint8_t zoneSet = 0;/);
+
+// The swap happens in applyLookToRuntimeZones, after the client overrides are
+// lifted and before the mirrors resolve; set looks skip look mirror overrides.
+const applyLook = slice(main, 'void applyLookToRuntimeZones(const LookConfig& look) {', '\n}');
+const removeOverrides = applyLook.indexOf('removeActiveClientPatternOverrides(runtimeConfig)');
+const swap = applyLook.indexOf('swapRuntimeZoneSet(look)');
+const resolveAt = applyLook.indexOf('resolveActiveZoneMirrors(runtimeConfig, &look)');
+assert.ok(removeOverrides >= 0 && swap > removeOverrides && resolveAt > swap,
+  'the zone-set swap sits between the override removal and resolveActiveZoneMirrors');
+const swapBody = slice(main, 'static void swapRuntimeZoneSet(const LookConfig& look) {', '\n}');
+assert.match(swapBody, /look\.mode == "sequence" \? activeZoneSet : look\.zoneSet/, 'recordings never change the arrangement');
+assert.match(swapBody, /lwApplyZoneSet\(runtimeConfig\.zones, LW_MAX_ZONES, set\.zones, set\.zoneCount\)/);
+assert.match(swapBody, /fill_solid\(leds, totalPixels, CRGB::Black\)/, 'a swap blanks the canvas');
+assert.match(swapBody, /resetZoneAnimationClocks\(\)/, 'a swap restarts every zone clock');
+assert.match(slice(main, 'void resolveActiveZoneMirrors(const RuntimeConfig& config, const LookConfig* look) {', '\n}\n'), /look->zoneSet == 0 && look->hasZoneLooks/,
+  'a set look takes its mirrors from the set, not from look zones');
+assert.match(slice(main, 'void applyRuntimeConfig(const RuntimeConfig& config) {', '\n}'),
+  /activeZoneSet = 0;[\s\S]*resolveActiveZoneMirrors\(config, nullptr\)/, 'a new config starts on the base arrangement');
+
+// Parse and strict validation.
+assert.match(applyJson, /parseZoneSets\(doc, config, totalPixels\);/);
+assert.ok(applyJson.indexOf('parseZoneSets(doc, config, totalPixels);') < applyJson.indexOf('look.zoneSet ='),
+  'zone sets parse before looks so look.zoneSet can be bounded');
+assert.match(storage, /look\.zoneSet = requestedSet > 0 && requestedSet <= config\.zoneSetCount/, 'an unknown set clamps to 0');
+const strictSets = slice(storage, 'static bool validateZoneSetsStrict(', '\nvoid applyJsonToConfig(');
+for (const text of [/zoneSets cannot be combined with kaleidoscopeMappings/, /zoneSets cannot be combined with provisional/,
+  /zoneSets need zones for the base arrangement/, /duplicate zone id/, /lwFlatRangesErrorText\(rangeError\)/,
+  /zoneMirrorErrorMessageFor\(set\.zones, set\.zoneCount, sources/, /cannot carry mirrorOf/, /is not in zoneSets\[/,
+  /zoneSet must be a whole number from 0 to/]) {
+  assert.match(strictSets, text);
+}
+const strictFull = slice(storage, 'bool validateRuntimeConfigJsonStrict(', '\nbool mountRuntimeSd(');
+assert.match(strictFull, /validateZoneSetsStrict\(doc, totalPixels, message\)/);
+assert.match(strictFull, /if \(\(value\["zoneSet"\] \| 0\) != 0\) found = true;/, 'set looks are not checked against zones[]');
+
+// Frame readback: GET only, OPTIONS preflight, capped at 2048, binary, read-only.
+assert.ok(web.includes('server.on("/api/frame", HTTP_OPTIONS, handleOptions);'), '/api/frame answers its preflight');
+assert.ok(web.includes('server.on("/api/frame", HTTP_GET, handleFrameReadback);'));
+assert.ok(!/server\.on\("\/api\/frame", HTTP_POST/.test(web), '/api/frame is read-only');
+const frameHandler = slice(web, 'void handleFrameReadback() {', '\n}\n');
+assert.match(frameHandler, /sendCors\(\);/);
+assert.match(frameHandler, /count > LW_FRAME_READBACK_MAX_COUNT[\s\S]*server\.send\(400/, 'a count past the cap is a 400');
+assert.match(frameHandler, /start \+ count > total[\s\S]*server\.send\(400/);
+assert.match(frameHandler, /send_P\(200, "application\/octet-stream"/);
+assert.doesNotMatch(frameHandler, /owner|capability/i, 'frame readback needs no owner session');
+const frameWriter = slice(main, 'void runtimeWriteFrameReadback(', '\n}\n');
+assert.match(frameWriter, /buffer\[0\] = 'L'; buffer\[1\] = 'W'; buffer\[2\] = 'F'; buffer\[3\] = '1';/);
+assert.match(frameWriter, /leds\[start \+ i\]/, 'reads the logical canvas, before output colour processing');
+assert.doesNotMatch(frameWriter, /outputColorPipeline|physicalLeds|FastLED\.getPixelData/, 'never reads the physical or colour-corrected buffer');
+
 console.log('zone symmetry contract tests passed');

@@ -7,12 +7,17 @@ import { assertCardOutputCapacity } from './cardHardwareContract.js';
 
 export function prepareCardDeployment(project = {}, cardEvidence = {}) {
   const needsFingerprint = Number.isSafeInteger(project.projectRevision) && project.projectRevision >= 0 && !project.projectFingerprint;
+  // What the card can do shapes the config (a playlist over several
+  // arrangements needs zone sets). A project's own `cardCapabilities` wins.
+  const withCapabilities = cardEvidence.capabilities && project.cardCapabilities === undefined
+    ? { ...project, cardCapabilities: cardEvidence.capabilities }
+    : project;
   const baseline = needsFingerprint
-    ? buildCardRuntimePackageFromProject({ ...project, projectRevision: undefined, projectFingerprint: undefined })
+    ? buildCardRuntimePackageFromProject({ ...withCapabilities, projectRevision: undefined, projectFingerprint: undefined })
     : null;
   const runtimePackage = buildCardRuntimePackageFromProject(needsFingerprint
-    ? { ...project, projectFingerprint: semanticFingerprint(baseline.config) }
-    : project);
+    ? { ...withCapabilities, projectFingerprint: semanticFingerprint(baseline.config) }
+    : withCapabilities);
   const config = runtimePackage.config;
   return Object.freeze({
     runtimePackage,

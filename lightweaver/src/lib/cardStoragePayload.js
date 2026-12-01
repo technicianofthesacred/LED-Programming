@@ -51,6 +51,10 @@ export function compactCardStorageConfig(runtimePackageOrConfig = {}) {
     config.zones = config.zones.map(compactZone);
   }
 
+  if (Array.isArray(config.zoneSets)) {
+    config.zoneSets = config.zoneSets.map(set => (Array.isArray(set) ? set.map(compactSetZone) : cloneValue(set)));
+  }
+
   if (isObject(config.controls?.encoder)) {
     delete config.controls.encoder.patternCycleIds;
   }
@@ -109,8 +113,15 @@ function omitFirmwareDefaults(config) {
     .filter(zone => isObject(zone) && typeof zone.id === 'string')
     .map(zone => [zone.id, zone.label]));
   for (const look of Array.isArray(config.looks) ? config.looks : []) {
+    // A look on a zone set reads its labels from that set (a set zone's label
+    // is its id when it has none), so the same rule applies against the set.
+    const set = Number(look?.zoneSet) >= 1 && Array.isArray(config.zoneSets) ? config.zoneSets[look.zoneSet - 1] : null;
+    const labels = Array.isArray(set)
+      ? new Map(set.filter(isObject).map(zone => [zone.id, zone.label ?? zone.id]))
+      : liveLabels;
     for (const zone of Array.isArray(look?.zones) ? look.zones : []) {
-      if (isObject(zone) && liveLabels.has(zone.id) && zone.label === liveLabels.get(zone.id)) delete zone.label;
+      if (!isObject(zone) || !labels.has(zone.id)) continue;
+      if (zone.label === labels.get(zone.id) || (Array.isArray(set) && zone.label === zone.id)) delete zone.label;
     }
   }
 }
@@ -157,6 +168,22 @@ function compactLook(look, configMode) {
   if (Array.isArray(compact.zones)) compact.zones = compact.zones.map(compactZone);
 
   return compact;
+}
+
+// A set zone on the wire: `r` is flat start,count pairs, `label` is left out
+// when it is the id (the card reads a missing label as the id), and
+// `mirrorFlip` is present only when true.
+function compactSetZone(zone) {
+  if (!isObject(zone)) return cloneValue(zone);
+  const { ranges, r, mirrorFlip, label, ...rest } = cloneValue(zone);
+  const pairs = Array.isArray(r) ? r : (Array.isArray(ranges) ? ranges.flatMap(range => [range.start, range.count]) : []);
+  return {
+    ...(rest.id !== undefined ? { id: rest.id } : {}),
+    ...(label !== undefined && label !== rest.id ? { label } : {}),
+    r: pairs,
+    ...Object.fromEntries(Object.entries(rest).filter(([key]) => key !== 'id')),
+    ...(mirrorFlip === true ? { mirrorFlip: true } : {}),
+  };
 }
 
 function compactZone(zone) {

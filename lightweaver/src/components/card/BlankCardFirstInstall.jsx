@@ -51,6 +51,15 @@ export function BlankCardFirstInstall({ host, transport, board, controller, clas
       await withStudioHardwareOperation('install-project', async () => {
         const revision = projectLifecycle.editedRevision;
         const generation = projectLifecycle.generation;
+        // A project with several arrangements may need the card's zone sets,
+        // which depend on what this card reports. Only then is it asked, and a
+        // card that does not answer is built for as an older one.
+        let capabilities;
+        if (compiledWiring?.groupings?.groupings?.length > 1) {
+          try {
+            capabilities = (await readCardProjectEvidence({ host: cleanHost, transport: transport || getCardLinkState().transport }))?.capabilities;
+          } catch { capabilities = undefined; }
+        }
         const prepared = prepareCardDeployment({
           projectId,
           projectName,
@@ -67,7 +76,7 @@ export function BlankCardFirstInstall({ host, transport, board, controller, clas
           // tests/blank-card-one-write.spec.ts; D10 on the real card).
           const identity = readPersistedCardIdentity();
           const card = getCardLinkState().card || {};
-          return { cardId: identity?.id || card.cardId || '', buildId: identity?.buildId || card.buildId || '' };
+          return { cardId: identity?.id || card.cardId || '', buildId: identity?.buildId || card.buildId || '', capabilities };
         })());
         prepareCardStoragePayload(prepared.runtimePackage);
         const link = getCardLinkState();
