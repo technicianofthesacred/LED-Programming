@@ -34,6 +34,9 @@ jobs:
   classify:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
     outputs:
       source: ${{ steps.lanes.outputs.source }}
       browser: ${{ steps.lanes.outputs.browser }}
@@ -49,8 +52,28 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
+      # The merge queue lands on main exactly the commit it tested. When this
+      # push names a commit whose merge-group run already passed, every lane
+      # was proved on these exact bytes, so select none: the run goes green in
+      # about a minute and Deploy site / the signer start from it at once.
+      # Fail-closed: any API error or missing run tests normally.
+      - name: Reuse the merge queue's result for this exact commit
+        id: reuse
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
+        run: |
+          passed="$(gh api "repos/$REPO/actions/workflows/test.yml/runs?head_sha=$HEAD_SHA&event=merge_group&status=success&per_page=1" \
+            --jq '.total_count' 2>/dev/null || echo 0)"
+          if [ "${passed:-0}" -gt 0 ] 2>/dev/null; then
+            echo "reused=true" >> "$GITHUB_OUTPUT"
+            echo "Merge queue already proved $HEAD_SHA; no lane is rerun." >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Select exact changed-path lanes
         id: lanes
+        if: steps.reuse.outputs.reused != 'true'
         env:
           CI_ACTOR: ${{ github.actor }}
           CI_BASE_SHA: ${{ github.event.merge_group.base_sha || github.event.before }}
@@ -106,11 +129,11 @@ jobs:
     timeout-minutes: 45
     # The chain in ci:browser-smoke is dealt out over three parallel jobs
     # (scripts/run-chain-part.mjs), so the slowest lane no longer sets the pace.
-    name: browser smoke (${{ matrix.part }}/3)
+    name: browser smoke (${{ matrix.part }}/5)
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3]
+        part: [1, 2, 3, 4, 5]
     env:
       LW_BROWSER_FAIL_FAST: 'true'
     steps:
@@ -129,14 +152,14 @@ jobs:
       - run: node scripts/ensure-rollup-native.mjs
         working-directory: lightweaver
       - name: Run zone-identity and card-section node specs
-        if: matrix.part == 1
+        if: matrix.part == 5
         working-directory: lightweaver
         run: npm run ci:pr-lane-node-specs
       - run: npx playwright install --with-deps chromium
         working-directory: lightweaver
       - name: Run critical-workflow browser smoke
         working-directory: lightweaver
-        run: npm run ci:browser-smoke:part -- ${{ matrix.part }}/3
+        run: npm run ci:browser-smoke:part -- ${{ matrix.part }}/5
       - name: Upload failed browser traces
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -150,13 +173,15 @@ jobs:
     needs: classify
     if: needs.classify.outputs.browser == 'true'
     runs-on: ubuntu-24.04
-    # Three file-level shards keep the 30-minute journey suite off the critical path.
+    # Eight test-level shards (--fully-parallel only changes how the suite is
+    # dealt out; each shard still runs one worker) keep the ~35-minute journey
+    # suite near five minutes. File-level shards left one shard with 55 tests.
     timeout-minutes: 30
-    name: browser smoke (journeys ${{ matrix.shard }}/3)
+    name: browser smoke (journeys ${{ matrix.shard }}/8)
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     env:
       LW_BROWSER_FAIL_FAST: 'true'
     steps:
@@ -178,7 +203,7 @@ jobs:
         working-directory: lightweaver
       - name: Run journey browser smoke
         working-directory: lightweaver
-        run: npm run ci:browser-smoke-journeys -- --shard ${{ matrix.shard }}/3
+        run: npm run ci:browser-smoke-journeys -- --fully-parallel --shard ${{ matrix.shard }}/8
       - name: Upload failed browser traces
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -415,3 +440,45 @@ jobs:
         working-directory: lightweaver
       - run: npm run ci:artifact:release-ui
         working-directory: lightweaver
+
+  # The ruleset's required check. Pull requests get it from branch-tests.yml;
+  # inside the merge queue this job reports it for the merge-group commit, so
+  # the queue waits on every selected lane, firmware and artifact included.
+  # Merge-group runs only: a push to main has no required check to satisfy.
+  pr-checks:
+    needs: [classify, source, browser, browser_journeys, browser_windowless, browser_firmware_update, cloud, production, firmware, artifact]
+    if: always() && github.event_name == 'merge_group'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require every selected lane
+        env:
+          CLASSIFICATION: ${{ needs.classify.result }}
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          set -euo pipefail
+          test "$CLASSIFICATION" = success
+          firmware="$(jq -r '.classify.outputs.firmware' <<< "$RESULTS")"
+          while read -r lane job; do
+            selected="$(jq -r --arg lane "$lane" '.classify.outputs[$lane]' <<< "$RESULTS")"
+            # artifact stands down whenever firmware runs (see its if:).
+            if [ "$job" = artifact ] && [ "$firmware" = true ]; then selected=false; fi
+            actual="$(jq -r --arg job "$job" '.[$job].result' <<< "$RESULTS")"
+            case "$selected:$actual" in
+              true:success|false:skipped) ;;
+              *)
+                echo "::error::Lane $lane job $job had result $actual with selection $selected."
+                exit 1
+                ;;
+            esac
+          done <<'LANES'
+          source source
+          browser browser
+          browser browser_journeys
+          browser browser_windowless
+          browser browser_firmware_update
+          cloud cloud
+          production production
+          firmware firmware
+          artifact artifact
+          LANES

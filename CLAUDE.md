@@ -178,6 +178,14 @@ failures that are not real. So the heavy proof runs on GitHub's machines:
   time, see the three test tools rule) and the Practice card.
 - **`Tests` on `main` is unchanged** and still gates the deploy. A green
   `Branch tests` is evidence about the pull request, not about `main`.
+- **`main` lands through the merge queue** (ruleset "Lightweaver protected PR
+  merges", squash). The queue runs `Tests` once on the exact merge commit, whose
+  `pr-checks` job is the required check there; the `main` push that follows
+  reuses that result and selects no lanes, so Deploy starts about a minute
+  after the merge. Keep the required check names `pr-checks` and
+  `merge-danger` stable in both `branch-tests.yml` and `test.yml`, or the
+  queue stalls. Browser lanes are split five ways (smoke) and eight ways
+  (journeys, test-level shards) to keep each run near five minutes.
 - **This is free only while the repository is public.** Never register a
   self-hosted runner while it is public: any outside pull request could then
   run code on that machine. When the repository goes private, hosted minutes
