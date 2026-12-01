@@ -74,7 +74,8 @@ const LIVE_ICON = <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy
 // The Live switch lives in the Layout toolbar, beside Light and LEDs. Each panel
 // keeps its own stream state and renders this into the slot LayoutScreen offers.
 // What a pin is called on screen, in one place.
-const pinName = pin => `GPIO ${pin}`;
+const PIN_WORD = 'GPIO';
+const pinName = pin => `${PIN_WORD} ${pin}`;
 
 // Why a stream that was wanted is not reaching the strip, or '' while it is
 // fine. A stream that died after starting ends 'restored' with its error kept.
@@ -220,6 +221,10 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
   const panelRef = useRef(null);
   const [renaming, setRenaming] = useState(null); // strip id
   const [pinOptions, setPinOptions] = useState(null); // pin number
+  // GPIOs the owner has added that hold no strip yet: they show as empty groups
+  // to drop strips into. They exist only on this screen until a strip lands.
+  const [newPins, setNewPins] = useState([]);
+  const [pinPicker, setPinPicker] = useState(false);
   const [message, showMessage] = useTimedMessage();
   // The card actions read the project as it is now; after one runs, ask for a
   // fresh read now and again next frame, since the project state lands later.
@@ -442,6 +447,49 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
     if (!drag?.allowed || drag.drop?.kind !== 'row' || drag.drop.targetId !== strip.id) return undefined;
     return drag.drop.pin === pinOf.get(drag.ids[0]) ? drag.drop.mode : undefined;
   };
+  // An added GPIO stops being "new" once a strip is on it, and the list forgets
+  // them all when the project changes.
+  const emptyPins = newPins.filter(pin => !inUse.has(pin));
+  useEffect(() => { if (emptyPins.length !== newPins.length) setNewPins(emptyPins); }); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setNewPins([]); setPinPicker(false); }, [projectId]);
+  const pickablePins = freePins.filter(pin => !emptyPins.includes(pin));
+  const addPin = pin => { setNewPins(current => (current.includes(pin) ? current : [...current, pin])); setPinPicker(false); };
+  // Moves every selected strip that can go there onto the pin, in list order.
+  const moveSelectedTo = pin => {
+    let problem = '';
+    for (const strip of strips) {
+      if (!selectedIds.has(strip.id) || pinOf.get(strip.id) === pin || !canMoveTo(strip.id, pin)) continue;
+      problem = actions.assignStripGpio?.(strip.id, pin) || problem;
+    }
+    if (problem) showMessage(problem);
+    refresh();
+  };
+  const emptyGroup = pin => {
+    const movable = [...selectedIds].filter(id => pinOf.get(id) !== pin && canMoveTo(id, pin));
+    return (
+      <div key={`new-pin-${pin}`} className="lyr-wire-group" role="group" aria-label={pinName(pin)}>
+        <div className="lyr-row lyr-wire-head is-empty-pin" data-testid={`wire-pin-${pin}`} data-wire-pin-head={pin} data-drop={headMark(pin)}
+             title={`${pinName(pin)} has no strips yet. Drop a strip here.`}>
+          <span className="lyr-eye" aria-hidden="true"/>
+          <span className="lyr-tab is-mix" aria-hidden="true">{pin}</span>
+          <span className="lyr-wire-out">{Icon.output}<span className="lyr-name lyr-layer-name">{pinName(pin)}</span></span>
+          <span className="lyr-wire-empty" data-testid={`wire-pin-empty-${pin}`}>{movable.length ? '' : 'Drop strips here'}</span>
+          {movable.length > 0 && (
+            <button type="button" className="btn" data-no-drag data-testid={`wire-pin-move-selected-${pin}`}
+                    title="Move the selected strips onto this pin" onClick={() => moveSelectedTo(pin)}>
+              Move {movable.length} selected here
+            </button>
+          )}
+          <button type="button" className="lyr-icon" data-no-drag data-testid={`wire-pin-remove-${pin}`}
+                  aria-label={`Remove empty ${pinName(pin)}`} title="Remove this empty pin from the list"
+                  onClick={() => setNewPins(current => current.filter(item => item !== pin))}>
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg>
+          </button>
+        </div>
+      </div>
+    );
+  };
+
   const headMark = pin => {
     if (!drag?.allowed || !drag.drop || drag.drop.kind === 'path' || drag.drop.pin !== pin || drag.drop.pin === pinOf.get(drag.ids[0])) return undefined;
     return 'into';
@@ -617,6 +665,14 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
           </div>
         )}
         {groups.map(pinGroup)}
+        {emptyPins.map(emptyGroup)}
+        <button type="button" className="lyr-row lyr-wire-add" data-testid="wire-new-gpio" aria-expanded={pinPicker} disabled={locked}
+                title={locked ? 'Unlock wiring to add a pin' : 'Add another pin, then drop strips onto it'}
+                onClick={() => setPinPicker(open => !open)}>
+          <span className="lyr-eye" aria-hidden="true"/>
+          <span className="lyr-tab is-mix" aria-hidden="true">+</span>
+          <span className="lyr-name lyr-layer-name">New {PIN_WORD}</span>
+        </button>
         {unplaced.length > 0 && (
           <div className="lyr-wire-group" role="group" aria-label="Strips not on a pin">
             <div className="lyr-row lyr-wire-head" data-testid="wire-nopin">
@@ -640,6 +696,15 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
               <span key={pin} className="lyr-wire-chip" data-wire-free={pin} data-testid={`wire-free-pin-${pin}`}
                     data-drop={drag.allowed && drag.drop?.kind === 'pin' && drag.drop.pin === pin ? 'into' : undefined}
                     title={`Drop here to move the strip to GPIO ${pin}`}>{pin}</span>
+            ))}
+          </div>
+        )}
+        {pinPicker && !drag && (
+          <div className="lyr-wire-free is-picker" data-testid="wire-new-gpio-pins" role="group" aria-label="Choose the pin to add">
+            <span className="lyr-wire-free-label">{pickablePins.length ? 'Which pin?' : 'Every pin this card offers is in use.'}</span>
+            {pickablePins.map(pin => (
+              <button key={pin} type="button" className="lyr-wire-chip is-button" data-testid={`wire-new-gpio-pin-${pin}`}
+                      title={`Add ${pinName(pin)}`} onClick={() => addPin(pin)}>{pin}</button>
             ))}
           </div>
         )}

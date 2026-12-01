@@ -931,3 +931,51 @@ test('rows slide apart while a Wiring row is carried over them, the marker holds
   await expect.poll(names).toEqual([before[1], before[0], ...before.slice(2)]);
   await expect(page.locator('[data-row-carried]')).toHaveCount(0);
 });
+
+test('New GPIO adds an empty pin to Wiring, and the selected strips move onto it', async ({ page }) => {
+  await arrangeFourLayers(page);
+  await page.getByTestId('mode-wiring').click();
+  await page.getByTestId('wire-new-gpio').click();
+  const choice = page.locator('[data-testid^="wire-new-gpio-pin-"]').first();
+  await expect(choice).toBeVisible();
+  const pin = String(await choice.getAttribute('data-testid')).replace('wire-new-gpio-pin-', '');
+  await choice.click();
+  // An empty GPIO group is in the list, saying what to do with it.
+  await expect(page.getByTestId(`wire-pin-${pin}`)).toBeVisible();
+  await expect(page.getByTestId('wire-new-gpio-pins')).toHaveCount(0);
+
+  const row = page.locator('[data-testid^="wire-strip-"]').first();
+  const name = await row.locator('.lyr-name').textContent();
+  await row.click();
+  await page.getByTestId(`wire-pin-move-selected-${pin}`).click();
+  // The strip now sits under the new pin, which is a real group with a total.
+  await expect(page.getByTestId(`wire-pin-total-${pin}`)).toBeVisible();
+  const group = page.getByRole('group', { name: `GPIO ${pin}`, exact: true });
+  await expect(group.locator('.lyr-name', { hasText: name! }).first()).toBeVisible();
+});
+
+test('a strip dragged onto an empty new GPIO moves there, and an unused new GPIO can be removed', async ({ page }) => {
+  await arrangeFourLayers(page);
+  await page.getByTestId('mode-wiring').click();
+  const addPin = async () => {
+    await page.getByTestId('wire-new-gpio').click();
+    const choice = page.locator('[data-testid^="wire-new-gpio-pin-"]').first();
+    const pin = String(await choice.getAttribute('data-testid')).replace('wire-new-gpio-pin-', '');
+    await choice.click();
+    return pin;
+  };
+  const first = await addPin();
+  const second = await addPin();
+  expect(second).not.toBe(first);
+  await page.getByTestId(`wire-pin-remove-${second}`).click();
+  await expect(page.getByTestId(`wire-pin-${second}`)).toHaveCount(0);
+
+  const row = (await page.locator('[data-testid^="wire-strip-"]').first().boundingBox())!;
+  const head = (await page.getByTestId(`wire-pin-${first}`).boundingBox())!;
+  await page.mouse.move(row.x + 70, row.y + row.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(row.x + 76, row.y + row.height / 2 + 8, { steps: 3 });
+  await page.mouse.move(head.x + 90, head.y + head.height / 2, { steps: 10 });
+  await page.mouse.up();
+  await expect(page.getByTestId(`wire-pin-total-${first}`)).toBeVisible();
+});

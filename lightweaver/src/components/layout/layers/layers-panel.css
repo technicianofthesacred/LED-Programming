@@ -767,3 +767,16 @@
 .lyr.is-dragging .lyr-row[data-drop="before"]::before,
 .lyr.is-dragging .lyr-row[data-drop="after"]::after { display: none; }
 @media (prefers-reduced-motion: reduce) { .lyr.is-dragging .lyr-row > * { transition: none; } }
+
+/* A GPIO the owner added that holds no strip yet, and the pin chooser for it. */
+.lyr-wire-head.is-empty-pin { color: var(--text-mid); }
+.lyr-wire-empty { flex: 1 1 auto; min-width: 0; padding-right: 6px; overflow: hidden; color: var(--text-lo); font-size: 11.5px; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+.lyr-wire-head.is-empty-pin .btn { flex: none; min-height: 19px; margin-right: 4px; padding: 0 8px; font-size: 11.5px; }
+.lyr-wire-chip.is-button { cursor: pointer; border-style: solid; background: transparent; font: inherit; font-size: 11px; }
+.lyr-wire-chip.is-button:hover, .lyr-wire-chip.is-button:focus-visible { border-color: var(--accent-hi); background: var(--bg-sel); color: var(--text-hi); }
+
+/* The last row of the Wiring list: add another pin. */
+.lyr-wire-add { width: 100%; border: 0; background: transparent; color: var(--text-mid); font: inherit; text-align: left; cursor: pointer; }
+.lyr-wire-add:hover:not(:disabled), .lyr-wire-add:focus-visible { background: var(--bg-elev); color: var(--text-hi); }
+.lyr-wire-add:disabled { cursor: default; opacity: 0.5; }
+.lyr-wire-head.is-empty-pin .lyr-wire-out { flex: none; }
