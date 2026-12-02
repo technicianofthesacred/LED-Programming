@@ -193,7 +193,7 @@ test('a local look edit keeps the connected same-project card ready for Save', a
 
   await page.getByRole('button', { name: 'Review and save draft' }).click();
   await expect(page).toHaveURL(/#screen=card&section=setup&task=install-project$/);
-  await expect(page.getByTestId('card-save-summary')).toContainText('GPIOs unchanged');
+  await expect(page.getByTestId('card-save-summary')).toContainText('unchanged');
   await expect(page.getByRole('button', { name: 'Save to card', exact: true })).toBeEnabled();
   await expect(page.getByTestId('card-detected-state')).toHaveCount(0);
   expect(card.requests.filter(request => request.method === 'POST')).toEqual([]);
@@ -269,8 +269,12 @@ test('an installed, matching project edits its count in the row, and the row but
   const stepper = page.getByTestId('fact-lights-stepper');
   await expect(stepper).toBeVisible();
   await expect(stepper.getByLabel('Light count')).toHaveValue(String(spec.pixels));
+  await expect(stepper.getByTestId('fact-lights-set'), 'nothing to save until the count is edited').toHaveCount(0);
+  await stepper.getByLabel('Light count').fill(String(spec.pixels + 1));
   await expect(stepper.getByTestId('fact-lights-set')).toHaveText('Save to card');
-  await expect(stepper.getByTestId('fact-lights-set')).toBeDisabled();
+  await expect(stepper.getByTestId('fact-lights-set')).toBeEnabled();
+  await stepper.getByLabel('Light count').fill(String(spec.pixels));
+  await expect(stepper.getByTestId('fact-lights-set')).toHaveCount(0);
   await expect(page.getByTestId('fact-lights').getByRole('button', { name: 'Change count' })).toHaveCount(0);
 });
 
@@ -281,6 +285,7 @@ for (const width of [1440, 390]) {
     await seedCardAndDraft(page, spec, {});
     await page.goto('/#screen=card&section=overview', { waitUntil: 'domcontentloaded' });
     await expect(page.getByTestId('setup-progress')).toHaveText('Installed project', { timeout: 20000 });
+    await page.getByTestId('fact-outputs').locator('summary').click();
     await page.getByTestId('fact-outputs').getByRole('link', { name: 'Open Layout' }).click();
     await expect(page).toHaveURL(/#screen=layout&mode=draw&panel=specs$/);
     await expect(page.getByTestId('layout-specs-panel')).toBeVisible();

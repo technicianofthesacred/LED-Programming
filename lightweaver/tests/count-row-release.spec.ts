@@ -86,7 +86,7 @@ test('a count the card refuses for room leaves the count row usable and names th
   await stepper.getByLabel('Light count').fill(String(before + 1));
   await stepper.getByTestId('fact-lights-set').click();
   // The row answers: it is released and says why the count did not land.
-  await expect(stepper.getByTestId('fact-lights-set')).not.toHaveText(/Setting…|Saving…/, { timeout: 20000 });
+  await expect(stepper.getByText(/Setting…|Saving…/), 'the row is released').toHaveCount(0, { timeout: 20000 });
   await expect(page.getByText(/more than one run|wiring change|no room/i).first()).toBeVisible({ timeout: 20000 });
   expect(card.state.pixels, 'the card kept its count').toBe(before);
 
@@ -94,15 +94,15 @@ test('a count the card refuses for room leaves the count row usable and names th
   await page.evaluate(() => { window.location.hash = '#screen=card&section=overview'; });
   await expect(stepper).toBeVisible({ timeout: 20000 });
   const set = stepper.getByTestId('fact-lights-set');
-  await expect(set).not.toHaveText(/Setting…|Saving…/, { timeout: 20000 });
+  await expect(stepper.getByText(/Setting…|Saving…/), 'the row is released').toHaveCount(0, { timeout: 20000 });
   await expect(stepper.getByLabel('Light count')).toBeEnabled();
   await stepper.getByLabel('Light count').fill(String(before + 2));
   if (await set.isEnabled()) {
     await set.click();
     await page.evaluate(() => { window.location.hash = '#screen=card&section=overview'; });
-    await expect(page.getByTestId('fact-lights-stepper').getByTestId('fact-lights-set')).not.toHaveText(/Setting…|Saving…/, { timeout: 45000 });
+    await expect(page.getByTestId('fact-lights-stepper').getByText(/Setting…|Saving…/)).toHaveCount(0, { timeout: 45000 });
   }
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await expect(page.getByTestId('fact-lights-stepper').getByTestId('fact-lights-set')).not.toHaveText(/Setting…|Saving…/, { timeout: 30000 });
+  await expect(page.getByTestId('fact-lights-stepper').getByText(/Setting…|Saving…/)).toHaveCount(0, { timeout: 30000 });
   await expect(page.getByTestId('fact-lights-stepper').getByLabel('Light count')).toBeEnabled();
 });

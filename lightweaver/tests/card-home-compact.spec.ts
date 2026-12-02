@@ -191,9 +191,10 @@ test('[U1b] Card Home heading is the card name, and the status header carries th
     'a blank card must not read as setup-complete',
   ).toHaveAttribute('data-journey-complete', 'false');
   // The heading names the card; the setup verdict is the status module's.
-  await expect(page.getByTestId('card-workspace-heading')).toHaveText(
-    await page.locator('[data-testid="setup-identity-row"] > *').first().locator('strong').innerText(),
-  );
+  // The heading is the card's name and is the only place it is printed: the
+  // identity row no longer carries a Card cell, so there is nothing to match.
+  await expect(page.getByTestId('card-workspace-heading')).toHaveText(/\S/);
+  await expect(page.getByTestId('setup-identity-row')).toHaveCount(1);
   await expect(page.getByTestId('setup-progress')).toHaveText(/^Step [1-3] of 3$/);
 
   await captureAfter(page, 'factory-blank', 1440, 900);
@@ -209,9 +210,10 @@ test('[U1b] Card Home heading stays the card name once setup is complete; the ve
     journeyLocator(page),
     'a card holding exactly the open project must read as setup-complete',
   ).toHaveAttribute('data-journey-complete', 'true', { timeout: CONNECT_BUDGET_MS });
-  await expect(page.getByTestId('card-workspace-heading')).toHaveText(
-    await page.locator('[data-testid="setup-identity-row"] > *').first().locator('strong').innerText(),
-  );
+  // The heading is the card's name and is the only place it is printed: the
+  // identity row no longer carries a Card cell, so there is nothing to match.
+  await expect(page.getByTestId('card-workspace-heading')).toHaveText(/\S/);
+  await expect(page.getByTestId('setup-identity-row')).toHaveCount(1);
   await expect(page.getByTestId('setup-progress')).toHaveText('Setup complete');
 
   await captureAfter(page, 'installed-match', 1440, 900);

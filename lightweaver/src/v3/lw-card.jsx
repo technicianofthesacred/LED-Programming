@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AutomaticInstallScreen, TechnicianFlashScreen } from './lw-flash.jsx';
 import { InstallerScreen } from './lw-installer.jsx';
 import { CardFacts } from '../components/card/CardFacts.jsx';
+import { IconHardware, IconRecovery, IconSupport } from '../components/card/CardIcons.jsx';
 import { deriveStudioArrivalReadiness } from '../lib/studioArrivalReadiness.js';
 import { BoardManager, BoardManagerEntry } from '../components/card/BoardManager.jsx';
 import { CardInstallAction } from '../components/card/CardInstallAction.jsx';
@@ -938,6 +939,9 @@ function CardSupport({ tool, cardProps, onOpenConnectionCenter, onOpenSection })
 
 export function CardScreen({ connected, cardHost, cardLink, cardLifecycle, onConnectCard, onOpenConnectionCenter, onOpenInstallerConnection = onOpenConnectionCenter, boardSetupEntry, onReturnToBoardSetup, onOpenProjects, onOpenSection, onReturnFromTool, onOpenSetupTask, onFirmwareRecoveryState, pairingInDialog, onVerifyFirmware, onVerificationRegion, verificationEntry, pendingInstallationVerification, firmwareStatus = null, firmwareReleaseManifest = null, onRenameProject = null, go, replaceProject, currentProject, projectGeneration, activeCloudProjects, browserProjects, readBrowserProjects, readCloudProject, openMatchingCardProject, confirmProjectReplacement, saveBeforeCardProjectSwitch, saveProjectToBrowserGuarded, isProjectSwitchSnapshotCurrent, onMatchedProjectLoaded, onMatchedProjectVerified, onStartNewProject, onSaveProject, route = { section: DEFAULT_CARD_SECTION, supportTool: '' } }) {
   const headingRef = useRef(null);
+  // Where the header's connection chip mounts: SetupScreen owns the connection
+  // facts, the header owns the place, so the chip is portalled into this slot.
+  const [chipSlot, setChipSlot] = useState(null);
   const bodyRef = useRef(null);
   const mountedRef = useRef(false);
   // Whether the Setup journey's saved-match banner is currently offering a
@@ -1058,7 +1062,7 @@ export function CardScreen({ connected, cardHost, cardLink, cardLifecycle, onCon
   const installIntentOpen = cardRoute.get('next') === 'patterns';
   const installTaskOpen = cardRoute.get('task') === 'install-project';
   const editInstallWiring = () => {
-    window.location.hash = `#screen=layout&mode=draw${cardRoute.get('installer') === '1' ? '&installer=1' : ''}`;
+    window.location.hash = `#screen=layout&mode=draw${cardRoute.get('installer') === '1' ? '&installer=1' : ''}&panel=specs`;
   };
   let content;
   const installAction = installIntentOpen ? (
@@ -1139,16 +1143,7 @@ export function CardScreen({ connected, cardHost, cardLink, cardLifecycle, onCon
         onLoadOfferChange={setSetupLoadOffer}
         onCountEditor={setCountEditor}
         installAction={installAction}
-      />
-      <nav className="card-tools-nav" aria-label="Card tools">
-        <button type="button" className="btn" onClick={() => onOpenSection('support', { tool: 'recovery', keepBack: true })}>Recovery</button>
-        <button type="button" className="btn" onClick={() => onOpenSection('settings', { keepBack: true })}>Hardware</button>
-        <button type="button" className="btn" onClick={() => onOpenSection('support', { keepBack: true })}>Support</button>
-      </nav>
-      <BoardManagerEntry
-        cardId={['connected-direct', 'connected-bridge'].includes(cardLink?.state) ? cardLink.card?.id : ''}
-        onOpen={() => onOpenSection('boards')}
-        onConnect={showPublicWorkerStart || installIntentOpen ? undefined : onOpenInstallerConnection}
+        chipHost={chipSlot}
       />
       <CardHomePanels
         {...cardProps}
@@ -1234,13 +1229,25 @@ export function CardScreen({ connected, cardHost, cardLink, cardLifecycle, onCon
     <div className="screen card-workspace-screen">
       <div className="card-workspace">
         <main ref={bodyRef} className={`card-workspace-body${home ? ' lw-setup-body' : ''}`}>
-          <header className={`card-workspace-header${toolsHeader ? ' card-workspace-tools-header' : ''}${route.section === 'boards' ? ' lw-board-page-header' : ''}`}>
+          <header className={`card-workspace-header${toolsHeader ? ' card-workspace-tools-header' : ''}${route.section === 'boards' ? ' lw-board-page-header' : ''}${home ? ' is-home' : ''}`}>
             {/* Home has no kicker: the status module beneath the heading is
                 the card's own name-plate now, and "Lightweaver hardware" above
                 a 34px "Your Lightweaver" was two lines of orientation before
                 a single fact. Workshop keeps its mode label. */}
             {workshop && <span className="card-workspace-kicker">Manufacturing mode</span>}
             <h1 ref={headingRef} tabIndex={-1} data-testid="card-workspace-heading" data-home={home ? 'true' : undefined}>{heading}</h1>
+            {home && <span className="card-workspace-chip" ref={setChipSlot} />}
+            {home && (
+              <nav className="card-tools-nav" aria-label="Card tools">
+                <button type="button" className="lw-icon-btn" aria-label="Recovery" title="Recovery" onClick={() => onOpenSection('support', { tool: 'recovery', keepBack: true })}><IconRecovery /></button>
+                <button type="button" className="lw-icon-btn" aria-label="Hardware" title="Hardware" onClick={() => onOpenSection('settings', { keepBack: true })}><IconHardware /></button>
+                <button type="button" className="lw-icon-btn" aria-label="Support" title="Support" onClick={() => onOpenSection('support', { keepBack: true })}><IconSupport /></button>
+                <BoardManagerEntry
+                  cardId={['connected-direct', 'connected-bridge'].includes(cardLink?.state) ? cardLink.card?.id : ''}
+                  onOpen={() => onOpenSection('boards')}
+                />
+              </nav>
+            )}
             {showToolBack && (
               <button type="button" className="btn" onClick={() => onReturnFromTool(toolBackSection)}>{toolBackLabel}</button>
             )}

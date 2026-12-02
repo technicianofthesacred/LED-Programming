@@ -177,8 +177,8 @@ test('bare entry restores the remembered place only for the verified card', asyn
 test('save review names the installed-to-draft change before any mutation', async ({ page }) => {
   const mutations = await fixture(page, '#screen=card&section=setup&task=install-project');
   const summary = page.getByTestId('card-save-summary').first();
-  await expect(summary).toContainText('41 → 55 configured pixels');
-  await expect(summary).toContainText('GPIOs unchanged');
+  await expect(summary).toContainText('41 → 55');
+  await expect(summary).toContainText('on GPIO 18');
   await expect(summary).toContainText('can interrupt playback');
   await expectDraftPreserved(page);
   expect(mutations).toEqual([]);

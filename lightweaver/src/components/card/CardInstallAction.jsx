@@ -14,6 +14,10 @@ import { evaluateCardInstallGate, readCardAccessLevel, readCardCommissioningVeri
 import { STRIP_DISCOVERY_BLANK_MESSAGE, STRIP_DISCOVERY_LABEL, STRIP_DISCOVERY_ROUTE, needsStripDiscovery } from '../../lib/cardAction.js';
 import { BENCH_PROJECT_ID } from '../../lib/benchConfig.js';
 import { useCardProjectLink } from '../../v3/useCardProjectLink.js';
+import { freshJourneyEvidence } from '../../lib/cardJourneyEvidence.js';
+import { useCardJourneyEvidence } from '../../hooks/useSetupJourney.js';
+import { deriveDraftDifference } from '../../lib/cardDraftDifference.js';
+import { CardDraftDifference } from './CardDraftDifference.jsx';
 import '../../styles/lw-wire.css';
 
 // Guided find-strips / finish-wire / LED check / color-order / install flow.
@@ -49,7 +53,7 @@ export function CardInstallAction({
   const { link: projectLink } = useCardProjectLink();
   const {
     wiring, updateWiring, compiledWiring, patchBoard,
-    projectId, projectName, standaloneController, strips,
+    projectId, projectName, standaloneController, strips, symmetry,
   } = useProject();
   // Compiled wiring supplies the physical GPIO/segment geometry. The saved
   // patch board supplies each section's playback and stable patch identity;
@@ -185,17 +189,31 @@ export function CardInstallAction({
   };
 
   const installedOutputs = cardLink.readiness?.outputs;
-  const draftPixelCount = compiledWiring.outputs.reduce((sum, output) => sum + Number(output.count || 0), 0);
-  const draftPins = compiledWiring.outputs.map(output => output.pin).sort((a, b) => a - b);
   const comparableOutputs = ['connected-direct', 'connected-bridge'].includes(cardLink.state)
     && cardLink.readiness?.cardId === cardLink.card?.id && Boolean(cardLink.readiness?.bootId)
     && Array.isArray(installedOutputs) && installedOutputs.length > 0
     && installedOutputs.every(output => Number.isInteger(output.pin) && Number.isInteger(output.pixels));
-  const installedPixelCount = comparableOutputs ? installedOutputs.reduce((sum, output) => sum + output.pixels, 0) : null;
-  const pinsUnchanged = comparableOutputs && JSON.stringify(installedOutputs.map(output => output.pin).sort((a, b) => a - b)) === JSON.stringify(draftPins);
-  const saveDifference = comparableOutputs
-    ? `${installedPixelCount === draftPixelCount ? `${draftPixelCount} configured pixels unchanged` : `${installedPixelCount} → ${draftPixelCount} configured pixels`}; ${pinsUnchanged ? 'GPIOs unchanged' : `outputs change to ${draftPins.map(pin => `GPIO ${pin}`).join(', ')}`}. Section and pattern changes are not yet compared.`
-    : `Installed configuration not yet compared. Your draft has ${draftPixelCount} configured pixels on ${draftPins.map(pin => `GPIO ${pin}`).join(', ') || 'unassigned outputs'}.`;
+  // The card's own zones come from the shared journey evidence (one read per
+  // card and boot, made by the journey refresh every screen already runs), the
+  // same source Patterns uses. No request of this panel's own.
+  const journeyEvidence = useCardJourneyEvidence();
+  const cardZones = useMemo(() => {
+    if (!comparableOutputs) return null;
+    const fresh = freshJourneyEvidence(journeyEvidence, cardLink);
+    return Array.isArray(fresh?.zones) ? fresh.zones : null;
+  }, [comparableOutputs, journeyEvidence, cardLink]);
+  const draftDifference = useMemo(() => deriveDraftDifference({
+    strips,
+    patchBoard,
+    wiring,
+    compiledWiring,
+    symmetry,
+    installedOutputs: comparableOutputs ? installedOutputs : null,
+    zones: cardZones,
+    mappedStripCount: mappedStripIds.size,
+    dataWireCountNeedsReview: Boolean(patchBoard?.dataWireCountNeedsReview),
+  }), [strips, patchBoard, wiring, compiledWiring, symmetry, comparableOutputs, installedOutputs, cardZones, mappedStripIds.size]);
+  const saveDifference = draftDifference.lights.text;
 
   if (firstSaveOnly && !firstSaveApplies) return null;
 
@@ -208,14 +226,21 @@ export function CardInstallAction({
   // a compact Save to card beside it would be a second, unusable primary.
   if (compact && cardNeedsStripDiscovery) return null;
 
+  // The difference landing owns the summary (and its testid) on the two
+  // branches below; every other branch keeps the one-line summary.
+  const landsOnDifference = !compact && !firstSaveOnly && !(differentProjectOnCard && !replaceProjectIntent)
+    && firstInstall !== 'checking' && firstInstall !== 'done'
+    && !cardNeedsStripDiscovery && (needsLayoutFinish || !firstInstall);
+  const showSummaryLine = !firstSaveOnly && !landsOnDifference;
+
   return (
     <WireHoverDescription className={compact ? `lww-flow is-compact${installTaskOpen ? ' is-task-open' : ''}` : 'lww-flow'} data-testid="commissioning-step" aria-label="Check and install on this card">
       {/* This surface used to begin with a bare button sitting directly under
           the ladder's last phase description, so "Start LED check" read as
           that phase's button and was not. It is its own thing and says so.
           In the status row it is one door among three and needs no heading. */}
-      {!firstSaveOnly && <p className="lww-flow-message" data-testid="card-save-summary">Save to card: {saveDifference} This saves your draft to the card and can interrupt playback. Required light checks remain in place.</p>}
-      {!compact && !firstSaveOnly && <h2 className="lww-flow-heading">Check and install on this card</h2>}
+      {showSummaryLine && <p className="lww-flow-message" data-testid="card-save-summary">Save to card: {saveDifference}. This saves your draft to the card and can interrupt playback. Required light checks remain in place.</p>}
+      {!compact && !firstSaveOnly && !landsOnDifference && <h2 className="lww-flow-heading">Check and install on this card</h2>}
       {compact && needsLayoutFinish ? (
         <>
           <p className="lww-flow-message" data-testid="layout-finish-reason">{layoutFinishReason}</p>
@@ -297,19 +322,21 @@ export function CardInstallAction({
           >{STRIP_DISCOVERY_LABEL}</button>
         </>
       ) : needsLayoutFinish ? (
-        <>
-          <h3 className="lww-flow-title">Finish the setup in Wire</h3>
-          <p className="lww-flow-message">
-            {patchBoard?.dataWireCountNeedsReview
-              ? 'This older project needs each strip’s GPIO confirmed before the physical check.'
-              : 'Every strip needs a GPIO and a place in the first-to-last wiring order.'}
-          </p>
-          <WiringPreflight compiled={compiledWiring} mutationError={mutationError} />
-          <button type="button" className={cta} title="Open the Wire workspace to assign GPIOs and arrange the physical LED order." data-tooltip="Open the Wire workspace to assign GPIOs and arrange the physical LED order." onClick={onEditInWire}>Edit in Wire</button>
-        </>
+        <CardDraftDifference
+          blocked
+          difference={draftDifference}
+          primaryClassName={cta}
+          details={(compiledWiring.errors?.length || mutationError) ? (
+            <details className="lw-draftdiff-details" open={Boolean(mutationError)}>
+              <summary>Details</summary>
+              <WiringPreflight compiled={compiledWiring} mutationError={mutationError} />
+            </details>
+          ) : null}
+        />
       ) : (
         <>
           <section className="lw-wire-finish">
+            <CardDraftDifference difference={draftDifference} backToPatterns={continueToPatterns}>
             <CardPushControl
               connected={connected}
               yieldPrimary={yieldPrimary || demote}
@@ -329,6 +356,7 @@ export function CardInstallAction({
                 window.location.hash = installerSetup ? '#screen=layout&mode=draw&installer=1&sheet=1' : '#screen=pattern';
               } : undefined}
             />
+            </CardDraftDifference>
           </section>
         </>
       )}

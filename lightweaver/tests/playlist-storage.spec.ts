@@ -657,7 +657,7 @@ test('Live on a flipped saved mix leads to Test & Install before sending light c
   expect(physicalCommandsFrom(card)).toEqual([]);
   expect(card.requests.filter(request => request.path === '/api/config')).toHaveLength(0);
 
-  await status.getByRole('button', { name: 'Test & Install sections' }).click();
+  await status.getByRole('button', { name: 'Compare and save' }).click();
   await expect(page).toHaveURL(/section=setup&task=install-project/);
 });
 
