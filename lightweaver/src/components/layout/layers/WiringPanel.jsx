@@ -336,6 +336,8 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
   const selectedIds = new Set([...(selectedStripIds || []), selStripId].filter(Boolean));
   // Strips a card rebuilt as straight placeholders, not yet on the artwork.
   const notOnArtwork = new Set(unplacedStripIds(strips));
+  // The per-row "not on the artwork yet" mark only means something when there are lines to put a strip on.
+  const markUnplaced = hasArtworkPaths(layers);
   // Strips the guide still covers: unplaced ones and ones a trace placed by guess.
   const toPlace = new Set(strips.filter(needsPlacing).map(strip => strip.id));
   const guessed = toPlace.size - notOnArtwork.size;
@@ -647,7 +649,7 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
           : <span className="lyr-tab" style={{ background: tints.get(strip.id) || schematicStripColor(strip, gpioColors) }} title={pinName(pin)} aria-hidden="true">{pin}</span>}
         <span className="lyr-indent" aria-hidden="true"/>
         <span className="lyr-wire-n" title="Place along the wire" aria-hidden="true">{order}</span>
-        {offArtwork && <span className="lyr-unplaced-dot" data-testid={`wire-unplaced-${strip.id}`} title="Not on the artwork yet" role="img" aria-label="Not on the artwork yet"/>}
+        {offArtwork && markUnplaced && <span className="lyr-unplaced-dot" data-testid={`wire-unplaced-${strip.id}`} title="Not on the artwork yet" role="img" aria-label="Not on the artwork yet"/>}
         {!offArtwork && strip.traceCheck && <span className="lyr-unplaced-dot is-check" data-testid={`wire-check-${strip.id}`} title="Placed by size. Another strip has the same LED count, so check this one is on the right line. Drag it onto another line to move it." role="img" aria-label="Check this strip is on the right line"/>}
         {isRenaming
           ? <NameField value={strip.name} label={`New name for ${strip.name}`}

@@ -768,7 +768,7 @@ export function LayoutCanvas({
                   <path d={s.pathData}
                         data-strip-identity={s.id}
                         stroke={railColor}
-                        strokeWidth={annotationScale * (isSel ? 3 : 2.5)} fill="none"
+                        strokeWidth={annotationScale * (isSel ? 2 : 1.6)} fill="none"
                         pointerEvents="none"
                         opacity={isHid ? 0.25 : isMoving ? 0.95 : isSel ? 0.95 : 0.85}
                         style={{ filter: isSel && !isEditingGesture ? `drop-shadow(0 0 3px ${stripColor})` : 'none' }}/>
