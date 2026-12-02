@@ -116,8 +116,7 @@ import { getCardJourneyEvidence } from '../lib/cardJourneyEvidence.js';
 import { OPEN_CONNECT_PANEL_EVENT, hasResumablePreservingUsbUpdate, openCardFlow } from '../lib/cardFlowEntry.js';
 import { rememberCardReturnIntent } from '../lib/cardReturnIntent.js';
 import {
-  cardUpdatePromptCopy, dismissCardUpdate, readDismissedCardUpdate,
-  requestCardUpdateAutostart, shouldOfferCardUpdate,
+  dismissCardUpdate, readDismissedCardUpdate, requestCardUpdateAutostart,
 } from '../lib/cardUpdatePrompt.js';
 import { deriveCardLifecycle } from '../lib/cardLifecycle.js';
 import { chooseCardResumePlace, rememberCardResumePlace } from '../lib/cardResumePlace.js';
@@ -574,19 +573,6 @@ function FirmwareStatusControl({ status, installedBuildId, releaseBuildId, relea
     : <span {...common}>{status.label}</span>;
 }
 
-function CardUpdatePrompt({ copy, onStart, onLater }) {
-  return (
-    <div className="card-update-prompt" role="region" aria-label={copy.title} data-testid="card-update-prompt">
-      <strong className="card-update-prompt-title">{copy.title}</strong>
-      <p className="card-update-prompt-body">{copy.body}</p>
-      <div className="card-update-prompt-actions">
-        <button type="button" className="btn-lg" data-testid="card-update-prompt-start" onClick={onStart}>{copy.action}</button>
-        <button type="button" className="btn" data-testid="card-update-prompt-later" onClick={onLater}>{copy.later}</button>
-      </div>
-    </div>
-  );
-}
-
 function OfflineStatusControl({ state, onActivate }) {
   if (!state || state.status === 'disabled') return null;
   if (state.status === 'update-waiting') {
@@ -632,7 +618,7 @@ function OfflineStatusControl({ state, onActivate }) {
   return <span className={`sb-firmware sb-offline is-${state.status}`} data-testid="offline-update-status" role="status">{label}</span>;
 }
 
-function StatusBar({ link, lifecycle, footerSurface, atFirmwareVerification, connectionCenterOpen, cardControlOpen, onOpenCardControl, firmwareStatus, firmwareRelease, firmwareReleaseError, onOpenFirmwareUpdate, offlineUpdateState, onActivateOfflineUpdate, testStrip, onToggleTestStrip, onTestStripLengthChange, showTestStrip = true, runningStudioRelease, freshness, cardSavePending = false, cardBlackedOut = false, cardHost = '', ownEditPending = false, restoringCardConnection = false }) {
+function StatusBar({ link, lifecycle, footerSurface, atFirmwareVerification, connectionCenterOpen, cardControlOpen, onOpenCardControl, firmwareStatus, firmwareRelease, firmwareReleaseError, onOpenFirmwareUpdate, offlineUpdateState, onActivateOfflineUpdate, testStrip, onToggleTestStrip, onTestStripLengthChange, showTestStrip = true, runningStudioRelease, freshness, cardSavePending = false, cardBlackedOut = false, cardHost = '', ownEditPending = false, restoringCardConnection = false, cardSummary = {} }) {
   // F32: the chip's own recovery — the same request Card Home's banner and
   // the Patterns toolbar button already send, reused through the shell's
   // CardActionsProvider (`recoverLights` wraps
@@ -682,7 +668,7 @@ function StatusBar({ link, lifecycle, footerSurface, atFirmwareVerification, con
           onRecoverLights={recoverLights}
           recoveryPending={recoveryPending}
         />
-        <CardProjectChip />
+        <CardProjectChip firmwareStatus={firmwareStatus} {...cardSummary} />
       </div>
 
       <span className="sb-spring" aria-hidden="true" />
@@ -1936,6 +1922,7 @@ function Shell({ offlineUpdateController = null }) {
     reconnectFromCardControl();
     setConnectPanelIntent('manage-cards');
   }, [reconnectFromCardControl]);
+  const summaryCardId = cardLink.card?.id || cardLink.readiness?.cardId || '';
   const openAdvancedPattern = useCallback(pattern => {
     const intent = cardEditIntentForPattern(pattern);
     if (!intent) return;
@@ -2883,36 +2870,27 @@ function Shell({ offlineUpdateController = null }) {
 
       <NoticeLayer />
 
-      {(() => {
-        const promptCardId = cardLink.card?.id || cardLink.readiness?.cardId || '';
-        const offer = shouldOfferCardUpdate({
-          firmwareStatus,
-          transportConnected: isCardTransportConnected(cardLink),
-          cardId: promptCardId,
-          // Only on the Card screens: elsewhere (Layout, Patterns) a floating
-          // box sits over the working panel's own buttons, and the footer chip
-          // already says an update is waiting.
-          onUpdateScreen: view !== 'card' || cardRoute.section === 'install',
-          dismissedBuild: updatePromptDismissed.cardId === promptCardId
-            ? updatePromptDismissed.build : readDismissedCardUpdate(promptCardId),
-        });
-        if (!offer || connectionCenterOpen) return null;
-        return (
-          <CardUpdatePrompt
-            copy={cardUpdatePromptCopy(firmwareStatus)}
-            onStart={() => {
-              requestCardUpdateAutostart(promptCardId);
-              openSetupTask('update-firmware');
-            }}
-            onLater={() => {
-              dismissCardUpdate(promptCardId, firmwareStatus.releaseBuildNumber);
-              setUpdatePromptDismissed({ cardId: promptCardId, build: firmwareStatus.releaseBuildNumber });
-            }}
-          />
-        );
-      })()}
-
       <StatusBar
+        cardSummary={{
+          tooOld: cardLifecycle.state === 'update-required',
+          // Only the Card screens may open it by themselves: elsewhere (Layout,
+          // Patterns) a floating box sits over the working panel's buttons, and
+          // the chip's dot says something is waiting.
+          onCardScreen: view === 'card' && cardRoute.section !== 'install',
+          suppressAutoOpen: connectionCenterOpen || cardControlOpen,
+          updateDismissed: Number.isSafeInteger(firmwareStatus.releaseBuildNumber)
+            && (summaryCardId && updatePromptDismissed.cardId === summaryCardId
+              ? updatePromptDismissed.build : readDismissedCardUpdate(summaryCardId)) === firmwareStatus.releaseBuildNumber,
+          onStartUpdate: () => {
+            requestCardUpdateAutostart(summaryCardId);
+            openSetupTask('update-firmware');
+          },
+          onLater: () => {
+            dismissCardUpdate(summaryCardId, firmwareStatus.releaseBuildNumber);
+            setUpdatePromptDismissed({ cardId: summaryCardId, build: firmwareStatus.releaseBuildNumber });
+          },
+          onManageCards: __LIGHTWEAVER_BUILD_TARGET__ !== 'card-local' ? manageCardsFromCardControl : undefined,
+        }}
         footerSurface={footerSurface}
         atFirmwareVerification={Boolean(verificationRegion) && view === 'card' && cardRoute.section === 'install'}
         restoringCardConnection={restoringCardConnection}
