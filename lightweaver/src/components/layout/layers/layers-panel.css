@@ -817,3 +817,8 @@ button.lopt-pin:hover, button.lopt-pin:focus-visible { border-color: var(--accen
 /* Where a strip sits on its pin's wire: first and last LED number. */
 .lyr-wire-range { flex: none; min-width: 60px; margin-left: auto; margin-right: 4px; padding-left: 6px; text-align: right; color: var(--text-lo); font: 10.5px var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .lyr-row.is-selected .lyr-wire-range { color: var(--text-mid); }
+
+/* Testing a pin on the lights: the two small keys on its header and the strip being shown. */
+.lyr-wire-test { flex: none; }
+.lyr-wire-test[aria-pressed="true"] { color: var(--accent-hi); background: var(--bg-sel); }
+.lyr-wire-row.is-testing { background: var(--bg-sel); box-shadow: inset 0 0 0 1px var(--accent-line); }
