@@ -11,6 +11,7 @@ import {
   makeSequencePlaylistItem,
   normalizeCardPlaylist,
   normalizePlaylistTiming,
+  normalizePlaylistTuning,
   playlistContainsCombo,
   playlistContainsPattern,
 } from './cardPlaylist.js';
@@ -174,4 +175,41 @@ test('makers pass groupingId through and omit it otherwise', () => {
   assert.equal(Object.hasOwn(makeComboPlaylistItem({ id: 'split-glow' }), 'groupingId'), false);
   assert.equal(Object.hasOwn(makeSequencePlaylistItem(asset), 'groupingId'), false);
   assert.equal(Object.hasOwn(makePatternPlaylistItem('plasma', { groupingId: 'bad id' }), 'groupingId'), false);
+});
+
+// ── per-entry tuning ─────────────────────────────────────────────────────
+
+test('tuning survives normalisation on every entry type, clamped and rounded', () => {
+  const savedLooks = [{ id: 'split-glow', label: 'Split glow', defaultLook: { patternId: 'aurora' }, sectionLooks: {} }];
+  const sha = 'a'.repeat(64);
+  const sequenceAssets = [{ id: 'wave', label: 'Wave', mediaRef: { sha256: sha }, manifest: { lwseqSha256: sha } }];
+  const playlist = normalizeCardPlaylist([
+    { type: 'pattern', patternId: 'plasma', tuning: { speed: 2.456, hueShift: 30.4, brightness: 0.555 } },
+    { type: 'combo', lookId: 'split-glow', tuning: { speed: 100, hueShift: -999, brightness: 5 } },
+    { type: 'sequence', sequenceAssetId: 'wave', tuning: { speed: 0 } },
+  ], { savedLooks, sequenceAssets });
+  assert.deepEqual(playlist[0].tuning, { speed: 2.46, hueShift: 30, brightness: 0.56 });
+  assert.deepEqual(playlist[1].tuning, { speed: 4, hueShift: -180, brightness: 1 });
+  assert.deepEqual(playlist[2].tuning, { speed: 0.25, hueShift: 0, brightness: 1 });
+});
+
+test('tuning is absent when unset, neutral or malformed, so old playlists serialise unchanged', () => {
+  const playlist = normalizeCardPlaylist([
+    { type: 'pattern', patternId: 'plasma' },
+    { type: 'pattern', patternId: 'fire', tuning: { speed: 1, hueShift: 0, brightness: 1 } },
+    { type: 'pattern', patternId: 'ocean', tuning: 'fast' },
+    { type: 'pattern', patternId: 'aurora', tuning: [1, 2] },
+    { type: 'pattern', patternId: 'sparkle', tuning: { speed: 'x', hueShift: null } },
+  ]);
+  for (const item of playlist) assert.equal(Object.hasOwn(item, 'tuning'), false);
+  assert.equal(normalizePlaylistTuning(null), null);
+});
+
+test('tuning round-trips through the project model', () => {
+  const controller = defaultStandaloneController({
+    playlist: [{ type: 'pattern', patternId: 'plasma', tuning: { speed: 0.5 } }],
+  });
+  assert.deepEqual(controller.playlist[0].tuning, { speed: 0.5, hueShift: 0, brightness: 1 });
+  const again = defaultStandaloneController(JSON.parse(JSON.stringify(controller)));
+  assert.deepEqual(again.playlist[0].tuning, controller.playlist[0].tuning);
 });

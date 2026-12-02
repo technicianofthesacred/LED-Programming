@@ -15,6 +15,7 @@ import { useProject } from '../state/ProjectContext.jsx';
 import { REAL_PATTERN_BY_ID, adaptPattern, adaptSavedLook } from './v3-data.js';
 import { normalizeGroupings, selectGrouping } from '../lib/groupings.js';
 import { entryArrangementId, stampArrangement } from '../lib/playlistArrangements.js';
+import { normalizePlaylistTuning, PLAYLIST_TUNING_LIMITS } from '../lib/cardPlaylist.js';
 import { CARD_PATTERN_BANK, getCardPatternById } from '../lib/cardPatternBank.js';
 import { CardPushError, cardStorageJson, readCardProjectEvidence, withCardReadRetry, CARD_READ_RETRY } from '../lib/cardPushClient.js';
 import { noteCardRestartPlanned, noteCardRestartSettled } from '../lib/cardLink.js';
@@ -444,6 +445,18 @@ function realPatternShape(patternId) {
       const next = playlist.map((item) => (
         item.id === itemId ? { ...item, groupingId } : item
       ));
+      writePlaylist(next);
+    };
+
+    // Per-entry tuning: speed, colour shift, brightness. Neutral values drop
+    // the field, so an untuned entry stays exactly as it was.
+    const setItemTuning = (itemId, patch) => {
+      const next = playlist.map((item) => {
+        if (item.id !== itemId) return item;
+        const { tuning: _old, ...rest } = item;
+        const tuning = patch ? normalizePlaylistTuning({ speed: 1, hueShift: 0, brightness: 1, ...(item.tuning || {}), ...patch }) : null;
+        return tuning ? { ...rest, tuning } : rest;
+      });
       writePlaylist(next);
     };
 
@@ -1411,6 +1424,37 @@ function realPatternShape(patternId) {
                           >
                             {arrangements.groupings.map(arrangement => <option key={arrangement.id} value={arrangement.id}>{arrangement.name}</option>)}
                           </select>}
+                          {(item.type === 'sequence' || savedLook?.patternLabRecipe?.base?.kind === 'color-journey') ? <span aria-hidden="true" /> : (() => {
+                            const tuning = item.tuning || { speed: 1, hueShift: 0, brightness: 1 };
+                            const limits = PLAYLIST_TUNING_LIMITS;
+                            return (
+                              <details className="pl-tune" data-testid={`playlist-tune-${id}`}>
+                                <summary className={"plbtn" + (item.tuning ? " on" : "")} aria-label={`Tune ${displayLabel}`}>Tune</summary>
+                                <div className="pl-tune-pop">
+                                  <label><span>Speed</span>
+                                    <input type="range" min={Math.log2(limits.speedMin)} max={Math.log2(limits.speedMax)} step="0.05"
+                                      value={Math.log2(tuning.speed)} disabled={recoveryPending}
+                                      aria-label={`Speed for ${displayLabel}`} data-testid={`playlist-tune-speed-${id}`}
+                                      onChange={(e) => setItemTuning(id, { speed: 2 ** Number(e.target.value) })} />
+                                    <output>{tuning.speed.toFixed(2)}x</output></label>
+                                  <label><span>Colour shift</span>
+                                    <input type="range" min={limits.hueMin} max={limits.hueMax} step="5"
+                                      value={tuning.hueShift} disabled={recoveryPending}
+                                      aria-label={`Colour shift for ${displayLabel}`} data-testid={`playlist-tune-hue-${id}`}
+                                      onChange={(e) => setItemTuning(id, { hueShift: Number(e.target.value) })} />
+                                    <output>{tuning.hueShift}&deg;</output></label>
+                                  <label><span>Brightness</span>
+                                    <input type="range" min={limits.brightnessMin * 100} max={limits.brightnessMax * 100} step="1"
+                                      value={Math.round(tuning.brightness * 100)} disabled={recoveryPending}
+                                      aria-label={`Brightness for ${displayLabel}`} data-testid={`playlist-tune-brightness-${id}`}
+                                      onChange={(e) => setItemTuning(id, { brightness: Number(e.target.value) / 100 })} />
+                                    <output>{Math.round(tuning.brightness * 100)}%</output></label>
+                                  <button type="button" className="plbtn" disabled={!item.tuning || recoveryPending}
+                                    data-testid={`playlist-tune-reset-${id}`} onClick={() => setItemTuning(id, null)}>Reset</button>
+                                </div>
+                              </details>
+                            );
+                          })()}
                           <label className="pl-dwell">
                             <span className="sf-l">Length</span>
                             <input

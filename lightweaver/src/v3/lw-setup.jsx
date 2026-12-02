@@ -47,6 +47,7 @@ import { PROJECT_IMPORT_ACCEPT } from '../lib/projectFiles.js';
 import { findAndConnectCard } from '../lib/cardFind.js';
 import { readPersistedCardIdentity } from '../lib/cardIdentity.js';
 import { CardProjectLinkRow } from './CardProjectLinkRow.jsx';
+import { CardHealthLine, useCardHealthFacts } from '../components/card/CardHealthLine.jsx';
 import { getCardWiringStatus } from '../lib/cardWiringSafety.js';
 import { STUDIO_HARDWARE_OPERATION_EVENT } from '../lib/studioHardwareOperation.js';
 import { useCardActions } from './CardActionsProvider.jsx';
@@ -146,6 +147,7 @@ export function SetupScreen({
   isProjectSwitchSnapshotCurrent,
   onMatchedProjectLoaded,
   firmwareStatus = null,
+  healthFirmwareStatus = null,
   firmwareReleaseManifest = null,
   onRenameProject = null,
   installDoor = null,
@@ -164,6 +166,7 @@ export function SetupScreen({
     markProjectInstalled, readProjectLifecycle, isProjectLifecycleMarkerCurrent, projectLifecycle,
   } = useProject();
   const cardActions = useCardActions();
+  const healthFacts = useCardHealthFacts(healthFirmwareStatus);
   const [commissioningFlow, setCommissioningFlow] = useState(() => inspectCardCommissioning().flow);
   const [cardState, setCardState] = useState({ evidence: null, status: null, wiringStatus: null, read: false });
   const reconstructionContextRef = useRef(null);
@@ -1509,7 +1512,10 @@ export function SetupScreen({
               {boardConnect && (
                 <button type="button" className="lw-link" data-testid="board-setup-connect" onClick={onOpenInstallerConnection}>Set up this card</button>
               )}
-              <span className="m" data-testid="setup-progress">
+              <CardHealthLine facts={healthFacts} />
+              {/* The label stays for screen readers and tests; the health
+                  line takes its place on screen. */}
+              <span className={`m${healthFacts.length ? ' is-replaced' : ''}`} data-testid="setup-progress">
                 {installedHome ? 'Installed project' : journey.setupComplete
                   ? 'Setup complete'
                   : `Step ${Math.max(1, SETUP_CHAIN_IDS.indexOf(journey.currentPhaseId) + 1)} of ${SETUP_CHAIN_IDS.length}`}
