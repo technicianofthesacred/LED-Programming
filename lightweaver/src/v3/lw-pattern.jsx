@@ -16,7 +16,7 @@ import { useProject } from '../state/ProjectContext.jsx';
 import { useCloudLibrary } from '../state/CloudLibraryContext.jsx';
 import { getCardPatternById } from '../lib/cardPatternBank.js';
 import { getPatternById } from '../lib/patternRegistry.js';
-import { loadCustomPatterns } from '../lib/customPatterns.js';
+import { CUSTOM_PATTERNS_EVENT, loadCustomPatterns } from '../lib/customPatterns.js';
 import { compilePattern, normalizePalette, renderPixelFrame } from '../lib/frameEngine.js';
 import { applyLookColorModifiers, LW_DEFAULT_CUSTOM_SATURATION } from '../lib/previewColorModifiers.js';
 import {
@@ -1247,6 +1247,14 @@ function writeSectionDisplayOrder(projectId, ids) {
     const playlist = normalizeCardPlaylist(rawPlaylist, { savedLooks, allowEmpty: true });
 
     // Saved arrangements are browsed in Project stacks; this bank is reusable patterns.
+    // Opening a project can restore custom patterns this browser lacked; the
+    // bank has to follow that without leaving the screen.
+    const [customPatternsTick, setCustomPatternsTick] = useState(0);
+    useEffect(() => {
+      const bump = () => setCustomPatternsTick(tick => tick + 1);
+      window.addEventListener(CUSTOM_PATTERNS_EVENT, bump);
+      return () => window.removeEventListener(CUSTOM_PATTERNS_EVENT, bump);
+    }, []);
     const customPatterns = useMemo(() => (
       workspaceAssets.ready
         ? loadCustomPatterns().map(pattern => adaptPattern({
@@ -1255,7 +1263,7 @@ function writeSectionDisplayOrder(projectId, ids) {
           description: pattern.description || 'Custom pattern',
         }))
         : []
-    ), [workspaceAssets.generation, workspaceAssets.ready]);
+    ), [workspaceAssets.generation, workspaceAssets.ready, customPatternsTick]);
     const customPatternById = useMemo(
       () => new Map(customPatterns.map(pattern => [pattern.id, pattern])),
       [customPatterns],

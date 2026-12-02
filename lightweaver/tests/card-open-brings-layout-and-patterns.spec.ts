@@ -10,7 +10,8 @@
 // The fallback test pins the honest difference: the card keeps strips, wiring,
 // arrangements, looks and playlist, and drops only the artwork.
 // Custom patterns are account assets, so they come with a sign-in, not with
-// the project from either path.
+// the card's copy (it stays small on purpose). The project file does carry them:
+// see the last test.
 //
 // Practice card, Fast timing: this is content, not timing.
 import type { Page } from '@playwright/test';
@@ -21,6 +22,7 @@ import { openCardHome } from './harness/cardHomeSetup';
 import { LibraryFixture } from './harness/libraryFixture';
 import { createDefaultProject } from '../src/lib/projectModel.js';
 import { layoutBackupFromProject } from '../src/lib/cardLayoutBackup.js';
+import { embedCustomPatterns, EMBEDDED_CUSTOM_PATTERNS_FIELD } from '../src/lib/embeddedCustomPatterns.js';
 import { canonicalProjectJson, createProjectEnvelope } from '../src/lib/projectRepository.js';
 
 test.describe.configure({ timeout: 120000 });
@@ -217,4 +219,45 @@ test('a new computer picks the card up by itself, and a signed-in owner gets the
   await expect(page.locator(`g[data-name="${ARTWORK_LAYER_NAME}"] path`)).toHaveCount(1);
   await page.getByTestId('mode-arrange').click();
   for (const name of ARRANGEMENTS) await expect(arrangementTab(page, name)).toBeVisible();
+});
+
+// The project file is the path that does carry the custom pattern. The card's
+// offline copy cannot (it has a hard size budget on the card, so the source is
+// dropped from it on purpose), but a saved project embeds a copy of each custom
+// pattern it uses, and opening it restores any the browser lacks.
+test('signed out: a project file brings its custom pattern to a browser that never had it', async ({ page }) => {
+  const project = lotusProject();
+  project.devices.standaloneController.looks[0].defaultLook.patternId = CUSTOM_PATTERN.id;
+  project.devices.standaloneController.playlist[0].patternId = CUSTOM_PATTERN.id;
+  const withCopy = embedCustomPatterns(project, {
+    patterns: [{ id: CUSTOM_PATTERN.id, name: CUSTOM_PATTERN.name, code: 'return rgb(0.9, 0.4, 0.6);', custom: true }],
+  });
+  expect(withCopy[EMBEDDED_CUSTOM_PATTERNS_FIELD].patterns).toHaveLength(1);
+
+  const library = new LibraryFixture(null);
+  await library.install(page);
+  await page.goto('/#screen=pattern', { waitUntil: 'domcontentloaded' });
+  // Nothing yet: this browser has no custom pattern.
+  await expect(page.locator('.pm-cards .pmcard').first()).toBeVisible({ timeout: 40000 });
+  await expect(page.locator(`.pm-cards .pmcard[data-pattern-id="${CUSTOM_PATTERN.id}"]`)).toHaveCount(0);
+
+  await page.getByTestId('project-file-input').setInputFiles({
+    name: 'gallery-lotus.lw.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(withCopy)),
+  }, { timeout: 20000 });
+  await expect(page.locator(`.pm-cards .pmcard[data-pattern-id="${CUSTOM_PATTERN.id}"]`)).toHaveCount(1, { timeout: 30000 });
+
+  // The pattern is now this browser's own, and the project keeps carrying it.
+  const stored = await page.evaluate(() => {
+    const read = (key: string) => { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; } };
+    return {
+      local: (read('lw_custom_patterns') || []).map((pattern: any) => pattern.id),
+      autosaved: (read('lw_autosave_v3')?.embeddedCustomPatterns?.patterns || []).map((pattern: any) => pattern.id),
+    };
+  });
+  expect(stored.local).toEqual([CUSTOM_PATTERN.id]);
+  await expect.poll(() => page.evaluate(() => {
+    try { return (JSON.parse(localStorage.getItem('lw_autosave_v3') || '{}')?.embeddedCustomPatterns?.patterns || []).length; } catch { return 0; }
+  }), { timeout: 20000 }).toBe(1);
 });

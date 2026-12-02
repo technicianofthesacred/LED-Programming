@@ -40,6 +40,7 @@ import {
   selectCardCommissioningStage,
   writeCardCommissioning,
 } from '../lib/cardCommissioningFlow.js';
+import { takeUsbWifiChange } from '../lib/usbWifiChangeEntry.js';
 import { openUsbWifiSession, usbWifiErrorMessage } from '../lib/usbWifiProvisioning.js';
 import {
   cardSupportsSoftwareFirmwareUpdateGrant,
@@ -1960,6 +1961,21 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
       };
     }, [installState]);
 
+    // The Connection Center hands over the card its USB hello identified when the
+    // owner chose "Change Wi-Fi over USB" there. Take it once and run the same
+    // flow as the entry below, without asking the cable again.
+    const changeWifiHandoffRef = useRef(null);
+    const [handoffRun, setHandoffRun] = useState(false);
+    useEffect(() => {
+      const handoff = takeUsbWifiChange();
+      if (handoff) { setUsbHelloCard(handoff); setHandoffRun(true); }
+    }, []);
+    useEffect(() => {
+      if (!handoffRun || !usbHelloCard || !changeWifiHandoffRef.current) return;
+      setHandoffRun(false);
+      void changeWifiHandoffRef.current();
+    }, [handoffRun, usbHelloCard]);
+
     const launchBridge = operation => launchBridgeOperation(operation, {
       persistProject: async () => {
         await persistProject();
@@ -2032,6 +2048,8 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
         findingRef.current = false;
       }
     };
+
+    changeWifiHandoffRef.current = changeWifiOverUsb;
 
     const findCard = async () => {
       if (findingRef.current || installingRef.current) return;
