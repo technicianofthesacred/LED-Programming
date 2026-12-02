@@ -28,6 +28,7 @@ import { assertCardDeploymentPreflightIdentity, verifyCardWiringTestOutputs } fr
 import { createCardFrameStream, reclaimCardFrameStreams } from './cardFrameStream.js';
 import { acquireCardWriteLease } from './cardWriteLease.js';
 import { clearDanglingWiringTransaction, waitForCardToAnswer } from './cardSetupDeploy.js';
+import { stopCardPlayback } from './cardPlayback.js';
 import { buildExpandingProbeFrame } from './stripDiscovery.js';
 import {
   prepareStripReplacement, replacementCapabilities, replacementOutputs, sameReplacementOutputs,
@@ -149,6 +150,7 @@ export async function runCardPinTest(args, {
   clearDangling = clearDanglingWiringTransaction,
   stage = stageCardPinTestCandidate,
   activate = activateAndWaitForCardWiring,
+  stopPlayback = stopCardPlayback,
   startProbe = startPinTestProbe,
   rollback = rollbackCardPinTest,
   answerTimeoutMs = PIN_TEST_ANSWER_MS,
@@ -171,6 +173,8 @@ export async function runCardPinTest(args, {
     onPhase('restarting');
     await activate(activationId, { host, transport, timeoutMs: 45_000 });
     onPhase('lighting');
+    // The saved pattern would repaint over the probe. The rollback restart brings it back.
+    await stopPlayback(host);
     stream = await startProbe({ host, transport, outputs: staged.outputs, targetPin });
     onPhase('asking');
     let timer;

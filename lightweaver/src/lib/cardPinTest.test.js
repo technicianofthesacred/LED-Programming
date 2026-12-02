@@ -15,6 +15,7 @@ function harness({ answer = 'yes', failAt = '', leaseOk = true, rollbackFails = 
     clearDangling: async () => { note('clear'); return false; },
     stage: async () => { note('stage'); fail('stage'); return { activationId: 'act-1', outputs: [{ id: 'out1', pin: 9, pixels: 3 }] }; },
     activate: async id => { note(`activate:${id}`); fail('activate'); },
+    stopPlayback: async () => { note('stop-playback'); },
     startProbe: async () => { note('probe'); fail('probe'); return { stop: async () => note('stop-probe') }; },
     rollback: async ({ activationId }) => { note(`rollback:${activationId}`); if (rollbackFails) throw new Error('card silent'); },
   };
@@ -26,7 +27,7 @@ test('stages, activates, lights, asks, then rolls back', async () => {
   const { calls, deps } = harness();
   const result = await runCardPinTest(args, deps);
   assert.equal(result.answer, 'yes');
-  assert.deepEqual(calls, ['lease', 'clear', 'stage', 'activate:act-1', 'probe', 'ask', 'stop-probe', 'rollback:act-1', 'release']);
+  assert.deepEqual(calls, ['lease', 'clear', 'stage', 'activate:act-1', 'stop-playback', 'probe', 'ask', 'stop-probe', 'rollback:act-1', 'release']);
 });
 
 test('No still rolls back', async () => {
