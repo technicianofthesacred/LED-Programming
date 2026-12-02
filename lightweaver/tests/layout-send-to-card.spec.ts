@@ -354,7 +354,7 @@ test('Open Patterns starts an exact staged light test and keeps confirmation in 
   await expect(verifyPhase.getByRole('button', { name: 'The lights look correct' })).toBeVisible({ timeout: 10000 });
   expect(card.operations.filter(operation => operation === 'activate')).toHaveLength(1);
   await expect(page.getByTestId('setup-progress')).toContainText('Step 3 of 3');
-  await expect(page.getByTestId('setup-identity-row')).toContainText('Testing lights');
+  await expect(page.getByTestId('setup-identity-connection')).toContainText('Testing lights');
   await expect(page.getByText(/Recover lights is the check to run first/)).toHaveCount(0);
   await verifyPhase.getByRole('button', { name: 'The lights look correct' }).click();
 
@@ -689,7 +689,7 @@ test('candidate runtime readback cannot replace an open project with no port rol
   await expect(confirm).toBeVisible({ timeout: 10000 });
   // Activation's completion triggers Setup's background read. Its response
   // now contains the probationary geometry, just as the physical card does.
-  await expect(page.getByTestId('setup-identity-row')).toContainText('Testing lights');
+  await expect(page.getByTestId('setup-identity-connection')).toContainText('Testing lights');
   const during = await page.evaluate(async () => {
     const { readProjectLifecycleRecord } = await import('/src/lib/projectStorage.js');
     return readProjectLifecycleRecord();

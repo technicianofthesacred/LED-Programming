@@ -2,7 +2,7 @@
   "GPIO": {
     "src/components/LayoutScreen.jsx": 1,
     "src/components/card/CardCommissioningPanel.jsx": 1,
-    "src/components/card/CardInstallAction.jsx": 5,
+    "src/components/card/CardInstallAction.jsx": 2,
     "src/components/card/StripDiscoveryPanel.jsx": 8,
     "src/components/layout/board/LayoutSectionBoard.jsx": 5,
     "src/components/layout/hooks/useLayoutStrips.js": 1,

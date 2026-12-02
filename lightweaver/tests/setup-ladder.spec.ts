@@ -88,7 +88,7 @@ test('Setup lists only what is still to do, in order, with one active task', asy
   await expect(page.getByTestId('setup-phase-verify').getByRole('button')).toHaveCount(0);
   // Artwork placement is a fact with its own door, not a step.
   await expect(page.getByTestId('fact-artwork')).toContainText('Optional');
-  await expect(page.getByTestId('fact-artwork').getByRole('button', { name: 'Draw' })).toBeVisible();
+  await expect(page.getByTestId('fact-artwork').getByRole('link', { name: /Draw$/ })).toBeVisible();
 });
 
 test('bottom-left attention opens the exact Setup task instead of a competing connection screen', async ({ page }) => {
@@ -131,19 +131,22 @@ test('Setup removes the optional shelf and competing first-run actions', async (
 });
 
 test('Setup identity row names the exact card project and installed match', async ({ page }) => {
+  // The card's name is the heading and its connection state is the chip
+  // beside it; the identity row keeps the project and the lights.
   const identity = page.getByTestId('setup-identity-row');
+  const connection = page.getByTestId('setup-identity-connection');
   await expect(identity).toBeVisible();
-  await expect(identity).toContainText(CARD_ID);
+  await expect(page.getByTestId('card-workspace-heading')).toContainText(CARD_ID);
   // A reached factory card is linked but holds nothing, and the row must say
   // which of those two facts it is reporting. 'Not connected' would be the
   // wrong answer here and is asserted against explicitly, because it contains
   // the word 'connected' and would otherwise satisfy a looser pattern.
-  await expect(identity).not.toContainText('Not connected');
+  await expect(connection).not.toContainText('Not connected');
   // Connection answers ONE question — is Studio talking to this card — and a
   // reached factory card IS connected. That it holds nothing is the Installed
   // field's answer, on the line below. The row used to print "Needs project"
   // as its connection state, which mixed an errand into a status field.
-  await expect(identity).toContainText('Connected');
+  await expect(connection).toContainText('Connected');
   await expect(identity).toContainText(/project not installed/i);
   await expect(identity).toContainText(/not installed|temporary setup|match/i);
 });

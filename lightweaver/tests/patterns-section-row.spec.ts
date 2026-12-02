@@ -250,9 +250,9 @@ test('a reused section ID with stale ranges cannot change the whole installed st
   await expect(page.getByTestId('card-holds')).toHaveText('Card holds one section; Save to card to send yours');
   await page.getByTestId('section-target-patch-default-outer-circle').click();
   await page.locator('.pm-cards .pmcard[data-pattern-id="plasma"]').click();
-  await expect(page.getByText(/The card still has a different section layout/)).toBeVisible();
+  await expect(page.getByText(/The card holds different sections than this draft/)).toBeVisible();
   expect(controlPosts).toEqual([]);
-  await expect(page.getByRole('button', { name: 'Test & Install sections', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Compare and save', exact: true })).toBeVisible();
   // Once normal installation supplies matching ranges, the same action targets
   // only that section. No global pattern command or configuration write occurs.
   cardZones.splice(0, cardZones.length, ...zones.map(zone => ({ ...zone, brightness: 1 })));

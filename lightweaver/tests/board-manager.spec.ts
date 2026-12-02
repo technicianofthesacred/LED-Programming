@@ -253,7 +253,8 @@ for (const exact of [false, true]) test(`checks a connected card automatically a
   await expect(ledPins.getByText(/GPIO 15 · LED output assigned.*GPIO 16 · Used by Dial A/)).toBeVisible();
   await expect(ledPins.getByRole('link', { name: 'Open Wiring' })).toBeVisible();
   await page.getByRole('button', { name: 'Back to Card' }).click();
-  await expect(page.getByText('Saved for this card')).toBeVisible();
+  // The saved board now rides in the Board Manager icon's tooltip.
+  await expect(page.getByRole('button', { name: 'Board Manager', exact: true })).toHaveAttribute('title', /^Board Manager: (?!which board)/);
   await page.getByRole('button', { name: 'Board Manager' }).click();
   await expect(page.getByRole('combobox', { name: 'Board profile', exact: true })).toHaveValue(v10);
   expect(methods.length).toBeGreaterThan(0);

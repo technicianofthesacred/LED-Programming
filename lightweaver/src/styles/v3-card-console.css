@@ -358,8 +358,11 @@
 .card-workspace-screen .lw-mod-todo .lw-setup-task { padding-left: 0; }
 
 @media (max-width: 600px) {
-  .card-workspace-screen:has(.lw-wiring-candidate[data-installer-setup]) .lw-mod-status,
-  .card-workspace-screen .lw-mod-todo:has(.lw-wiring-candidate[data-installer-setup]) > .lw-mod-head,
+  /* The to-do strip lives inside Status now: hide Status's other parts, never
+     the module itself, or the light test inside it goes with it. */
+  .card-workspace-screen .lw-mod-status:has(.lw-wiring-candidate[data-installer-setup]) > :not(.lw-mod-todo),
+  .card-workspace-screen .lw-draftdiff:has(.lw-wiring-candidate[data-installer-setup]) > :not(.la-card-push),
+  .card-workspace-screen .lw-mod-todo:has(.lw-wiring-candidate[data-installer-setup]) > :is(.lw-mod-head, .lw-todo-count),
   .card-workspace-screen .lw-setup-phase:has(.lw-wiring-candidate[data-installer-setup]) .lw-setup-phase-marker,
   .card-workspace-screen .lw-setup-phase-body:has(.lw-wiring-candidate[data-installer-setup]) > :is(h2, .lw-setup-task) {
     display: none;
@@ -818,3 +821,322 @@
 
 .sb-card-project { background: transparent; border: 0; color: inherit; font: inherit; padding: 0 6px; cursor: pointer; opacity: 0.8; }
 .sb-card-project em { margin-left: 6px; font-style: normal; font-size: 0.85em; opacity: 0.7; }
+
+/* ── Card Home, compact (package A): header row, one Status module ───────
+   Declared last so it wins over the earlier four-cell identity strip and the
+   numbered ladder it replaces. Nothing here touches .lw-fact* (the facts
+   module owns those). ──────────────────────────────────────────────── */
+
+.lw-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* header: name, connection chip, tools; one line */
+.card-workspace-screen .card-workspace-header.is-home {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-bottom: 12px;
+}
+.card-workspace-screen .card-workspace-header.is-home h1 {
+  margin: 0;
+  min-width: 0;
+  font-size: 20px;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
+}
+.card-workspace-screen .card-workspace-chip { display: inline-flex; min-width: 0; }
+.card-workspace-screen .card-workspace-chip:empty { display: none; }
+.card-workspace-screen .lw-setup-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 28px;
+  padding: 0 11px;
+  border: 1px solid var(--border-soft);
+  border-radius: 999px;
+  background: var(--bg-panel);
+  color: var(--text-mid);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.card-workspace-screen .lw-setup-chip.is-static { cursor: default; }
+.card-workspace-screen .lw-setup-chip strong { font-size: 12px; font-weight: 600; color: var(--text-hi); }
+.card-workspace-screen button.lw-setup-chip:hover { background: var(--bg-elev); border-color: var(--accent-line); }
+.card-workspace-screen .lw-setup-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.card-workspace-screen .lw-chip-dot {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--idle);
+}
+.card-workspace-screen .lw-chip-dot.is-live {
+  background: var(--ok);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--ok) 60%, transparent);
+}
+.card-workspace-screen .card-workspace-header.is-home .card-tools-nav {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 4px;
+  margin: 0 0 0 auto;
+}
+
+/* icon buttons: 36px squares, quiet until used */
+.card-workspace-screen .lw-icon-btn {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-mid);
+  cursor: pointer;
+}
+.card-workspace-screen .lw-icon-btn:hover { color: var(--text-hi); background: var(--bg-elev); border-color: var(--accent-line); }
+.card-workspace-screen .lw-icon-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.card-workspace-screen .lw-icon-btn:disabled { opacity: 0.45; cursor: default; }
+.card-workspace-screen .lw-icon { display: block; }
+
+/* inline text action */
+.card-workspace-screen .lw-link {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.card-workspace-screen .lw-link:hover { color: var(--accent-hi); }
+.card-workspace-screen .lw-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 2px; }
+.card-workspace-screen .lw-link:disabled { color: var(--text-lo); cursor: default; text-decoration: none; }
+.card-workspace-screen .lw-mod-head .lw-link { margin-left: auto; }
+.card-workspace-screen .lw-mod-head .lw-link + .m { margin-left: 12px; }
+
+/* status module */
+.card-workspace-screen .lw-mod-status .lw-mod-head { padding: 7px 16px; }
+.card-workspace-screen .lw-mod-status .lw-status-body { display: block; }
+.card-workspace-screen .lw-status-grid {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+}
+.card-workspace-screen .lw-mod-status .lw-setup-identity {
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+}
+.card-workspace-screen .lw-mod-status .lw-setup-identity > div,
+.card-workspace-screen .lw-mod-status .lw-setup-identity > button {
+  position: relative;
+  gap: 2px;
+  padding: 10px 16px;
+}
+.card-workspace-screen .lw-mod-status .lw-setup-identity > :nth-child(n) { border-bottom: 0; }
+.card-workspace-screen .lw-mod-status .lw-setup-identity > :last-child { border-right: 0; }
+.card-workspace-screen .lw-mod-status .lw-setup-identity > div small,
+.card-workspace-screen .lw-mod-status .lw-setup-identity > button small {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.card-workspace-screen .lw-mod-status .lw-setup-identity > button strong {
+  max-width: calc(100% - 20px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.card-workspace-screen .lw-door-chevron {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-lo);
+}
+.card-workspace-screen .lw-setup-identity-door:hover .lw-door-chevron { color: var(--accent); }
+.card-workspace-screen .lw-status-control {
+  display: grid;
+  justify-items: end;
+  gap: 4px;
+  padding: 8px 16px;
+  min-width: 0;
+}
+.card-workspace-screen .lw-status-control .btn { min-height: 40px; white-space: nowrap; }
+.card-workspace-screen .lw-status-control small {
+  max-width: 30ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-lo);
+  font-size: 11px;
+}
+.card-workspace-screen .lw-setup-doors {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  min-width: 0;
+  max-width: 420px;
+  border-left: 0;
+  padding: 8px 16px;
+}
+.card-workspace-screen .lw-setup-doors > .btn { width: auto; min-height: 40px; padding: 0 16px; }
+.card-workspace-screen .lw-setup-doors > .lw-icon-btn { width: 40px; height: 40px; min-height: 40px; }
+
+/* the difference line */
+.card-workspace-screen .lw-status-diff {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 14px;
+  padding: 7px 16px 9px;
+  border-top: 1px solid var(--border-hair);
+  color: var(--text-lo);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.card-workspace-screen .lw-status-links { display: inline-flex; flex-wrap: wrap; gap: 2px 14px; }
+
+/* still to do: a strip of unmet gates, the current one carrying its action */
+.card-workspace-screen .lw-mod-status .lw-mod-todo {
+  position: relative;
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--border-soft);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.card-workspace-screen .lw-mod-todo .lw-setup-phase-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 6px 8px;
+  padding: 10px 16px 6px;
+}
+.card-workspace-screen .lw-mod-todo .lw-setup-phase {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 12px 4px 8px;
+  border: 1px solid var(--border-soft);
+  border-radius: 999px;
+  background: transparent;
+}
+.card-workspace-screen .lw-mod-todo .lw-setup-phase:last-child { border-bottom: 1px solid var(--border-soft); }
+.card-workspace-screen .lw-mod-todo .lw-setup-phase.is-active,
+.card-workspace-screen .lw-mod-todo .lw-setup-phase.is-current {
+  flex: 1 1 100%;
+  align-items: flex-start;
+  padding: 8px 12px;
+  border-radius: var(--r-md);
+  border-color: color-mix(in oklch, var(--accent) 40%, var(--border-soft));
+  background: color-mix(in oklch, var(--accent) 7%, transparent);
+}
+.card-workspace-screen .lw-mod-todo .lw-setup-phase-marker { margin: 0; font-size: 11px; }
+.card-workspace-screen .lw-mod-todo .lw-setup-phase-body { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; min-width: 0; }
+.card-workspace-screen .lw-mod-todo .lw-setup-phase-body h2 { font-size: 12.5px; }
+.card-workspace-screen .lw-mod-todo .lw-setup-phase.is-active .lw-setup-phase-body h2,
+.card-workspace-screen .lw-mod-todo .lw-setup-phase.is-current .lw-setup-phase-body h2 { font-size: 13.5px; font-weight: 600; color: var(--text-hi); }
+.card-workspace-screen .lw-mod-todo .lw-setup-phase-body > .lw-setup-task,
+.card-workspace-screen .lw-mod-todo .lw-setup-phase-body > [data-testid="setup-install-slot"] { flex: 1 1 100%; min-width: 0; }
+.card-workspace-screen .lw-todo-count {
+  display: block;
+  padding: 0 16px 8px;
+  text-align: right;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--text-lo);
+}
+.card-workspace-screen .lw-mod-todo .lw-setup-task {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin: 0;
+  padding: 0;
+}
+.card-workspace-screen .lw-mod-todo .lw-setup-task > p { flex: 1 1 100%; margin: 0; }
+.card-workspace-screen .lw-mod-todo .lw-setup-task .lw-setup-subprogress { margin: 0; padding: 0; }
+.card-workspace-screen .lw-mod-todo .lw-setup-task .btn { min-height: 40px; }
+
+@media (max-width: 980px) {
+  .card-workspace-screen .lw-status-grid { grid-template-columns: minmax(0, 1fr); }
+  .card-workspace-screen .lw-status-control { justify-items: stretch; padding: 4px 16px 10px; }
+  .card-workspace-screen .lw-status-control small { max-width: none; }
+  .card-workspace-screen .lw-setup-doors { max-width: none; justify-content: stretch; border-top: 0; padding: 4px 16px 10px; background: transparent; }
+}
+@media (max-width: 640px) {
+  .card-workspace-screen .card-workspace-header.is-home { gap: 6px 10px; margin-bottom: 8px; }
+  .card-workspace-screen .lw-mod-status .lw-setup-identity { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .card-workspace-screen .lw-mod-status .lw-setup-identity > :is(div, button) { padding: 8px 12px; }
+  .card-workspace-screen .lw-mod-status .lw-setup-identity > button small { display: none; }
+  .card-workspace-screen .lw-status-control { padding: 2px 12px 10px; }
+  .card-workspace-screen .lw-setup-doors { padding: 2px 12px 10px; }
+  .card-workspace-screen .lw-setup-doors > .btn { flex: 1 1 auto; }
+  .card-workspace-screen .lw-status-diff { padding: 6px 12px 8px; }
+  .card-workspace-screen .lw-mod-todo .lw-setup-phase-list { padding: 8px 12px; }
+  .card-workspace-screen .lw-todo-count { padding: 0 12px 8px; }
+}
+
+/* Inside the Status strip the install flow is already in a module: no third box. */
+.card-workspace-screen [data-testid="setup-install-slot"] .lww-flow {
+  margin: 8px 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+/* Phone: name, status dot and tool icons on one line. Only a healthy
+   connection shrinks to its dot (words kept for screen readers; the app's
+   status bar says them too). Any warning keeps its words. */
+@media (max-width: 640px) {
+  .card-workspace-screen .card-workspace-header.is-home { flex-wrap: nowrap; }
+  .card-workspace-screen .card-workspace-header.is-home h1 {
+    flex: 1 1 auto;
+    font-size: 17px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow-wrap: normal;
+  }
+  .card-workspace-screen .card-workspace-header.is-home .lw-setup-chip:has(.lw-chip-dot.is-live) {
+    width: 36px;
+    min-height: 36px;
+    padding: 0;
+    justify-content: center;
+    gap: 0;
+  }
+  .card-workspace-screen .card-workspace-header.is-home .lw-setup-chip:has(.lw-chip-dot.is-live) > :not(.lw-chip-dot) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

@@ -297,7 +297,7 @@ test('[J08] card swap: a different card answering the same address is refused, a
   await page.reload({ waitUntil: 'domcontentloaded' });
 
   await expect(
-    page.getByTestId('setup-identity-row'),
+    page.getByTestId('setup-identity-connection'),
     'a card that answers with a different id than the one Studio paired with must be named as the wrong card',
   ).toContainText('Wrong card', { timeout: CONNECT_BUDGET_MS });
   await expect(
