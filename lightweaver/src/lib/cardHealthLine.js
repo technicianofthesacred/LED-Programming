@@ -13,13 +13,13 @@
  */
 export function deriveCardHealthLine({ link = null, firmwareStatus = null, sessionStatus = '' } = {}) {
   const facts = [];
+  // These are facts about a card that is answering.
+  if (!link) return facts;
 
-  if (link) {
-    if (link.state === 'matches') facts.push({ id: 'project', text: 'Project matches', tone: 'ok' });
-    else if (link.state === 'blank' || link.state === 'wiped-remembered' || link.state === 'bench-starter') {
-      facts.push({ id: 'project', text: 'No project', tone: 'attention' });
-    } else facts.push({ id: 'project', text: 'Project differs', tone: 'attention' });
-  }
+  if (link.state === 'matches') facts.push({ id: 'project', text: 'Project matches', tone: 'ok' });
+  else if (link.state === 'blank' || link.state === 'wiped-remembered' || link.state === 'bench-starter') {
+    facts.push({ id: 'project', text: 'No project', tone: 'attention' });
+  } else facts.push({ id: 'project', text: 'Project differs', tone: 'attention' });
 
   const state = firmwareStatus?.state || '';
   if (firmwareStatus?.actionable === true && (state === 'update-available' || state === 'legacy')) {
@@ -28,9 +28,11 @@ export function deriveCardHealthLine({ link = null, firmwareStatus = null, sessi
     facts.push({ id: 'firmware', text: 'Firmware current', tone: 'ok' });
   }
 
-  if (sessionStatus === 'unauthenticated') {
+  // Only a session still loading is left out; once it has answered, anything
+  // but signed in reads as signed out.
+  if (sessionStatus && sessionStatus !== 'loading' && sessionStatus !== 'authenticated') {
     facts.push({ id: 'online', text: 'Signed out', tone: 'attention' });
-  } else if (sessionStatus === 'authenticated' && link) {
+  } else if (sessionStatus === 'authenticated') {
     if (link.notInLibrary) facts.push({ id: 'online', text: 'Not saved online', tone: 'attention' });
     else if (link.state === 'matches') facts.push({ id: 'online', text: 'Saved online', tone: 'ok' });
   }

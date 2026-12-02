@@ -1141,21 +1141,26 @@
   }
 }
 
-/* health line: three short facts in one row, in the status strip's slot */
+/* health line: small dot + text facts on the right of the Status header, where the setup label sat */
 .card-workspace-screen .card-health-line {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 18px;
-  min-height: 40px;
-  margin: 12px 0 0;
-  padding: 8px 18px;
+  justify-content: flex-end;
+  gap: 2px 14px;
+  margin: 0 0 0 auto;
+  padding: 0;
   list-style: none;
-  border-radius: var(--r-lg);
-  background: var(--bg-panel);
-  border: 1px solid var(--border-soft);
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--text-mid);
+}
+.card-workspace-screen .lw-mod-head .m.is-replaced {
+  position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+}
+.card-workspace-screen .lw-mod-head .lw-link ~ .card-health-line { margin-left: 12px; }
+@media (max-width: 640px) {
+  .card-workspace-screen .lw-mod-status .lw-mod-head { flex-wrap: wrap; }
+  .card-workspace-screen .lw-mod-head .card-health-line { flex: 1 0 100%; justify-content: flex-start; margin-left: 0; }
 }
 .card-workspace-screen .card-health-line li { display: inline-flex; align-items: center; gap: 7px; }
 .card-workspace-screen .card-health-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok, #3fae6a); }

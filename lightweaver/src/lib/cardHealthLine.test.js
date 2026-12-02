@@ -33,6 +33,18 @@ test('names a blank card and a signed-out browser', () => {
   assert.deepEqual(texts(facts), ['No project', 'Signed out']);
 });
 
+test('says Signed out once the session has answered, and only waits while it loads', () => {
+  const online = status => deriveCardHealthLine({ link: { state: 'matches' }, sessionStatus: status }).find(fact => fact.id === 'online');
+  assert.equal(online('error').text, 'Signed out');
+  assert.equal(online('unauthenticated').tone, 'attention');
+  assert.equal(online('loading'), undefined);
+  assert.equal(online(''), undefined);
+});
+
+test('says nothing without an answering card', () => {
+  assert.deepEqual(deriveCardHealthLine({ sessionStatus: 'unauthenticated', firmwareStatus: { state: 'current' } }), []);
+});
+
 test('leaves out what is still unknown', () => {
   assert.deepEqual(deriveCardHealthLine({}), []);
   assert.deepEqual(
