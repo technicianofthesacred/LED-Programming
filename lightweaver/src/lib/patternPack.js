@@ -274,7 +274,8 @@ const { r, a } = polar(x, y);
 const spot = a * n;
 const copy = floor(spot);
 const local = fract(spot);
-const lag = sin(t * 0.2 - copy * 0.4);
+// The breath travels smoothly once around the piece: no step between copies.
+const lag = sin(t * 0.2 - a * TAU);
 const sway = lag * 0.5;
 const lobe = 0.5 + 0.5 * cos((local - 0.5) * TAU);
 const rings = 0.5 + 0.5 * sin(r * params.rings * TAU - 1.2 + sway);
@@ -286,7 +287,7 @@ const breathe = 1 - depth * (1 - inhale);
 const rim = 1 - 0.5 * smoothstep(0.45, 0.75, r);
 const core = exp(-r * r * 40) * 0.35;
 const v = clamp((0.2 + 0.8 * form) * breathe * rim + core, 0, 1);
-const c = samplePalette(0.08 + r * 0.8 + copy / n * 0.12);
+const c = samplePalette(0.08 + r * 0.8 + (0.5 + 0.5 * cos(a * TAU)) * 0.12);
 return { r: c.r * v, g: c.g * v, b: c.b * v };`,
   }),
   entry({
