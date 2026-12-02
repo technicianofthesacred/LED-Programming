@@ -10,6 +10,25 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 function newId() { return globalThis.crypto.randomUUID(); }
 
+const text = (value, max) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
+
+// What the card says it plays and what it is called. Every field is additive:
+// a card on older firmware sends none of them, and absent means unknown, never
+// "no project". hasProject stays null until the card says so.
+function readCardSummary(reply) {
+  return {
+    projectId: text(reply.projectId, 64),
+    projectName: text(reply.projectName, 48),
+    projectRevision: Number.isSafeInteger(reply.projectRevision) && reply.projectRevision >= 0 ? reply.projectRevision : null,
+    projectFingerprint: text(reply.projectFingerprint, 96),
+    hasProject: typeof reply.hasProject === 'boolean' ? reply.hasProject : null,
+    cardName: text(reply.cardName, 32),
+    // Wi-Fi can be changed over this cable on a card that already holds a
+    // project. Only an explicit true from the card turns it on.
+    usbWifiChange: reply.usbWifiChange === true,
+  };
+}
+
 function readIdentity(reply, ids) {
   if (!reply || typeof reply !== 'object' || reply.protocol !== USB_WIFI_PROTOCOL || reply.version !== 1
     || reply.command !== 'hello' || !ids.has(reply.id) || reply.ok !== true) return null;
@@ -19,6 +38,7 @@ function readIdentity(reply, ids) {
   if (!Number.isSafeInteger(reply.buildNumber)) return null;
   const wifi = reply.wifi && typeof reply.wifi === 'object' ? reply.wifi : {};
   return Object.freeze({
+    ...readCardSummary(reply),
     cardId: reply.cardId,
     bootId: reply.bootId,
     firmwareVersion: reply.firmwareVersion,

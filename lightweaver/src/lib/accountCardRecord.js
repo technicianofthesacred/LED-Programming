@@ -1,6 +1,7 @@
 import { isLocalCardHost } from './cardConnection.js';
 import { usableCardStationIp } from './cardPostFlashNetwork.js';
 import { normalizeCardReadiness } from './cardReadiness.js';
+import { pickCardName } from './cardDisplayName.js';
 
 // What the signed-in account remembers about a card, and when to tell it.
 // Pure: nothing here touches the network, storage or the card.
@@ -69,7 +70,8 @@ function sameFields(a, b) {
  * - `label`: this browser's own name for the card, or ''. The firmware name is
  *   the project's name, so it is never stored as the card's name.
  * - `accountName`: the name the account already holds for this card, kept when
- *   this browser has no label of its own.
+ *   this browser has no label of its own. A name the card reports for itself
+ *   (readiness.cardName) wins over both.
  *
  * Saves once per card boot, then again only when a recorded field changes.
  */
@@ -94,7 +96,9 @@ export function accountCardToSave({ previous = null, link, session, label = '', 
   const hasProject = Boolean(text(readiness.projectId, 64)) && readiness.provisionalSetup !== true
     && link.cardBlank !== true;
   const fields = accountCardFields({
-    name: label || accountName,
+    // One rule (see cardDisplayName.js): the card's own name, else this browser's
+    // label, else the account's.
+    name: pickCardName({ cardName: readiness.cardName, label, accountName }),
     hostname: card.hostname,
     address,
     firmwareVersion: readiness.firmwareVersion || card.firmwareVersion,

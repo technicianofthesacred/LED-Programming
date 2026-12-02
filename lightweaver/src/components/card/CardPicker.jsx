@@ -1,8 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
   forgetPickerCard,
   mergeAccountCards,
   normalizePickerAddress,
+  pickerCardName,
   readCardPickerRecords,
   rememberPickerCard,
   renamePickerCard,
@@ -10,12 +11,14 @@ import {
   selectPickerCard,
   syncAccountLabels,
 } from '../../lib/cardPicker.js';
+import { getCardLinkState, subscribeCardLink } from '../../lib/cardLink.js';
+import { supportsCardName, writeCardName } from '../../lib/cardName.js';
 import { useOptionalCloudLibrary } from '../../state/CloudLibraryContext.jsx';
 import './card-picker.css';
 
-function cardName(card) {
-  return card.label || card.name || 'Lightweaver';
-}
+// One rule for every name on this screen: the card's own name, else this
+// browser's label or the account's, else the project's name.
+const cardName = pickerCardName;
 
 function shortId(card, cards) {
   let length = 6;
@@ -58,6 +61,7 @@ export function CardPicker({ activeCardId = '', defaultCard = null, activeProjec
   const request = useRef(null);
   const renameTrigger = useRef(null);
   const cloud = useOptionalCloudLibrary();
+  const link = useSyncExternalStore(subscribeCardLink, getCardLinkState, getCardLinkState);
   const accountCards = cloud?.cards || NO_ACCOUNT_CARDS;
 
   useEffect(() => { syncAccountLabels(accountCards); }, [accountCards]);
@@ -73,9 +77,16 @@ export function CardPicker({ activeCardId = '', defaultCard = null, activeProjec
       && activeProject.projectRevision === defaultRecord.projectRevision;
     Object.assign(defaultWithProject, activeProject, { projectTitle: titleMatches ? defaultRecord.projectTitle : '' });
   }
-  const currentCards = mergeAccountCards(defaultCard?.id
+  const mergedCards = mergeAccountCards(defaultCard?.id
     ? [...cards.filter(card => card.id !== defaultCard.id), defaultWithProject]
     : cards, accountCards);
+  // The connected card's own name comes from its live status, not from what was
+  // remembered the last time it was probed.
+  const liveReadiness = activeCardId && link?.card?.id === activeCardId && link.readiness?.cardId === activeCardId
+    ? link.readiness : null;
+  const currentCards = liveReadiness?.cardNameSupported === true
+    ? mergedCards.map(card => (card.id === activeCardId ? { ...card, cardName: liveReadiness.cardName || '' } : card))
+    : mergedCards;
   const ordered = sortCards(currentCards, activeCardId);
 
   function noteCard(card) {
@@ -179,16 +190,40 @@ export function CardPicker({ activeCardId = '', defaultCard = null, activeProjec
     requestAnimationFrame(() => renameTrigger.current?.focus());
   }
 
-  function saveName(event, card) {
+  // The connected card takes the name itself when its firmware can hold one and
+  // the link is direct (the write path every card write uses). A card on older
+  // firmware, a bridge link or a card that is not connected keeps the name in
+  // this browser and the account only, exactly as before.
+  function cardCanTakeName(card) {
+    return card.id === activeCardId && link?.state === 'connected-direct' && link.card?.id === card.id
+      && link.readiness?.cardId === card.id && supportsCardName(link.readiness);
+  }
+
+  async function saveName(event, card) {
     event.preventDefault();
     const label = edit.label.trim();
     if (!renamePickerCard(card.id, label, { allowUnrecorded: card.fromAccount === true })) {
       setFailure('This browser could not save the card name.');
       return;
     }
-    cloud?.renameCard?.(card, label);
-    if (!card.fromAccount) setCards(previous => [...previous.filter(other => other.id !== card.id), { ...card, label }]);
-    setFailure('');
+    let cardNameOnCard = card.cardName || '';
+    let cardFailure = '';
+    if (cardCanTakeName(card)) {
+      try {
+        cardNameOnCard = (await writeCardName({ host: link.host, name: label })).cardName;
+      } catch (error) {
+        cardFailure = error?.reason === 'too-long' || error?.reason === 'not-printable'
+          ? error.message
+          : 'The name is saved here, but the card itself could not take it. Try again while it is connected.';
+      }
+    }
+    const named = { ...card, label, cardName: cardNameOnCard };
+    cloud?.renameCard?.(named, cardNameOnCard || label);
+    if (!card.fromAccount) {
+      rememberPickerCard(named);
+      setCards(previous => [...previous.filter(other => other.id !== card.id), named]);
+    }
+    setFailure(cardFailure);
     finishEdit();
   }
 
@@ -276,7 +311,7 @@ export function CardPicker({ activeCardId = '', defaultCard = null, activeProjec
                       aria-label={`Rename ${name} (${suffix})`}
                       onClick={event => {
                         renameTrigger.current = event.currentTarget;
-                        setEdit({ id: card.id, label: card.label || '' });
+                        setEdit({ id: card.id, label: card.cardName || card.label || '' });
                       }}
                     >Rename</button>
                   </div>
@@ -290,13 +325,13 @@ export function CardPicker({ activeCardId = '', defaultCard = null, activeProjec
                       finishEdit();
                     }}
                   >
-                    <label htmlFor="card-picker-name">Card name <span className="card-picker__local-name">{cloud?.session?.status === 'authenticated' ? '(your account)' : '(this browser)'}</span></label>
+                    <label htmlFor="card-picker-name">Card name <span className="card-picker__local-name">{cardCanTakeName(card) ? '(saved on the card)' : cloud?.session?.status === 'authenticated' ? '(your account)' : '(this browser)'}</span></label>
                     <div>
                       <input
                         id="card-picker-name"
                         autoFocus
                         value={edit.label}
-                        maxLength={80}
+                        maxLength={cardCanTakeName(card) ? 32 : 80}
                         placeholder={card.name || 'Lightweaver'}
                         onChange={event => setEdit({ id: card.id, label: event.target.value })}
                       />

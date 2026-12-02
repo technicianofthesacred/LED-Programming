@@ -8,7 +8,7 @@ const root = resolve(import.meta.dirname, '..');
 const json = resolve(root, '.pio/libdeps/esp32-s3-n16r8/ArduinoJson/src');
 assert.ok(existsSync(join(json, 'ArduinoJson.h')), 'run pio build first to install the pinned ArduinoJson dependency');
 const source = readFileSync(join(root, 'src/LightweaverStorage.cpp'), 'utf8');
-const body = source.slice(source.indexOf('bool saveWifiConfigJson('), source.indexOf('String runtimeStatusJson('));
+const body = source.slice(source.indexOf('bool saveWifiConfigJson('), source.indexOf('// ---- USB Wi-Fi change: previous credentials fallback'));
 const runtime = readFileSync(join(root, 'src/main.cpp'), 'utf8');
 const rename = runtime.slice(runtime.indexOf('bool runtimeRename('), runtime.indexOf('void runtimeSetCustomHue('));
 const dir = mkdtempSync(join(tmpdir(), 'lw-wifi-storage-'));

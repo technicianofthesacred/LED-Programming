@@ -15,6 +15,8 @@ import { classifyCardReadiness } from './cardReadiness.js';
 import { activateCardTransport, probeCardTransport, revokeActiveCardTransportAuthority } from './cardTransport.js';
 import { listProjectLibraryRecords } from './projectStorage.js';
 import { getActiveUsbInspection } from './usbInspection.js';
+import { cardNameFromStatus } from './cardNameRules.js';
+import { pickCardName } from './cardDisplayName.js';
 
 const HARDWARE_ID = /^lw-[a-f\d]{12}$/;
 const STATION_IP = /^(?:\d{1,3}\.){3}\d{1,3}$/;
@@ -30,6 +32,18 @@ function browserStorage() {
 
 function cleanText(value, length) {
   return typeof value === 'string' ? value.trim().slice(0, length) : '';
+}
+
+/**
+ * The name shown for a picker card: its own name, else this browser's label,
+ * else the account's name (account rows arrive as labels), else the project's.
+ */
+export function pickerCardName(card) {
+  return pickCardName({
+    cardName: card?.cardName,
+    label: card?.label,
+    fallback: card?.name || 'Lightweaver',
+  });
 }
 
 export function normalizePickerAddress(value) {
@@ -53,6 +67,9 @@ function pickerRecord(record, label = '') {
   return {
     id: record.id,
     label,
+    // The card's own name, only ever set from a card that advertises it. The
+    // project's name is `name` below, never this.
+    cardName: cleanText(record.cardName, 32),
     name: cleanText(record.name, 128),
     host: normalizePickerAddress(record.host),
     hostname: normalizePickerAddress(record.hostname),
@@ -217,6 +234,7 @@ function recordFromProbe(probe, browserProjects) {
   });
   return pickerRecord({
     id,
+    cardName: cardNameFromStatus(status),
     name: identity.name,
     host: probe.host,
     hostname: identity.hostname,
