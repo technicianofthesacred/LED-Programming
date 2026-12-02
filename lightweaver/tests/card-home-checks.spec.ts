@@ -167,6 +167,14 @@ for (const stateId of ['installed-match', 'installed-different']) {
     await panel.getByRole('button', { name: 'Verify hardware' }).click();
 
     const note = panel.getByTestId('card-checks-message');
+    // DEBUG (temporary): what Card Home does after the press on a slow runner.
+    for (let i = 0; i < 8; i++) {
+      await page.waitForTimeout(500);
+      const view = await page.evaluate(() => [location.hash, document.querySelector('[data-testid=card-link-status]')?.getAttribute('data-lifecycle-state'),
+        document.querySelector('[data-testid=card-checks-recovery]')?.textContent?.slice(0, 160) || 'NO PANEL',
+        document.querySelector('[data-testid=fact-health-checking]') ? 'CHECKING' : ''].join(' | '));
+      console.log('DBG', i, view, card.requests.slice(before).map(r => `${r.method} ${r.path}`).join(','));
+    }
     await expect(note).toContainText(/Hardware readback verified/i, { timeout: 10_000 });
     const relayed = card.requests.slice(before).map(request => `${request.method} ${request.path}`);
     expect(relayed, 'the read must reach the card through the bridge').toContain('GET /api/status');
