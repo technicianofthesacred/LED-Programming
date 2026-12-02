@@ -400,7 +400,6 @@ export function CardFacts({
             hint={powerRange
               ? `${describePowerDraw(powerRange)} Advice only; the card never dims for power.`
               : 'Advice only; the card never dims for power.'}
-            wrapHint
             testId="fact-power"
           >
             <Readout dim={!powerRange} testId="fact-power-range">
