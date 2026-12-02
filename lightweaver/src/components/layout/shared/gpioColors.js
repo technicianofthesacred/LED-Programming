@@ -1,5 +1,10 @@
 // GPIO colors are schematic only. Keep the hue tied to the physical pin
 // through reorder, import and reload, and vary lightness in wire order.
+// Deep, quieter tones (Adrian, 2026-12-02): every hue still tells pins apart,
+// but none glows as brightly as the lights themselves. One place sets them:
+export const PIN_CHROMA = 0.07;
+export const PIN_LIGHTNESS = 0.58;           // a pin, a layer, a lone strip
+const WIRE_RANGE = [0.64, 0.48];             // first to last strip along a pin
 const PIN_HUES = {
   4: 12, 5: 168, 6: 324, 7: 78, 15: 257,
   16: 146, 17: 302, 18: 235, 21: 55,
@@ -8,7 +13,7 @@ const PIN_HUES = {
 
 export function pinTone(pin, lightness) {
   const hue = PIN_HUES[pin] ?? Math.round((pin * 137.508) % 360);
-  return `oklch(${lightness} 0.105 ${hue})`;
+  return `oklch(${lightness} ${PIN_CHROMA} ${hue})`;
 }
 
 export function createGpioColors(wiring, strips) {
@@ -35,7 +40,7 @@ export function createGpioColors(wiring, strips) {
     const sectionCount = runsByStrip.size;
     let index = 0;
     for (const [stripId, runs] of runsByStrip) {
-      const lightness = sectionCount === 1 ? 0.78 : Number((0.88 - index * 0.23 / (sectionCount - 1)).toFixed(3));
+      const lightness = sectionCount === 1 ? PIN_LIGHTNESS : Number((WIRE_RANGE[0] - index * (WIRE_RANGE[0] - WIRE_RANGE[1]) / (sectionCount - 1)).toFixed(3));
       const color = pinTone(output.pin, lightness);
       index += 1;
       const strip = stripById.get(stripId);
@@ -53,7 +58,7 @@ export function createGpioColors(wiring, strips) {
         pathColors.set(pathId, pathColors.has(pathId) ? null : color);
       }
     }
-    groups.push({ output, strips: firstStrips, linkedStrips, sectionCount, color: pinTone(output.pin, 0.78) });
+    groups.push({ output, strips: firstStrips, linkedStrips, sectionCount, color: pinTone(output.pin, PIN_LIGHTNESS) });
   }
 
   const unassigned = strips.filter(strip => !stripColors.has(strip.id));
@@ -67,7 +72,7 @@ export function createGpioColors(wiring, strips) {
     stripColors,
     runColors,
     pathColors,
-    layerColors: new Map([...layerPins].filter(([, pin]) => pin !== null).map(([id, pin]) => [id, pinTone(pin, 0.78)])),
+    layerColors: new Map([...layerPins].filter(([, pin]) => pin !== null).map(([id, pin]) => [id, pinTone(pin, PIN_LIGHTNESS)])),
   };
 }
 

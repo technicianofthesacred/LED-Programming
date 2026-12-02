@@ -144,7 +144,8 @@
   width: 26px;
   margin: 0 3px 0 2px;
   background: var(--border);
-  color: var(--lw-on-live, var(--bg-app));
+  /* Pin colours are deep tones now (gpioColors.js), so the number is light. */
+  color: var(--text-hi);
   font: 600 11px var(--font-mono);
   font-variant-numeric: tabular-nums;
   line-height: 1;
