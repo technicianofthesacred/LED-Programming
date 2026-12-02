@@ -1153,6 +1153,10 @@ input[type=range].lw::-moz-range-thumb { width: 14px; height: 14px; border-radiu
 .cloud-account-actions > .btn { justify-self: start; }
 .cloud-assignments > span, .cloud-assignment-create { display: flex; align-items: center; justify-content: space-between; gap: 5px; color: var(--text-lo); }
 .cloud-draft-label { color: var(--accent); font-size: 10px; font-style: normal; }
+.cloud-share-link { grid-column: 1 / -1; display: grid; gap: 8px; min-width: 0; padding-top: 4px; }
+.cloud-share-link p { margin: 0; color: var(--text-mid); font-size: 12px; line-height: 1.45; }
+.cloud-share-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.cloud-share-row .pm-input { flex: 1 1 220px; min-width: 0; }
 .cloud-draft-review { display: grid; gap: 5px; padding: 12px; border: 1px solid var(--accent-line); border-radius: var(--r-md); background: var(--accent-soft); }
 .cloud-sync { display: flex; align-items: center; gap: 7px; min-height: 30px; padding: 6px 9px; border: 1px solid var(--border-soft); border-radius: var(--r-sm); background: var(--bg-elev); }
 .cloud-sync-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--text-faint); }

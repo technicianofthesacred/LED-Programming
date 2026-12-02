@@ -2120,6 +2120,20 @@ export function CloudLibraryProvider({ children, client: suppliedClient }) {
     return result;
   }, [accountAction, client, refreshProjects]);
 
+  const createProjectShare = useCallback(project => accountAction(() => client.createProjectShare(project.id)), [accountAction, client]);
+  const revokeProjectShare = useCallback((project, shareId) => accountAction(() => client.revokeProjectShare(project.id, shareId)), [accountAction, client]);
+  // Opens the recipient's own copy of a shared project. The share link never
+  // reaches the original: the copy is a separate project the visitor owns.
+  const redeemShare = useCallback(async token => {
+    const result = await accountAction(() => client.redeemShare(token));
+    if (!result.ok) return result;
+    await refreshProjects();
+    const opened = await openProject(result.value.project.id);
+    return opened.ok
+      ? { ok: true, project: result.value.project, created: result.value.created }
+      : { ok: false, reason: opened.reason || 'open-failed', error: opened.error, project: result.value.project };
+  }, [accountAction, client, openProject, refreshProjects]);
+
   const signIn = useCallback(() => {
     flushProjectAutosave();
     window.location.assign(signInUrl());
@@ -2161,6 +2175,9 @@ export function CloudLibraryProvider({ children, client: suppliedClient }) {
     unassignProject,
     listProjectDrafts,
     promoteDraft,
+    createProjectShare,
+    revokeProjectShare,
+    redeemShare,
     signIn,
     retrySession: loadSession,
     refreshProjects,
@@ -2189,7 +2206,7 @@ export function CloudLibraryProvider({ children, client: suppliedClient }) {
     changePassword, claimBrowserProjects, createAccount, createProject, deleteProject, duplicateProject,
     exportMaster, exportProject, importProject, listAccounts, listAssignments, listHistory, listProjectDrafts, login, logout,
     detachProject, loadSession, openMatchingCardProject, openProject, projectsByState, readCardProjectCandidate, refreshProjects, renameProject, resolveConflict,
-    promoteDraft, resetAccountPassword, resolveWorkspaceAssetConflict, restoreHistory, restoreMaster,
+    promoteDraft, createProjectShare, revokeProjectShare, redeemShare, resetAccountPassword, resolveWorkspaceAssetConflict, restoreHistory, restoreMaster,
     librarySettled, restoringOnlineProject, saveNow, saveAccountCard, forgetAccountCard, renameAccountCard,
     session, setAccountRole, setAccountStatus, signIn, syncState, unarchiveProject, unassignProject, workspaceAssets,
   ]);
