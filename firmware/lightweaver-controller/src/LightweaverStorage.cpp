@@ -13,6 +13,7 @@
 #include "LightweaverRecipe.h"
 #include "LightweaverLookModePolicy.h"
 #include "LightweaverWifiChannelPolicy.h"
+#include "LightweaverCardNamePolicy.h"
 #include "LightweaverProjectStore.h"
 #include <cstring>
 #include <new>
@@ -54,6 +55,14 @@ constexpr const char* NVS_DISCOVERY_ACTIVE_KEY = "discoveryActive";
 constexpr const char* NVS_DISCOVERY_BATCH_KEY = "discoveryBatch";
 constexpr const char* NVS_RECOVERY_PENDING_KEY = "recoveryPending";
 constexpr const char* NVS_WIFI_KEY = "wifi";
+// The credentials a USB Wi-Fi change replaced, kept only until the new ones are
+// proven (see stashPreviousWifiCredentials). main.cpp's runtimeResetWifi removes
+// it with the same literal "wifiPrev".
+constexpr const char* NVS_WIFI_PREVIOUS_KEY = "wifiPrev";
+// The card's own name, separate from the project's piece name. Survives project
+// saves, clears and firmware updates; only a factory reset (prefs.clear())
+// removes it. clearRuntimeProjectStorage never names it.
+constexpr const char* NVS_CARD_NAME_KEY = "cardName";
 // Written by runtimeRename() in main.cpp with the same literal "pieceName" —
 // keep the two spellings in sync.
 constexpr const char* NVS_PIECE_NAME_KEY = "pieceName";
@@ -2130,6 +2139,14 @@ const char* candidateStateLabel(WiringCandidateState state) {
 }
 
 void overlayNvsWifi(RuntimeConfig& config) {
+  // A kept network at boot means a USB Wi-Fi change never reached a proven
+  // association (a power cycle or a failed join interrupted it). The card goes
+  // back to the network it was known to work on rather than retrying credentials
+  // that were never proven; the owner can repeat the change over USB.
+  if (previousWifiCredentialsStashed()) {
+    String restoreMessage;
+    restorePreviousWifiCredentials(nullptr, restoreMessage);
+  }
   Preferences prefs;
   if (!prefs.begin(NVS_NAMESPACE, true)) return;
   String json = prefs.getString(NVS_WIFI_KEY, "");
@@ -2211,6 +2228,10 @@ bool markWifiCredentialsProven(RuntimeConfig& config, uint8_t channel) {
   if (ok) {
     config.wifi.proven = true;
     config.wifi.channel = record.channel;
+    // These credentials are now the card's proven network, so the network a
+    // USB change replaced is no longer a fallback. Removing it also stops a
+    // later boot from restoring it over the working one.
+    discardPreviousWifiCredentials();
   }
   return ok;
 }
@@ -3563,6 +3584,177 @@ bool saveWifiConfigJson(const String& json, RuntimeConfig& config, String& messa
   return true;
 }
 
+// ---- USB Wi-Fi change: previous credentials fallback ----
+// A Wi-Fi change over USB on a card that already works writes the NEW
+// credentials over NVS_WIFI_KEY, so the old ones must live somewhere else until
+// the new ones are proven. Order matters for power loss: the previous slot is
+// written BEFORE the wifi key changes, and removed only AFTER it is restored,
+// so every interruption leaves a state the boot path can finish (see
+// restorePreviousWifiCredentials). Only NVS_WIFI_KEY and NVS_WIFI_PREVIOUS_KEY
+// are ever touched; no project, look, playlist, output or wiring key is named.
+
+bool previousWifiCredentialsStashed() {
+  Preferences prefs;
+  if (!prefs.begin(NVS_NAMESPACE, true)) return false;
+  bool stashed = prefs.isKey(NVS_WIFI_PREVIOUS_KEY);
+  prefs.end();
+  return stashed;
+}
+
+bool stashPreviousWifiCredentials(const RuntimeConfig& config, String& message) {
+  if (!lightweaver::wifiFallbackWorthKeeping(config.wifi.ssid.length() > 0, config.wifi.proven)) {
+    message = "no proven network to keep";
+    return false;
+  }
+  Preferences prefs;
+  if (!prefs.begin(NVS_NAMESPACE, false)) {
+    message = "nvs write open failed";
+    return false;
+  }
+  JsonDocument out;
+  out["ssid"] = config.wifi.ssid;
+  out["password"] = config.wifi.password;
+  out["hostname"] = config.wifi.hostname;
+  out["channel"] = config.wifi.channel;
+  String serialized;
+  serializeJson(out, serialized);
+  bool ok = prefs.putString(NVS_WIFI_PREVIOUS_KEY, serialized) == serialized.length();
+  prefs.end();
+  for (size_t i = 0; i < serialized.length(); i++) serialized[i] = 0;
+  message = ok ? "previous wifi kept" : "previous wifi keep failed";
+  return ok;
+}
+
+bool discardPreviousWifiCredentials() {
+  Preferences prefs;
+  if (!prefs.begin(NVS_NAMESPACE, false)) return false;
+  bool gone = !prefs.isKey(NVS_WIFI_PREVIOUS_KEY) || prefs.remove(NVS_WIFI_PREVIOUS_KEY);
+  prefs.end();
+  return gone;
+}
+
+// Puts the kept credentials back as the saved, PROVEN network and drops the
+// slot. Idempotent: if power is lost after the wifi key is rewritten but before
+// the slot is removed, the next call writes the same bytes again. A slot that
+// cannot be read is removed rather than retried forever. `config` may be null at
+// boot, where the normal overlay reads the restored key straight after.
+bool restorePreviousWifiCredentials(RuntimeConfig* config, String& message) {
+  Preferences prefs;
+  if (!prefs.begin(NVS_NAMESPACE, false)) {
+    message = "nvs write open failed";
+    return false;
+  }
+  if (!prefs.isKey(NVS_WIFI_PREVIOUS_KEY)) {
+    prefs.end();
+    message = "no previous wifi kept";
+    return false;
+  }
+  String json = prefs.getString(NVS_WIFI_PREVIOUS_KEY, "");
+  JsonDocument doc;
+  bool valid = !deserializeJson(doc, json) && doc.is<JsonObject>() &&
+      doc["ssid"].is<const char*>() && doc["password"].is<const char*>();
+  WifiConfig previous;
+  if (valid) {
+    previous.ssid = doc["ssid"].as<const char*>();
+    previous.password = doc["password"].as<const char*>();
+    previous.hostname = doc["hostname"].is<const char*>()
+        ? String(doc["hostname"].as<const char*>()) : String("lightweaver");
+    previous.channel = lightweaver::normalizeWifiChannel(doc["channel"] | 0);
+    valid = previous.ssid.length() >= 1 && previous.ssid.length() <= 32 &&
+        previous.password.length() <= 63 &&
+        previous.hostname.length() >= 1 && previous.hostname.length() <= 32;
+  }
+  for (size_t i = 0; i < json.length(); i++) json[i] = 0;
+  if (!valid) {
+    prefs.remove(NVS_WIFI_PREVIOUS_KEY);
+    prefs.end();
+    message = "kept wifi unreadable; discarded";
+    return false;
+  }
+  JsonDocument out;
+  out["ssid"] = previous.ssid;
+  out["password"] = previous.password;
+  out["hostname"] = previous.hostname;
+  out["proven"] = true;
+  out["channel"] = previous.channel;
+  String serialized;
+  serializeJson(out, serialized);
+  bool ok = prefs.putString(NVS_WIFI_KEY, serialized) == serialized.length();
+  for (size_t i = 0; i < serialized.length(); i++) serialized[i] = 0;
+  if (ok) ok = prefs.remove(NVS_WIFI_PREVIOUS_KEY);
+  prefs.end();
+  if (!ok) {
+    message = "previous wifi restore failed";
+    return false;
+  }
+  if (config) {
+    previous.proven = true;
+    config->wifi = previous;
+  }
+  message = "previous wifi restored";
+  return true;
+}
+
+// ---- Card name ----
+// Its own NVS key, never part of a project or the piece name. Read once and
+// cached; the cache is only updated after the flash write succeeded.
+static String cardNameCache;
+static bool cardNameLoaded = false;
+
+String runtimeCardName() {
+  if (!cardNameLoaded) {
+    Preferences prefs;
+    if (!prefs.begin(NVS_NAMESPACE, true)) return String();
+    String stored = prefs.getString(NVS_CARD_NAME_KEY, "");
+    prefs.end();
+    size_t start = 0, length = 0;
+    // A stored value that no longer validates is treated as no name.
+    if (lightweaver::validateCardName(stored.c_str(), stored.length(), start, length) !=
+        lightweaver::CardNameResult::ok || start != 0 || length != stored.length()) {
+      stored = String();
+    }
+    cardNameCache = stored;
+    cardNameLoaded = true;
+  }
+  return cardNameCache;
+}
+
+bool runtimeSetCardName(const String& requested, String& message) {
+  size_t start = 0, length = 0;
+  lightweaver::CardNameResult checked =
+      lightweaver::validateCardName(requested.c_str(), requested.length(), start, length);
+  if (checked == lightweaver::CardNameResult::tooLong) {
+    message = "card name must be at most 32 bytes";
+    return false;
+  }
+  if (checked != lightweaver::CardNameResult::ok) {
+    message = "card name must be printable text";
+    return false;
+  }
+  String name;
+  for (size_t i = 0; i < length; i++) name += requested.c_str()[start + i];
+  Preferences prefs;
+  if (!prefs.begin(NVS_NAMESPACE, false)) {
+    message = "nvs write open failed";
+    return false;
+  }
+  bool ok = true;
+  if (!name.length()) {
+    ok = !prefs.isKey(NVS_CARD_NAME_KEY) || prefs.remove(NVS_CARD_NAME_KEY);
+  } else {
+    ok = prefs.putString(NVS_CARD_NAME_KEY, name) == name.length();
+  }
+  prefs.end();
+  if (!ok) {
+    message = "card name write failed";
+    return false;
+  }
+  cardNameCache = name;
+  cardNameLoaded = true;
+  message = name.length() ? "card name saved" : "card name cleared";
+  return true;
+}
+
 String runtimeStatusJson(const RuntimeConfig& config, ErrorCode errorCode, uint16_t totalPixels, uint8_t currentLookIndex) {
   (void)currentLookIndex;  // Retained in the public signature for compatibility.
   JsonDocument doc;
@@ -3628,6 +3820,8 @@ String runtimeStatusJson(const RuntimeConfig& config, ErrorCode errorCode, uint1
   doc["capabilities"]["layerArrangements"] = LW_LAYER_ARRANGEMENTS_VERSION;
   doc["capabilities"]["lookZoneSets"] = LW_LOOK_ZONE_SETS_VERSION;
   doc["capabilities"]["frameReadback"] = LW_FRAME_READBACK_VERSION;
+  doc["capabilities"]["cardName"] = lightweaver::kCardNameVersion;
+  doc["cardName"] = runtimeCardName();
   doc["capabilities"]["warmFade"] = 1;
   lightweaverReportRecordedMedia(doc["capabilities"].as<JsonObject>());
   doc["capabilities"]["firmwareUpdate"]["version"] = LW_FIRMWARE_UPDATE_VERSION;

@@ -1,6 +1,7 @@
 import { CardPushError, cardConfigStructuralWiringChangedFromInfo, pushConfigToCard, readCardStatusEnvelope } from './cardPushClient.js';
 import { cardZoneRangesMatch, readCardZonesFromCard } from './cardLiveControl.js';
 import { prepareCardDeployment, verifyCardPostSaveState, waitForCardRestart } from './cardDeployment.js';
+import { connectedCardCapabilities } from './cardCapabilityEvidence.js';
 import { getCardLinkState, noteCardRestartPlanned, noteCardRestartSettled } from './cardLink.js';
 import { installRecordedMediaForRuntimePackage } from './cardRecordedMedia.js';
 
@@ -148,7 +149,7 @@ export async function syncRuntimePackageToCard({
         projectRevision: config?.projectRevision,
         projectFingerprint: config?.projectFingerprint,
         standaloneController: config,
-      }, { cardId: exactCardId });
+      }, { cardId: exactCardId, capabilities: connectedCardCapabilities(undefined, { cardId: exactCardId }) });
       const verified = await verifyPostSave({
         prepared,
         host,

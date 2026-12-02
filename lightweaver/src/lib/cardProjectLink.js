@@ -10,7 +10,7 @@ import { isBenchProjectEvidence } from './benchConfig.js';
 export const CARD_LINK_STATES = Object.freeze([
   'matches', 'different-in-library', 'different-not-in-library',
   'bench-with-project', 'bench-starter', 'wiped-remembered', 'blank',
-  'revision-differs', 'another-account',
+  'revision-differs', 'another-account', 'in-archive', 'removed-from-library', 'copy-pending',
 ]);
 
 const FINGERPRINT = /^[a-f0-9]{16,64}$/;
@@ -28,11 +28,14 @@ function benchLine(outputs) {
 
 /**
  * @param {object} input
- * @param {object} input.card        { blank, projectId, projectName, projectFingerprint, provisionalSetup, outputs }
+ * @param {object} input.card        { blank, cardId?, projectId, projectName, projectFingerprint, provisionalSetup, outputs }
  * @param {object|null} input.libraryMatch  the signed-in library's record for the card's project:
  *                                   { cloudId, title, revision }, or null when there is none
  * @param {boolean} input.signedIn   whether the library can be read at all
- * @param {object|null} input.openProject  { id, name, fingerprint?, starterPending? }
+ * @param {object|null} input.archivedMatch the same record shape, found among the archived projects
+ * @param {object|null} input.openProject  { id, name, fingerprint?, starterPending?, origin? }
+ *                                   origin is the open project's provenance marker; a
+ *                                   card-copy origin names the card project it was copied from
  *                                   Optional version evidence from the library list metadata:
  *                                   updatedAt, cardRevision (the card revision the record last
  *                                   saw), fingerprint (well-formed, of the library copy)
@@ -42,9 +45,9 @@ function benchLine(outputs) {
  * @param {object|null} input.memory this browser's note for this card; or a library record bound to it:
  *                                   { projectId, name, cloudId? }
  */
-export function deriveCardProjectLink({ card, libraryMatch = null, signedIn = false, openProject, memory, backup = null, account = null } = {}) {
+export function deriveCardProjectLink({ card, libraryMatch = null, archivedMatch = null, signedIn = false, openProject, memory, backup = null, account = null } = {}) {
   const open = openProject && text(openProject.id) && openProject.starterPending !== true
-    ? { id: text(openProject.id), name: text(openProject.name) || 'Untitled Project', fingerprint: text(openProject.fingerprint).toLowerCase() }
+    ? { id: text(openProject.id), name: text(openProject.name) || 'Untitled Project', fingerprint: text(openProject.fingerprint).toLowerCase(), origin: openProject.origin || null }
     : null;
   const cardId = text(card?.projectId);
   const cardName = text(card?.projectName) || 'another project';
@@ -96,23 +99,57 @@ export function deriveCardProjectLink({ card, libraryMatch = null, signedIn = fa
     };
   }
 
+  // The open project is this window's own copy of the card's project: its id
+  // differs by design until the copy is saved to the card.
+  const origin = open?.origin;
+  if (open && cardId && origin?.kind === 'card-copy' && text(origin.sourceProjectId) === cardId
+    && !(text(origin.cardId) && text(card?.cardId) && text(origin.cardId) !== text(card.cardId))) {
+    return {
+      state: 'copy-pending',
+      line: `${open.name} is your copy of this card's project. Save it to the card to link them.`,
+      primary: { id: 'save-open', label: `Save ${open.name} to card` },
+      secondary: null,
+      cardName,
+    };
+  }
+
   // The card plays a project that is not the open one (or nothing is open).
   const keep = open ? { id: 'keep-and-save', label: `Keep ${open.name} and save to card` } : null;
   const hasBackup = Boolean(backup);
   const backupAction = { id: 'open-offline-backup', label: 'Open the offline copy' };
-  const rebuildAction = { id: 'rebuild-from-card', label: 'Rebuild from the card' };
-  // What to show when the owner keeps the card's own version.
-  const cardVersion = hasBackup ? backupAction : rebuildAction;
 
   if (libraryMatch && text(libraryMatch.title || libraryMatch.cloudId)) {
     const title = text(libraryMatch.title) || cardName;
     const difference = revisionDifference(card, libraryMatch);
     if (difference) {
+      const openLibrary = { id: 'open-library-project', label: 'Open library version' };
+      const { direction } = difference;
+      if (direction === 'card-behind') {
+        return {
+          state: 'revision-differs',
+          direction,
+          line: `This card plays an older ${title}${difference.cardDate ? ` from ${difference.cardDate}` : ''}. Your library has newer changes.`,
+          primary: { id: 'open-library-project', label: `Open ${title}` },
+          secondary: { id: 'keep-card-version', label: "Keep the card's version" },
+          title,
+        };
+      }
+      if (direction === 'card-ahead') {
+        return {
+          state: 'revision-differs',
+          direction,
+          line: `This card has a newer ${title} than your library.`,
+          primary: { id: 'keep-card-version', label: "Open the card's version" },
+          secondary: openLibrary,
+          title,
+        };
+      }
       return {
         state: 'revision-differs',
-        line: `This card plays ${title}${difference.cardWhen ? ` from ${difference.cardWhen}` : ''}. Your library has ${difference.libraryIs} version.`,
-        primary: { id: 'open-library-project', label: 'Open library version' },
-        secondary: { id: 'keep-card-version', label: "Keep the card's version" },
+        direction: 'both-changed',
+        line: `This card and your library have different versions of ${title}.`,
+        primary: openLibrary,
+        secondary: { id: 'keep-card-version', label: "Open the card's version" },
         title,
       };
     }
@@ -120,6 +157,18 @@ export function deriveCardProjectLink({ card, libraryMatch = null, signedIn = fa
       state: 'different-in-library',
       line: `This card plays ${title}`,
       primary: { id: 'open-library-project', label: `Open ${title}` },
+      secondary: keep,
+      title,
+    };
+  }
+
+  // The project is in the library's archive: restore it rather than rebuild a duplicate.
+  if (signedIn && archivedMatch && text(archivedMatch.title || archivedMatch.cloudId)) {
+    const title = text(archivedMatch.title) || cardName;
+    return {
+      state: 'in-archive',
+      line: `This card plays ${title}, which is in your archive`,
+      primary: { id: 'restore-archived', label: `Restore ${title}` },
       secondary: keep,
       title,
     };
@@ -134,14 +183,27 @@ export function deriveCardProjectLink({ card, libraryMatch = null, signedIn = fa
   const accountUser = text(account?.username).toLowerCase();
   const otherOwner = (ownerId && accountId && ownerId !== accountId)
     || (!(ownerId && accountId) && ownerUser && accountUser && ownerUser !== accountUser);
+  const ownerIsMe = (ownerId && accountId && ownerId === accountId)
+    || (!(ownerId && accountId) && ownerUser && accountUser && ownerUser === accountUser);
+  const takeCopy = { id: 'take-a-copy', label: 'Make my own copy' };
   if (signedIn && ownerName && otherOwner) {
     return {
       state: 'another-account',
-      line: `This card plays ${cardName} from ${ownerName}'s library.`,
-      primary: cardVersion,
+      line: `This card plays ${cardName} from ${ownerName}'s library. A copy here is yours, and theirs stays as it is.`,
+      primary: takeCopy,
       secondary: keep,
       cardName,
       ownerName,
+    };
+  }
+  // Signed in as the owner of the card's copy, yet the project is gone from the library.
+  if (signedIn && hasBackup && ownerIsMe) {
+    return {
+      state: 'removed-from-library',
+      line: `${cardName} was removed from your library. The card still has its strips and wiring, without the artwork.`,
+      primary: { id: 'open-offline-backup', label: "Open the card's copy" },
+      secondary: keep,
+      cardName,
     };
   }
   if (!signedIn) {
@@ -156,7 +218,7 @@ export function deriveCardProjectLink({ card, libraryMatch = null, signedIn = fa
   return {
     state: 'different-not-in-library',
     line: `This card plays ${cardName}, which isn't in your library`,
-    primary: cardVersion,
+    primary: takeCopy,
     secondary: keep,
     cardName,
   };
@@ -185,11 +247,10 @@ function revisionDifference(card, libraryMatch) {
   if (!fingerprintDiffers && !revisionDiffers) return null;
   const cardSaved = Number(card?.savedAt);
   const libSaved = Number(libraryMatch?.updatedAt);
-  let libraryIs = 'a different';
-  if (revisionDiffers) libraryIs = libRev > cardRev ? 'a newer' : 'an older';
+  let direction = 'both-changed';
+  if (revisionDiffers) direction = libRev > cardRev ? 'card-behind' : 'card-ahead';
   else if (Number.isFinite(cardSaved) && cardSaved > 0 && Number.isFinite(libSaved) && libSaved > 0 && cardSaved !== libSaved) {
-    libraryIs = libSaved > cardSaved ? 'a newer' : 'an older';
+    direction = libSaved > cardSaved ? 'card-behind' : 'card-ahead';
   }
-  const cardWhen = whenLabel(card?.savedAt) || (Number.isFinite(cardRev) && cardRev > 0 ? `revision ${cardRev}` : '');
-  return { libraryIs, cardWhen };
+  return { direction, cardDate: whenLabel(card?.savedAt) };
 }

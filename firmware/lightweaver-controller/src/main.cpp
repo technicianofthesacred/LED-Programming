@@ -29,6 +29,7 @@
 #include "LightweaverMedia.h"
 #include "LightweaverOwnerCapability.h"
 #include "LightweaverExactWritePolicy.h"
+#include "LightweaverCardNamePolicy.h"
 #include <Preferences.h>
 #include <esp_task_wdt.h>
 #include <esp_system.h>
@@ -3086,6 +3087,8 @@ String runtimeFirmwareInfo() {
   doc["capabilities"]["layerArrangements"] = LW_LAYER_ARRANGEMENTS_VERSION;
   doc["capabilities"]["lookZoneSets"] = LW_LOOK_ZONE_SETS_VERSION;
   doc["capabilities"]["frameReadback"] = LW_FRAME_READBACK_VERSION;
+  doc["capabilities"]["cardName"] = lightweaver::kCardNameVersion;
+  doc["cardName"] = runtimeCardName();
   doc["capabilities"]["warmFade"] = 1;
   lightweaverReportRecordedMedia(doc["capabilities"].as<JsonObject>());
   doc["capabilities"]["firmwareUpdate"]["version"] = LW_FIRMWARE_UPDATE_VERSION;
@@ -3308,6 +3311,9 @@ void runtimeResetWifi() {
   Preferences prefs;
   if (prefs.begin("lightweaver", false)) {
     prefs.remove("wifi");
+    // The owner asked for no saved Wi-Fi: a kept previous network must not come
+    // back at the next boot. Same literal as NVS_WIFI_PREVIOUS_KEY.
+    prefs.remove("wifiPrev");
     prefs.end();
   }
   delay(200);

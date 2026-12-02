@@ -51,8 +51,11 @@
 //                   applyCardParts.
 import { classifyCardReadiness, installedProjectIdFromCardStatus } from './cardReadiness.js';
 import { normalizeCardHost } from './cardConnection.js';
+import { connectedCardCapabilities } from './cardCapabilityEvidence.js';
 import {
   cardProjectFingerprint,
+  cardProjectFingerprintVariants,
+  reconcileCardProjectFingerprint,
   cardProjectId,
   describeResolvedCardProject,
   resolveCardProject,
@@ -655,7 +658,10 @@ async function runResolvedStrategy(deps, {
         installedProjectId: statusProjectId,
         installedProjectFingerprint: evidence.projectFingerprint,
         studioProjectId: project?.id,
-        studioProjectFingerprint: cardProjectFingerprint(project),
+        studioProjectFingerprint: reconcileCardProjectFingerprint(
+          cardProjectFingerprintVariants(project, connectedCardCapabilities(cardLink)),
+          evidence.projectFingerprint,
+        ),
         projectGeneration: generation,
       };
       const issued = signedProductionProject

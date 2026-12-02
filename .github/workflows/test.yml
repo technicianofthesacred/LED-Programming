@@ -435,6 +435,7 @@ jobs:
           node firmware/lightweaver-controller/tests/color-journey-samples.mjs
           node firmware/lightweaver-controller/tests/saved-network-storage-native.mjs
           node firmware/lightweaver-controller/tests/usb-wifi-provisioning.mjs
+          node firmware/lightweaver-controller/tests/usb-wifi-change-storage.mjs
           node firmware/lightweaver-controller/tests/card-identity-capabilities.mjs
           node firmware/lightweaver-controller/tests/windowless-card-studio.mjs
 

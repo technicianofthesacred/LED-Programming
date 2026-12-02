@@ -86,6 +86,9 @@ export type CardStateSpec = {
   lookZoneSets?: boolean;
   /** Firmware 1.2.18+: GET /api/frame reads the logical pixels (capabilities.frameReadback). */
   frameReadback?: boolean;
+  /** Firmware 1.2.21+: the card keeps its own name (capabilities.cardName), apart from the project's. */
+  cardNameSupported?: boolean;
+  cardName?: string;
   /**
    * The card's project store already holds an offline layout backup (strips and
    * wiring, no artwork) for the project it plays, saved by the named owner.

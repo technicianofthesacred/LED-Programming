@@ -40,7 +40,7 @@ import { applyBenchStripView, templateStripIds, templateStripLength } from '../l
 import { cardBridgeFeatureGap, hasCardBridge, pingCardBridge } from '../lib/cardBridge.js';
 import { canPushDirectlyToCard, readStoredCardHost } from '../lib/cardConnection.js';
 import { createLiveControlAuthorityGate } from '../lib/cardLiveControl.js';
-import { cardProjectFingerprint } from '../lib/cardProjectResolver.js';
+import { studioFingerprintForCard } from '../lib/cardCapabilityEvidence.js';
 import { handBackToOnlineStudio } from '../lib/runtimeMode.js';
 import SceneExpressionEditor from '../scene-expression/SceneExpressionEditor.jsx';
 import { verifySceneExpressionFlowBake } from '../lib/sceneExpressionRecording.js';
@@ -339,7 +339,7 @@ function ShowScreen({
   const pausedRef = useRef(false);
   const resetTimingRef = useRef(false);
   const sourceRequestGenerationRef = useRef(0);
-  const showProjectFingerprint = cardProjectFingerprint(currentProject || {});
+  const showProjectFingerprint = studioFingerprintForCard(currentProject || {}, cardLink, cardLink?.readiness?.projectFingerprint);
   const showRenderingContract = `${currentProject?.id || ''}:${showProjectFingerprint}:${activeTemplateKind}:${outputOrder}`;
   const showAuthorityInput = {
     connected: connected || cardLink?.readiness?.playbackReady === true,

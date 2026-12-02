@@ -63,7 +63,7 @@ import {
   replaceProjectLifecycle,
   replaceProjectSafely,
 } from '../lib/projectLifecycle.js';
-import { cardProjectFingerprint } from '../lib/cardProjectResolver.js';
+import { studioFingerprintForCard, studioFingerprintsForCard } from '../lib/cardCapabilityEvidence.js';
 import { ensureLibraryRecordFor, rememberCardProject } from '../lib/cardProjectMemory.js';
 import { saveAutosaveProjectSnapshot } from '../lib/projectAutosaveRepository.js';
 import { applyExpressionScenesUpdate } from '../lib/sceneExpressionProject.js';
@@ -1148,7 +1148,7 @@ export function ProjectProvider({ children, repository = null, initialProjectEnv
     // computed when such a survived record actually needs proving.
     writeProjectLifecycleRecord(lifecycleRecordFromState(
       projectLifecycle,
-      () => cardProjectFingerprint(serializeProject()),
+      () => studioFingerprintsForCard(serializeProject()),
     ));
   }, [projectLifecycle, serializeProject]);
 
@@ -1303,7 +1303,7 @@ export function ProjectProvider({ children, repository = null, initialProjectEnv
         rememberCardProject(installation.cardId, {
           projectId: project.id,
           name: project.name,
-          fingerprint: installation.studioFingerprint || cardProjectFingerprint(project),
+          fingerprint: installation.studioFingerprint || studioFingerprintForCard(project),
           libraryRecordId: ensureLibraryRecordFor(project, {
             listRecords: listProjectLibraryRecords,
             createRecord: createProjectLibraryRecord,

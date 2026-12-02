@@ -9,7 +9,7 @@ const root = resolve(import.meta.dirname, '..');
 const json = join(root, '.pio/libdeps/esp32-s3-n16r8/ArduinoJson/src');
 assert.ok(existsSync(join(json, 'ArduinoJson.h')), 'run pio build first to install pinned ArduinoJson');
 const web = readFileSync(join(root, 'src/LightweaverWeb.cpp'), 'utf8');
-const association = web.slice(web.indexOf('void applyStationAssociation('), web.indexOf('\n}\n\nclass WebConnectivityHardwareAdapter', web.indexOf('void applyStationAssociation(')) + 2);
+const association = web.slice(web.indexOf('void noteUsbWifiJoinTimedOut('), web.indexOf('\n}\n\nclass WebConnectivityHardwareAdapter', web.indexOf('void applyStationAssociation(')) + 2);
 assert.ok(association.includes('void applyStationAssociation('));
 const body = web.slice(web.indexOf('void writeUsbWifiStatus('), web.indexOf('\n}\n\n// The control endpoints', web.indexOf('void writeUsbWifiStatus(')));
 assert.ok(body.includes('void handleUsbWifi()'));
@@ -25,6 +25,8 @@ try {
 #include <ArduinoJson.h>
 #include "${join(root,'src/LightweaverUsbWifiPolicy.h')}"
 #include "${join(root,'src/LightweaverConnectivityPolicy.h')}"
+#include "${join(root,'src/LightweaverCardNamePolicy.h')}"
+#include "${join(root,'src/LightweaverWifiCredentialPolicy.h')}"
 #include "${join(root,'src/LightweaverWifiJoinDiagnostics.h')}"
 using String=std::string;
 using std::max;
@@ -34,7 +36,7 @@ constexpr uint32_t LW_BUILD_NUMBER=100;
 constexpr int WIFI_SCAN_FAILED=-2,WIFI_SCAN_RUNNING=-1,WIFI_AUTH_OPEN=0,WIFI_STA=1;
 constexpr int LW_WIFI_SCAN_MAX_NETWORKS=20;
 constexpr uint32_t LW_WIFI_SCAN_RETRY_MS=3000;
-struct Config {String pieceId,activeIp,activeHostname;int activeTransport=0;struct {bool proven=false;String hostname;}wifi;struct {
+struct Config {String pieceId,pieceName="Lightweaver",projectFingerprint,activeIp,activeHostname;uint32_t projectRevision=0;int activeTransport=0;struct {bool proven=false;String ssid,hostname;}wifi;struct {
  lightweaver::ConnectivityState connectivity;String stationIp,lastError;bool stationLinkPending=false;
  lightweaver::WifiJoinDiagnostics joinDiagnostics;
 }wifiRuntime;}cfg;
@@ -50,6 +52,12 @@ std::atomic<uint16_t> wifiJoinDisconnectReason{0};
 std::atomic<bool> wifiJoinSawAssociation{false},wifiJoinObserveEvents{false};
 bool wifiJoinFencePending=false;
 bool usbWifiJoinFailed=false,knownGood=false,safeMode=false,persistOk=true,pending=false;
+bool usbWifiFallbackKept=false,usbWifiRollbackPending=false,usbWifiPreviousRestored=false,webJoinRequiresFence=false,webJoinWaitsForPriorStop=false,stashOk=true,restoreOk=true;
+int stashes=0,discards=0,restores=0,fenceJoins=0;String cardNameStub,lastSaved;
+String runtimeCardName(){return cardNameStub;}
+bool stashPreviousWifiCredentials(Config& c,String&){stashes++;return stashOk && c.wifi.proven;}
+bool discardPreviousWifiCredentials(){discards++;return true;}
+bool restorePreviousWifiCredentials(Config* c,String&){if(!restoreOk)return false;restores++;c->wifi.ssid="Home";c->wifi.proven=true;return true;}
 uint32_t now=100;
 int saves=0,starts=0;
 uint32_t millis(){return now;}
@@ -58,12 +66,14 @@ String runtimeBootId(){return "boot-a";}
 bool runtimeKnownGoodProject(){return knownGood;}
 bool runtimeSafeModeActive(){return safeMode;}
 void runtimeSetWifiTransitionPending(bool value){pending=value;}
-bool saveWifiConfigJson(const String& value,Config&,String&) {
+bool saveWifiConfigJson(const String& value,Config& c,String&) {
  JsonDocument d; assert(!deserializeJson(d,value));
  assert(d["password"]=="test-secret" || d["clearPassword"]==true);
+ lastSaved=value;
+ if(persistOk){c.wifi.ssid=d["ssid"].as<const char*>();c.wifi.proven=false;}
  saves++;return persistOk;
 }
-void beginStationJoin(Config& c,uint32_t g){starts++;c.wifiRuntime.connectivity.generation=g;c.wifiRuntime.connectivity.phase=lightweaver::ConnectivityPhase::Joining;}
+void beginStationJoin(Config& c,uint32_t g){starts++;if(g==0&&webJoinRequiresFence)fenceJoins++;c.wifiRuntime.connectivity.generation=g;c.wifiRuntime.connectivity.phase=lightweaver::ConnectivityPhase::Joining;}
 struct Radio {
  int mode=0;int scanComplete(){return 3;}void scanDelete(){}void scanNetworks(bool,bool){}
  String SSID(int i){return i==1?"Gallery":"Other";}int RSSI(int i){return -30-i;}
@@ -103,13 +113,28 @@ int main(){
   assert(send(bad+"}")["error"]=="identity_mismatch");
  }
  const String provision=R"(,"ssid":"Gallery","password":"test-secret","clearPassword":false})";
- knownGood=true;assert(send(request("provision")+provision)["error"]=="fresh_install_only");knownGood=false;
- safeMode=true;assert(send(request("provision")+provision)["error"]=="fresh_install_only");safeMode=false;
- cfg.wifi.proven=true;assert(send(request("provision")+provision)["error"]=="fresh_install_only");cfg.wifi.proven=false;
- cfg.pieceId="owner-project";assert(send(request("provision")+provision)["error"]=="fresh_install_only");cfg.pieceId="";
+ // Every reply says who the card is and what it plays, bounded.
+ cfg.pieceId="owner-project";cfg.pieceName="Gallery wall";cfg.projectRevision=7;cfg.projectFingerprint="0123456789abcdef";cardNameStub="Hallway";knownGood=true;
+ auto summary=send(request("hello")+"}");
+ assert(summary["usbWifiChange"]==true && summary["freshInstallEligible"]==false && summary["hasProject"]==true);
+ assert(summary["projectId"]=="owner-project" && summary["projectName"]=="Gallery wall" && summary["projectRevision"]==7);
+ assert(summary["projectFingerprint"]=="0123456789abcdef" && summary["cardName"]=="Hallway");
+ assert(send(request("status")+"}")["cardName"]=="Hallway");
+ cfg.pieceName=String(200,'a');cfg.pieceId=String(200,'b');cfg.projectFingerprint=String(300,'c');
+ auto bounded=send(request("hello")+"}");
+ assert(bounded["projectName"].as<String>().size()==48 && bounded["projectId"].as<String>().size()==64 && bounded["projectFingerprint"].as<String>().size()==96);
+ cfg.pieceName=String(47,'a')+"\\xC3\\xA9"; // the two-byte e-acute would straddle the 48-byte cut
+ assert(send(request("hello")+"}")["projectName"].as<String>()==String(47,'a'));
+ cfg.pieceName="Lightweaver";cfg.pieceId="";cfg.projectRevision=0;cfg.projectFingerprint="";cardNameStub="";knownGood=false;
+ auto blank=send(request("hello")+"}");
+ assert(blank["hasProject"]==false && blank["cardName"]=="" && blank["usbWifiChange"]==true && blank["freshInstallEligible"]==true);
+ // A configured card is no longer refused: scan works, and so does provision (below).
+ knownGood=true;cfg.pieceId="owner-project";safeMode=true;
+ assert(send(request("scan")+"}")["ok"]==true);
+ knownGood=false;cfg.pieceId="";safeMode=false;
  assert(send(request("provision")+R"(,"ssid":"Gallery","password":"","clearPassword":false})")["error"]=="invalid_credentials");
  assert(send(request("provision")+R"(,"ssid":"Gallery\\u0000evil","password":"test-secret","clearPassword":false})")["error"]=="invalid_credentials");
- assert(saves==0);
+ assert(saves==0 && stashes==0);
  persistOk=false;assert(send(request("provision")+provision)["error"]=="persistence_failed");assert(starts==0);persistOk=true;
  cfg.wifiRuntime.stationIp="192.168.1.99";WiFi.mode=WIFI_STA;
  cfg.wifiRuntime.joinDiagnostics.begin(77);
@@ -172,6 +197,53 @@ int main(){
  assert(recovered["attemptId"]=="request3" && recovered["wifi"]["handoffGeneration"]==generation);
  assert(recovered["wifi"]["stationIp"]=="192.168.1.99" && recovered["wifi"]["joinFailed"]==false);
  assert(recovered["wifi"]["failureReason"]=="" && recovered["wifi"]["driverReason"]==0);
+ // ---- Wi-Fi change on a configured card that is already on a proven network ----
+ auto idle=[&]{cfg.wifiRuntime.connectivity=lightweaver::ConnectivityState();usbWifiJoinStartAt=0;wifiJoinFencePending=false;
+  usbWifiJoinFailed=false;usbWifiAttemptId="";usbWifiAttemptGeneration=0;usbWifiFallbackKept=false;usbWifiRollbackPending=false;
+  usbWifiPreviousRestored=false;persistOk=true;stashOk=true;restoreOk=true;WiFi.mode=WIFI_STA;};
+ idle();knownGood=true;cfg.pieceId="owner-project";cfg.wifi.proven=true;cfg.wifi.ssid="Home";cfg.wifi.hostname="my-card";
+ saves=stashes=discards=restores=starts=fenceJoins=0;
+ auto change=send(request("provision","change1")+provision);
+ assert(change["ok"]==true && change["accepted"]==true && stashes==1 && saves==1 && usbWifiFallbackKept);
+ { JsonDocument sent; assert(!deserializeJson(sent,lastSaved)); assert(sent["hostname"]=="my-card"); } // the card's name for itself survives
+ assert(cfg.pieceId=="owner-project" && knownGood); // nothing about the project moved
+ // The new network never joins: the orchestrator reports the initial timeout for this generation.
+ now+=1000;usbWifiStationStopped=true;handleUsbWifi();assert(starts==1);
+ assert(!usbWifiRollbackPending);
+ noteUsbWifiJoinTimedOut(cfg.wifiRuntime.connectivity.generation);
+ assert(usbWifiJoinFailed && usbWifiRollbackPending && restores==0);
+ handleUsbWifi();
+ assert(restores==1 && !usbWifiRollbackPending && !usbWifiFallbackKept && usbWifiPreviousRestored);
+ assert(webJoinRequiresFence && starts==2 && fenceJoins==1); // fenced rejoin on the restored, proven network
+ { auto st=send(request("status","after-fallback")+"}");
+   assert(st["wifi"]["previousRestored"]==true && st["wifi"]["joinFailed"]==true && st["attemptId"]=="change1"); }
+ webJoinRequiresFence=false;
+ // The new network joins: the kept one is dropped and a late timeout schedules nothing.
+ idle();cfg.wifi.proven=true;discards=0;
+ auto goodChange=send(request("provision","change2")+provision);assert(goodChange["ok"]==true && usbWifiFallbackKept);
+ cfg.wifiRuntime.connectivity.generation=usbWifiAttemptGeneration;
+ applyStationAssociation(cfg,"192.168.1.50");
+ assert(discards==1 && !usbWifiFallbackKept && !usbWifiPreviousRestored);
+ noteUsbWifiJoinTimedOut(usbWifiAttemptGeneration);assert(!usbWifiRollbackPending);
+ // A previous network that cannot be kept stops the change before anything is written.
+ idle();cfg.wifi.proven=true;saves=0;stashOk=false;
+ assert(send(request("provision","change3")+provision)["error"]=="persistence_failed" && saves==0 && !usbWifiFallbackKept);
+ // A failed credential write after the keep removes the kept copy again.
+ idle();cfg.wifi.proven=true;discards=0;persistOk=false;
+ assert(send(request("provision","change4")+provision)["error"]=="persistence_failed" && discards==1 && !usbWifiFallbackKept);
+ // Never-proven credentials are not a fallback: no keep, and a timeout restores nothing.
+ idle();cfg.wifi.proven=false;stashes=0;
+ assert(send(request("provision","change5")+provision)["ok"]==true && stashes==0 && !usbWifiFallbackKept);
+ noteUsbWifiJoinTimedOut(usbWifiAttemptGeneration);assert(usbWifiJoinFailed && !usbWifiRollbackPending);
+ // A restore that cannot be written leaves the kept copy for the next boot and starts no rejoin.
+ idle();cfg.wifi.proven=true;
+ assert(send(request("provision","change6")+provision)["ok"]==true);
+ usbWifiJoinStartAt=0;restoreOk=false;starts=0;noteUsbWifiJoinTimedOut(usbWifiAttemptGeneration);handleUsbWifi();
+ assert(starts==0 && !usbWifiPreviousRestored && !usbWifiRollbackPending);
+ // A timeout for some other generation is not this attempt.
+ idle();cfg.wifi.proven=true;
+ assert(send(request("provision","change7")+provision)["ok"]==true);
+ noteUsbWifiJoinTimedOut(usbWifiAttemptGeneration+5);assert(!usbWifiRollbackPending);
  Serial.input=String(400,'x');handleUsbWifi();assert(Serial.input.size()==144); // bounded work per tick
 }
 `);
