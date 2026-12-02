@@ -1,0 +1,284 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  normalizePickerAddress,
+  readCardPickerRecords,
+  rememberPickerCard,
+  renamePickerCard,
+  searchPickerCards,
+  selectPickerCard,
+} from '../../lib/cardPicker.js';
+import './card-picker.css';
+
+function cardName(card) {
+  return card.label || card.name || 'Lightweaver';
+}
+
+function shortId(card, cards) {
+  let length = 6;
+  while (length < card.id.length && cards.some(other => other.id !== card.id
+    && other.id.endsWith(card.id.slice(-length)))) {
+    length += 1;
+  }
+  return card.id.slice(-length).toUpperCase();
+}
+
+function projectName(card) {
+  if (card.noProject) return 'No project installed';
+  return card.projectTitle || card.projectId || 'Project name unavailable';
+}
+
+function sortCards(cards, activeCardId) {
+  return [...cards].sort((a, b) => Number(b.id === activeCardId) - Number(a.id === activeCardId)
+    || cardName(a).localeCompare(cardName(b)) || a.id.localeCompare(b.id));
+}
+
+export function CardPicker({ activeCardId = '', defaultCard = null, activeProject = null, unavailable = false, onConnected }) {
+  const [cards, setCards] = useState(readCardPickerRecords);
+  const [address, setAddress] = useState('');
+  const [pending, setPending] = useState('');
+  const [message, setMessage] = useState('');
+  const [failure, setFailure] = useState('');
+  const [verified, setVerified] = useState('');
+  const [reachable, setReachable] = useState(() => new Set());
+  const [searched, setSearched] = useState(false);
+  const [edit, setEdit] = useState(null);
+  const request = useRef(null);
+  const renameTrigger = useRef(null);
+
+  useEffect(() => () => request.current?.abort(), []);
+
+  const busy = Boolean(pending) || unavailable;
+  const defaultRecord = defaultCard?.id ? cards.find(card => card.id === defaultCard.id) : null;
+  const defaultWithProject = { ...defaultCard, ...defaultRecord };
+  if (activeProject) {
+    const titleMatches = activeProject.projectId && activeProject.projectId === defaultRecord?.projectId
+      && activeProject.projectFingerprint && activeProject.projectFingerprint === defaultRecord.projectFingerprint
+      && activeProject.projectRevision === defaultRecord.projectRevision;
+    Object.assign(defaultWithProject, activeProject, { projectTitle: titleMatches ? defaultRecord.projectTitle : '' });
+  }
+  const currentCards = defaultCard?.id
+    ? [...cards.filter(card => card.id !== defaultCard.id), defaultWithProject]
+    : cards;
+  const ordered = sortCards(currentCards, activeCardId);
+
+  function noteCard(card) {
+    rememberPickerCard(card);
+    setCards(previous => {
+      const existing = previous.find(other => other.id === card.id);
+      return [...previous.filter(other => other.id !== card.id), {
+        ...card,
+        label: existing ? existing.label : card.label,
+      }];
+    });
+    setReachable(previous => new Set(previous).add(card.id));
+  }
+
+  async function run(label, work) {
+    if (request.current || unavailable) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setPending(label);
+    setMessage('');
+    setFailure('');
+    try {
+      await work(controller.signal);
+    } catch {
+      if (!controller.signal.aborted) setFailure('The card check could not finish. Try again.');
+    } finally {
+      if (request.current === controller) request.current = null;
+      if (!controller.signal.aborted) setPending('');
+    }
+  }
+
+  function search(event, entered = null) {
+    event.preventDefault();
+    if (busy) return;
+    const host = normalizePickerAddress(entered);
+    if (entered !== null && !host) {
+      setFailure('Enter a private IP address or a .local hostname on the gallery Wi-Fi.');
+      return;
+    }
+
+    return run(host ? 'address' : 'search', async signal => {
+      setVerified('');
+      if (!host) setReachable(new Set());
+      const result = await searchPickerCards({
+        hosts: host ? [host] : [],
+        sweep: !host,
+        signal,
+        onCard: card => {
+          if (!signal.aborted) noteCard(card);
+        },
+      });
+      if (signal.aborted) return;
+      if (!host) setSearched(true);
+      const count = result.cards.length;
+      if (host) {
+        setMessage(count
+          ? 'Card found at this address.'
+          : 'No card replied at this address. Check local network access and the address.');
+      } else {
+        setMessage(count
+          ? `${count} ${count === 1 ? 'card' : 'cards'} found.`
+          : 'No cards replied. Check local network access or enter a card address.');
+      }
+    });
+  }
+
+  function choose(card) {
+    return run(card.id, async signal => {
+      setVerified('');
+      const result = await selectPickerCard(card, { connect: card.exactWrites, signal });
+      if (signal.aborted) return;
+      if (result.card) noteCard(result.card);
+      if (result.connected) {
+        onConnected?.(result.authority);
+        setMessage(`Connected to ${cardName(card)}.`);
+      } else if (result.ok) {
+        setVerified(card.id);
+        const activeCard = currentCards.find(row => row.id === activeCardId);
+        if (activeCard) setMessage(`Controls remain connected to ${cardName(activeCard)}.`);
+      } else {
+        setReachable(previous => {
+          const next = new Set(previous);
+          next.delete(card.id);
+          return next;
+        });
+        const messages = {
+          'wrong-card': 'A different card answered at this address. Find cards again.',
+          'card-busy': 'Finish the active card operation or setup before switching cards.',
+          'exact-writes-unavailable': 'This card needs firmware with verified write support before switching.',
+          'storage-unavailable': 'This browser could not save the selected card.',
+          'connection-superseded': 'The card connection changed during verification. Try again.',
+        };
+        setFailure(messages[result.reason] || 'Could not verify this card. Find cards again or check its current address.');
+      }
+    });
+  }
+
+  function finishEdit() {
+    setEdit(null);
+    requestAnimationFrame(() => renameTrigger.current?.focus());
+  }
+
+  function saveName(event, card) {
+    event.preventDefault();
+    const label = edit.label.trim();
+    if (!renamePickerCard(card.id, label)) {
+      setFailure('This browser could not save the card name.');
+      return;
+    }
+    setCards(previous => [...previous.filter(other => other.id !== card.id), { ...card, label }]);
+    setFailure('');
+    finishEdit();
+  }
+
+  return (
+    <section className="card-connection-details card-picker" aria-label="Lightweaver cards">
+      <div className="card-picker__toolbar">
+        <button type="button" className="btn" aria-disabled={busy || undefined} onClick={search}>
+          {pending === 'search' ? 'Finding cards…' : 'Find cards'}
+        </button>
+        <form onSubmit={event => search(event, address.trim())}>
+          <label className="sr-only" htmlFor="card-picker-address">Card address</label>
+          <div>
+            <input
+              id="card-picker-address"
+              placeholder="IP or .local"
+              value={address}
+              onChange={event => setAddress(event.target.value)}
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              required
+            />
+            <button type="submit" className="btn" aria-disabled={busy || undefined}>
+              {pending === 'address' ? 'Checking…' : 'Check address'}
+            </button>
+          </div>
+        </form>
+      </div>
+
+      {message && <p className="card-picker__message" role="status">{message}</p>}
+      {failure && <p className="card-picker__message card-connection-failure" role="alert">{failure}</p>}
+
+      {ordered.length > 0 && (
+        <ul className="card-picker__list" aria-label="Found and remembered cards">
+          {ordered.map(card => {
+            const name = cardName(card);
+            const suffix = shortId(card, ordered);
+            const connected = card.id === activeCardId;
+            const live = connected || reachable.has(card.id);
+            const lastSeenProject = card.lastSeenAt && (!live || (connected && !activeProject && !reachable.has(card.id)));
+            const actionLabel = card.exactWrites ? 'Connect' : 'Verify';
+            const status = connected
+              ? 'Connected'
+              : verified === card.id
+                ? 'Verified · controls unavailable'
+                : card.incompatible
+                  ? 'Firmware update needed'
+                  : live ? 'Reachable' : searched ? 'Not reachable' : 'Remembered';
+
+            return (
+              <li key={card.id} data-card-id={card.id}>
+                <div className="card-picker__row">
+                  <div className="card-picker__facts">
+                    <strong title={name}>{name}</strong>
+                    <span title={projectName(card)}>{lastSeenProject ? 'Last seen: ' : ''}{projectName(card)}</span>
+                    <span><span className="mono" title={card.id}>{suffix}</span> · {status}</span>
+                  </div>
+                  <div className="card-picker__actions">
+                    {!connected && !card.incompatible && (
+                      <button
+                        type="button"
+                        className="btn"
+                        aria-label={`${actionLabel} ${name} (${suffix})`}
+                        aria-disabled={busy || undefined}
+                        onClick={() => choose(card)}
+                      >
+                        {pending === card.id ? (card.exactWrites ? 'Connecting…' : 'Verifying…') : actionLabel}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="btn"
+                      aria-label={`Rename ${name} (${suffix})`}
+                      onClick={event => {
+                        renameTrigger.current = event.currentTarget;
+                        setEdit({ id: card.id, label: card.label || '' });
+                      }}
+                    >Rename</button>
+                  </div>
+                </div>
+                {edit?.id === card.id && (
+                  <form
+                    onSubmit={event => saveName(event, card)}
+                    onKeyDown={event => {
+                      if (event.key !== 'Escape') return;
+                      event.stopPropagation();
+                      finishEdit();
+                    }}
+                  >
+                    <label htmlFor="card-picker-name">Card name <span className="card-picker__local-name">(this browser)</span></label>
+                    <div>
+                      <input
+                        id="card-picker-name"
+                        autoFocus
+                        value={edit.label}
+                        maxLength={80}
+                        placeholder={card.name || 'Lightweaver'}
+                        onChange={event => setEdit({ id: card.id, label: event.target.value })}
+                      />
+                      <button type="submit" className="btn">Save name</button>
+                      <button type="button" className="btn" onClick={finishEdit}>Cancel</button>
+                    </div>
+                  </form>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}

@@ -8,8 +8,9 @@ import {
   sweepKnownSubnetsForCard,
   DEFAULT_CARD_HOST,
 } from './cardConnection.js';
-import { cardIdentityForgotAfter, normalizeCardIdentity, readPersistedCardIdentity } from './cardIdentity.js';
+import { cardIdentityForgotAfter, cardRequiresExactWrites, normalizeCardIdentity, readPersistedCardIdentity } from './cardIdentity.js';
 import { getCardBridgeState, sendCardBridgeRequest, startCardBridgeSearch } from './cardBridge.js';
+import { supportsExactCardWrites } from './cardExactWrites.js';
 import { classifyCardReadiness } from './cardReadiness.js';
 import { getCardLinkState, getSharedCardLink, isCardLinkConnected, reportCardStatusEnvelope, reportDirectCardStatus, resumeCardLink } from './cardLink.js';
 import { activateCardTransport, probeCardTransport } from './cardTransport.js';
@@ -103,6 +104,7 @@ export async function findAndConnectCard({
   const persistedCard = readPersistedCardIdentity();
   const expectedCard = persistedCard || link.expectedCard || link.card || null;
   const expectedCardId = expectedCard?.id || '';
+  const exactWritesRequired = Boolean(expectedCardId && cardRequiresExactWrites(expectedCardId));
   const host = preferredHost ? normalizeCardHost(preferredHost) : bestKnownHost(link);
   if (!isLocalCardHost(host)) return { ok: false, reason: 'invalid-host', message: 'Enter a valid local Lightweaver hostname.' };
   const live = resumeCardLink();
@@ -117,12 +119,16 @@ export async function findAndConnectCard({
   signal?.addEventListener('abort', abort, { once: true });
   const stopped = search.signal;
   const start = Date.now();
-  const selectionStillCurrent = () => !getActiveUsbInspection()
-    && getCardLinkState().disconnectGeneration === live.disconnectGeneration
-    && !cardIdentityForgotAfter(start)
-    && (readPersistedCardIdentity()?.id || '') === (persistedCard?.id || '')
-    && (!expectedCardId || !getCardLinkState().expectedCard?.id
-      || expectedCardId === getCardLinkState().expectedCard.id);
+  const selectionStillCurrent = () => {
+    const paired = readPersistedCardIdentity();
+    return !getActiveUsbInspection()
+      && getCardLinkState().disconnectGeneration === live.disconnectGeneration
+      && !cardIdentityForgotAfter(start)
+      && (paired?.id || '') === (persistedCard?.id || '')
+      && paired?.pickerSelectionId === persistedCard?.pickerSelectionId
+      && (!expectedCardId || !getCardLinkState().expectedCard?.id
+        || expectedCardId === getCardLinkState().expectedCard.id);
+  };
   const current = () => !stopped.aborted && selectionStillCurrent();
   const win = typeof window === 'undefined' ? null : window;
   let timer;
@@ -192,7 +198,16 @@ export async function findAndConnectCard({
       reportDirectCardStatus({ connected: true, host: probe.host, status: probe.readiness, card: probe.card });
       return finish(freshCardFound(probe.card, probe.host, 'direct', probe.readiness));
     }
-    const authority = activateCardTransport(probe, { expectedCardId, expectedPersistedCardId: persistedCard?.id || '', signal: stopped });
+    if (exactWritesRequired && !supportsExactCardWrites(probe.readiness)) {
+      saveFailure({ reason: 'firmware-incompatible', host: probe.host, observedCard: probe.card });
+      return;
+    }
+    const authority = activateCardTransport(probe, {
+      expectedCardId,
+      expectedPersistedCardId: persistedCard?.id || '',
+      expectedPickerSelectionId: persistedCard?.pickerSelectionId || '',
+      signal: stopped,
+    });
     if (!authority.connected) return;
     const verified = getCardLinkState();
     if (verified.state !== 'connected-direct' || verified.card?.id !== expectedCardId
@@ -268,7 +283,9 @@ export async function findAndConnectCard({
   allowLanProbes();
   onProgress('Looking for your card. Allow local network access if asked.');
   const directWork = direct();
-  if (!link.handoffCorrelation && !getCardBridgeState().handoffCorrelation) bridgeSearch = startCardBridgeSearch();
+  if (!exactWritesRequired && !link.handoffCorrelation && !getCardBridgeState().handoffCorrelation) {
+    bridgeSearch = startCardBridgeSearch();
+  }
   const bridgeWork = runBridge();
   const sweepWork = (canPushDirectlyToCard() && persistedCard?.id && !exactHost
     ? (async () => {

@@ -11,6 +11,7 @@ import {
   classifyPairedCardReadiness,
   compareCardIdentity,
   normalizeCardIdentity,
+  activeCardRequiresExactWrites,
   readPersistedCardIdentity,
   requireExpectedCardIdentity,
 } from './cardIdentity.js';
@@ -423,6 +424,11 @@ function clearBridgeTarget({
   bridgeLifecycle += 1;
   clearBlankDiscoveryAuthority();
   dispatchBridgeChange();
+}
+
+export function detachCardBridgeForPicker() {
+  rejectPendingBridgeRequests('bridge-lost', 'The selected Lightweaver changed.');
+  clearBridgeTarget();
 }
 
 function rejectPendingBridgeRequests(reason, message) {
@@ -2557,12 +2563,26 @@ function markBridgeTimeout(startedAt) {
   }
 }
 
+const EXACT_SELECTION_BRIDGE_READS = new Set(['status', 'firmware-info', 'patterns', 'zones', 'wiring-status', 'beacon-ports']);
+
+function blockedByExactSelection(type) {
+  return !EXACT_SELECTION_BRIDGE_READS.has(type) && activeCardRequiresExactWrites();
+}
+
+function exactSelectionBridgeError() {
+  return bridgeError(
+    'This card requires a direct connection that can verify every write. Reconnect it from Connect Lightweaver.',
+    'exact-writes-required',
+  );
+}
+
 function bridgeRequestAttempt(type, payload, {
   resolvedHost,
   targetOrigin,
   timeoutMs,
   reboot,
 }) {
+  if (blockedByExactSelection(type)) return Promise.reject(exactSelectionBridgeError());
   const id = `lw-bridge-${Date.now()}-${++bridgeSeq}`;
   const startedAt = Date.now();
   const message = {
@@ -2606,6 +2626,7 @@ export function sendCardBridgeRequest(type, payload = {}, {
   retryOnTimeout = undefined,
   commissioningFlowId: rawCommissioningFlowId = '',
 } = {}) {
+  if (blockedByExactSelection(type)) return Promise.reject(exactSelectionBridgeError());
   attachCardBridgeListener();
   if (type !== 'release-bridge') bootstrapCardBridgeFromOpener();
   const resolvedHost = normalizeCardHost(host || bridgeHost || readStoredCardHost());

@@ -6,6 +6,11 @@ import os
 
 EXPECTED_PARSING_SHA256 = "122de5397729899ac8600d545f7ed4b8a02298351a4f1b0fa5c7fa73f87a14d0"
 WEBSERVER_PARSING_SUFFIX = os.path.join("libraries", "WebServer", "src", "Parsing.cpp")
+HANDLER_SELECTION_ANCHOR = """  //attach handler"""
+HANDLER_SELECTED_ANCHOR = """  _currentHandler = handler;"""
+NON_BODY_ARGUMENT_ANCHOR = """    _parseArguments(searchStr);
+  }
+  client.flush();"""
 BODY_BRANCH_ANCHOR = """    if (!isForm && _currentHandler && _currentHandler->canRaw(_currentUri)){"""
 BODY_STATE_ANCHOR = """    bool isEncoded = false;"""
 CONTENT_TYPE_ANCHOR = """      if (headerName.equalsIgnoreCase(FPSTR(Content_Type))){
@@ -21,6 +26,35 @@ BOUNDED_RAW_READ = """        // Arduino Stream::readBytes waits for the request
           ? lwRawRemaining
           : static_cast<size_t>(HTTP_RAW_BUFLEN);
         _currentRaw->currentSize = client.readBytes(_currentRaw->buf, lwRawReadLength);"""
+EXACT_ROUTE_GUARD = r"""
+  // A versioned path is absent on older cards. Once mapped locally, reuse
+  // the actual handler and its existing limits, privileges, and raw parser.
+  const String lwExactPrefix = "/api/exact/v1/";
+  const bool lwExactRequest = _currentUri.startsWith(lwExactPrefix);
+  if (lwExactRequest) _currentUri = "/api/" + _currentUri.substring(lwExactPrefix.length());
+  extern bool admitLightweaverExactHttpRequest(WebServer& web, bool routeRegistered);
+"""
+EXACT_PREFLIGHT_ROUTE = r"""
+  bool lwExactRouteRegistered = _currentHandler != nullptr;
+  // Some exact GETs (for example the Wi-Fi scan) have no legacy OPTIONS
+  // handler, so recognize their registered GET or POST for preflight.
+  if (lwExactRequest && method == HTTP_OPTIONS && !lwExactRouteRegistered) {
+    for (handler = _firstHandler; handler; handler = handler->next()) {
+      if (handler->canHandle(HTTP_GET, _currentUri) || handler->canHandle(HTTP_POST, _currentUri)) {
+        lwExactRouteRegistered = true;
+        break;
+      }
+    }
+  }
+"""
+EXACT_HEADERS_GUARD = r"""
+    // Check after collecting headers but before any body handling or final
+    // handler dispatch. This matters for raw handlers with effects in START.
+    if (lwExactRequest && !admitLightweaverExactHttpRequest(*this, lwExactRouteRegistered)) {
+      client.stop();
+      return false;
+    }
+"""
 EARLY_CONTROL_GUARD = r"""
 #if defined(LW_WEB_CONTROL_MAX_BODY_BYTES)
     // Lightweaver's control endpoint must reject from parsed headers, before
@@ -125,7 +159,10 @@ def guard_control_body_before_framework_buffer(build_env, node):
         build_env.Exit(1)
 
     source_text = source_bytes.decode("utf-8")
-    if (source_text.count(BODY_BRANCH_ANCHOR) != 1 or
+    if (source_text.count(HANDLER_SELECTION_ANCHOR) != 1 or
+            source_text.count(HANDLER_SELECTED_ANCHOR) != 1 or
+            source_text.count(NON_BODY_ARGUMENT_ANCHOR) != 1 or
+            source_text.count(BODY_BRANCH_ANCHOR) != 1 or
             source_text.count(BODY_STATE_ANCHOR) != 1 or
             source_text.count(CONTENT_TYPE_ANCHOR) != 1 or
             source_text.count(RAW_READ_ANCHOR) != 1):
@@ -147,9 +184,24 @@ def guard_control_body_before_framework_buffer(build_env, node):
         isJson = lwMediaType.equalsIgnoreCase("application/json");""",
         1,
     )
+    source_text = source_text.replace(
+        HANDLER_SELECTION_ANCHOR,
+        EXACT_ROUTE_GUARD + HANDLER_SELECTION_ANCHOR,
+        1,
+    )
+    source_text = source_text.replace(
+        HANDLER_SELECTED_ANCHOR,
+        HANDLER_SELECTED_ANCHOR + EXACT_PREFLIGHT_ROUTE,
+        1,
+    )
+    source_text = source_text.replace(
+        NON_BODY_ARGUMENT_ANCHOR,
+        EXACT_HEADERS_GUARD + NON_BODY_ARGUMENT_ANCHOR,
+        1,
+    )
     patched_text = source_text.replace(
         BODY_BRANCH_ANCHOR,
-        EARLY_CONTROL_GUARD + BODY_BRANCH_ANCHOR,
+        EXACT_HEADERS_GUARD + EARLY_CONTROL_GUARD + BODY_BRANCH_ANCHOR,
         1,
     )
     patched_text = patched_text.replace(

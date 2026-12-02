@@ -961,9 +961,10 @@ globalThis.window = {
   opener: null,
   parent: parentBridge,
   localStorage: {
-    getItem: key => key === 'lw_card_identity_v1'
-      ? JSON.stringify({ version: 1, id: 'lw-frame-test' })
-      : '192.168.18.70',
+    getItem: key => ({
+      lw_card_identity_v1: JSON.stringify({ version: 1, id: 'lw-frame-test' }),
+      lw_chip_card_host: '192.168.18.70',
+    })[key] ?? null,
     setItem: () => {},
   },
   addEventListener(type, listener) { listeners.set(type, listener); },
