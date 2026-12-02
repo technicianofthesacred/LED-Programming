@@ -1,28 +1,245 @@
-// Footer: the name of the project the connected card plays, with a quiet
-// "differs" mark when it is not the project open in Studio. Opens Card Home.
+// Footer: the chip that names the connected card's project, and the "this is
+// your card" summary it opens. The summary answers, in order: which card, which
+// firmware, which project. It floats over the page, so it takes no layout, and
+// it opens by itself only on the Card screens (once per card per boot per
+// browser session); elsewhere the chip carries a quiet dot instead, because a
+// floating box there covered panel buttons before.
+//
+// Project wording and actions come from useCardProjectLink; firmware state from
+// the shell's footer firmware status; the one-click update is the existing
+// flow (the shell's onStartUpdate). Nothing here re-derives any of them.
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { cardLinkReasonText, getCardLinkState, isCardLinkConnected, subscribeCardLink } from '../lib/cardLink.js';
+import { cardSummaryAutoOpened, deriveCardSummary, markCardSummaryAutoOpened } from '../lib/cardSummary.js';
 import { useCardProjectLink } from './useCardProjectLink.js';
 
 const DIFFERS = new Set(['different-in-library', 'different-not-in-library', 'revision-differs', 'another-account', 'bench-with-project']);
 
-export function CardProjectChip() {
-  const { link } = useCardProjectLink();
-  if (!link) return null;
-  const differs = DIFFERS.has(link.state);
-  const name = link.state === 'matches' ? link.line.replace(/ is on this card$/, '')
+function chipName(link) {
+  if (!link) return '';
+  return link.state === 'matches' ? link.line.replace(/ is on this card$/, '')
     : (link.state === 'different-in-library' || link.state === 'revision-differs') ? link.title
       : (link.state === 'different-not-in-library' || link.state === 'another-account') ? link.cardName
         : (link.state === 'bench-with-project' || link.state === 'bench-starter') ? 'Strip-finding setup' : '';
-  if (!name) return null;
+}
+
+export function CardProjectChip({
+  firmwareStatus = null,
+  tooOld = false,
+  onCardScreen = false,
+  suppressAutoOpen = false,
+  updateDismissed = false,
+  onStartUpdate,
+  onLater,
+  onManageCards,
+}) {
+  const cardLink = useSyncExternalStore(subscribeCardLink, getCardLinkState, getCardLinkState);
+  const { link, run, cardId: linkCardId } = useCardProjectLink();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const triggerRef = useRef(null);
+  const popRef = useRef(null);
+  const [place, setPlace] = useState({ bottom: 40, top: null, left: 8 });
+  const popId = useId();
+
+  const cardId = linkCardId || (tooOld ? String(cardLink?.expectedCard?.id || '') : '');
+  const connected = isCardLinkConnected(cardLink);
+  const bootId = cardLink?.readiness?.bootId || cardLink?.validatedBootId || '';
+  const summary = deriveCardSummary({
+    cardId,
+    firmwareVersion: cardLink?.card?.firmwareVersion || cardLink?.readiness?.firmwareVersion || '',
+    buildId: cardLink?.card?.buildId || '',
+    firmwareStatus,
+    tooOld,
+    tooOldText: tooOld ? cardLinkReasonText(cardLink?.reason === 'firmware-too-old' ? 'firmware-too-old' : 'identity-missing') : '',
+    link,
+    updateDismissed,
+    onCardScreen,
+    alreadyAutoOpened: cardSummaryAutoOpened(cardId, bootId),
+  });
+  const visible = Boolean(cardId) && (connected || tooOld);
+
+  const shouldAutoOpen = visible && summary.autoOpen && !suppressAutoOpen && !open;
+  useEffect(() => {
+    if (!shouldAutoOpen) return;
+    // It appears on its own: focus stays where the owner was.
+    markCardSummaryAutoOpened(cardId, bootId);
+    setOpen(true);
+  }, [shouldAutoOpen, cardId, bootId]);
+
+  const close = useCallback((returnFocus = false) => {
+    setOpen(false);
+    setMessage('');
+    if (returnFocus) triggerRef.current?.focus();
+  }, []);
+
+  // Sit just above the footer so the chip itself is never covered, whatever
+  // height the footer wraps to on a phone.
+  useLayoutEffect(() => {
+    if (!open) return undefined;
+    const measure = () => {
+      const trigger = triggerRef.current;
+      const footer = trigger?.closest('footer');
+      if (!trigger || !footer) return;
+      const footerBox = footer.getBoundingClientRect();
+      const triggerBox = trigger.getBoundingClientRect();
+      const width = Math.min(380, window.innerWidth - 16);
+      // On a phone the footer sits at the top of the screen: open below it.
+      const below = footerBox.top < window.innerHeight / 2;
+      setPlace({
+        bottom: below ? null : Math.max(8, window.innerHeight - footerBox.top + 6),
+        top: below ? footerBox.bottom + 6 : null,
+        left: Math.max(8, Math.min(triggerBox.left, window.innerWidth - width - 8)),
+      });
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = event => {
+      if (event.key !== 'Escape') return;
+      const inside = popRef.current?.contains(document.activeElement) || triggerRef.current === document.activeElement;
+      event.preventDefault();
+      close(inside);
+    };
+    const onPointer = event => {
+      const target = event.target;
+      if (popRef.current?.contains(target) || triggerRef.current?.contains(target)) return;
+      close(false);
+    };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('pointerdown', onPointer, true);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('pointerdown', onPointer, true);
+    };
+  }, [open, close]);
+
+  if (!visible) return null;
+
+  const differs = link && DIFFERS.has(link.state);
+  const projectName = chipName(link);
+  const label = projectName || summary.name;
+  const toggle = () => {
+    if (open) { close(false); return; }
+    setOpen(true);
+    // Opened by the owner: move into the box so the keyboard follows.
+    window.setTimeout(() => popRef.current?.focus(), 0);
+  };
+
+  const act = async action => {
+    if (!action || busy) return;
+    setBusy(true);
+    setMessage('');
+    try {
+      let reported = false;
+      const result = await run(action.id, { report: report => { if (report?.message) { reported = true; setMessage(report.message); } } });
+      if (result && result.ok === false && result.reason && !reported) {
+        setMessage('That did not finish. Nothing was replaced.');
+      } else if (result?.ok !== false && !reported) {
+        close(false);
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const startUpdate = () => { close(false); onStartUpdate?.(); };
+  const projectIsPrimary = summary.primary === 'project';
+  const firmware = summary.firmware;
+
   return (
-    <button
-      type="button"
-      className={`sb-card-project${differs ? ' is-different' : ''}`}
-      data-testid="card-project-chip"
-      title={differs ? `The card plays ${name}, which is not the open project.` : `The card plays ${name}.`}
-      onClick={() => { window.location.hash = '#screen=card&section=setup'; }}
-    >
-      <span>{name}</span>
-      {differs && <em>differs</em>}
-    </button>
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        className={`sb-card-project${differs ? ' is-different' : ''}${summary.dot ? ' has-dot' : ''}${open ? ' is-open' : ''}`}
+        data-testid="card-project-chip"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-controls={open ? popId : undefined}
+        aria-label={`${label}${differs ? ', differs from the open project' : ''}${summary.dot ? '. Something needs you' : ''}. Card summary`}
+        title={differs ? `The card plays ${label}, which is not the open project.` : `This is ${summary.name}. Open its summary.`}
+        onClick={toggle}
+      >
+        <span>{label}</span>
+        {differs && <em>differs</em>}
+        {summary.dot && <i className="sb-card-dot" data-testid="card-summary-dot" aria-hidden="true" />}
+      </button>
+      {open && (
+        <div
+          ref={popRef}
+          id={popId}
+          className="card-summary"
+          role="dialog"
+          aria-modal="false"
+          aria-label={`${summary.name} summary`}
+          tabIndex={-1}
+          data-testid="card-summary"
+          style={place.top !== null
+            ? { '--cs-top': `${place.top}px`, '--cs-left': `${place.left}px`, '--cs-max': `${window.innerHeight - place.top - 16}px` }
+            : { '--cs-bottom': `${place.bottom}px`, '--cs-left': `${place.left}px`, '--cs-max': `${window.innerHeight - place.bottom - 16}px` }}
+        >
+          <div className="cs-card">
+            <strong data-testid="card-summary-name">{summary.name}</strong>
+            <span className="cs-id" data-testid="card-summary-id">{summary.cardId}</span>
+          </div>
+
+          <div className="cs-row" data-testid="card-summary-firmware" data-kind={firmware.kind}>
+            <span className="cs-fw">{firmware.text}</span>
+            {firmware.verdict && <span className={`cs-verdict is-${firmware.kind}`} data-testid="card-summary-firmware-verdict">{firmware.verdict}</span>}
+          </div>
+
+          {summary.project && (
+            <div className="cs-row cs-project" data-testid="card-summary-project" data-state={summary.project.state}>
+              <p>{summary.project.line}</p>
+            </div>
+          )}
+
+          {(summary.project?.primary || summary.project?.secondary || summary.showUpdate) && (
+            <div className="cs-actions">
+              {summary.project?.primary && (
+                <button type="button" className="btn primary" data-testid="card-summary-project-primary" disabled={busy} onClick={() => act(summary.project.primary)}>
+                  {summary.project.primary.label}
+                </button>
+              )}
+              {summary.showUpdate && (
+                <button
+                  type="button"
+                  className={`btn${projectIsPrimary ? '' : ' primary'}`}
+                  data-testid="card-summary-update"
+                  onClick={startUpdate}
+                >
+                  Update card
+                </button>
+              )}
+              {summary.project?.secondary && (
+                <button type="button" className="cs-link" data-testid="card-summary-project-secondary" disabled={busy} onClick={() => act(summary.project.secondary)}>
+                  {summary.project.secondary.label}
+                </button>
+              )}
+              {summary.showLater && (
+                <button type="button" className="cs-link" data-testid="card-summary-later" onClick={() => { close(false); onLater?.(); }}>
+                  Later
+                </button>
+              )}
+            </div>
+          )}
+          {message && <p className="cs-message" role="status">{message}</p>}
+
+          {onManageCards && (
+            <div className="cs-foot">
+              <button type="button" className="cs-link" data-testid="card-summary-manage" onClick={() => { close(false); onManageCards(); }}>
+                Manage cards
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </>
   );
 }
