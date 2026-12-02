@@ -11,7 +11,16 @@ export function CardProjectLinkRow() {
   const { link, run } = useCardProjectLink();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  if (!link || QUIET_STATES.has(link.state)) return null;
+  // A matching card stays quiet, except to offer the online save and to say it worked.
+  const quiet = !link || (QUIET_STATES.has(link.state) && !link.notInLibrary);
+  if (quiet && !message) return null;
+  if (quiet) {
+    return (
+      <div className="lw-card-link" data-testid="card-project-link" data-state={link?.state || 'matches'}>
+        <p role="status" data-testid="card-project-link-saved">{message}</p>
+      </div>
+    );
+  }
 
   const act = async action => {
     if (!action || busy) return;
@@ -31,6 +40,7 @@ export function CardProjectLinkRow() {
   return (
     <div className="lw-card-link" data-testid="card-project-link" data-state={link.state}>
       <p data-testid="card-project-link-line">{link.line}</p>
+      {link.hint && <p data-testid="card-project-link-hint">{link.hint}</p>}
       {link.primary && (
         <button type="button" className="btn" data-testid="card-project-link-primary" disabled={busy} onClick={() => act(link.primary)}>
           {link.primary.label}

@@ -10,7 +10,9 @@
     "firmware:waiting": "node scripts/firmware-queue.mjs",
     "firmware:park": "node scripts/firmware-queue.mjs add",
     "firmware:release": "node scripts/firmware-queue.mjs release",
-    "bench": "node scripts/bench-check.mjs"
+    "bench": "node scripts/bench-check.mjs",
+    "bench:rig": "node scripts/bench-rig.mjs",
+    "firmware:check": "node scripts/firmware-queue.mjs check"
   },
   "devDependencies": {
     "@playwright/test": "^1.52.0"
