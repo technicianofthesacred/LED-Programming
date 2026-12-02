@@ -1,6 +1,11 @@
 import { projectSummary, readProjectSummary } from '../../../../src/lib/projectSummary.js';
 import { createLibraryBackup } from './backup.js';
 import {
+  ACCOUNT_CARD_LIMIT,
+  accountKeyOf,
+  validateAccountCardId,
+} from './accountCards.js';
+import {
   DEFAULT_MAX_BACKUP_BYTES,
   boundCardIdOf,
   boundCardRevisionOf,
@@ -91,6 +96,7 @@ export function createMemoryLibraryStore(seed = {}) {
   const projects = new Map();
   const assets = new Map();
   const assignments = new Map();
+  const accountCards = new Map();
   const usedIdempotencyKeys = new Set(seed.idempotencyKeys || []);
   let mutationTail = Promise.resolve();
   const maxBytes = seed.maxBytes || DEFAULT_MAX_BYTES;
@@ -683,6 +689,39 @@ export function createMemoryLibraryStore(seed = {}) {
     });
   }
 
+  function requireAccountKey(identity) {
+    const key = accountKeyOf(identity);
+    if (!key) throw new LibraryStoreError('forbidden', 'This library operation is not allowed.', 403);
+    return key;
+  }
+
+  function accountCardRows(accountKey) {
+    return [...(accountCards.get(accountKey)?.values() || [])]
+      .sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt) || a.cardId.localeCompare(b.cardId));
+  }
+
+  async function listAccountCards({ identity }) {
+    return clone(accountCardRows(requireAccountKey(identity)).slice(0, ACCOUNT_CARD_LIMIT));
+  }
+
+  async function saveAccountCard({ identity, cardId, card }) {
+    const accountKey = requireAccountKey(identity);
+    validateAccountCardId(cardId);
+    const seenAt = timestamp();
+    if (!accountCards.has(accountKey)) accountCards.set(accountKey, new Map());
+    const own = accountCards.get(accountKey);
+    own.set(cardId, { cardId, ...card, lastSeenAt: seenAt, createdAt: own.get(cardId)?.createdAt || seenAt });
+    for (const stale of accountCardRows(accountKey).slice(ACCOUNT_CARD_LIMIT)) own.delete(stale.cardId);
+    return own.has(cardId) ? clone(own.get(cardId)) : null;
+  }
+
+  async function forgetAccountCard({ identity, cardId }) {
+    const accountKey = requireAccountKey(identity);
+    validateAccountCardId(cardId);
+    accountCards.get(accountKey)?.delete(cardId);
+    return { forgotten: true };
+  }
+
   return {
     listProjects,
     createProject: args => serializeMutation(() => createProject(args)),
@@ -702,5 +741,8 @@ export function createMemoryLibraryStore(seed = {}) {
     listCustomerAssignments,
     listProjectDrafts,
     promoteDraft: args => serializeMutation(() => promoteDraft(args)),
+    listAccountCards,
+    saveAccountCard: args => serializeMutation(() => saveAccountCard(args)),
+    forgetAccountCard: args => serializeMutation(() => forgetAccountCard(args)),
   };
 }

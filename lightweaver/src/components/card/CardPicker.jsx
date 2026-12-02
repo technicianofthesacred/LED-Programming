@@ -1,12 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  forgetPickerCard,
+  mergeAccountCards,
   normalizePickerAddress,
   readCardPickerRecords,
   rememberPickerCard,
   renamePickerCard,
   searchPickerCards,
   selectPickerCard,
+  syncAccountLabels,
 } from '../../lib/cardPicker.js';
+import { useOptionalCloudLibrary } from '../../state/CloudLibraryContext.jsx';
 import './card-picker.css';
 
 function cardName(card) {
@@ -27,6 +31,15 @@ function projectName(card) {
   return card.projectTitle || card.projectId || 'Project name unavailable';
 }
 
+function lastSeenDate(value) {
+  const time = Date.parse(value || '');
+  if (!Number.isFinite(time)) return '';
+  try { return new Date(time).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); }
+  catch { return ''; }
+}
+
+const NO_ACCOUNT_CARDS = [];
+
 function sortCards(cards, activeCardId) {
   return [...cards].sort((a, b) => Number(b.id === activeCardId) - Number(a.id === activeCardId)
     || cardName(a).localeCompare(cardName(b)) || a.id.localeCompare(b.id));
@@ -44,6 +57,10 @@ export function CardPicker({ activeCardId = '', defaultCard = null, activeProjec
   const [edit, setEdit] = useState(null);
   const request = useRef(null);
   const renameTrigger = useRef(null);
+  const cloud = useOptionalCloudLibrary();
+  const accountCards = cloud?.cards || NO_ACCOUNT_CARDS;
+
+  useEffect(() => { syncAccountLabels(accountCards); }, [accountCards]);
 
   useEffect(() => () => request.current?.abort(), []);
 
@@ -56,9 +73,9 @@ export function CardPicker({ activeCardId = '', defaultCard = null, activeProjec
       && activeProject.projectRevision === defaultRecord.projectRevision;
     Object.assign(defaultWithProject, activeProject, { projectTitle: titleMatches ? defaultRecord.projectTitle : '' });
   }
-  const currentCards = defaultCard?.id
+  const currentCards = mergeAccountCards(defaultCard?.id
     ? [...cards.filter(card => card.id !== defaultCard.id), defaultWithProject]
-    : cards;
+    : cards, accountCards);
   const ordered = sortCards(currentCards, activeCardId);
 
   function noteCard(card) {
@@ -105,6 +122,7 @@ export function CardPicker({ activeCardId = '', defaultCard = null, activeProjec
       const result = await searchPickerCards({
         hosts: host ? [host] : [],
         sweep: !host,
+        accountCards,
         signal,
         onCard: card => {
           if (!signal.aborted) noteCard(card);
@@ -128,7 +146,7 @@ export function CardPicker({ activeCardId = '', defaultCard = null, activeProjec
   function choose(card) {
     return run(card.id, async signal => {
       setVerified('');
-      const result = await selectPickerCard(card, { connect: card.exactWrites, signal });
+      const result = await selectPickerCard(card, { connect: card.exactWrites || card.fromAccount === true, signal });
       if (signal.aborted) return;
       if (result.card) noteCard(result.card);
       if (result.connected) {
@@ -164,13 +182,22 @@ export function CardPicker({ activeCardId = '', defaultCard = null, activeProjec
   function saveName(event, card) {
     event.preventDefault();
     const label = edit.label.trim();
-    if (!renamePickerCard(card.id, label)) {
+    if (!renamePickerCard(card.id, label, { allowUnrecorded: card.fromAccount === true })) {
       setFailure('This browser could not save the card name.');
       return;
     }
-    setCards(previous => [...previous.filter(other => other.id !== card.id), { ...card, label }]);
+    cloud?.renameCard?.(card, label);
+    if (!card.fromAccount) setCards(previous => [...previous.filter(other => other.id !== card.id), { ...card, label }]);
     setFailure('');
     finishEdit();
+  }
+
+  function forget(card) {
+    forgetPickerCard(card.id);
+    cloud?.forgetCard?.(card.id);
+    setCards(previous => previous.filter(other => other.id !== card.id));
+    setEdit(null);
+    setFailure('');
   }
 
   return (
@@ -210,14 +237,18 @@ export function CardPicker({ activeCardId = '', defaultCard = null, activeProjec
             const connected = card.id === activeCardId;
             const live = connected || reachable.has(card.id);
             const lastSeenProject = card.lastSeenAt && (!live || (connected && !activeProject && !reachable.has(card.id)));
-            const actionLabel = card.exactWrites ? 'Connect' : 'Verify';
+            const actionLabel = card.exactWrites || card.fromAccount ? 'Connect' : 'Verify';
+            const seenOn = lastSeenDate(card.lastSeenAt);
             const status = connected
               ? 'Connected'
               : verified === card.id
                 ? 'Verified · controls unavailable'
                 : card.incompatible
                   ? 'Firmware update needed'
-                  : live ? 'Reachable' : searched ? 'Not reachable' : 'Remembered';
+                  : live ? 'Reachable'
+                    : searched ? 'Not reachable'
+                      : card.fromAccount ? `On your account${seenOn ? ` · last seen ${seenOn}` : ''}`
+                        : 'Remembered';
 
             return (
               <li key={card.id} data-card-id={card.id}>
@@ -236,7 +267,7 @@ export function CardPicker({ activeCardId = '', defaultCard = null, activeProjec
                         aria-disabled={busy || undefined}
                         onClick={() => choose(card)}
                       >
-                        {pending === card.id ? (card.exactWrites ? 'Connecting…' : 'Verifying…') : actionLabel}
+                        {pending === card.id ? (card.exactWrites || card.fromAccount ? 'Connecting…' : 'Verifying…') : actionLabel}
                       </button>
                     )}
                     <button
@@ -259,7 +290,7 @@ export function CardPicker({ activeCardId = '', defaultCard = null, activeProjec
                       finishEdit();
                     }}
                   >
-                    <label htmlFor="card-picker-name">Card name <span className="card-picker__local-name">(this browser)</span></label>
+                    <label htmlFor="card-picker-name">Card name <span className="card-picker__local-name">{cloud?.session?.status === 'authenticated' ? '(your account)' : '(this browser)'}</span></label>
                     <div>
                       <input
                         id="card-picker-name"
@@ -271,6 +302,9 @@ export function CardPicker({ activeCardId = '', defaultCard = null, activeProjec
                       />
                       <button type="submit" className="btn">Save name</button>
                       <button type="button" className="btn" onClick={finishEdit}>Cancel</button>
+                      {!connected && card.id !== defaultCard?.id && (
+                        <button type="button" className="btn" onClick={() => forget(card)}>Forget card</button>
+                      )}
                     </div>
                   </form>
                 )}

@@ -8,6 +8,7 @@ import {
   validateProjectTitle,
   validateWorkspaceAsset,
 } from './validation.js';
+import { validateAccountCard, validateAccountCardId } from './accountCards.js';
 import { AccountStoreError } from './accountStore.js';
 import {
   FirmwareUpdateGrantUnavailableError,
@@ -356,6 +357,24 @@ export async function handleLibraryRequest({
     }
 
     if (!store) return errorResponse(503, 'library_unavailable', 'The project library is unavailable.', requestId);
+
+    if (segments[0] === 'cards') {
+      if (segments.length === 1) {
+        if (method !== 'GET') return errorResponse(405, 'method_not_allowed', 'The method is not allowed for this route.', requestId);
+        return jsonResponse({ cards: await store.listAccountCards({ identity }) });
+      }
+      if (segments.length === 2) {
+        const cardId = validateAccountCardId(segments[1]);
+        if (method === 'PUT') {
+          const card = validateAccountCard(await readJson(request, 4096));
+          return jsonResponse({ card: await store.saveAccountCard({ identity, cardId, card }) });
+        }
+        if (method === 'DELETE') {
+          return jsonResponse(await store.forgetAccountCard({ identity, cardId }));
+        }
+        return errorResponse(405, 'method_not_allowed', 'The method is not allowed for this route.', requestId);
+      }
+    }
 
     if (segments.length === 1 && segments[0] === 'projects') {
       if (method === 'GET') {
