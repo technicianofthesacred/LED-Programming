@@ -34,6 +34,8 @@ import { getActiveUsbInspection, releaseActiveUsbInspection } from '../../lib/us
 import { findPairedCardUsbAddress } from '../../lib/cardUsbReconnect.js';
 import { usbWifiErrorMessage } from '../../lib/usbWifiProvisioning.js';
 import { helloUsbCard } from '../../lib/usbCardHello.js';
+import { stashUsbWifiChange, useUsbWifiChange } from '../../lib/usbWifiHeld.js';
+import { ChangeWifiOverUsbButton } from './ChangeWifiOverUsbButton.jsx';
 import { connectHelloCardOverWifi, describeUsbHello } from '../../lib/usbCardHelloFollowUp.js';
 import { BridgeResumePanel } from './BridgeResumePanel.jsx';
 import { ConnectedBoardSetup } from './ConnectedBoardSetup.jsx';
@@ -110,6 +112,7 @@ export function CardConnectionCenter({
   const [usbLocateBusy, setUsbLocateBusy] = useState(false);
   const [usbLocatedHost, setUsbLocatedHost] = useState('');
   const [usbHelloNote, setUsbHelloNote] = useState('');
+  const { held: usbWifiChange, hold: holdUsbWifiChange, clear: clearUsbWifiChange } = useUsbWifiChange();
   const capabilities = useMemo(platformCapabilities, [open]);
   const rememberedCard = readPersistedCardIdentity();
   const exactPairing = Boolean(rememberedCard?.id && cardRequiresExactWrites(rememberedCard.id));
@@ -326,6 +329,7 @@ export function CardConnectionCenter({
     try {
       const port = await navigator.serial.requestPort();
       setUsbHelloNote('');
+      clearUsbWifiChange();
       // No saved card identity on this computer: ask the running card who it is.
       if (!readPersistedCardIdentity()?.id) {
         const hello = await helloUsbCard({ port });
@@ -335,6 +339,7 @@ export function CardConnectionCenter({
           if (joined.ok) { setHost(joined.host); setUsbLocatedHost(joined.host); }
           else if (joined.message) note.push(joined.message);
           setUsbHelloNote(note.join(' '));
+          holdUsbWifiChange(hello, port);
           return;
         }
       }
@@ -893,6 +898,12 @@ export function CardConnectionCenter({
             {usbLocateBusy ? 'Reading card over USB…' : 'Find this card over USB'}
           </button>
           {usbHelloNote && <p role="status" data-testid="usb-hello-result">{usbHelloNote}</p>}
+          {usbWifiChange && (
+            <ChangeWifiOverUsbButton
+              hint
+              onClick={() => { stashUsbWifiChange(usbWifiChange); window.location.hash = 'screen=flash&mode=install'; }}
+            />
+          )}
           {usbLocatedHost && <button type="button" className="btn primary" onClick={() => connectCardLink(usbLocatedHost)}>
             Open card at {usbLocatedHost}
           </button>}
