@@ -70,3 +70,24 @@ test('Wiring: On the lights streams the marker, and leaving Wiring hands the car
   await expect.poll(async () => (await status()).streaming).toBe(false);
   await expect(page.getByTestId('arrange-live')).toHaveAttribute('aria-pressed', 'false');
 });
+
+test('Wiring: Test on a pin lights that pin on the card and stopping hands the card back', async ({ page }) => {
+  const { card, status } = await openLayoutWithCard(page);
+  await page.getByTestId('mode-wiring').click();
+  const test = page.locator('[data-testid^="wire-pin-test-"]').first();
+  await expect(test).toBeVisible();
+  await expect(page.getByTestId('wire-live')).toBeEnabled({ timeout: 15_000 });
+  expect(card.frames.length).toBe(0);
+  await test.click();
+  await expect(test).toHaveAttribute('aria-pressed', 'true');
+  // The test turns Live on by itself.
+  await expect(page.getByTestId('wire-live')).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => card.frames.length).toBeGreaterThan(0);
+  expect(await status()).toMatchObject({ streaming: true });
+  await expect(page.locator('.lyr-wire-row.is-testing').first()).toBeVisible();
+
+  await test.click();
+  await expect(test).toHaveAttribute('aria-pressed', 'false');
+  await expect.poll(async () => (await status()).streaming).toBe(false);
+  expect(await status()).toMatchObject({ currentLookId: 'installed-evening' });
+});

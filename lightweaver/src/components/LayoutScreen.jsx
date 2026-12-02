@@ -627,7 +627,9 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
       if (cut) return cut;
     }
     if (!tintsActive || layersMode !== 'wiring') return null;
-    if (guideStripId && strips.some(strip => strip.id === guideStripId)) return wiringMarkerColours(strips, { selectedIds: new Set([guideStripId]) });
+    // One strip (the guide's) or several (a pin under test).
+    const marked = (Array.isArray(guideStripId) ? guideStripId : guideStripId ? [guideStripId] : []).filter(id => strips.some(strip => strip.id === id));
+    if (marked.length) return wiringMarkerColours(strips, { selectedIds: new Set(marked) });
     return wiringMarkerColours(strips, { selectedIds: new Set([...(selectedStripIds || []), selStripId].filter(Boolean)) });
   }, [tintsActive, layersMode, strips, selectedStripIds, selStripId, guideStripId, cutPreview]);
   const canvasStrips = starterStripsSuppressed ? [] : strips;
