@@ -710,32 +710,26 @@ test('Wire button tooltips use one unclipped portal at phone and desktop widths'
   await expectPortalTooltip(page.getByRole('button', { name: 'Add a cable jump' }), 'Select a strip that has another physical run after it.');
 });
 
-test('hardware and power keeps power collapsed, persists its inputs, and raises over-budget warnings', async ({ page }) => {
+test('hardware and power keeps power collapsed, persists its inputs, and recommends a supply without warnings', async ({ page }) => {
   await gotoWire(page);
   await openAdvanced(page);
   const power = page.getByTestId('wire-power-section');
   await power.locator('summary').click();
-  // Defaults: 5 A supply × 0.8 safety = 4 A budget; 44 LEDs × 12 mA = 0.53 A.
-  await expect(power.locator('.lww-power-headroom')).toHaveText('Headroom 3.5 A');
-  await expect(page.locator('.lww-power-warning')).toHaveCount(0);
+  // 44 LEDs × 12 mA = 0.53 A all white; most looks about a third of that.
+  const advice = power.getByTestId('wire-power-recommendation');
+  await expect(advice).toHaveText('Recommended: 0.5 A to 1 A supply. Most looks draw about 0.16 A, all white 0.53 A.');
 
+  // A small supply is information, not an alert: power is never a limit.
   await page.getByLabel('Power supply amps').fill('0.5');
-  const warning = page.locator('.lww-power-warning');
-  await expect(warning).toHaveText('Needs 0.5 A at full white — your supply is 0.5 A.');
-  await expect(warning).toHaveAttribute('role', 'alert');
-  await expect(power.locator('.lww-power-headroom')).toHaveClass(/is-over/);
-  await expect(power.locator('.lww-power-headroom')).toHaveText('Over by 0.1 A');
-
   await page.getByLabel('Milliamps per LED').fill('60');
-  await expect(warning).toHaveText('Needs 2.6 A at full white — your supply is 0.5 A.');
+  await expect(advice).toHaveText('Recommended: 1 A to 4 A supply. Most looks draw about 0.79 A, all white 2.64 A.');
+  await expect(page.locator('[role="alert"]', { hasText: /supply|full white/i })).toHaveCount(0);
 
   // Both inputs persist through the project autosave.
   await page.waitForTimeout(600);
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await expect(page.getByTestId('layout-specs-trigger')).toHaveAccessibleName('Specs, attention needed');
   await page.getByTestId('layout-specs-trigger').click();
   await expect(page.getByTestId('layout-wire-tools')).toBeVisible();
-  await expect(page.locator('.lww-power-warning')).toHaveText('Needs 2.6 A at full white — your supply is 0.5 A.');
   await openAdvanced(page);
   await power.locator('summary').click();
   await expect(page.getByLabel('Power supply amps')).toHaveValue('0.5');
