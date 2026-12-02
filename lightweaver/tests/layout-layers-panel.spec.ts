@@ -119,7 +119,7 @@ test('importing a four-layer SVG into an empty piece wires each layer to its own
   await expect(page.getByTestId('artwork-create-all-strips')).toBeHidden();
 });
 
-test('Wiring marks the picked strip with white chips and a red pixel at each end, and "On the lights" waits for a card', async ({ page }) => {
+test('Wiring marks the picked strip with white chips, a blue first pixel and a red last pixel, and "On the lights" waits for a card', async ({ page }) => {
   await page.goto('/#screen=layout', { waitUntil: 'domcontentloaded' });
   await page.evaluate(() => localStorage.clear());
   await page.reload({ waitUntil: 'domcontentloaded' });
@@ -132,7 +132,7 @@ test('Wiring marks the picked strip with white chips and a red pixel at each end
   const stripId = await first.getAttribute('data-wire-row');
   await first.locator('.lyr-name').click();
   const chips = page.locator(`[data-strip-chips="${stripId}"] > g[data-marker]`);
-  await expect(chips.first()).toHaveAttribute('data-marker', 'red');
+  await expect(chips.first()).toHaveAttribute('data-marker', 'blue');
   await expect(chips.last()).toHaveAttribute('data-marker', 'red');
   const count = await chips.count();
   expect(count).toBeGreaterThan(2);

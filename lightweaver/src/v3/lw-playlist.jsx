@@ -20,6 +20,7 @@ import { CardPushError, cardStorageJson, readCardProjectEvidence, withCardReadRe
 import { noteCardRestartPlanned, noteCardRestartSettled } from '../lib/cardLink.js';
 import { recordingStoreWords } from '../lib/recordingStore.js';
 import { prepareCardStoragePayload } from '../lib/cardStoragePayload.js';
+import { connectedCardCapabilities } from '../lib/cardCapabilityEvidence.js';
 import { CARD_RESTART_WAIT_MS, prepareCardDeployment, waitForCardDeploymentVerification } from '../lib/cardDeployment.js';
 import { normalizePatchBoard } from '../lib/patchBoard.js';
 import { evaluateCardInstallGate, readCardCommissioningVerification } from '../lib/cardInstallGate.js';
@@ -329,6 +330,7 @@ function realPatternShape(patternId) {
     const [playlistControlPending, setPlaylistControlPending] = useState(false);
     const [playlistControlError, setPlaylistControlError] = useState('');
 
+    const connectedCapabilities = connectedCardCapabilities(cardLink);
     const runtimeBuild = useMemo(() => {
       try {
         return {
@@ -340,13 +342,13 @@ function realPatternShape(patternId) {
             patchBoard: board,
             compiledWiring,
             standaloneController,
-          }),
+          }, connectedCapabilities ? { capabilities: connectedCapabilities } : {}),
           error: null,
         };
       } catch (error) {
         return { runtimePackage: null, error };
       }
-    }, [projectId, projectName, projectLifecycle.editedRevision, strips, board, compiledWiring, standaloneController]);
+    }, [projectId, projectName, projectLifecycle.editedRevision, strips, board, compiledWiring, standaloneController, connectedCapabilities]);
     const runtimePackage = runtimeBuild.prepared?.runtimePackage || null;
     const hardwareConfigurationIssue = runtimeBuild.error
       ? String(runtimeBuild.error.message || runtimeBuild.error).replace('is already owned by an LED output or another control', 'is already used by an LED output or another control')

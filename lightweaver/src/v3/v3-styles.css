@@ -829,6 +829,53 @@ button.sb-firmware:hover { background: var(--bg-elev-2); color: var(--text-hi); 
 .card-update-prompt-title { display: block; font-size: var(--text-section); }
 .card-update-prompt-body { margin: var(--space-2) 0 var(--space-3); font-size: var(--text-small); line-height: 1.45; color: var(--text-mid); }
 .card-update-prompt-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.sb-card-dot {
+  display: inline-block; width: 6px; height: 6px; margin-left: 6px;
+  border-radius: 50%; background: var(--accent); vertical-align: middle;
+}
+.sb-card-project:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: var(--r-sm); }
+.sb-card-project.is-open { opacity: 1; color: var(--text-hi); }
+
+/* The card summary: floats above the footer, takes no layout space. */
+.card-summary {
+  position: fixed; z-index: 45;
+  left: var(--cs-left, 8px); bottom: var(--cs-bottom, auto); top: var(--cs-top, auto);
+  width: min(380px, calc(100vw - 16px)); max-height: var(--cs-max, 70vh); overflow: auto;
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 14px 16px;
+  background: var(--bg-elev-2); color: var(--text-hi);
+  border: 1px solid var(--border); border-radius: var(--r-lg);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+  font-size: 12.5px; line-height: 1.45;
+}
+.card-summary:focus { outline: none; }
+.card-summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.card-summary .cs-card { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.card-summary .cs-card strong { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.card-summary .cs-id { font-family: var(--font-mono); font-size: 10.5px; color: var(--text-lo); overflow-wrap: anywhere; }
+.card-summary .cs-row { display: flex; flex-direction: column; gap: 2px; padding-top: 10px; border-top: 1px solid var(--border-hair); }
+.card-summary .cs-fw { font-family: var(--font-mono); font-size: 11.5px; color: var(--text-mid); }
+.card-summary .cs-verdict { color: var(--text-hi); font-weight: 500; display: inline-flex; align-items: center; gap: 7px; }
+.card-summary .cs-verdict::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--text-lo); flex: 0 0 auto; }
+.card-summary .cs-verdict.is-current::before { background: var(--ok); }
+.card-summary .cs-verdict.is-update-ready::before,
+.card-summary .cs-verdict.is-too-old::before { background: var(--warn); }
+.card-summary .cs-project p, .card-summary .cs-message { margin: 0; color: var(--text-hi); }
+.card-summary .cs-message { color: var(--text-mid); }
+.card-summary .cs-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.card-summary .cs-actions .btn { min-height: 32px; }
+.card-summary .cs-foot { padding-top: 8px; border-top: 1px solid var(--border-hair); }
+.card-summary .cs-link {
+  background: transparent; border: 0; padding: 4px 0; font: inherit; font-size: 12px;
+  color: var(--text-mid); text-decoration: underline; cursor: pointer;
+}
+.card-summary .cs-link:hover { color: var(--text-hi); }
+.card-summary .cs-link:disabled { opacity: 0.5; cursor: default; }
+@media (max-width: 640px) {
+  /* A full-width sheet above the footer; its bottom edge is measured from the
+     footer's top, so the chip stays uncovered. */
+  .card-summary { left: 8px; right: 8px; width: auto; }
+}
 .sb-freshness {
   min-width: 0; flex: 0 0 auto;
   display: inline-flex; align-items: center; gap: var(--space-2);
@@ -1174,9 +1221,6 @@ button.sb-firmware:hover { background: var(--bg-elev-2); color: var(--text-hi); 
   .sb-card { min-width: 0; flex: 0 1 auto; }
   .card-status-control { max-width: 100%; }
   .sb-teststrip { flex: 0 0 auto; }
-  /* The footer wraps to several rows here and a floating box would cover the
-     screen's own buttons; the footer chip still opens the update. */
-  .card-update-prompt { display: none; }
 }
 
 @media (max-width: 640px) {

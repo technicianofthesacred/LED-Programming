@@ -1,4 +1,5 @@
 import { readCardOutputCapabilities } from './cardHardwareContract.js';
+import { cardNameFromStatus, supportsCardName } from './cardNameRules.js';
 
 export const CARD_READINESS_CONTRACT_VERSION = 1;
 
@@ -147,6 +148,12 @@ export function normalizeCardReadiness(raw = {}) {
     // Firmware 1.2.6+: nothing on the card needs touching. Written only when the
     // card says so, so readiness from an older card keeps exactly its old shape.
     ...(Number(source.capabilities?.ownerNoTouch) >= 1 ? { ownerNoTouch: true } : {}),
+    // Firmware 1.2.21+: the card has a name of its own, apart from the project's.
+    // Written only when the card advertises it, so an older card keeps its shape.
+    ...(supportsCardName(source) ? {
+      cardNameSupported: true,
+      ...(cardNameFromStatus(source) ? { cardName: cardNameFromStatus(source) } : {}),
+    } : {}),
     // Reported separately from `commandReady` by the firmware. Playback is
     // entirely on-card, so it stays admitted while the radio reassociates.
     // Firmware from before that split omits the field, which normalizes to

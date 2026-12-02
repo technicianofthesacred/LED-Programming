@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { PROJECT_COPY_KINDS, projectCopyKind, projectCopyLabel } from './projectCopyLabel.js';
+import { PROJECT_COPY_KINDS, cardCopyOrigin, projectCopyKind, projectCopyLabel } from './projectCopyLabel.js';
+import { createDefaultProject, migrateProject } from './projectModel.js';
 
 test('projectCopyLabel describes a complete copy in each real destination', () => {
   assert.equal(projectCopyLabel('cloud', 'My Piece'), 'Saved online as My Piece');
@@ -100,4 +101,16 @@ test('projectCopyKind only ever returns one of the recognized kinds', () => {
   for (const kind of cases) {
     assert.ok(PROJECT_COPY_KINDS.includes(kind), `${kind} is not a recognized copy kind`);
   }
+});
+
+test('a partial card copy reads as partial until real artwork exists, and keeps its source id', () => {
+  const origin = cardCopyOrigin({ sourceProjectId: 'lotus', cardId: 'lw-abc123', partial: true });
+  assert.equal(projectCopyKind({ origin }), 'card-partial');
+  assert.equal(projectCopyKind({ origin, layout: { svgText: '<svg/>' } }), 'none');
+  assert.equal(projectCopyKind({ origin: { ...origin, partial: false } }), 'none');
+  const kept = migrateProject({ ...createDefaultProject(), origin }).origin;
+  assert.equal(kept.kind, 'card-copy');
+  assert.equal(kept.sourceProjectId, 'lotus');
+  assert.equal(kept.cardId, 'lw-abc123');
+  assert.equal(kept.partial, true);
 });

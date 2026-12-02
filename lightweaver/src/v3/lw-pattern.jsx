@@ -75,7 +75,6 @@ import { markCardEditIntentAbandoned } from '../lib/cardEditIntent.js';
 import { openCardFlow } from '../lib/cardFlowEntry.js';
 import { deriveCardAccess } from '../lib/cardAccess.js';
 import { evaluateCardInstallGate, STAGED_WIRING_CONFLICT_MESSAGE } from '../lib/cardInstallGate.js';
-import { cardProjectFingerprint } from '../lib/cardProjectResolver.js';
 import { currentInstallation, structurallyInstalledRecord } from '../lib/projectLifecycle.js';
 import { mergeCardLooksIntoController, noteLooksRemovedByOwner, readCardLooksController } from '../lib/lookLossGuard.js';
 import { clearPendingCardSave, pendingSaveHeldByCard, readPendingCardSave, writePendingCardSave } from '../lib/pendingCardSave.js';
@@ -88,6 +87,7 @@ import {
 import { buildCardConfigHandoffUrl, cardConfigRequiresWiringTest, cardStorageJson, pushConfigToCard, readCardProjectEvidence, readCardStatusEnvelope, withCardReadRetry, CARD_READ_RETRY, cardGaveNoAnswer } from '../lib/cardPushClient.js';
 import { getCardLinkState, noteCardCheckHold, noteCardCheckRelease, noteCardRestartPlanned, noteCardRestartSettled } from '../lib/cardLink.js';
 import { prepareCardStoragePayload } from '../lib/cardStoragePayload.js';
+import { connectedCardEvidence, studioFingerprintForCard, studioFingerprintsForCard } from '../lib/cardCapabilityEvidence.js';
 import { assertCardDeploymentPreflightIdentity, CARD_RESTART_WAIT_MS, prepareCardDeployment, waitForCardDeploymentVerification } from '../lib/cardDeployment.js';
 import { getCardWiringStatus } from '../lib/cardWiringSafety.js';
 import { runtimePackageForCardOperation } from '../lib/testStrip.js';
@@ -700,7 +700,8 @@ function writeSectionDisplayOrder(projectId, ids) {
     const patternAuthorizationBinding = useMemo(() => {
       const readiness = cardLink?.readiness || {};
       const card = cardLink?.card || {};
-      const studioStructureFingerprint = cardProjectFingerprint(serializeProject());
+      const studioFingerprints = studioFingerprintsForCard(serializeProject(), cardLink);
+      const studioStructureFingerprint = studioFingerprintForCard(serializeProject(), cardLink, readiness.projectFingerprint);
       return {
         cardId: readiness.cardId || card.id || card.cardId || '',
         firmwareVersion: readiness.firmwareVersion || card.firmwareVersion || '',
@@ -717,7 +718,7 @@ function writeSectionDisplayOrder(projectId, ids) {
         // permanently. The record only stands in while the project structure it
         // named is unchanged (see `structurallyInstalledRecord`), so a rewire
         // falls straight back to the computed fingerprint and the grant lapses.
-        studioProjectFingerprint: structurallyInstalledRecord(projectLifecycle, studioStructureFingerprint)
+        studioProjectFingerprint: structurallyInstalledRecord(projectLifecycle, studioFingerprints)
           ?.projectFingerprint || studioStructureFingerprint,
         projectGeneration: projectLifecycle.generation,
       };
@@ -802,7 +803,7 @@ function writeSectionDisplayOrder(projectId, ids) {
     // differ), or nothing at all has been edited since the install.
     const installationRecord = structurallyInstalledRecord(
       projectLifecycle,
-      cardProjectFingerprint(serializeProject()),
+      studioFingerprintsForCard(serializeProject(), cardLink),
     ) || currentInstallation(projectLifecycle);
     const authorizationEvidenceRef = useRef(null);
     authorizationEvidenceRef.current = { cardEvidence: liveCardEvidence, installation: installationRecord };
@@ -2464,7 +2465,7 @@ function writeSectionDisplayOrder(projectId, ids) {
           patchBoard: nextBoard,
           compiledWiring,
           standaloneController: nextController,
-        });
+        }, connectedCardEvidence());
         const nextPackage = prepared.runtimePackage;
         // Saving a pattern is authoritative project installation. The
         // test-strip override is reserved for explicit previews only.
@@ -2491,7 +2492,7 @@ function writeSectionDisplayOrder(projectId, ids) {
           blockPatternCardEffect('project');
           return;
         }
-        const seenRecord = structurallyInstalledRecord(projectLifecycle, cardProjectFingerprint(serializeProject()))
+        const seenRecord = structurallyInstalledRecord(projectLifecycle, studioFingerprintsForCard(serializeProject()))
           || currentInstallation(projectLifecycle) || projectLifecycle?.installation;
         if (!saveAnywayRef.current && cardChangedSinceSeen(seenRecord, before)) {
           setStaleCardConflict(true);
@@ -3161,7 +3162,7 @@ function writeSectionDisplayOrder(projectId, ids) {
         patchBoard: nextBoard,
         compiledWiring,
         standaloneController: nextController,
-      });
+      }, connectedCardEvidence());
       const nextPackage = prepared.runtimePackage;
       setHandoffUrl('');
       setStatusKind('');

@@ -80,6 +80,41 @@ function jsonResponse(value, { status = 200, headers = {} } = {}) {
   });
 }
 
+test('account cards list, save and forget through the cards route', async () => {
+  const calls = [];
+  const row = {
+    cardId: 'lw-b0fe81f61b44', name: 'Hall', hostname: null, address: '192.168.18.70',
+    firmwareVersion: '1.2.20', buildNumber: 1900, projectId: null, projectTitle: 'Hallway',
+    lastSeenAt: '2026-12-01T00:00:00.000Z', createdAt: '2026-12-01T00:00:00.000Z',
+  };
+  const client = createCloudLibraryClient({
+    async fetchImpl(url, init) {
+      calls.push({ url, method: init.method, body: init.body });
+      if (init.method === 'DELETE') return Response.json({ forgotten: true });
+      if (init.method === 'PUT') return Response.json({ card: row });
+      return Response.json({ cards: [row] });
+    },
+  });
+  assert.deepEqual(await client.listCards(), [row]);
+  assert.deepEqual(await client.saveCard(row.cardId, { name: 'Hall', address: '192.168.18.70' }), row);
+  assert.deepEqual(await client.forgetCard(row.cardId), { forgotten: true });
+  assert.deepEqual(calls.map(entry => [entry.method, entry.url]), [
+    ['GET', '/api/library/cards'],
+    ['PUT', '/api/library/cards/lw-b0fe81f61b44'],
+    ['DELETE', '/api/library/cards/lw-b0fe81f61b44'],
+  ]);
+  assert.deepEqual(JSON.parse(calls[1].body), { name: 'Hall', address: '192.168.18.70' });
+  await assert.rejects(() => client.saveCard('nope', {}), TypeError);
+  await assert.rejects(() => client.forgetCard('../x'), TypeError);
+});
+
+test('account cards refuse a malformed list and surface network failures', async () => {
+  const bad = createCloudLibraryClient({ fetchImpl: async () => Response.json({ cards: [{ cardId: 'x' }] }) });
+  await assert.rejects(() => bad.listCards(), error => error.code === 'invalid_response');
+  const offline = createCloudLibraryClient({ fetchImpl: async () => { throw new TypeError('offline'); } });
+  await assert.rejects(() => offline.listCards(), error => error.code === 'network_error');
+});
+
 test('reads same-origin no-store JSON responses', async () => {
   const requests = [];
   const client = createCloudLibraryClient({

@@ -13,8 +13,10 @@
 #include "LightweaverHardwareContract.h"
 #include "LightweaverWifiChannelPolicy.h"
 #include "LightweaverUsbWifiPolicy.h"
+#include "LightweaverWifiCredentialPolicy.h"
 #include "LightweaverOwnerCapability.h"
 #include "LightweaverExactWritePolicy.h"
+#include "LightweaverCardNamePolicy.h"
 #include "LightweaverHttpFrameStream.h"
 #include "LightweaverFirmwareUpdate.h"
 #include "LightweaverFirmwareBootHealth.h"
@@ -163,6 +165,15 @@ bool wifiJoinFencePending = false;
 uint32_t wifiJoinFenceStartMs = 0;
 bool usbWifiJoinFailed = false;
 uint32_t usbWifiJoinStartAt = 0;
+// A USB Wi-Fi change on a card that already had a proven network keeps that
+// network in NVS until the new one associates. Kept = the slot exists for the
+// current USB attempt; RollbackPending = the new network failed to join and the
+// main loop must put the kept one back (never done inside the connectivity
+// orchestrator callback, whose returned state would overwrite the rejoin);
+// Restored = the card is back on its previous network, reported to Studio.
+bool usbWifiFallbackKept = false;
+bool usbWifiRollbackPending = false;
+bool usbWifiPreviousRestored = false;
 // The WiFi event task only writes the bounded reason. It never touches the
 // runtime config, response JSON, USB stream, or a credential string.
 
@@ -1827,6 +1838,13 @@ void handleWifiPost() {
   usbWifiAttemptId = "";
   usbWifiAttemptGeneration = 0;
   usbWifiJoinFailed = false;
+  // These credentials were typed on the card's own setup page, which is its own
+  // explicit decision. A network kept by a USB change must not later be
+  // restored over them.
+  if (usbWifiFallbackKept || previousWifiCredentialsStashed()) discardPreviousWifiCredentials();
+  usbWifiFallbackKept = false;
+  usbWifiRollbackPending = false;
+  usbWifiPreviousRestored = false;
   webJoinRequiresFence = true;
   uint32_t generation = priorGeneration + 1U;
   if (generation == 0) generation = 1;
@@ -2976,6 +2994,41 @@ void handleRenamePost() {
   server.send(200, "application/json", String("{\"ok\":true,\"message\":\"") + message + "\",\"requiresReboot\":true}");
 }
 
+// The card's own name, separate from the project's piece name. Owner-level
+// write: reachable through /api/exact/v1/card-name, where the card-id and
+// boot-id guard (exactWrites) runs before this handler, and gated by the same
+// exact-origin CORS allowlist as every other write. No touch or button press is
+// required (THINKING.md 2026-11-23). An empty name clears it.
+void handleCardNamePost() {
+  sendCors();
+  if (!server.hasArg("plain") || server.arg("plain").length() > 256) {
+    server.send(400, "application/json", "{\"ok\":false,\"error\":\"missing json body\"}");
+    return;
+  }
+  JsonDocument doc;
+  if (deserializeJson(doc, server.arg("plain")) || !doc.is<JsonObject>() ||
+      !doc["cardName"].is<const char*>()) {
+    server.send(400, "application/json", "{\"ok\":false,\"error\":\"cardName must be a string\"}");
+    return;
+  }
+  String message;
+  if (!runtimeSetCardName(String(doc["cardName"].as<const char*>()), message)) {
+    const bool invalid = message.startsWith("card name must");
+    server.send(invalid ? 400 : 500, "application/json",
+                String("{\"ok\":false,\"error\":\"") + message + "\"}");
+    return;
+  }
+  JsonDocument response;
+  response["ok"] = true;
+  response["cardName"] = runtimeCardName();
+  response["cardId"] = runtimeCardId();
+  response["bootId"] = runtimeBootId();
+  response["message"] = message;
+  String body;
+  serializeJson(response, body);
+  server.send(200, "application/json", body);
+}
+
 // Clear the saved project WITHOUT touching WiFi or the owner's rename — the
 // "clear temporary setup" Studio offers on a bench-discovery card (findings
 // 2026-08-06 #1/#5b). Same confirmation-token shape as handleFactoryReset so
@@ -3596,6 +3649,21 @@ void processScheduledApTeardown(
   apTeardownStationIp = "";
 }
 
+// The initial join of `generation` timed out. When that is the current USB
+// attempt it is a failure the owner must hear about, and when a proven network
+// was kept it is also the moment to schedule putting that network back.
+// handleUsbWifi performs the restore on its next call: never from inside the
+// orchestrator callback, whose returned state would overwrite the rejoin.
+void noteUsbWifiJoinTimedOut(uint32_t generation) {
+  if (usbWifiAttemptGeneration != generation || !usbWifiAttemptId.length()) return;
+  usbWifiObserveDisconnects = false;
+  usbWifiJoinFailed = true;
+  if (lightweaver::wifiFallbackStep(usbWifiFallbackKept, false, true) ==
+      lightweaver::WifiFallbackStep::Restore) {
+    usbWifiRollbackPending = true;
+  }
+}
+
 void applyStationAssociation(RuntimeConfig& config, const String& stationIp) {
   wifiJoinObserveEvents = false;
   wifiJoinDisconnectReason = 0;
@@ -3608,6 +3676,12 @@ void applyStationAssociation(RuntimeConfig& config, const String& stationIp) {
     // join timed out. Keep its identity, but retire the now-stale failure.
     usbWifiJoinFailed = false;
     usbWifiDisconnectReason = 0;
+    // The new network answered: the one it replaced is no longer needed.
+    if (usbWifiFallbackKept) {
+      discardPreviousWifiCredentials();
+      usbWifiFallbackKept = false;
+      usbWifiRollbackPending = false;
+    }
   }
   config.wifiRuntime.stationIp = stationIp;
   config.wifiRuntime.lastError = "";
@@ -3654,11 +3728,7 @@ class WebConnectivityHardwareAdapter {
   void initialJoinTimedOut() {
     wifiJoinObserveEvents = false;
     config_.wifiRuntime.joinDiagnostics.timeout(config_.wifiRuntime.connectivity.generation);
-    if (usbWifiAttemptGeneration == config_.wifiRuntime.connectivity.generation &&
-        usbWifiAttemptId.length()) {
-      usbWifiObserveDisconnects = false;
-      usbWifiJoinFailed = true;
-    }
+    noteUsbWifiJoinTimedOut(config_.wifiRuntime.connectivity.generation);
     WiFi.disconnect(false, false);
     config_.wifiRuntime.stationIp = "";
     config_.wifiRuntime.lastError =
@@ -3786,6 +3856,8 @@ void writeUsbWifiStatus(JsonDocument& response) {
   wifi["transitionPending"] = usbWifiJoinStartAt || lightweaver::connectivityTransitionPending(state);
   wifi["networkBindingsPending"] = state.networkBindingsPending;
   wifi["joinFailed"] = usbWifiJoinFailed;
+  // True once a failed USB change put the previous, proven network back.
+  wifi["previousRestored"] = usbWifiPreviousRestored;
   wifi["lastError"] = cfg.wifiRuntime.lastError;
   wifi["failureStage"] = cfg.wifiRuntime.joinDiagnostics.failureStage;
   wifi["driverReason"] = usbWifiJoinFailed ? uint16_t(usbWifiDisconnectReason) : 0;
@@ -3833,6 +3905,29 @@ void writeUsbWifiScan(JsonDocument& response, bool refresh) {
   }
 }
 
+// A copy of `value` no longer than maxBytes, cut on a character boundary so the
+// reply never carries half of a multi-byte character.
+String usbBoundedText(const String& value, size_t maxBytes) {
+  size_t keep = lightweaver::utf8BoundedLength(value.c_str(), value.length(), maxBytes);
+  String out;
+  for (size_t i = 0; i < keep; i++) out += value.c_str()[i];
+  return out;
+}
+
+// Who the card is and what it plays, on every USB reply. Additive: Studio that
+// predates these fields ignores them. Bounded (about 300 bytes at most) so the
+// reply stays far inside the 32 KiB line the Studio readers accept, even next to
+// a 20-network scan.
+void writeUsbCardSummary(JsonDocument& response) {
+  const auto& cfg = *runtimeConfigPtr;
+  response["projectId"] = usbBoundedText(cfg.pieceId, 64);
+  response["projectName"] = usbBoundedText(cfg.pieceName, 48);
+  response["projectRevision"] = cfg.projectRevision;
+  response["projectFingerprint"] = usbBoundedText(cfg.projectFingerprint, 96);
+  response["hasProject"] = runtimeKnownGoodProject();
+  response["cardName"] = usbBoundedText(runtimeCardName(), lightweaver::kCardNameMaxBytes);
+}
+
 bool usbWifiIdentityMatches(JsonDocument& request) {
   return request["expectedCardId"].is<const char*>() &&
       request["expectedCardId"].as<String>() == runtimeCardId() &&
@@ -3868,12 +3963,16 @@ void handleUsbWifiRequest() {
   response["buildId"] = LW_BUILD_ID;
   response["buildNumber"] = LW_BUILD_NUMBER;
   response["usbWifiProvisioning"] = true;
+  // Scan and provision work on a card that already holds a project: a cable is
+  // physical possession, and the change touches only the Wi-Fi keys. Studio
+  // offers it only when this is true, so older cards keep fresh-install-only.
+  response["usbWifiChange"] = true;
+  writeUsbCardSummary(response);
   bool eligible = !runtimeKnownGoodProject() && !runtimeSafeModeActive() &&
       !runtimeConfigPtr->pieceId.length() && !runtimeConfigPtr->wifi.proven;
   response["freshInstallEligible"] = eligible;
   const char* error = nullptr;
   if (command != "hello" && !usbWifiIdentityMatches(request)) error = "identity_mismatch";
-  else if ((command == "scan" || command == "provision") && !eligible) error = "fresh_install_only";
   else if (command == "scan") {
     if (usbWifiJoinStartAt || runtimeConfigPtr->wifiRuntime.connectivity.phase == lightweaver::ConnectivityPhase::Joining)
       error = "busy";
@@ -3895,16 +3994,36 @@ void handleUsbWifiRequest() {
                runtimeConfigPtr->wifiRuntime.connectivity.phase == lightweaver::ConnectivityPhase::Joining) {
       error = "busy";
     } else {
+      // A card that already has a proven network keeps it until the new one is
+      // proven. If the previous network cannot be kept, nothing is changed.
+      const bool worthKeeping = lightweaver::wifiFallbackWorthKeeping(
+          runtimeConfigPtr->wifi.ssid.length() > 0, runtimeConfigPtr->wifi.proven);
+      bool kept = false;
+      if (worthKeeping) {
+        String keepMessage;
+        kept = stashPreviousWifiCredentials(*runtimeConfigPtr, keepMessage);
+      } else {
+        discardPreviousWifiCredentials();
+      }
       JsonDocument credentials;
       credentials["ssid"] = ssid;
       credentials["password"] = password;
       credentials["clearPassword"] = request["clearPassword"].as<bool>();
+      // The hostname belongs to the card, not to the network: a Wi-Fi change
+      // must not reset an owner's name for it back to the default.
+      if (runtimeConfigPtr->wifi.hostname.length()) credentials["hostname"] = runtimeConfigPtr->wifi.hostname;
       String serialized, message;
       serializeJson(credentials, serialized);
-      bool saved = saveWifiConfigJson(serialized, *runtimeConfigPtr, message);
+      bool saved = (!worthKeeping || kept) &&
+          saveWifiConfigJson(serialized, *runtimeConfigPtr, message);
       for (size_t i=0;i<serialized.length();i++) serialized[i] = 0;
-      if (!saved) error = "persistence_failed";
-      else {
+      if (!saved) {
+        if (kept) discardPreviousWifiCredentials();
+        error = "persistence_failed";
+      } else {
+        usbWifiFallbackKept = kept;
+        usbWifiRollbackPending = false;
+        usbWifiPreviousRestored = false;
         usbWifiObserveDisconnects = false;
         usbWifiDisconnectReason = 0;
         usbWifiJoinFailed = false;
@@ -3955,6 +4074,27 @@ void handleUsbWifi() {
       runtimeConfigPtr->wifiRuntime.joinDiagnostics.stationStartFailed(usbWifiAttemptGeneration);
       runtimeConfigPtr->wifiRuntime.lastError = "station restart could not be confirmed";
       runtimeSetWifiTransitionPending(false);
+      // The new network was never even tried; the kept one is still the only
+      // network this card is known to work on.
+      if (lightweaver::wifiFallbackStep(usbWifiFallbackKept, false, true) ==
+          lightweaver::WifiFallbackStep::Restore) {
+        usbWifiRollbackPending = true;
+      }
+    }
+  }
+  if (usbWifiRollbackPending && !usbWifiJoinStartAt && !wifiJoinFencePending) {
+    usbWifiRollbackPending = false;
+    usbWifiFallbackKept = false;
+    String restoreMessage;
+    // On failure the kept slot stays in NVS and the next boot restores it.
+    if (restorePreviousWifiCredentials(runtimeConfigPtr, restoreMessage)) {
+      usbWifiPreviousRestored = true;
+      usbWifiObserveDisconnects = false;
+      // Same fenced rejoin a web submission uses, on credentials that are proven,
+      // so association alone finishes it (generation 0) and retires the AP.
+      webJoinWaitsForPriorStop = false;
+      webJoinRequiresFence = true;
+      beginStationJoin(*runtimeConfigPtr, 0);
     }
   }
   if (usbWifiLine.size() && uint32_t(millis()-usbWifiLastByteMs) > 2000) usbWifiLine.clear();
@@ -4108,6 +4248,8 @@ void setupLightweaverWeb(RuntimeConfig& config, ErrorCode& errorCode, uint16_t& 
   server.on("/api/factory-reset", HTTP_POST, handleFactoryReset);
   server.on("/api/reset-wifi", HTTP_OPTIONS, handleOptions);
   server.on("/api/reset-wifi", HTTP_POST, handleResetWifi);
+  server.on("/api/card-name", HTTP_OPTIONS, handleOptions);
+  server.on("/api/card-name", HTTP_POST, handleCardNamePost);
   server.on("/api/clear-project", HTTP_OPTIONS, handleOptions);
   server.on("/api/clear-project", HTTP_POST, handleClearProject);
   server.on("/api/rename", HTTP_OPTIONS, handleOptions);

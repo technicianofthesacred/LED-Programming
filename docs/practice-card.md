@@ -130,7 +130,8 @@ physical card and the Real-timing practice card and prints where shapes or
 timings drift beyond tolerance (timing: more than 40 ms AND 50% apart on the
 median). It also checks exact values for the card's fixed hardware facts in
 firmware-info: `ledType`, `outputColor`, and the encoder and button pins in
-`controls`. It compares against the practice state the physical card holds,
+`controls`. A state with `cardNameSupported` models firmware 1.2.21's own card
+name (`capabilities.cardName`, `cardName`, `POST /api/card-name`). It compares against the practice state the physical card holds,
 `bench-discovery` by default (`--state <id>` picks another). It runs on
 demand, never in CI:
 
