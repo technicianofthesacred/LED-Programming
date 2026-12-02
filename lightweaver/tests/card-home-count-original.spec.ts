@@ -46,5 +46,5 @@ test('Card Home light count: after Layout saved 42, typing the original 41 can b
   await input.fill(String(original + 2));
   await expect(page.getByTestId('fact-lights-set')).toBeEnabled();
   await input.fill(String(original + 1));
-  await expect(page.getByTestId('fact-lights-set'), 'the count it already holds needs no save').toBeDisabled();
+  await expect(page.getByTestId('fact-lights-set'), 'the count it already holds needs no save').toHaveCount(0);
 });

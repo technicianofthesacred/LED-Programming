@@ -15,6 +15,7 @@ import {
 } from '../../lib/boardProfiles.js';
 import { BoardDrawing } from './BoardDrawing.jsx';
 import { InstallerSetupProgress } from './InstallerSetupProgress.jsx';
+import { IconBoard } from './CardIcons.jsx';
 import '../../styles/lw-board-manager.css';
 
 const EMPTY_LIBRARY = { profiles: [], confirmations: {} };
@@ -66,24 +67,19 @@ function useBoardLibrary() {
   return [state, update => updateBoardLibrary(window.localStorage, update)];
 }
 
-export function BoardManagerEntry({ cardId, onOpen, onConnect }) {
+// The Card Home entry to Board Manager: the fourth icon in the card tools row.
+// The saved board's name rides in the tooltip; the accessible name stays
+// "Board Manager" so the button is one stable thing to find. Asking an owner
+// which board they use is Board Manager's own first screen, not a banner here.
+export function BoardManagerEntry({ cardId, onOpen }) {
   const [{ library }] = useBoardLibrary();
   const choice = rememberedBoard(library, cardId);
+  const saved = choice?.current ? boardTitle(choice.profile) : '';
+  const title = saved ? `Board Manager: ${saved}` : choice ? 'Board Manager: confirm the saved board' : 'Board Manager: which board are you using?';
   return (
-    <div className="lw-board-entry">
-      <div className="lw-board-entry-copy">
-        <strong>{choice?.current ? boardTitle(choice.profile) : 'Which board are you using?'}</strong>
-        <span>{choice?.current ? 'Saved for this card'
-          : choice ? 'The saved profile revision changed. Confirm the current version.'
-            : 'Find your board and see where to plug in the LEDs.'}</span>
-      </div>
-      <div className="lw-board-actions">
-        {onConnect && (
-          <button type="button" className="btn" data-testid="board-setup-connect" onClick={onConnect}>Set up this card</button>
-        )}
-        <button type="button" className="btn" onClick={onOpen}>Board Manager</button>
-      </div>
-    </div>
+    <button type="button" className="lw-icon-btn lw-board-entry-btn" data-testid="board-manager-entry" aria-label="Board Manager" title={title} onClick={onOpen}>
+      <IconBoard />
+    </button>
   );
 }
 

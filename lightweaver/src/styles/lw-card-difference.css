@@ -1,0 +1,62 @@
+/* Mismatch landing for Save to card. Tokens only; no one-sided accent bars. */
+.lw-draftdiff {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  align-self: stretch;
+  min-width: 0;
+  width: 100%;
+}
+.lw-draftdiff-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 16px;
+  flex-wrap: wrap;
+  width: 100%;
+}
+.lw-draftdiff-title {
+  margin: 0;
+  color: var(--text-hi);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.lw-draftdiff-back {
+  color: var(--text-mid);
+  font-size: 12.5px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+}
+.lw-draftdiff-back:hover { color: var(--text-hi); }
+.lw-draftdiff-rows { display: grid; gap: 4px; margin: 0; width: 100%; }
+.lw-draftdiff-row {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 12px;
+  align-items: baseline;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.lw-draftdiff-row dt { color: var(--text-lo); }
+.lw-draftdiff-row dd { margin: 0; display: flex; flex-wrap: wrap; gap: 2px 20px; color: var(--text-mid); min-width: 0; }
+.lw-draftdiff-row dd b { color: var(--text-hi); font-weight: 500; }
+.lw-draftdiff-row .is-quiet { color: var(--text-lo); }
+.lw-draftdiff-note { margin: 0; color: var(--text-lo); font-size: 12px; line-height: 1.5; }
+.lw-draftdiff-sentence { margin: 0; color: var(--text-hi); font-size: 12.5px; line-height: 1.5; max-width: 62ch; }
+.lw-draftdiff.is-blocked .lww-cta { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
+.lw-draftdiff-details { width: 100%; font-size: 12.5px; color: var(--text-mid); }
+.lw-draftdiff-details > summary { cursor: pointer; min-height: 32px; display: inline-flex; align-items: center; color: var(--text-mid); }
+.lw-draftdiff-details > summary { list-style: none; gap: 6px; }
+.lw-draftdiff-details > summary::-webkit-details-marker { display: none; }
+.lw-draftdiff-details > summary::after { content: ""; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-2px) rotate(45deg); }
+.lw-draftdiff-details[open] > summary::after { transform: translateY(1px) rotate(225deg); }
+.lw-draftdiff-details[open] > summary { color: var(--text-hi); }
+@media (max-width: 600px) {
+  .lw-draftdiff-row { grid-template-columns: 1fr; gap: 0; }
+  .lw-draftdiff-row dd { flex-direction: column; }
+  .lw-draftdiff.is-blocked .lww-cta, .lw-draftdiff .lww-cta { width: 100%; }
+}

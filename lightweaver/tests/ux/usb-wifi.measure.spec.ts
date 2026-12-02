@@ -180,7 +180,7 @@ for (const vp of WIDTHS) {
         try {
           await page.waitForTimeout(2500);
           await j.land('opens led.mandalacodes.com on a fresh browser');
-          await j.press(page.getByRole('button', { name: 'Card software', exact: true }), 'Card software');
+          await j.press(page.getByTestId('fact-release-open'), 'Card software');
           await j.press(page.getByRole('button', { name: 'Find connected card', exact: true }), 'Find connected card (USB)');
           if (currentInstalled) await expect(page.getByTestId('usb-wifi-setup')).toBeVisible({ timeout: 20000 });
           else await expect(page.getByTestId('install-card-identity')).toContainText(CARD_ID, { timeout: 20000 });
