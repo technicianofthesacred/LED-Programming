@@ -3,6 +3,7 @@ import { formatGpio } from './cardPinout.js';
 import { selectBoardLedPins } from './boardLedPins.js';
 import { readCardOutputCapabilities } from './cardHardwareContract.js';
 import { prepareCardDeployment } from './cardDeployment.js';
+import { connectedCardCapabilities } from './cardCapabilityEvidence.js';
 import { compileWiring } from './wiringCompiler.js';
 import { normalizePortRoles, PORT_ROLE_CONTROL, PORT_ROLE_STRIP, PORT_ROLE_UNUSED } from './portRoles.js';
 
@@ -90,7 +91,7 @@ export function prepareStripReplacement({ project, status, outputs }) {
       strips, wiring, compiledWiring, patchBoard: layout.patchBoard,
       symSettings: project.pattern?.symSettings,
       standaloneController: project.devices?.standaloneController,
-    }, { cardId: status.cardId, buildId: status.buildId });
+    }, { cardId: status.cardId, buildId: status.buildId, capabilities: status.capabilities ?? connectedCardCapabilities(undefined, { cardId: status.cardId }) });
   };
   const previous = fromOutputs(installed);
   if (!sameReplacementOutputs(previous.config.led.outputs, installed) || previous.config.projectFingerprint !== status.projectFingerprint) {
