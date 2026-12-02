@@ -37,7 +37,7 @@
       "body"
       "rail";
   }
-  .app > .screen {
+  :is(.app > .screen, .app > .room-pane > .screen) {
     grid-column: 1 / -1;
     grid-row: 3 / 4;
     /* The notice stack's height, published by NoticeLayer while a
@@ -190,43 +190,43 @@
 @media (max-width: 640px) {
   :root { --lw-tap: 36px; }
   /* Titles */
-  :is(.app > .screen, .room-body > .screen) h1 { font-size: var(--text-title); line-height: 1.25; }
-  :is(.app > .screen, .room-body > .screen) h2 { font-size: var(--text-section); line-height: 1.3; }
-  :is(.app > .screen, .room-body > .screen) h3 { font-size: var(--text-section); }
+  :is(.app > .screen, .room-pane > .screen) h1 { font-size: var(--text-title); line-height: 1.25; }
+  :is(.app > .screen, .room-pane > .screen) h2 { font-size: var(--text-section); line-height: 1.3; }
+  :is(.app > .screen, .room-pane > .screen) h3 { font-size: var(--text-section); }
   /* A title the screen focuses for screen readers is not a control;
      the focus ring drew a box round it that read as a button. */
-  :is(.app > .screen, .room-body > .screen) :is(h1, h2)[tabindex="-1"]:focus { outline: none; }
+  :is(.app > .screen, .room-pane > .screen) :is(h1, h2)[tabindex="-1"]:focus { outline: none; }
 
   /* Buttons: same height, less padding and type */
-  :is(.app > .screen, .room-body > .screen) .btn,
+  :is(.app > .screen, .room-pane > .screen) .btn,
   .card-setup-overlay .btn { padding-inline: var(--space-3); font-size: var(--text-body); }
-  :is(.app > .screen, .room-body > .screen) .btn-lg { padding: 0 var(--space-3); font-size: var(--text-body); min-height: var(--lw-tap); }
-  :is(.app > .screen, .room-body > .screen) .btn.primary { box-shadow: none; }
+  :is(.app > .screen, .room-pane > .screen) .btn-lg { padding: 0 var(--space-3); font-size: var(--text-body); min-height: var(--lw-tap); }
+  :is(.app > .screen, .room-pane > .screen) .btn.primary { box-shadow: none; }
 
   /* Panels: Card workspace, install and update */
-  :is(.app > .screen, .room-body > .screen) .card-workspace-body { padding: var(--space-2) var(--space-2) var(--space-6); }
-  :is(.app > .screen, .room-body > .screen) .card,
-  :is(.app > .screen, .room-body > .screen) .install-action-card { padding: var(--space-2) var(--space-3); }
-  :is(.app > .screen, .room-body > .screen) .lw-mod { padding: var(--space-3); }
-  :is(.app > .screen, .room-body > .screen) .lw-mod-head { padding: var(--space-2) var(--space-3); }
-  :is(.app > .screen, .room-body > .screen) .lw-fact { padding: var(--space-2) var(--space-3); }
-  :is(.app > .screen, .room-body > .screen) details > summary { padding-inline: var(--space-3); }
-  :is(.app > .screen, .room-body > .screen) .lw-setup-identity-door { padding: var(--space-2) var(--space-2); }
-  :is(.app > .screen, .room-body > .screen) .lwb-quiz { padding: var(--space-2) var(--space-3); }
-  :is(.app > .screen, .room-body > .screen) .lw-fact b,
-  :is(.app > .screen, .room-body > .screen) .lwb-quiz b { font-size: var(--text-title); line-height: 1.2; }
+  :is(.app > .screen, .room-pane > .screen) .card-workspace-body { padding: var(--space-2) var(--space-2) var(--space-6); }
+  :is(.app > .screen, .room-pane > .screen) .card,
+  :is(.app > .screen, .room-pane > .screen) .install-action-card { padding: var(--space-2) var(--space-3); }
+  :is(.app > .screen, .room-pane > .screen) .lw-mod { padding: var(--space-3); }
+  :is(.app > .screen, .room-pane > .screen) .lw-mod-head { padding: var(--space-2) var(--space-3); }
+  :is(.app > .screen, .room-pane > .screen) .lw-fact { padding: var(--space-2) var(--space-3); }
+  :is(.app > .screen, .room-pane > .screen) details > summary { padding-inline: var(--space-3); }
+  :is(.app > .screen, .room-pane > .screen) .lw-setup-identity-door { padding: var(--space-2) var(--space-2); }
+  :is(.app > .screen, .room-pane > .screen) .lwb-quiz { padding: var(--space-2) var(--space-3); }
+  :is(.app > .screen, .room-pane > .screen) .lw-fact b,
+  :is(.app > .screen, .room-pane > .screen) .lwb-quiz b { font-size: var(--text-title); line-height: 1.2; }
 
   /* Gaps: 18–20px between blocks became 8–10px */
-  :is(.app > .screen, .room-body > .screen) .card-workspace-header { margin-bottom: var(--space-2); }
-  :is(.app > .screen, .room-body > .screen) .card-overview { gap: var(--space-2); }
-  :is(.app > .screen, .room-body > .screen) .lw-mod { gap: var(--space-2); margin-top: var(--space-2); }
-  :is(.app > .screen, .room-body > .screen) .lw-mod:first-child { margin-top: 0; }
-  :is(.app > .screen, .room-body > .screen) .lw-fact { gap: var(--space-2); }
-  :is(.app > .screen, .room-body > .screen) .lw-fact-v { gap: var(--space-2); }
-  :is(.app > .screen, .room-body > .screen) .install-action-card { gap: var(--space-2); }
-  :is(.app > .screen, .room-body > .screen) .install-action-card dl,
-  :is(.app > .screen, .room-body > .screen) .install-action-card dl > div { gap: 2px var(--space-2); margin-block: 0; }
-  :is(.app > .screen, .room-body > .screen) .btn-lg { box-shadow: none; }
+  :is(.app > .screen, .room-pane > .screen) .card-workspace-header { margin-bottom: var(--space-2); }
+  :is(.app > .screen, .room-pane > .screen) .card-overview { gap: var(--space-2); }
+  :is(.app > .screen, .room-pane > .screen) .lw-mod { gap: var(--space-2); margin-top: var(--space-2); }
+  :is(.app > .screen, .room-pane > .screen) .lw-mod:first-child { margin-top: 0; }
+  :is(.app > .screen, .room-pane > .screen) .lw-fact { gap: var(--space-2); }
+  :is(.app > .screen, .room-pane > .screen) .lw-fact-v { gap: var(--space-2); }
+  :is(.app > .screen, .room-pane > .screen) .install-action-card { gap: var(--space-2); }
+  :is(.app > .screen, .room-pane > .screen) .install-action-card dl,
+  :is(.app > .screen, .room-pane > .screen) .install-action-card dl > div { gap: 2px var(--space-2); margin-block: 0; }
+  :is(.app > .screen, .room-pane > .screen) .btn-lg { box-shadow: none; }
 
   /* Off-scale parts. Each component sheet set its own sizes, so nothing
      shared a scale: a 32px count box, 24px stat numbers, 80–109px door
@@ -239,9 +239,9 @@
   }
   .strip-discovery .strip-discovery-counts input::placeholder { font-size: var(--text-body); }
   .strip-discovery .strip-discovery-grid .strip-discovery-port { min-height: var(--lw-tap); height: auto; padding: var(--space-2); }
-  :is(.app > .screen, .room-body > .screen) .set .set-stat b { font-size: var(--text-section); }
-  :is(.app > .screen, .room-body > .screen) .pm .pl-stat .v { font-size: var(--text-section); }
-  :is(.app > .screen, .room-body > .screen) .lw-setup-identity-door { min-height: 0; gap: 2px; }
+  :is(.app > .screen, .room-pane > .screen) .set .set-stat b { font-size: var(--text-section); }
+  :is(.app > .screen, .room-pane > .screen) .pm .pl-stat .v { font-size: var(--text-section); }
+  :is(.app > .screen, .room-pane > .screen) .lw-setup-identity-door { min-height: 0; gap: 2px; }
 
   /* Card setup sheet */
   .card-setup-overlay h2 { font-size: 16px; }

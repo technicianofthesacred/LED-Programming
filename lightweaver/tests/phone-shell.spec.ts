@@ -55,7 +55,7 @@ async function publishWarning(page: Page) {
 /** Text or controls off the phone scale: body text above 15px, titles above 17px. */
 function offScale(page: Page) {
   return page.evaluate(() => {
-    const root = document.querySelector('.card-setup-overlay') || document.querySelector('.app > .screen, .app > .room-shell');
+    const root = document.querySelector('.card-setup-overlay') || document.querySelector('.app > .screen, .app > .room-shell, .app > .room-pane > .screen');
     const out: string[] = [];
     for (const el of root!.querySelectorAll('*')) {
       const b = el.getBoundingClientRect();
@@ -72,7 +72,7 @@ function offScale(page: Page) {
 
 /** Heights of the visible .btn controls on the current screen. */
 function buttonHeights(page: Page) {
-  return page.locator(':is(.app > .screen, .app > .room-shell) .btn:visible').evaluateAll(all => all.map(b => Math.round(b.getBoundingClientRect().height)));
+  return page.locator(':is(.app > .screen, .app > .room-shell, .app > .room-pane > .screen) .btn:visible').evaluateAll(all => all.map(b => Math.round(b.getBoundingClientRect().height)));
 }
 
 test.describe('phone 390', () => {
@@ -84,7 +84,7 @@ test.describe('phone 390', () => {
     expect(rail.bottom).toBeGreaterThanOrEqual(rail.vh - 1);
     expect(rail.w).toBeGreaterThanOrEqual(rail.vw - 1);
     expect(rail.h).toBeLessThan(80);
-    const screen = await rect(page, '.app > .screen, .app > .room-shell');
+    const screen = await rect(page, '.app > .screen, .app > .room-shell, .app > .room-pane > .screen');
     expect(screen.x).toBe(0);
     expect(screen.w).toBeGreaterThanOrEqual(screen.vw - 1);
     expect(screen.bottom).toBeLessThanOrEqual(rail.y + 1);
@@ -124,13 +124,13 @@ test.describe('phone 390', () => {
       const notice = await rect(page, '.lw-notice-layer');
       const rail = await rect(page, '.rail');
       expect(notice.bottom, screen).toBeLessThanOrEqual(rail.y);
-      const body = await rect(page, '.app > .screen, .app > .room-shell');
+      const body = await rect(page, '.app > .screen, .app > .room-shell, .app > .room-pane > .screen');
       expect(body.bottom, screen).toBeLessThanOrEqual(notice.y);
       expect(await controlsUnderNotices(page), screen).toEqual([]);
       await page.evaluate(async () => (await import('/src/lib/noticeLayer.js')).resetNotices());
       await expect(page.getByTestId('notice-layer')).toHaveCount(0);
       // The ground is given back when the notice goes.
-      const after = await rect(page, '.app > .screen, .app > .room-shell');
+      const after = await rect(page, '.app > .screen, .app > .room-shell, .app > .room-pane > .screen');
       expect(after.bottom, screen).toBeGreaterThan(body.bottom);
     }
   });
@@ -164,7 +164,7 @@ test.describe('phone 390, one scale', () => {
 
   test('no text on Card Home, Patterns, Playlist or Layout is off the phone scale', async ({ page }) => {
     await openInstalled(page);
-    await page.locator(':is(.app > .screen, .app > .room-shell) details').evaluateAll(all => all.forEach(d => { (d as HTMLDetailsElement).open = true; }));
+    await page.locator(':is(.app > .screen, .app > .room-shell, .app > .room-pane > .screen) details').evaluateAll(all => all.forEach(d => { (d as HTMLDetailsElement).open = true; }));
     expect(await offScale(page), 'card home').toEqual([]);
     for (const screen of ['pattern', 'playlist', 'layout']) {
       await page.evaluate(h => { location.hash = h; }, `#screen=${screen}`);
@@ -228,7 +228,7 @@ test.describe('desktop 1280 is unchanged', () => {
     expect(notice.x).toBeGreaterThanOrEqual(rail.right);
     expect(notice.bottom).toBeLessThanOrEqual(bar.y);
     // Desktop gives up no ground for a notice.
-    const screen = await rect(page, '.app > .screen, .app > .room-shell');
+    const screen = await rect(page, '.app > .screen, .app > .room-shell, .app > .room-pane > .screen');
     expect(screen.bottom).toBeGreaterThanOrEqual(bar.y - 1);
   });
 

@@ -534,6 +534,18 @@ function Rail({ view, navigate, openCard }) {
   );
 }
 
+/* ---------- Room panes: the room's opened views, one shown at a time ---------- */
+function RoomPanes({ views, activeView, children }) {
+  return views.map(paneView => {
+    const active = paneView === activeView;
+    return (
+      <div key={paneView} className="room-pane" data-room-pane={paneView} hidden={!active} inert={active ? undefined : ''}>
+        {children(paneView, active)}
+      </div>
+    );
+  });
+}
+
 /* ---------- Room header: the tabs of a room that holds more than one job ---------- */
 // Each tab is a route (view + optional tab key), so switching tabs moves the
 // URL and the screen follows, exactly like the rail.
@@ -2708,6 +2720,68 @@ function Shell({ offlineUpdateController = null }) {
       <div className="room-body">{content}</div>
     </div>
   ) : content);
+  // Every view of the current room that has been opened since the owner
+  // entered the room stays mounted, so a tab switch keeps Lab's undo and
+  // drafts and Show's sound. Leaving the room unmounts them all (RoomPanes is
+  // keyed by room), exactly as a screen change did before the rooms.
+  const roomKey = currentRoom?.id || underlyingView;
+  const [roomVisits, setRoomVisits] = useState({ room: roomKey, views: [underlyingView] });
+  const paneViews = roomVisits.room === roomKey
+    ? (roomVisits.views.includes(underlyingView) ? roomVisits.views : [...roomVisits.views, underlyingView])
+    : [underlyingView];
+  useEffect(() => {
+    setRoomVisits(current => (current.room === roomKey && current.views.includes(underlyingView)
+      ? current
+      : { room: roomKey, views: current.room === roomKey ? [...current.views, underlyingView] : [underlyingView] }));
+  }, [roomKey, underlyingView]);
+  const screenProps = {
+    connected: connected,
+    cardHost: cardLink.host || cardStatus.host,
+    cardLink: cardLink,
+    cardLifecycle: cardLifecycle,
+    onConnectCard: onConnectCard,
+    onOpenConnectionCenter: openConnectionCenter,
+    onOpenInstallerConnection: openInstallerConnection,
+    boardSetupEntry: boardSetupEntry,
+    onReturnToBoardSetup: returnToBoardSetup,
+    onOpenProjects: onLoad,
+    go: navigateStudio,
+    onOpenSection: openCardSection,
+    onReturnFromTool: returnFromCardTool,
+    onOpenSetupTask: openSetupTask,
+    onFirmwareRecoveryState: retainFirmwareRecoveryState,
+    pairingInDialog: connectionCenterOpen && footerSurface === 'pair',
+    onVerifyFirmware: verifyFirmware ? openCardControl : undefined,
+    onVerificationRegion: setVerificationRegion,
+    verificationEntry: verificationEntry,
+    pendingInstallationVerification: pendingInstallationVerification,
+    firmwareStatus: firmwareStatus,
+    firmwareReleaseManifest: firmwareReleaseIdentity.state === 'verified' ? firmwareReleaseIdentity.manifest : null,
+    onRenameProject: setProjectName,
+    replaceProject: replaceProject,
+    currentProject: serializeProject(),
+    projectGeneration: projectLifecycle.generation,
+    activeCloudProjects: cloudLibrary.activeProjects,
+    browserProjects: cloudLibrary.browserProjects,
+    readBrowserProjects: listProjectLibraryRecords,
+    readCloudProject: cloudLibrary.readCardProjectCandidate,
+    openMatchingCardProject: cloudLibrary.openMatchingCardProject,
+    confirmProjectReplacement: requestReplacementConfirmation,
+    saveBeforeCardProjectSwitch: saveBeforeCardProjectSwitch,
+    saveProjectToBrowserGuarded: saveProjectToBrowserGuarded,
+    isProjectSwitchSnapshotCurrent: isProjectSwitchSnapshotCurrent,
+    onMatchedProjectLoaded: onMatchedCardProjectLoaded,
+    onMatchedProjectVerified: onMatchedCardProjectVerified,
+    onStartNewProject: onStartNewProject,
+    onSaveProject: onSave,
+    onInstallExpressionScene: installExpressionScene,
+    expressionInstallationReceipt: expressionInstallationReceipt,
+    onStartExpressionScenePreview: startExpressionScenePreview,
+    onStopExpressionScenePreview: stopExpressionScenePreview,
+    onExpressionSceneEditorOpenChange: setShowSceneEditorOpen,
+    expressionPreviewContextKey: expressionPreviewContextKey,
+    route: underlyingCardRoute,
+  };
   let persistentNotice = null;
   if (cloudLibrary.activeRemoteProject && cloudLibrary.syncState.conflict) {
     persistentNotice = {
@@ -2854,63 +2928,28 @@ function Shell({ offlineUpdateController = null }) {
       <Rail view={underlyingView} navigate={navigateStudio} openCard={openCardSection} />
       <CardPickup cardLink={cardLink} active={underlyingView !== 'card'} />
 
-      {wrapRoom(<ScreenErrorBoundary key={underlyingView} onBeforeReload={flushProjectAutosave} onRecover={() => navigateStudio('layout')}>
-        <Suspense fallback={<div className="screen route-loading"><StudioLoader label="Loading Studio screen…" /></div>}>
-          {Screen ? <>
-            <Screen
-              connected={connected}
-              cardHost={cardLink.host || cardStatus.host}
-              cardLink={cardLink}
-              cardLifecycle={cardLifecycle}
-              onConnectCard={onConnectCard}
-              onOpenConnectionCenter={openConnectionCenter}
-              onOpenInstallerConnection={openInstallerConnection}
-              boardSetupEntry={boardSetupEntry}
-              onReturnToBoardSetup={returnToBoardSetup}
-              onOpenProjects={onLoad}
-              go={navigateStudio}
-              onOpenSection={openCardSection}
-              onReturnFromTool={returnFromCardTool}
-              onOpenSetupTask={openSetupTask}
-              onFirmwareRecoveryState={retainFirmwareRecoveryState}
-              pairingInDialog={connectionCenterOpen && footerSurface === 'pair'}
-              onVerifyFirmware={verifyFirmware ? openCardControl : undefined}
-              onVerificationRegion={setVerificationRegion}
-              verificationEntry={verificationEntry}
-              pendingInstallationVerification={pendingInstallationVerification}
-              firmwareStatus={firmwareStatus}
-              firmwareReleaseManifest={firmwareReleaseIdentity.state === 'verified' ? firmwareReleaseIdentity.manifest : null}
-              onRenameProject={setProjectName}
-              replaceProject={replaceProject}
-              currentProject={serializeProject()}
-              projectGeneration={projectLifecycle.generation}
-              activeCloudProjects={cloudLibrary.activeProjects}
-              browserProjects={cloudLibrary.browserProjects}
-              readBrowserProjects={listProjectLibraryRecords}
-              readCloudProject={cloudLibrary.readCardProjectCandidate}
-              openMatchingCardProject={cloudLibrary.openMatchingCardProject}
-              confirmProjectReplacement={requestReplacementConfirmation}
-              saveBeforeCardProjectSwitch={saveBeforeCardProjectSwitch}
-              saveProjectToBrowserGuarded={saveProjectToBrowserGuarded}
-              isProjectSwitchSnapshotCurrent={isProjectSwitchSnapshotCurrent}
-              onMatchedProjectLoaded={onMatchedCardProjectLoaded}
-              onMatchedProjectVerified={onMatchedCardProjectVerified}
-              onStartNewProject={onStartNewProject}
-              onSaveProject={onSave}
-              onInstallExpressionScene={installExpressionScene}
-              expressionInstallationReceipt={expressionInstallationReceipt}
-              onStartExpressionScenePreview={startExpressionScenePreview}
-              onStopExpressionScenePreview={stopExpressionScenePreview}
-              onExpressionSceneEditorOpenChange={setShowSceneEditorOpen}
-              expressionPreviewContextKey={expressionPreviewContextKey}
-              route={underlyingCardRoute}
-              roomTab={underlyingView === view ? roomTab : ''}
-              onRoomTabChange={underlyingView === view ? onRoomTabChange : undefined}
-            />
-            <ScreenReady />
-          </> : null}
-        </Suspense>
-      </ScreenErrorBoundary>)}
+      {wrapRoom(
+        <RoomPanes key={currentRoom?.id || underlyingView} views={paneViews} activeView={underlyingView}>
+          {(paneView, active) => {
+            const PaneScreen = SCREEN_BY_ID[paneView];
+            return (
+              <ScreenErrorBoundary key={paneView} onBeforeReload={flushProjectAutosave} onRecover={() => navigateStudio('layout')}>
+                <Suspense fallback={<div className="screen route-loading"><StudioLoader label="Loading Studio screen…" /></div>}>
+                  {PaneScreen ? <>
+                    <PaneScreen
+                      {...screenProps}
+                      active={active}
+                      roomTab={active && underlyingView === view ? roomTab : ''}
+                      onRoomTabChange={active && underlyingView === view ? onRoomTabChange : undefined}
+                    />
+                    {active && <ScreenReady />}
+                  </> : null}
+                </Suspense>
+              </ScreenErrorBoundary>
+            );
+          }}
+        </RoomPanes>
+      )}
 
       <FirstInstallCheckSheet cardHost={cardLink.host || cardStatus.host} />
       {cardSetupOpen && (

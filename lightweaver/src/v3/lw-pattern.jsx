@@ -490,7 +490,7 @@ function writeSectionDisplayOrder(projectId, ids) {
     return { needsBridge: !connected, directProbeReady: connected };
   }
 
-  function PatternScreen({ connected, cardLink, cardLifecycle, currentProject, go, roomTab = '', onRoomTabChange }) {
+  function PatternScreen({ connected, cardLink, cardLifecycle, currentProject, go, roomTab = '', onRoomTabChange, active = true }) {
     const { workspaceAssets } = useCloudLibrary();
     // F16: the shared journey is the one place that knows whether the card's
     // zones report a blackout — read here so the hero status line can say so
@@ -924,6 +924,9 @@ function writeSectionDisplayOrder(projectId, ids) {
       dispatchPreviewAction({ type: 'reset' });
       setPreviewFailure(null);
     }, []);
+    // Looks keeps Patterns loaded behind the Lab tab. A hidden Patterns must
+    // not keep a preview in flight: Lab owns the card preview while it shows.
+    useEffect(() => { if (!active) invalidatePendingPreview(); }, [active, invalidatePendingPreview]);
 
     // True only when the current refusal was raised while the card was NOT
     // ready. A refusal raised while access reads 'ready' (stale authority,
@@ -1767,7 +1770,9 @@ function writeSectionDisplayOrder(projectId, ids) {
     }, [savedLooks, scratchScope, pendingLookSave]);
 
     useEffect(() => {
-      if (cardReturnConsumed.current || typeof window === 'undefined') return;
+      // The card handoff (?editPattern / ?editLook) is claimed by the Patterns
+      // the owner is looking at, never by one kept loaded behind another tab.
+      if (!active || cardReturnConsumed.current || typeof window === 'undefined') return;
       const params = new URLSearchParams(window.location.search);
       const requestedPatternValue = String(params.get('editPattern') || '').trim();
       const requestedLookValue = String(params.get('editLook') || '').trim();
@@ -1845,7 +1850,7 @@ function writeSectionDisplayOrder(projectId, ids) {
       params.delete('editLook');
       const search = params.toString();
       window.history.replaceState(null, '', `${window.location.pathname}${search ? `?${search}` : ''}${window.location.hash}`);
-    }, [blockPatternCardEffect, board, cardLink, go, invalidatePendingPreview, projectId, savedGlobalLook, layoutSymmetry, savedLooks, setPatchBoard, setStandaloneController, strips]);
+    }, [active, blockPatternCardEffect, board, cardLink, go, invalidatePendingPreview, projectId, savedGlobalLook, layoutSymmetry, savedLooks, setPatchBoard, setStandaloneController, strips]);
 
     // "Use on every section": the selected section's look becomes every
     // section's draft and the piece's default in one tap, and the whole piece

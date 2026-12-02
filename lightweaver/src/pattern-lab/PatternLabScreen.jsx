@@ -523,6 +523,7 @@ export default function PatternLabScreen({
   expressionInstallationReceipt,
   onStartExpressionScenePreview,
   expressionPreviewContextKey,
+  active = true,
 }) {
   const project = useProject();
   const projectRef = useRef(project);
@@ -746,6 +747,29 @@ export default function PatternLabScreen({
     project.standaloneController?.defaultLook,
   ]);
 
+  // Looks keeps Lab loaded behind the Choose and Stacks tabs, so the first-
+  // mount autoload above runs once. When the owner comes back to Lab with a
+  // new "Sculpt in Lab" from Choose, take that handoff too, and keep the work
+  // it replaces one Undo away.
+  const wasActiveRef = useRef(active);
+  useEffect(() => {
+    const cameBack = active && !wasActiveRef.current;
+    wasActiveRef.current = active;
+    if (!cameBack || !didAutoloadRef.current || !workspaceAssets.ready) return;
+    const handoff = consumePatternLabEditHandoff(project.projectId);
+    if (!handoff) return;
+    const recipe = recipeFromLook(handoff, { palette: project.palette });
+    if (!recipe) return;
+    const selected = handoff.patternLabRecipe ? normalizePatternLabRecipe(recipe) : withEvolutionDisabled(recipe);
+    const previous = captureWorkingState();
+    setPendingPatternId(String(recipe.base?.patternId || ''));
+    setSourceRecipe({ ...selected, sourcePalette: cloneRecipe(selected.sourcePalette || selected.palette) });
+    setDraft(cloneRecipe(selected));
+    setPreviewTime(0);
+    setActiveWorkflowStep(selected.base?.kind === 'color-journey' ? 1 : 0);
+    offerWorkingStateUndo(previous ? `Opened ${sanitizeDraftName(selected.name)} from Choose. Your work on ${sanitizeDraftName(previous.draft.name)} was set aside.` : '', previous);
+  }, [active, workspaceAssets.ready, project.projectId, project.palette]);
+
   useEffect(() => {
     if (!draft || !workspaceAssets.ready) return;
     const result = writePatternEditSession(project.projectId, 'lab', {
@@ -779,7 +803,7 @@ export default function PatternLabScreen({
   }, [pendingProjectSave, project.projectId, project.standaloneController, project.flushProjectAutosave]);
 
   useEffect(() => {
-    if (!playing || !previewRecipe) return undefined;
+    if (!active || !playing || !previewRecipe) return undefined;
     let frame = 0;
     let lastCommit = performance.now();
     const advance = now => {
@@ -792,7 +816,7 @@ export default function PatternLabScreen({
     };
     frame = requestAnimationFrame(advance);
     return () => cancelAnimationFrame(frame);
-  }, [playing, previewDuration, rehearsal, Boolean(previewRecipe)]);
+  }, [active, playing, previewDuration, rehearsal, Boolean(previewRecipe)]);
 
   useEffect(() => {
     if (!mobileDrawer || !drawerOpen) return undefined;
@@ -2198,7 +2222,7 @@ export default function PatternLabScreen({
                     playing={playing}
                     geometry={geometry}
                     displayGeometry={shownGeometry}
-                    livePreviewEnabled={livePreviewEnabled}
+                    livePreviewEnabled={livePreviewEnabled && active}
                     onLivePreviewChange={setLivePreviewEnabled}
                     fallbackLook={project.standaloneController?.defaultLook}
                     onRenderStatus={handlePreviewRenderStatus}
