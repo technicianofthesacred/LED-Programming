@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AutomaticInstallScreen, TechnicianFlashScreen } from './lw-flash.jsx';
 import { InstallerScreen } from './lw-installer.jsx';
+import { CardHealthLine } from '../components/card/CardHealthLine.jsx';
 import { CardFacts } from '../components/card/CardFacts.jsx';
 import { IconHardware, IconRecovery, IconSupport } from '../components/card/CardIcons.jsx';
 import { deriveStudioArrivalReadiness } from '../lib/studioArrivalReadiness.js';
@@ -698,6 +699,9 @@ function CardHomePanels({
           <p data-testid="card-detected-state">{presentation.message}</p>
         </div>
       )}
+      {/* A presentation the journey above already states is not printed; its
+          slot carries the health line instead, so the strip never stacks. */}
+      {(answering || ready) && presentation.redundant && <CardHealthLine firmwareStatus={firmwareStatus} />}
 
       {/* One project, one Load button: when the Setup journey's saved-match
           banner above is already offering the Load for this card's project,
