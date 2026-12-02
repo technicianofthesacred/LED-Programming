@@ -1,5 +1,4 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openStudioPlace } from './harness/rooms';
 
 const CARD = 'lw-client123';
 const samplePatterns = [
@@ -73,7 +72,7 @@ test('installed patterns, persisted playlist and sliders work at phone and deskt
   await expect(page.getByRole('link', { name: 'Lightweaver player' })).toHaveAttribute('href', '/client.html');
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('lw_client_pairing_v1') || '{}').cardId)).toBe(CARD);
   await expect(page.locator('.cl-pattern')).toHaveCount(4);
-  await openStudioPlace(page, 'Playlist');
+  await page.getByRole('button', { name: 'Playlist', exact: true }).click();
   await page.getByRole('button', { name: 'Add look' }).click();
   const duration = page.getByRole('spinbutton', { name: /Duration for Moon garden/ });
   await duration.fill(''); await duration.fill('45'); await duration.press('Tab');
@@ -106,7 +105,7 @@ test('installed patterns, persisted playlist and sliders work at phone and deskt
   expect(state.controls.at(-1)).toEqual({ patternId: 'artwork-amber', syncZones: true });
   expect(state.playing).toBe(false);
   await connect(page);
-  await openStudioPlace(page, 'Playlist');
+  await page.getByRole('button', { name: 'Playlist', exact: true }).click();
   await expect(page.getByRole('spinbutton', { name: /Duration for Moon garden/ })).toHaveValue('45');
   await page.getByRole('button', { name: 'Remove entry 1' }).click();
   await expect(page.locator('.cl-playlist-row')).toHaveCount(1);
@@ -175,7 +174,7 @@ test('three named complete looks fit the first viewport and select the whole ins
 test('unsupported playlist firmware keeps existing light controls usable', async ({ page }) => {
   await mockClientCard(page, { oldFirmware: true });
   await connect(page);
-  await openStudioPlace(page, 'Playlist');
+  await page.getByRole('button', { name: 'Playlist', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Playlist editing needs a card update' })).toBeVisible();
   await expect(page.getByRole('slider', { name: 'Brightness' })).toBeEnabled();
   await expect(page.getByRole('button', { name: 'Save playlist', exact: true })).toHaveCount(0);
