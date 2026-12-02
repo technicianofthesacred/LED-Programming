@@ -1628,7 +1628,7 @@ export function createCardSimulator(
         if (!state.cardNameSupported || method !== 'POST') return { body: { ok: false, error: 'not found' }, status: 404 };
         const requested = (body as { cardName?: unknown } | null)?.cardName;
         const name = typeof requested === 'string' ? requested.trim() : null;
-        if (name === null || Buffer.byteLength(name, 'utf8') > 32 || /[\u0000-\u001f\u007f-\u009f  ]/.test(name)) {
+        if (name === null || Buffer.byteLength(name, 'utf8') > 32 || /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(name)) {
           return { body: { ok: false, error: 'card name must be printable text of at most 32 bytes' }, status: 400 };
         }
         state.cardName = name;
