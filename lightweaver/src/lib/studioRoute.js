@@ -37,6 +37,34 @@ export const LEGACY_CARD_SCREENS = new Set(['flash', 'settings', 'installer', 'p
 
 export const STUDIO_ROUTE_EVENT = 'lw-studio-route';
 
+// Four rooms (approved 2026-12-02). A room is a pure function of the view:
+// the screen ids stay the canonical routes, so the twenty-odd direct
+// `window.location.hash = '#screen=pattern'` writers and every bookmark keep
+// working, and there is still exactly one store of where the owner is.
+// `home` is where a rail click on the room lands. There is no "last tab"
+// memory per room: that would be a second store of the current screen.
+export const STUDIO_ROOMS = Object.freeze([
+  Object.freeze({ id: 'card', label: 'Card', views: Object.freeze(['card']), home: 'card' }),
+  Object.freeze({ id: 'layout', label: 'Layout', views: Object.freeze(['layout']), home: 'layout' }),
+  Object.freeze({ id: 'looks', label: 'Looks', views: Object.freeze(['pattern', 'pattern-lab']), home: 'pattern' }),
+  Object.freeze({ id: 'play', label: 'Play', views: Object.freeze(['playlist', 'show']), home: 'playlist' }),
+]);
+
+export function roomForView(view) {
+  return STUDIO_ROOMS.find(room => room.views.includes(view)) || null;
+}
+
+// One extra route key, `tab`, for the two rooms whose tabs split one screen:
+// Looks › Stacks lives on the Patterns screen, Play › Scenes on the Show
+// screen. Absent tab means the screen's first tab (Choose, Live sound), so
+// existing links such as #screen=show&tool=microphone are unchanged.
+const ROUTE_TABS = Object.freeze({ pattern: 'stacks', show: 'scenes' });
+
+export function studioTabFromHash(hash, view) {
+  const tab = routeParams(hash).get('tab');
+  return tab && ROUTE_TABS[view] === tab ? tab : '';
+}
+
 function routeParams(hash) {
   const body = String(hash || '').replace(/^#/, '');
   // `#v3` and other bare fragments are not routes; parsing them would invent a
@@ -119,7 +147,8 @@ export function cardRouteFromHash(hash = '') {
 
 export function normalizeStudioView(value, { screenKeys = [], fallbackView = 'layout' } = {}) {
   const requested = String(value || '').trim().toLowerCase();
-  if (requested === 'patterns') return 'pattern';
+  if (requested === 'patterns' || requested === 'looks') return 'pattern';
+  if (requested === 'play') return 'playlist';
   if (LEGACY_CARD_SCREENS.has(requested)) return 'card';
   return screenKeys.includes(requested) ? requested : fallbackView;
 }
@@ -171,6 +200,8 @@ export function canonicalStudioHash(hash, view) {
   // Once the owner leaves that section, an ordinary install must resume its
   // saved commissioning stage rather than inherit the earlier update click.
   if (view !== 'card' || params.get('section') !== 'install') params.delete('intent');
+  // `tab` survives only where it names a real tab of that screen.
+  if (ROUTE_TABS[view] !== params.get('tab')) params.delete('tab');
   return `#${params.toString()}`;
 }
 
