@@ -2137,6 +2137,7 @@ export function CloudLibraryProvider({ children, client: suppliedClient }) {
     projects: [...projectsByState.active, ...projectsByState.archived],
     activeProjects: projectsByState.active,
     archivedProjects: projectsByState.archived,
+    librarySettled,
     activeRemoteProject,
     restoringOnlineProject,
     syncState,
@@ -2189,7 +2190,7 @@ export function CloudLibraryProvider({ children, client: suppliedClient }) {
     exportMaster, exportProject, importProject, listAccounts, listAssignments, listHistory, listProjectDrafts, login, logout,
     detachProject, loadSession, openMatchingCardProject, openProject, projectsByState, readCardProjectCandidate, refreshProjects, renameProject, resolveConflict,
     promoteDraft, resetAccountPassword, resolveWorkspaceAssetConflict, restoreHistory, restoreMaster,
-    restoringOnlineProject, saveNow, saveAccountCard, forgetAccountCard, renameAccountCard,
+    librarySettled, restoringOnlineProject, saveNow, saveAccountCard, forgetAccountCard, renameAccountCard,
     session, setAccountRole, setAccountStatus, signIn, syncState, unarchiveProject, unassignProject, workspaceAssets,
   ]);
 
