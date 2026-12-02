@@ -18,6 +18,17 @@ test.beforeEach(async ({ page }) => {
 async function openChecksPanel(page) {
   const panel = page.getByTestId('card-checks-recovery');
   await expect(panel).toBeVisible({ timeout: 15_000 });
+  // A draft that already matches the card reads "ready" at once, while Studio
+  // is still loading the card's project into it (and remounting Card Home).
+  // Wait for the open project to stop changing, so a press is not lost to it.
+  let last = '';
+  await expect.poll(async () => {
+    const now = await page.evaluate(() => localStorage.getItem('lw_autosave_v3') || '');
+    const settled = now !== '' && now === last;
+    last = now;
+    return settled;
+  }, { timeout: 15_000, intervals: [750] }).toBe(true);
+  await expect(panel).toBeVisible();
   return panel;
 }
 
