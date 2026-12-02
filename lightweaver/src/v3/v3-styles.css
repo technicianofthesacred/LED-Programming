@@ -106,6 +106,8 @@
   --stack-card-art-width: 42px;
   --stack-action-ink: color-mix(in oklab, var(--accent-hi) 65%, var(--text-hi));
   --stack-target-width: 8rem;
+  --tool-side-width: 340px;                     /* a room tab's control column beside its stage (Looks › Design) */
+  --tool-stage-phone: clamp(180px, 36vh, 300px); /* that stage's height when a phone stacks it above the controls */
 }
 
 /* Touch screens get 44px controls; desktop stays slim (28/32). */

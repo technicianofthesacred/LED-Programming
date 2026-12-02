@@ -46,7 +46,7 @@ export const STUDIO_ROUTE_EVENT = 'lw-studio-route';
 export const STUDIO_ROOMS = Object.freeze([
   Object.freeze({ id: 'card', label: 'Card', views: Object.freeze(['card']), home: 'card' }),
   Object.freeze({ id: 'layout', label: 'Layout', views: Object.freeze(['layout']), home: 'layout' }),
-  Object.freeze({ id: 'looks', label: 'Looks', views: Object.freeze(['pattern', 'pattern-lab']), home: 'pattern' }),
+  Object.freeze({ id: 'looks', label: 'Looks', views: Object.freeze(['pattern', 'look-design', 'pattern-lab']), home: 'pattern' }),
   Object.freeze({ id: 'play', label: 'Play', views: Object.freeze(['playlist', 'show']), home: 'playlist' }),
 ]);
 

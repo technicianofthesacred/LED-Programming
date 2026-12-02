@@ -170,6 +170,7 @@ const MapperScreen = __LIGHTWEAVER_BUILD_TARGET__ === 'card-local'
   : lazy(() => import('../mapper/MapperScreen.jsx'));
 const PatternScreen = lazy(() => import('./lw-pattern.jsx').then(module => ({ default: module.PatternScreen })));
 const PatternLabScreen = lazy(() => import('../pattern-lab/PatternLabScreen.jsx'));
+const LookDesignScreen = lazy(() => import('./lw-look-design.jsx'));
 const PlaylistScreen = lazy(() => import('./lw-playlist.jsx').then(module => ({ default: module.PlaylistScreen })));
 const ShowScreen = lazy(() => import('./lw-show.jsx').then(module => ({ default: module.ShowScreen })));
 const CardScreen = lazy(() => import('./lw-card.jsx').then(module => ({ default: module.CardScreen })));
@@ -193,7 +194,7 @@ const STUDIO_SCREENS = [
 // (pattern-lab used to live here too, as a depth door off Patterns. It is in
 //  the rail now: it is where looks are MADE, and burying the making of them
 //  behind a button on another screen meant most people never found it.)
-const SCREEN_KEYS = [...STUDIO_SCREENS.map(screen => screen.id), 'discovery', 'pattern-lab', 'mapper'];
+const SCREEN_KEYS = [...STUDIO_SCREENS.map(screen => screen.id), 'discovery', 'pattern-lab', 'look-design', 'mapper'];
 // Screens that actually render a light preview the short-strip control changes.
 const PREVIEW_SCREENS = new Set(['layout', 'pattern', 'pattern-lab', 'playlist', 'show']);
 // Transports that are on their way to an answer, not out of ideas. A card
@@ -203,6 +204,7 @@ const CARD_LINK_SETTLING_STATES = new Set(['connecting', 'reconnecting', 'reconn
 const SCREEN_BY_ID = {
   ...Object.fromEntries(STUDIO_SCREENS.map(screen => [screen.id, screen.Component])),
   'pattern-lab': PatternLabScreen,
+  'look-design': LookDesignScreen,
   mapper: MapperScreen,
 };
 const PROTECTED_COMMISSIONING_STAGES = new Set(['install-safely', 'set-up-card', 'check-lights']);
@@ -553,6 +555,7 @@ const ROOM_TABS = {
   looks: [
     { id: 'choose', label: 'Choose', view: 'pattern', tab: '' },
     { id: 'stacks', label: 'Stacks', view: 'pattern', tab: 'stacks' },
+    { id: 'design', label: 'Design', view: 'look-design', tab: '' },
     { id: 'lab', label: 'Lab', view: 'pattern-lab', tab: '' },
   ],
   play: [

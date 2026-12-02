@@ -26,10 +26,7 @@ import { symmetryEchoes } from '../../../lib/symmetryTurns.js';
 import { requestSymmetryReveal, setSymmetryFocus, useMirrorEchoFocus, usePlacedLookPreview, useSymmetryFocus } from './mirrorEcho.js';
 import { placedLookFrame } from '../../../lib/placedLook.js';
 import { PlacedLookFrame, PlacedLookPicture, usePlacedLookClock } from './PlacedLookOverlay.jsx';
-import { LookDesignerTouch, useLookDesignerClock } from './LookDesignerTouch.jsx';
 import { SvgJumperLines, SvgWirePorts } from './SvgLayerWiringOverlay.jsx';
-import { useLookDesigner } from './lookDesignerStore.js';
-import { frameByStrip } from '../../../lib/lookEngine/index.js';
 import { LedStyleStrip, readLedStyle } from './LedStyles.jsx';
 import { AddStripReadout } from './AddStripTray.jsx';
 import './symmetry-offer.css';
@@ -170,18 +167,11 @@ export function LayoutCanvas({
     () => (placedActive ? placedLookFrame(placedLook, strips.filter(strip => !hidden[strip.id]), placedTime, { symmetry }).byStrip : null),
     [placedActive, placedLook, strips, hidden, placedTime, symmetry],
   );
-  // The look designer colours the dots the same way (lib/lookEngine).
-  const designer = useLookDesigner();
-  const designerActive = Boolean(designer.look && designer.model) && draw.mode === 'draw' && !draw.drawMode;
-  const designerTime = useLookDesignerClock(designerActive);
-  const designerFrame = useMemo(
-    () => (designerActive ? frameByStrip(designer.look, designer.model, designerTime) : null),
-    [designerActive, designer.look, designer.model, designerTime],
-  );
-  const litActive = placedActive || designerActive;
+  // (The look designer used to colour these dots too; it lives in Looks › Design now.)
+  const litActive = placedActive;
   const effectiveShowLight = litActive || lightShown;
   const showLeds = litActive || ledsShown;
-  const layoutPatternFrame = placedFrame || designerFrame || patternFrame;
+  const layoutPatternFrame = placedFrame || patternFrame;
   // The Arrange "On the lights" stream reads this very frame, so the strip shows what the artwork shows.
   if (liveFrameRef) liveFrameRef.current = layoutPatternFrame;
   const {
@@ -333,8 +323,7 @@ export function LayoutCanvas({
     }
     return Number.isFinite(minX) ? { x: (minX + maxX) / 2, y: (minY + maxY) / 2 } : null;
   }, [strips, hidden]);
-  // The look designer hides the name callouts and flow numbers: they would cover the piece.
-  const labelsShown = (!isEditingGesture || movingStripIds.length > 0) && showLeds && !designerActive;
+  const labelsShown = (!isEditingGesture || movingStripIds.length > 0) && showLeds;
 
   // ── Symmetry by eye ────────────────────────────────────────────────────────
   // After a number of sides is chosen, side 1's strips are drawn again on
@@ -1137,13 +1126,6 @@ export function LayoutCanvas({
                    symmetry centre mark, so the mark still drags. ── */}
             {placedActive && !isEditingGesture && (
               <PlacedLookFrame look={placedLook} svgRef={svgRef} scale={annotationScale} spaceRef={spaceRef}/>
-            )}
-
-            {/* ── Look designer: tap a shape to step its pattern, drag across
-                   shapes to set their order. Mounted only while it is on. ── */}
-            {designerActive && !isEditingGesture && (
-              <LookDesignerTouch svgRef={svgRef} scale={annotationScale} spaceRef={spaceRef}
-                                 model={designer.model} look={designer.look} selected={designer.selected}/>
             )}
 
             {/* ── Symmetry by eye: side 1 copied onto the other sides, the

@@ -1,7 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { MOTIONS } from '../src/lib/lookEngine/motions.js';
 
-// The look designer in Layout: six live variations of the owner's own piece,
+// The look designer, Looks › Design (it lived in Layout until 2026-12-02;
+// the file keeps its name so the CI lane lists stay put): six live variations of the owner's own piece,
 // three Bend sliders, touch on the artwork (tap steps a pattern, drag sets the
 // order), and a closed "Tune it yourself" drawer. A try-out: not saved with the
 // project, and it plays in Studio only. Reduced motion holds a still frame,
@@ -44,6 +45,10 @@ async function seedPiece(page: any, defs: StripDef[]) {
   await expect(page.locator('.la-strip-row')).toHaveCount(defs.length);
   const ids = await page.evaluate(() => (JSON.parse(localStorage.getItem('lw_autosave_v3') || 'null')?.layout?.strips || [])
     .map((strip: any) => strip.id));
+  // Strips are drawn in Layout; the designer itself is a Looks tab.
+  await page.goto('/#screen=look-design', { waitUntil: 'domcontentloaded' });
+  await expect(page.getByTestId('look-design-stage')).toBeVisible();
+  await expect(page.getByTestId('room-tab-design')).toHaveAttribute('aria-selected', 'true');
   return Object.fromEntries(defs.map((def, index) => [def.name, ids[index]])) as Record<string, string>;
 }
 
