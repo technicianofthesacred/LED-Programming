@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildCardRuntimePackageFromProject } from './cardRuntimeProject.js';
+import { buildCardRuntimePackageFromProject, tuneRuntimeLook } from './cardRuntimeProject.js';
 import { createDefaultPatchBoard } from './patchBoard.js';
 import { deriveSectionTargets, saveCurrentLookToController } from './sectionLookModel.js';
 import { addProjectStacksToPlaylist } from './projectStacks.js';
@@ -343,4 +343,21 @@ test('entry tuning scales that entry only: faster, turned, dimmer, never brighte
     assert.equal(zone.brightness, 1, 'a multiplier above 1 cannot raise brightness');
     assert.equal(zone.speed, 3, 'speed stays inside the card range');
   }
+});
+
+test('a tuned plain entry keeps each side mirror, because a look zone mirror replaces the zone own on the card', () => {
+  const runtimeZones = [
+    { id: 'side-1', label: 'Left', patternId: 'aurora' },
+    { id: 'side-2', label: 'Right', patternId: 'aurora', mirrorOf: 'side-1', mirrorFlip: true },
+    { id: 'src', label: 'Source', sourceOnly: true },
+  ];
+  const look = { id: 'plasma', label: 'Plasma', mode: 'pattern', preset: 'plasma', brightness: 1 };
+  const tuned = tuneRuntimeLook(look, { tuning: { speed: 2 } }, runtimeZones);
+  assert.equal(tuned.mode, 'combo');
+  assert.deepEqual(tuned.zones.map(zone => zone.id), ['side-1', 'side-2']);
+  const right = tuned.zones.find(zone => zone.id === 'side-2');
+  assert.equal(right.mirrorOf, 'side-1');
+  assert.equal(right.mirrorFlip, true);
+  assert.equal(right.patternId, 'plasma');
+  assert.equal(tuneRuntimeLook(look, { tuning: {} }, runtimeZones), look);
 });

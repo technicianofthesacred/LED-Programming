@@ -485,7 +485,7 @@ function buildRuntimeLooksFromPlaylist({
 // zones, because the card applies speed and hue per zone. A look with no zones
 // (a plain pattern) gets the project's zones for this. Brightness only scales
 // down. An untuned entry comes back untouched, so its config is unchanged.
-function tuneRuntimeLook(look, item, runtimeZones) {
+export function tuneRuntimeLook(look, item, runtimeZones) {
   const tuning = normalizePlaylistTuning(item?.tuning);
   if (!look || !tuning) return look;
   if (look.mode === 'sequence' || look.nativeRecipe) return look;
@@ -494,7 +494,9 @@ function tuneRuntimeLook(look, item, runtimeZones) {
   if (!zones) {
     const sourceZones = (runtimeZones || []).filter(zone => zone.sourceOnly !== true);
     if (!sourceZones.length) return look;
-    zones = zoneLooksFromZones(sourceZones.map(({ mirrorOf: _mirrorOf, mirrorFlip: _mirrorFlip, ...zone }) => ({ ...zone, patternId: look.preset })));
+    // Keep each zone's mirror: a look zone's mirror replaces the zone's own on
+    // the card, so dropping it here would stop a mirrored side copying.
+    zones = zoneLooksFromZones(sourceZones.map(zone => ({ ...zone, patternId: look.preset })));
     plain = true;
   }
   const hueUnits = Math.round(tuning.hueShift * 256 / 360);
