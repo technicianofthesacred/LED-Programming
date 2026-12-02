@@ -1967,3 +1967,307 @@ test('projects expose the card they were last saved to, and a duplicate does not
   });
   assert.equal(restored.payload.project.boundCardId, 'lw-b0fe81f61b44');
 });
+
+const BOUND_CARD = { cardId: 'lw-b0fe81f61b44', projectRevision: 3, at: 1700000000000 };
+
+async function createSharedFixture() {
+  const store = createMemoryLibraryStore();
+  const fixture = await createNativeLibraryFixture();
+  const official = await call(store, {
+    identity: fixture.identities.owner,
+    accountStore: fixture.accountStore,
+    method: 'POST',
+    path: '/projects',
+    body: {
+      title: 'Shared Mandala',
+      project: {
+        ...portableProject({ id: 'lwproj-shared' }),
+        cardBinding: BOUND_CARD,
+        origin: { kind: 'card-partial', cardId: 'lw-b0fe81f61b44', at: 1 },
+      },
+    },
+  });
+  assert.equal(official.response.status, 201);
+  return { store, ...fixture, official: official.payload.project };
+}
+
+async function shareProject(fixture, who = 'owner') {
+  return call(fixture.store, {
+    identity: fixture.identities[who],
+    accountStore: fixture.accountStore,
+    method: 'POST',
+    path: `/projects/${fixture.official.id}/share`,
+    body: {},
+  });
+}
+
+function tokenOf(url) {
+  return new URL(url).searchParams.get('share');
+}
+
+function redeem(fixture, token, who = 'customer-one') {
+  return call(fixture.store, {
+    identity: fixture.identities[who],
+    accountStore: fixture.accountStore,
+    method: 'POST',
+    path: `/shares/${token}/redeem`,
+    body: {},
+  });
+}
+
+test('owner and worker create share links from the request origin and customers cannot', async () => {
+  const fixture = await createSharedFixture();
+  const created = await shareProject(fixture);
+  assert.equal(created.response.status, 201);
+  assert.match(created.payload.url, /^https:\/\/led\.mandalacodes\.com\/\?share=[A-Za-z0-9_-]{43}$/);
+  assert.equal(created.payload.share.revision, 1);
+  assert.equal(created.payload.share.status, 'active');
+  assert.equal(created.payload.share.redeemCount, 0);
+  assert.equal(
+    Date.parse(created.payload.share.expiresAt) - Date.parse(created.payload.share.createdAt),
+    30 * 24 * 60 * 60 * 1000,
+  );
+  assert.equal(JSON.stringify(created.payload.share).includes(tokenOf(created.payload.url)), false);
+
+  const byWorker = await call(fixture.store, {
+    method: 'POST', path: `/projects/${fixture.official.id}/share`, body: {},
+  });
+  assert.equal(byWorker.response.status, 201);
+
+  const byCustomer = await shareProject(fixture, 'customer-one');
+  assert.equal(byCustomer.response.status, 403);
+
+  const listed = await call(fixture.store, { path: `/projects/${fixture.official.id}/shares` });
+  assert.equal(listed.payload.shares.length, 2);
+  assert.equal(JSON.stringify(listed.payload).includes(tokenOf(created.payload.url)), false);
+  const customerList = await call(fixture.store, {
+    identity: fixture.identities['customer-one'],
+    accountStore: fixture.accountStore,
+    path: `/projects/${fixture.official.id}/shares`,
+  });
+  assert.equal(customerList.response.status, 403);
+});
+
+test('redeeming a share gives a customer their own copy and never changes the original', async () => {
+  const fixture = await createSharedFixture();
+  const token = tokenOf((await shareProject(fixture)).payload.url);
+  const before = await call(fixture.store, { path: `/projects/${fixture.official.id}` });
+
+  const redeemed = await redeem(fixture, token);
+  assert.equal(redeemed.response.status, 201);
+  const copy = redeemed.payload.project;
+  assert.notEqual(copy.id, fixture.official.id);
+  assert.notEqual(copy.embeddedProjectId, 'lwproj-shared');
+  assert.equal(copy.title, 'Shared Mandala');
+  assert.equal(copy.boundCardId, null);
+  for (const key of ['draftOfProjectId', 'draftOwnerAccountId', 'officialTitle', 'createdBy', 'lastEditor']) {
+    assert.equal(key in copy, false, key);
+  }
+  assert.equal(JSON.stringify(redeemed.payload).includes(fixture.official.id), false);
+
+  const customer = fixture.identities['customer-one'];
+  const opened = await call(fixture.store, {
+    identity: customer, accountStore: fixture.accountStore, path: `/projects/${copy.id}`,
+  });
+  assert.equal(opened.response.status, 200);
+  assert.equal('cardBinding' in opened.payload.project.document, false);
+  assert.equal(opened.payload.project.document.origin, null);
+  assert.equal(opened.payload.project.document.id, copy.embeddedProjectId);
+
+  // The recipient cannot reach the original or its history.
+  for (const path of [`/projects/${fixture.official.id}`, `/projects/${fixture.official.id}/revisions`]) {
+    const denied = await call(fixture.store, {
+      identity: customer, accountStore: fixture.accountStore, path,
+    });
+    assert.equal(denied.response.status, 404, path);
+  }
+  const mine = await call(fixture.store, {
+    identity: customer, accountStore: fixture.accountStore, path: '/projects',
+  });
+  assert.deepEqual(mine.payload.projects.map(project => project.id), [copy.id]);
+  const other = await call(fixture.store, {
+    identity: fixture.identities['customer-two'], accountStore: fixture.accountStore, path: '/projects',
+  });
+  assert.deepEqual(other.payload.projects, []);
+
+  // Editing the copy leaves the original exactly as it was.
+  const edited = structuredClone(opened.payload.project.document);
+  edited.name = 'My Remix';
+  const updated = await call(fixture.store, {
+    identity: customer,
+    accountStore: fixture.accountStore,
+    method: 'PUT',
+    path: `/projects/${copy.id}`,
+    body: { baseRevision: 1, project: edited },
+  });
+  assert.equal(updated.response.status, 200);
+  const after = await call(fixture.store, { path: `/projects/${fixture.official.id}` });
+  assert.deepEqual(after.payload.project, before.payload.project);
+  assert.equal(after.payload.project.document.cardBinding.cardId, 'lw-b0fe81f61b44');
+  assert.equal(after.payload.project.revision, 1);
+
+  const share = (await call(fixture.store, { path: `/projects/${fixture.official.id}/shares` })).payload.shares[0];
+  assert.equal(share.redeemCount, 1);
+});
+
+test('redeeming the same share twice returns the same copy', async () => {
+  const fixture = await createSharedFixture();
+  const token = tokenOf((await shareProject(fixture)).payload.url);
+  const first = await redeem(fixture, token);
+  const second = await redeem(fixture, token);
+  assert.equal(first.response.status, 201);
+  assert.equal(second.response.status, 200);
+  assert.equal(second.payload.project.id, first.payload.project.id);
+  const mine = await call(fixture.store, {
+    identity: fixture.identities['customer-one'], accountStore: fixture.accountStore, path: '/projects',
+  });
+  assert.equal(mine.payload.projects.length, 1);
+  const share = (await call(fixture.store, { path: `/projects/${fixture.official.id}/shares` })).payload.shares[0];
+  assert.equal(share.redeemCount, 1);
+
+  const another = await redeem(fixture, token, 'customer-two');
+  assert.equal(another.response.status, 201);
+  assert.notEqual(another.payload.project.id, first.payload.project.id);
+});
+
+test('revoked, expired, unknown, and non-customer share redemptions are refused', async () => {
+  const fixture = await createSharedFixture();
+  const created = await shareProject(fixture);
+  const token = tokenOf(created.payload.url);
+
+  const unknown = await redeem(fixture, 'A'.repeat(43));
+  assert.equal(unknown.response.status, 404);
+  assert.equal(unknown.payload.error.code, 'share_unavailable');
+  assert.equal((await redeem(fixture, 'not-a-token')).response.status, 404);
+
+  const ownerRedeem = await call(fixture.store, {
+    identity: fixture.identities.owner,
+    accountStore: fixture.accountStore,
+    method: 'POST',
+    path: `/shares/${token}/redeem`,
+    body: {},
+  });
+  assert.equal(ownerRedeem.response.status, 403);
+
+  const revoked = await call(fixture.store, {
+    method: 'DELETE', path: `/projects/${fixture.official.id}/shares/${created.payload.share.id}`, body: {},
+  });
+  assert.equal(revoked.response.status, 200);
+  assert.equal(revoked.payload.share.status, 'revoked');
+  const afterRevoke = await redeem(fixture, token);
+  assert.equal(afterRevoke.response.status, 404);
+  assert.equal(afterRevoke.payload.error.code, 'share_unavailable');
+
+  // A link made on 2020-01-01 lasts until 2020-01-31.
+  let clock = '2020-01-01T00:00:00.000Z';
+  const clockedStore = createMemoryLibraryStore({ now: () => clock });
+  const old = await call(clockedStore, {
+    identity: fixture.identities.owner,
+    accountStore: fixture.accountStore,
+    method: 'POST',
+    path: '/projects',
+    body: { title: 'Old', project: portableProject({ id: 'lwproj-old' }) },
+  });
+  const oldShare = await shareProject({ ...fixture, store: clockedStore, official: old.payload.project });
+  assert.equal(oldShare.payload.share.expiresAt, '2020-01-31T00:00:00.000Z');
+  const clockedFixture = { ...fixture, store: clockedStore };
+  clock = '2020-01-30T00:00:00.000Z';
+  assert.equal((await redeem(clockedFixture, tokenOf(oldShare.payload.url))).response.status, 201);
+  clock = '2020-03-01T00:00:00.000Z';
+  const expired = await redeem(clockedFixture, tokenOf(oldShare.payload.url), 'customer-two');
+  assert.equal(expired.response.status, 404);
+  assert.equal(expired.payload.error.code, 'share_unavailable');
+});
+
+test('share redemptions are rate limited per account', async () => {
+  const fixture = await createSharedFixture();
+  let last;
+  for (let attempt = 0; attempt < 31; attempt += 1) {
+    last = await redeem(fixture, 'B'.repeat(43));
+  }
+  assert.equal(last.response.status, 429);
+  assert.equal(last.payload.error.code, 'rate_limited');
+});
+
+test('deleting the official project removes its share links', async () => {
+  const fixture = await createSharedFixture();
+  const token = tokenOf((await shareProject(fixture)).payload.url);
+  const removed = await call(fixture.store, {
+    identity: fixture.identities.owner,
+    accountStore: fixture.accountStore,
+    method: 'DELETE',
+    path: `/projects/${fixture.official.id}`,
+    body: { baseRevision: 1, confirmation: 'DELETE' },
+  });
+  assert.equal(removed.response.status, 200);
+  assert.equal((await redeem(fixture, token)).response.status, 404);
+});
+
+test('a share-born copy never flows back, and it survives deleting the original', async () => {
+  const fixture = await createSharedFixture();
+  const token = tokenOf((await shareProject(fixture)).payload.url);
+  const copy = (await redeem(fixture, token)).payload.project;
+  const owner = fixture.identities.owner;
+  const callOwner = options => call(fixture.store, { identity: owner, accountStore: fixture.accountStore, ...options });
+
+  // A copy someone was assigned by the owner is still reviewable.
+  const assigned = await callOwner({
+    method: 'POST',
+    path: `/accounts/${fixture.accounts['customer-two'].id}/assignments`,
+    body: { projectId: fixture.official.id },
+  });
+  assert.equal(assigned.response.status, 201);
+  const drafts = await callOwner({ path: `/projects/${fixture.official.id}/drafts` });
+  assert.deepEqual(drafts.payload.drafts.map(draft => draft.id), [assigned.payload.assignment.draftProjectId]);
+
+  const refused = await callOwner({
+    method: 'POST',
+    path: `/projects/${copy.id}/promote`,
+    body: { officialBaseRevision: 1, draftBaseRevision: 1 },
+  });
+  assert.equal(refused.response.status, 403);
+  const untouched = await call(fixture.store, { path: `/projects/${fixture.official.id}` });
+  assert.equal(untouched.payload.project.revision, 1);
+
+  const removed = await callOwner({
+    method: 'DELETE',
+    path: `/projects/${fixture.official.id}`,
+    body: { baseRevision: 1, confirmation: 'DELETE' },
+  });
+  assert.equal(removed.response.status, 200);
+  assert.equal((await call(fixture.store, { path: '/projects' })).payload.projects.length, 0);
+  assert.equal((await call(fixture.store, { path: `/projects/${fixture.official.id}` })).response.status, 404);
+
+  const mine = await call(fixture.store, {
+    identity: fixture.identities['customer-one'], accountStore: fixture.accountStore, path: '/projects',
+  });
+  assert.deepEqual(mine.payload.projects.map(project => project.id), [copy.id]);
+  const opened = await call(fixture.store, {
+    identity: fixture.identities['customer-one'], accountStore: fixture.accountStore, path: `/projects/${copy.id}`,
+  });
+  assert.equal(opened.response.status, 200);
+  // The assigned (not share-born) draft went with the original.
+  const theirs = await call(fixture.store, {
+    identity: fixture.identities['customer-two'], accountStore: fixture.accountStore, path: '/projects',
+  });
+  assert.deepEqual(theirs.payload.projects, []);
+  assert.equal((await redeem(fixture, token, 'customer-two')).response.status, 404);
+});
+
+test('a project has at most 20 active share links', async () => {
+  const fixture = await createSharedFixture();
+  const made = [];
+  for (let index = 0; index < 20; index += 1) {
+    const created = await shareProject(fixture);
+    assert.equal(created.response.status, 201);
+    made.push(created.payload.share.id);
+  }
+  const over = await shareProject(fixture);
+  assert.equal(over.response.status, 409);
+  assert.equal(over.payload.error.code, 'share_limit');
+  const revoked = await call(fixture.store, {
+    method: 'DELETE', path: `/projects/${fixture.official.id}/shares/${made[0]}`, body: {},
+  });
+  assert.equal(revoked.response.status, 200);
+  assert.equal((await shareProject(fixture)).response.status, 201);
+});

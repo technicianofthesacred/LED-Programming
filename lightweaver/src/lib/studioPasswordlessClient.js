@@ -51,7 +51,7 @@ export async function verifyStudioEmailCode(email, code) {
   return { ok: true };
 }
 
-export function beginStudioGoogleSignIn(flushProjectAutosave, saveProjectId) {
+export function beginStudioGoogleSignIn(flushProjectAutosave, saveProjectId, { shareToken = '' } = {}) {
   if (!flushProjectAutosave()) return false;
   try {
     window.sessionStorage.setItem(GOOGLE_RETURN_KEY, JSON.stringify({
@@ -61,7 +61,9 @@ export function beginStudioGoogleSignIn(flushProjectAutosave, saveProjectId) {
   } catch {
     // The draft is already safe in the browser. The screen and save choice may reset.
   }
-  window.location.assign('/api/account/google/start');
+  // A share link lets this Google sign-in start the visitor's own account.
+  const query = /^[A-Za-z0-9_-]{43}$/.test(shareToken) ? `?share=${shareToken}` : '';
+  window.location.assign(`/api/account/google/start${query}`);
   return true;
 }
 
