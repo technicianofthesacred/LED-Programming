@@ -15,6 +15,11 @@ CREATE TABLE IF NOT EXISTS project_shares (
   redeem_count INTEGER NOT NULL DEFAULT 0 CHECK (redeem_count >= 0)
 );
 
+-- Marks a project that was made by opening a share link. Such a copy belongs to
+-- the person who opened it: it never flows back into the original, and it
+-- survives the original being deleted.
+ALTER TABLE projects ADD COLUMN share_id TEXT;
+
 CREATE INDEX IF NOT EXISTS project_shares_project_idx
   ON project_shares (project_id, created_at DESC);
 

@@ -2202,3 +2202,72 @@ test('deleting the official project removes its share links', async () => {
   assert.equal(removed.response.status, 200);
   assert.equal((await redeem(fixture, token)).response.status, 404);
 });
+
+test('a share-born copy never flows back, and it survives deleting the original', async () => {
+  const fixture = await createSharedFixture();
+  const token = tokenOf((await shareProject(fixture)).payload.url);
+  const copy = (await redeem(fixture, token)).payload.project;
+  const owner = fixture.identities.owner;
+  const callOwner = options => call(fixture.store, { identity: owner, accountStore: fixture.accountStore, ...options });
+
+  // A copy someone was assigned by the owner is still reviewable.
+  const assigned = await callOwner({
+    method: 'POST',
+    path: `/accounts/${fixture.accounts['customer-two'].id}/assignments`,
+    body: { projectId: fixture.official.id },
+  });
+  assert.equal(assigned.response.status, 201);
+  const drafts = await callOwner({ path: `/projects/${fixture.official.id}/drafts` });
+  assert.deepEqual(drafts.payload.drafts.map(draft => draft.id), [assigned.payload.assignment.draftProjectId]);
+
+  const refused = await callOwner({
+    method: 'POST',
+    path: `/projects/${copy.id}/promote`,
+    body: { officialBaseRevision: 1, draftBaseRevision: 1 },
+  });
+  assert.equal(refused.response.status, 403);
+  const untouched = await call(fixture.store, { path: `/projects/${fixture.official.id}` });
+  assert.equal(untouched.payload.project.revision, 1);
+
+  const removed = await callOwner({
+    method: 'DELETE',
+    path: `/projects/${fixture.official.id}`,
+    body: { baseRevision: 1, confirmation: 'DELETE' },
+  });
+  assert.equal(removed.response.status, 200);
+  assert.equal((await call(fixture.store, { path: '/projects' })).payload.projects.length, 0);
+  assert.equal((await call(fixture.store, { path: `/projects/${fixture.official.id}` })).response.status, 404);
+
+  const mine = await call(fixture.store, {
+    identity: fixture.identities['customer-one'], accountStore: fixture.accountStore, path: '/projects',
+  });
+  assert.deepEqual(mine.payload.projects.map(project => project.id), [copy.id]);
+  const opened = await call(fixture.store, {
+    identity: fixture.identities['customer-one'], accountStore: fixture.accountStore, path: `/projects/${copy.id}`,
+  });
+  assert.equal(opened.response.status, 200);
+  // The assigned (not share-born) draft went with the original.
+  const theirs = await call(fixture.store, {
+    identity: fixture.identities['customer-two'], accountStore: fixture.accountStore, path: '/projects',
+  });
+  assert.deepEqual(theirs.payload.projects, []);
+  assert.equal((await redeem(fixture, token, 'customer-two')).response.status, 404);
+});
+
+test('a project has at most 20 active share links', async () => {
+  const fixture = await createSharedFixture();
+  const made = [];
+  for (let index = 0; index < 20; index += 1) {
+    const created = await shareProject(fixture);
+    assert.equal(created.response.status, 201);
+    made.push(created.payload.share.id);
+  }
+  const over = await shareProject(fixture);
+  assert.equal(over.response.status, 409);
+  assert.equal(over.payload.error.code, 'share_limit');
+  const revoked = await call(fixture.store, {
+    method: 'DELETE', path: `/projects/${fixture.official.id}/shares/${made[0]}`, body: {},
+  });
+  assert.equal(revoked.response.status, 200);
+  assert.equal((await shareProject(fixture)).response.status, 201);
+});

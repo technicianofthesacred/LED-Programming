@@ -2,6 +2,7 @@
 export const SHARE_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 export const SHARE_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000;
 export const SHARE_REDEEM_LIMIT = 30;
+export const SHARE_ACTIVE_LIMIT = 20;
 export const SHARE_REDEEM_WINDOW_MS = 10 * 60_000;
 
 export function isShareToken(value) {

@@ -83,11 +83,11 @@ async function fixture(t) {
     await db.prepare('INSERT INTO account_sign_in_emails (email, account_id) VALUES (?, ?)')
       .bind(email, owner.id).run();
   }
-  function library(path, cookie, body) {
+  function library(path, cookie, body, method = body ? 'POST' : 'GET') {
     return handleLibraryPagesRequest({
       env,
       request: new Request(`${ROOT}/api/library/${path}`, {
-        method: body ? 'POST' : 'GET',
+        method,
         headers: { cookie, ...(body ? { 'content-type': 'application/json', origin: ROOT } : {}) },
         body: body ? JSON.stringify(body) : undefined,
       }),
@@ -543,4 +543,30 @@ test('Mandala sign-in carries a share link and creates an account only for a Goo
   assert.equal((await f.library(`shares/${token}/redeem`, cookieFrom(signedIn), {})).status, 201);
   assert.equal((await visit(claims, null)).headers.get('location'), '/?lwSignIn=success');
   assert.equal(await accountCount(f), 2);
+});
+
+test('in the real store, a share-born copy stays out of review, cannot be applied, and survives deleting the original', async t => {
+  const { f, owner, official, token } = await shareFixture(t);
+  const signedIn = await googleVisitor(f, { email: 'keeper@gmail.com', subject: 'keeper-sub', share: token });
+  const guest = cookieFrom(signedIn);
+  const { project: copy } = await (await f.library(`shares/${token}/redeem`, guest, {})).json();
+  assert.equal((await f.db.prepare('SELECT share_id FROM projects WHERE id = ?').bind(copy.id).first()).share_id !== null, true);
+
+  assert.deepEqual((await (await f.library(`projects/${official.id}/drafts`, owner)).json()).drafts, []);
+  const refused = await f.library(`projects/${copy.id}/promote`, owner, { officialBaseRevision: 1, draftBaseRevision: 1 });
+  assert.equal(refused.status, 403);
+  assert.equal((await (await f.library(`projects/${official.id}`, owner)).json()).project.revision, 1);
+
+  const removed = await f.library(`projects/${official.id}`, owner, { baseRevision: 1, confirmation: 'DELETE' }, 'DELETE');
+  assert.equal(removed.status, 200);
+  assert.equal((await f.library(`projects/${official.id}`, owner)).status, 404);
+  assert.deepEqual((await (await f.library('projects', owner)).json()).projects, []);
+
+  const mine = await (await f.library('projects', guest)).json();
+  assert.deepEqual(mine.projects.map(project => project.id), [copy.id]);
+  const opened = await f.library(`projects/${copy.id}`, guest);
+  assert.equal(opened.status, 200);
+  assert.equal((await f.library(`projects/${copy.id}/revisions`, guest)).status, 200);
+  assert.equal((await f.db.prepare('SELECT COUNT(*) AS count FROM project_shares').first()).count, 0);
+  assert.equal((await f.library(`shares/${token}/redeem`, guest, {})).status, 404);
 });

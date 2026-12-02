@@ -24,6 +24,7 @@ const SAFE_STORE_ERRORS = {
   invalid_assignment: [400, 'Assignments require an active customer and official project.'],
   forbidden: [403, 'This library operation is not allowed.'],
   not_found: [404, 'The requested library record was not found.'],
+  share_limit: [409, 'This project already has 20 active share links. Turn one off first.'],
   share_unavailable: [404, 'This share link is not available.'],
   rate_limited: [429, 'Too many share link attempts. Try again in a few minutes.'],
   revision_conflict: [409, 'The library record changed since it was opened.'],

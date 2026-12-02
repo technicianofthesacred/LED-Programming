@@ -2,6 +2,7 @@ import { projectSummary, readProjectSummary } from '../../../../src/lib/projectS
 import { createLibraryBackup } from './backup.js';
 import { createProjectId } from '../../../../src/lib/projectModel.js';
 import {
+  SHARE_ACTIVE_LIMIT,
   SHARE_LIFETIME_MS,
   SHARE_REDEEM_LIMIT,
   SHARE_REDEEM_WINDOW_MS,
@@ -153,6 +154,7 @@ export function createMemoryLibraryStore(seed = {}) {
 
   function requireVisibleProject(id, identity, capability = 'read') {
     const record = requireProject(id);
+    if (record.hidden) throw new LibraryStoreError('not_found', 'The requested project was not found.', 404);
     if (!record.draftOfProjectId) {
       if (role(identity) === 'owner' || role(identity) === 'worker') return record;
       throw new LibraryStoreError('not_found', 'The requested project was not found.', 404);
@@ -228,7 +230,7 @@ export function createMemoryLibraryStore(seed = {}) {
     const archived = state === 'archived';
     return [...projects.values()]
       .filter(record => {
-        if (record.archived !== archived) return false;
+        if (record.archived !== archived || record.hidden) return false;
         if (role(identity) === 'customer') return customerCanRead(record, identity);
         if (role(identity) === 'owner' || role(identity) === 'worker') return !record.draftOfProjectId;
         return false;
@@ -360,16 +362,21 @@ export function createMemoryLibraryStore(seed = {}) {
       assignments.delete(assignmentKey(record.draftOwnerAccountId, record.draftOfProjectId));
       projects.delete(id);
     } else {
+      const kept = new Set();
       for (const draft of [...projects.values()]) {
-        if (draft.draftOfProjectId === id) projects.delete(draft.id);
+        if (draft.draftOfProjectId !== id) continue;
+        if (draft.shareId) kept.add(draft.draftOwnerAccountId);
+        else projects.delete(draft.id);
       }
       for (const key of [...assignments.keys()]) {
-        if (key.endsWith(`\u0000${id}`)) assignments.delete(key);
+        if (key.endsWith(`\u0000${id}`) && !kept.has(key.split('\u0000')[0])) assignments.delete(key);
       }
       for (const share of [...shares.values()]) {
         if (share.projectId === id) shares.delete(share.id);
       }
-      projects.delete(id);
+      // Copies made from a share link belong to their owners. The original stays hidden.
+      if (kept.size) record.hidden = true;
+      else projects.delete(id);
     }
     acceptKey(idempotencyKey);
     return { deleted: true };
@@ -666,7 +673,7 @@ export function createMemoryLibraryStore(seed = {}) {
       throw new LibraryStoreError('not_found', 'The requested project was not found.', 404);
     }
     return [...projects.values()]
-      .filter(record => record.draftOfProjectId === official.id)
+      .filter(record => record.draftOfProjectId === official.id && !record.shareId)
       .map(record => {
         record.officialTitle = official.title;
         return publicMetadata(record);
@@ -686,6 +693,9 @@ export function createMemoryLibraryStore(seed = {}) {
     const draft = requireProject(draftId);
     if (!draft.draftOfProjectId) {
       throw new LibraryStoreError('not_found', 'The requested project was not found.', 404);
+    }
+    if (draft.shareId) {
+      throw new LibraryStoreError('forbidden', 'A copy made from a share link never flows back into the original.', 403);
     }
     requireHead(draft, draftBaseRevision);
     const official = requireProject(draft.draftOfProjectId);
@@ -717,6 +727,12 @@ export function createMemoryLibraryStore(seed = {}) {
     const official = officialForShare(id);
     const token = newShareToken();
     const createdAt = timestamp();
+    const activeLinks = [...shares.values()].filter(item => (
+      item.projectId === official.id && !item.revokedAt && item.expiresAt > createdAt
+    )).length;
+    if (activeLinks >= SHARE_ACTIVE_LIMIT) {
+      throw new LibraryStoreError('share_limit', 'This project already has 20 active share links. Turn one off first.', 409);
+    }
     const share = {
       id: crypto.randomUUID(),
       tokenHash: await hashShareToken(token),
@@ -807,6 +823,7 @@ export function createMemoryLibraryStore(seed = {}) {
       draftOfProjectId: official.id,
       draftOwnerAccountId: identity.accountId,
       officialTitle: official.title,
+      shareId: share.id,
       revisions: [revision],
     };
     projects.set(draft.id, draft);

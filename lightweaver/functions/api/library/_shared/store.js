@@ -8,6 +8,7 @@ import {
 import { readProjectSummary } from '../../../../src/lib/projectSummary.js';
 import { createProjectId } from '../../../../src/lib/projectModel.js';
 import {
+  SHARE_ACTIVE_LIMIT,
   SHARE_LIFETIME_MS,
   SHARE_REDEEM_LIMIT,
   SHARE_REDEEM_WINDOW_MS,
@@ -576,7 +577,7 @@ export function createD1R2LibraryStore(env, options = {}) {
       if (!deletion.draft_of_project_id) {
         tombstone.push(db.prepare(`
           UPDATE projects SET deleted_at = ?, updated_at = ?, last_editor = ?
-          WHERE draft_of_project_id = ? AND deleted_at IS NULL
+          WHERE draft_of_project_id = ? AND deleted_at IS NULL AND share_id IS NULL
         `).bind(deletedAt, deletedAt, actorEmail(actor), id));
       }
       try {
@@ -604,14 +605,41 @@ export function createD1R2LibraryStore(env, options = {}) {
     }
 
     const deletingOfficial = !deletion.draft_of_project_id;
-    const { results: revisions } = await db.prepare(deletingOfficial ? `
+    // Copies people made from a share link are theirs. The original stays as a
+    // hidden tombstone row so those copies keep their history and stay visible.
+    const keepsSharedCopies = deletingOfficial && Boolean(await db.prepare(`
+      SELECT 1 AS found FROM projects WHERE draft_of_project_id = ? AND share_id IS NOT NULL
+    `).bind(id).first());
+    const { results: revisions } = await db.prepare(keepsSharedCopies ? `
+      SELECT DISTINCT r.object_key FROM project_revisions r
+      JOIN projects p ON p.id = r.project_id
+      WHERE p.draft_of_project_id = ? AND p.share_id IS NULL
+    ` : deletingOfficial ? `
       SELECT DISTINCT r.object_key FROM project_revisions r
       JOIN projects p ON p.id = r.project_id
       WHERE p.id = ? OR p.draft_of_project_id = ?
     ` : `
       SELECT DISTINCT object_key FROM project_revisions WHERE project_id = ?
-    `).bind(...(deletingOfficial ? [id, id] : [id])).all();
+    `).bind(...(keepsSharedCopies ? [id] : deletingOfficial ? [id, id] : [id])).all();
     await deleteObjectsRequired(revisions.map(row => row.object_key));
+    if (keepsSharedCopies) {
+      await db.batch([
+        db.prepare(`
+          DELETE FROM project_assignments WHERE project_id = ? AND customer_account_id NOT IN (
+            SELECT draft_owner_account_id FROM projects
+            WHERE draft_of_project_id = ? AND share_id IS NOT NULL
+          )
+        `).bind(id, id),
+        db.prepare(`
+          DELETE FROM project_revisions WHERE project_id IN (
+            SELECT id FROM projects WHERE draft_of_project_id = ? AND share_id IS NULL
+          )
+        `).bind(id),
+        db.prepare('DELETE FROM projects WHERE draft_of_project_id = ? AND share_id IS NULL').bind(id),
+        db.prepare('DELETE FROM project_shares WHERE project_id = ?').bind(id),
+      ]);
+      return { deleted: true };
+    }
     const statements = deletingOfficial ? [
       db.prepare('DELETE FROM project_assignments WHERE project_id = ?').bind(id),
       db.prepare('DELETE FROM project_shares WHERE project_id = ?').bind(id),
@@ -1285,7 +1313,7 @@ export function createD1R2LibraryStore(env, options = {}) {
     const { results } = await db.prepare(`
       SELECT draft.*, official.title AS official_title
       FROM projects draft JOIN projects official ON official.id = draft.draft_of_project_id
-      WHERE draft.draft_of_project_id = ? AND draft.deleted_at IS NULL
+      WHERE draft.draft_of_project_id = ? AND draft.deleted_at IS NULL AND draft.share_id IS NULL
       ORDER BY draft.created_at, draft.id
     `).bind(official.id).all();
     return results.map(publicProject);
@@ -1305,6 +1333,9 @@ export function createD1R2LibraryStore(env, options = {}) {
     const draft = await rawProjectRow(draftId);
     if (!draft.draft_of_project_id || !draft.draft_owner_account_id) {
       fail('not_found', 'The requested project was not found.', 404);
+    }
+    if (draft.share_id) {
+      fail('forbidden', 'A copy made from a share link never flows back into the original.', 403);
     }
     if (draft.current_revision !== draftBaseRevision) {
       fail('revision_conflict', 'The project changed since it was reviewed.', 409);
@@ -1354,6 +1385,13 @@ export function createD1R2LibraryStore(env, options = {}) {
     const official = await officialForShare(id);
     const token = newShareToken();
     const createdAt = timestamp();
+    const active = await db.prepare(`
+      SELECT COUNT(*) AS count FROM project_shares
+      WHERE project_id = ? AND revoked_at IS NULL AND expires_at > ?
+    `).bind(official.id, createdAt).first();
+    if (active.count >= SHARE_ACTIVE_LIMIT) {
+      fail('share_limit', 'This project already has 20 active share links. Turn one off first.', 409);
+    }
     const row = {
       id: crypto.randomUUID(),
       project_id: official.id,
@@ -1468,9 +1506,10 @@ export function createD1R2LibraryStore(env, options = {}) {
           INSERT INTO projects (
             id, embedded_project_id, title, archived, current_revision, current_object_key,
             current_hash, current_bytes, created_at, updated_at, created_by, last_editor,
-            draft_of_project_id, draft_owner_account_id, bound_card_id, bound_card_revision, summary_json
+            draft_of_project_id, draft_owner_account_id, bound_card_id, bound_card_revision, summary_json,
+            share_id
           )
-          SELECT ?, ?, ?, 0, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?
+          SELECT ?, ?, ?, 0, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?
           WHERE EXISTS (
               SELECT 1 FROM project_shares s
               JOIN projects official ON official.id = s.project_id
@@ -1485,7 +1524,7 @@ export function createD1R2LibraryStore(env, options = {}) {
         `).bind(
           draftId, document.id, share.project_title, objectKey, details.hash, details.bytes,
           redeemedAt, redeemedAt, editorName, editorName, share.project_id, customer.id,
-          projectSummaryJsonOf(document),
+          projectSummaryJsonOf(document), share.id,
           tokenHash, redeemedAt, share.project_id, customer.id,
         ),
         db.prepare(`
