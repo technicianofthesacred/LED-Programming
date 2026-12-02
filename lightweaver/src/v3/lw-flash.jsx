@@ -3,6 +3,8 @@ import React, { useState, useRef, useEffect, useMemo, useCallback, useSyncExtern
 import { I } from './lw-shared.jsx';
 import { connectESP, disconnectESP, espCanReportFirmwareIdentity, flashFirmware, inspectConnectedESP, readConnectedEspFirmwareIdentity, writeApplicationWithoutReset } from '../lib/flash.js';
 import { selectEspSerialPort } from '../lib/serialPortSelection.js';
+import { helloUsbCard } from '../lib/usbCardHello.js';
+import { connectHelloCardOverWifi, describeUsbHello, usbHelloNextStep } from '../lib/usbCardHelloFollowUp.js';
 import {
   FLASH_COMPLETE_RELEASED_LOG,
   FLASH_COMPLETE_RELEASED_STATUS,
@@ -1505,6 +1507,7 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
     const [wifiPasswordVisible, setWifiPasswordVisible] = useState(false);
     const [wifiOpenNetwork, setWifiOpenNetwork] = useState(false);
     const [wifiStatus, setWifiStatus] = useState({ state: 'idle', message: '' });
+    const [usbHelloNote, setUsbHelloNote] = useState('');
     const [wifiPageError, setWifiPageError] = useState('');
     const [wifiNetworks, setWifiNetworks] = useState([]);
     const [preservingUsbStationHost, setPreservingUsbStationHost] = useState('');
@@ -1992,11 +1995,75 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
         const testFindCard = import.meta.env.DEV && typeof window.__LW_FIND_INSTALL_CARD_FOR_TEST__ === 'function'
           ? window.__LW_FIND_INSTALL_CARD_FOR_TEST__
           : null;
+        // A running card answers a USB hello in about a second, so ask first.
+        // A blank board or one in the bootloader stays silent and the slower
+        // flash-read inspection below runs exactly as before.
+        let helloPort = null;
+        setUsbHelloNote('');
+        if (!testFindCard && !factoryReset && !uncertainUsbRecovery && !preservingMode
+          && !readPersistedCardIdentity()?.id && navigator.serial?.requestPort) {
+          helloPort = await selectEspSerialPort();
+          const hello = await helloUsbCard({ port: helloPort });
+          if (hello && mountedRef.current) {
+            const releaseBuild = releaseState.state === 'ready' ? releaseState.release.manifest.buildNumber : null;
+            const note = [describeUsbHello(hello, releaseBuild)];
+            const next = usbHelloNextStep(hello);
+            if (next === 'connect-wifi') {
+              const joined = await connectHelloCardOverWifi(hello);
+              if (!joined.ok && joined.message) note.push(joined.message);
+              setUsbHelloNote(note.join(' '));
+              setCardState({ state: 'idle', hardware: null, error: '' });
+              return;
+            }
+            if (next === 'usb-wifi-setup') {
+              const expected = { cardId: hello.cardId, firmwareVersion: hello.firmwareVersion,
+                buildId: hello.buildId, buildNumber: hello.buildNumber };
+              let session = null;
+              try { session = await openUsbWifiSession({ port: helloPort, expected, helloReadyTimeoutMs: 6_000 }); }
+              catch { session = null; }
+              if (session) {
+                try {
+                  const record = await persistProject();
+                  const started = beginCardCommissioning({
+                    source: 'web-serial', operation: 'inspect-card', projectRecord: record,
+                    projectRevision: projectLifecycle.editedRevision,
+                    projectGeneration: projectLifecycle.generation,
+                    installTarget: { id: expected.cardId, firmwareVersion: expected.firmwareVersion,
+                      buildId: expected.buildId, buildNumber: expected.buildNumber },
+                  });
+                  if (!await writeCardCommissioning(started)) {
+                    throw new Error('Studio could not save the card setup recovery step. Nothing was sent over USB.');
+                  }
+                  setUsbHelloNote(note.join(' '));
+                  setCardState({ state: 'ready', hardware: { cardId: hello.cardId, ...session.identity, source: 'usb-runtime' }, error: '' });
+                  setUsbFirmwareRead({ state: 'done', progress: 1, bytesRead: 0, totalBytes: 0 });
+                  setUsbInspectionReleasedForSetup(true);
+                  wifiInstallRef.current = { kind: 'existing-current', flow: started, port: helloPort, expected };
+                  wifiSessionRef.current = session;
+                  setCommissioning(started);
+                  setWifiStatus({ state: 'ready', message: 'Exact card and firmware verified. Choose a network or enter its name.' });
+                  setInstallState('wifi-setup');
+                  return;
+                } catch (error) {
+                  await session.close();
+                  throw error;
+                }
+              }
+              note.push('USB Wi-Fi setup could not start. Keep the cable connected and try again.');
+            }
+            if (next === 'join-card-network') {
+              note.push(`Join ${setupNetworkLabelForCardId(hello.cardId)} to set it up.`);
+            }
+            setUsbHelloNote(note.join(' '));
+            setCardState({ state: 'idle', hardware: null, error: '' });
+            return;
+          }
+        }
         const found = testFindCard
           ? await testFindCard()
           : await replaceInstallConnection({
           previous,
-          connect: () => connectESP(),
+          connect: () => connectESP(helloPort ? { port: helloPort } : {}),
           verify: async candidate => {
             const inspected = await inspectConnectedESP(candidate.loader, candidate.chip);
             return { ...inspected, ...validateInstallHardware(inspected) };
@@ -2981,6 +3048,7 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
             <div className="install-action-copy">
               <h2>{cardState.state === 'ready' ? 'This card and its firmware' : 'Find your connected card'}</h2>
               {cardState.state !== 'ready' && <p>Select the USB card to check its identity.</p>}
+              {usbHelloNote && <p role="status" data-testid="usb-hello-result">{usbHelloNote}</p>}
             </div>
             <button className="btn-lg" type="button" onClick={findCard} disabled={!releaseReady || cardState.state === 'finding' || installState === 'installing' || installState === 'observing'}>
               {cardState.state === 'finding' ? 'Checking this card…' : cardState.state === 'ready' ? 'Change connected card' : 'Find connected card'}

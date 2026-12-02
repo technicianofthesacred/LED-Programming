@@ -33,6 +33,8 @@ import {
 import { getActiveUsbInspection, releaseActiveUsbInspection } from '../../lib/usbInspection.js';
 import { findPairedCardUsbAddress } from '../../lib/cardUsbReconnect.js';
 import { usbWifiErrorMessage } from '../../lib/usbWifiProvisioning.js';
+import { helloUsbCard } from '../../lib/usbCardHello.js';
+import { connectHelloCardOverWifi, describeUsbHello } from '../../lib/usbCardHelloFollowUp.js';
 import { BridgeResumePanel } from './BridgeResumePanel.jsx';
 import { ConnectedBoardSetup } from './ConnectedBoardSetup.jsx';
 import { CardLoadingStatus } from './CardLoadingStatus.jsx';
@@ -107,6 +109,7 @@ export function CardConnectionCenter({
   const [usbReleaseState, setUsbReleaseState] = useState('idle');
   const [usbLocateBusy, setUsbLocateBusy] = useState(false);
   const [usbLocatedHost, setUsbLocatedHost] = useState('');
+  const [usbHelloNote, setUsbHelloNote] = useState('');
   const capabilities = useMemo(platformCapabilities, [open]);
   const rememberedCard = readPersistedCardIdentity();
   const exactPairing = Boolean(rememberedCard?.id && cardRequiresExactWrites(rememberedCard.id));
@@ -322,6 +325,19 @@ export function CardConnectionCenter({
     setUsbLocateBusy(true);
     try {
       const port = await navigator.serial.requestPort();
+      setUsbHelloNote('');
+      // No saved card identity on this computer: ask the running card who it is.
+      if (!readPersistedCardIdentity()?.id) {
+        const hello = await helloUsbCard({ port });
+        if (hello) {
+          const note = [describeUsbHello(hello, firmwareRelease?.buildNumber)];
+          const joined = await connectHelloCardOverWifi(hello);
+          if (joined.ok) { setHost(joined.host); setUsbLocatedHost(joined.host); }
+          else if (joined.message) note.push(joined.message);
+          setUsbHelloNote(note.join(' '));
+          return;
+        }
+      }
       const address = await findPairedCardUsbAddress({ port, pairedCard: readPersistedCardIdentity() });
       setHost(address);
       setUsbLocatedHost(address);
@@ -876,6 +892,7 @@ export function CardConnectionCenter({
           <button type="button" className="btn" onClick={locatePairedCardOverUsb} disabled={usbLocateBusy}>
             {usbLocateBusy ? 'Reading card over USB…' : 'Find this card over USB'}
           </button>
+          {usbHelloNote && <p role="status" data-testid="usb-hello-result">{usbHelloNote}</p>}
           {usbLocatedHost && <button type="button" className="btn primary" onClick={() => connectCardLink(usbLocatedHost)}>
             Open card at {usbLocatedHost}
           </button>}
