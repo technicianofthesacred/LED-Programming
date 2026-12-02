@@ -284,7 +284,7 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
   };
   const actions = actionsRef?.current || {};
 
-  // "On the lights": the picked strips show white with red end pixels on the
+  // "On the lights": the picked strips show white with a blue first and red last pixel on the
   // real strip too. Live frames only, never saved, never started by itself, and
   // the card's own look comes back when it stops (the placed look's stream).
   const { compiledWiring, projectId } = useProject();
@@ -708,7 +708,7 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
               <>
                 <button type="button" className="lyr-icon lyr-wire-test" data-no-drag tabIndex={-1} data-testid={`wire-pin-test-${pin}`}
                         aria-pressed={testing && !stepping} aria-label={`Test ${pinName(pin)} on the lights`} disabled={dark}
-                        title={testing && !stepping ? 'Stop the test' : `Light only this pin's strips, white with red ends.${lights}`}
+                        title={testing && !stepping ? 'Stop the test' : `Light only this pin's strips, white with a blue first LED and a red last LED.${lights}`}
                         onClick={event => { event.stopPropagation(); if (testing && !stepping) setPinTest(null); else startPinTest(pin, ids, false); }}>
                   {Icon.test}
                 </button>
@@ -770,8 +770,8 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
               <span className="lyr-name">
                 Strip {position} of {guide.queue.length}: {pin != null ? `${pinName(pin)}, ` : ''}{lights}.{' '}
                 {guideStrip.traceCheck === true
-                  ? (liveSending ? 'It is lit white with red ends, and drawn where the trace guessed. Click its real line, or say it is right.' : 'It is drawn where the trace guessed. Click its real line, or say it is right.')
-                  : (liveSending ? 'It is lit white with red ends. Click its line on the artwork.' : 'Click its line on the artwork.')}
+                  ? (liveSending ? 'It is lit white, blue at its first LED and red at its last, and drawn where the trace guessed. Click its real line, or say it is right.' : 'It is drawn where the trace guessed. Click its real line, or say it is right.')
+                  : (liveSending ? 'It is lit white, blue at its first LED and red at its last. Click its line on the artwork.' : 'Click its line on the artwork.')}
                 {!card.connected && <span className="lyr-guide-quiet"> Card not connected, so nothing lights up.</span>}
               </span>
               <span className="lyr-wire-guide-btns">
@@ -883,7 +883,7 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
       <LiveSwitch slot={liveSlot} phone={livePhone} testId="wire-live" on={liveWanted}
                   sending={liveSending} problem={liveProblem}
                   disabled={Boolean(liveReason) || live?.state === 'stopping'}
-                  title={liveReason || (liveWanted ? 'Live is on. Click to stop.' : 'Live: show white with red end pixels on the real strip while you set pixel counts')}
+                  title={liveReason || (liveWanted ? 'Live is on. Click to stop.' : 'Live: show white with a blue first and red last pixel on the real strip while you set pixel counts')}
                   onToggle={() => { setLiveProblem(''); if (!liveWanted) claimLiveStream('wiring'); setLiveWanted(!liveWanted); }}/>
 
       {pinOptions != null && (() => {

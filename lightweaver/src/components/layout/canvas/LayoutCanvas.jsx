@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { canvasStripLabel } from '../../../lib/stripLabels.js';
-import { stripDotAt, stripOuterEnd } from '../../../lib/stripDots.js';
+import { DOT_REACH, stripDotAt, stripOuterEnd } from '../../../lib/stripDots.js';
 import {
   rgbCss,
   pointsAttr,
@@ -41,6 +41,8 @@ const PLACED_DARK_LED = 'oklch(46% 0.008 75)';
 
 // How long the run along a strip stays mounted after a pattern lands on it.
 const LANDED_RUN_MS = 700;
+// The LED 1 badge shares the first LED's blue, so the two read as one mark.
+const FIRST_LED_MARK = 'oklch(72% 0.13 250)';
 
 // "Left side" -> "the left side"; "Side 1" -> "side 1".
 const sideNoun = label => `${/^side\b/i.test(label) ? '' : 'the '}${label.charAt(0).toLowerCase()}${label.slice(1)}`;
@@ -285,6 +287,8 @@ export function LayoutCanvas({
   const selectedStripIdSet = useMemo(() => new Set(selectedStripIds), [selectedStripIds]);
   const selectedDotRadius = annotationScale * 5.8;
   const selectedBloomRadius = Math.max(vbScale * 3.1, annotationScale * 4.5);
+  // True when the wiring aid paints this strip (white, blue first, red last).
+  const markerShows = id => Boolean(wiringMarker?.get(id)?.some(mark => mark !== 'dim'));
   const selectedLedOutlines = useMemo(() => {
     if (!showLedDots || !selectedStripIdSet.size) return [];
     const widest = selectedDotRadius + annotationScale * 1.1;
@@ -1026,7 +1030,8 @@ export function LayoutCanvas({
             ))}
 
             {/* A separate layer keeps the selection visible through bloom and changing LED colors. */}
-            {selectedLedOutlines.map(({ id, band, bandWidth }) => (
+            {/* In Wiring the white chips with blue and red ends already show the selection, so the band steps aside. */}
+            {selectedLedOutlines.filter(({ id }) => !markerShows(id)).map(({ id, band, bandWidth }) => (
               <g key={id} className="lw-selected-leds" data-testid={`selected-leds-${id}`}
                  fill="none" pointerEvents="none" aria-hidden="true">
                 {/* The selection colour used everywhere else on this canvas, as a soft band along the strip. */}
@@ -1197,7 +1202,12 @@ export function LayoutCanvas({
               const chipWidth = Math.min(148, 14 + chipName.length * 6.4);
               // Anchored just past the strip's outer end (the end farthest from the
               // piece centre), on the side away from the strip, kept inside the canvas.
-              const anchor = stripOuterEnd(s, pieceCentre, annotationScale);
+              const outer = stripOuterEnd(s, pieceCentre, annotationScale);
+              // When the outer end is LED 1, the number dot is already there: start the chip past the dot.
+              const first = s.pixels[0];
+              const atDot = Math.hypot(outer.x - first.x, outer.y - first.y) < Math.hypot(outer.x - s.pixels[s.pixels.length - 1].x, outer.y - s.pixels[s.pixels.length - 1].y);
+              const push = atDot ? (DOT_REACH - 4) * annotationScale : 0;
+              const anchor = { ...outer, x: outer.x + outer.dx * push, y: outer.y + outer.dy * push };
               let toRight = anchor.dx >= 0;
               if (toRight && anchor.x + (chipWidth + 6) * annotationScale > labelBounds.x + labelBounds.w) toRight = false;
               if (!toRight && anchor.x - (chipWidth + 6) * annotationScale < labelBounds.x) toRight = true;
@@ -1254,18 +1264,20 @@ export function LayoutCanvas({
               const left = (labelBounds.x - x) / annotationScale + halfWidth + 2;
               const right = (labelBounds.x + labelBounds.w - x) / annotationScale - halfWidth - 2;
               const badgeX = Math.max(left, Math.min(right, 0));
-              const badgeY = y - labelBounds.y > 33 * annotationScale ? -23 : 23;
+              const badgeY = y - labelBounds.y > 36 * annotationScale ? -26 : 26;
+              // The leader starts outside the first LED's halo, so nothing is drawn over the LED itself.
+              const lead = Math.hypot(badgeX, badgeY) || 1;
+              const startGap = Math.min(11, lead);
               return (
                 <g className={selectedHasSvgPorts ? 'la-svg-port-alternate' : undefined} data-testid="first-led-marker" role="img"
                    aria-label={`LED 1, data input for ${canvasStripLabel(selectedPhysicalStrip, sectionFamilies)}`}
                    transform={`translate(${x} ${y})`} style={{ pointerEvents: 'none' }}>
-                  <g transform={`scale(${annotationScale})`} fill="var(--bg-canvas)" stroke="var(--accent-hi)">
-                    <path d={`M 0 0 L ${badgeX} ${badgeY}`} strokeWidth="1.5"/>
-                    <circle r="5" strokeWidth="2"/>
+                  <g transform={`scale(${annotationScale})`} fill="var(--bg-canvas)" stroke={FIRST_LED_MARK}>
+                    <path d={`M ${badgeX / lead * startGap} ${badgeY / lead * startGap} L ${badgeX} ${badgeY - Math.sign(badgeY) * 10}`} strokeWidth="1.2" opacity={0.7}/>
                     <g transform={`translate(${badgeX} ${badgeY})`}>
                       <rect x={-halfWidth} y="-10" width={halfWidth * 2} height="20" rx="4"/>
                       <text x={dataAngle == null ? 0 : -10} textAnchor="middle" dominantBaseline="central" stroke="none"
-                            fill="var(--accent-hi)" fontSize="11" fontFamily="var(--font-ui, sans-serif)" fontWeight="700">LED 1</text>
+                            fill={FIRST_LED_MARK} fontSize="11" fontFamily="var(--font-ui, sans-serif)" fontWeight="700">LED 1</text>
                       {dataAngle != null && <g data-testid="strip-data-arrow" transform={`translate(17 0) rotate(${dataAngle})`}>
                         <path d="M -6 0 H 6 M 1 -5 L 6 0 L 1 5" fill="none" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
                       </g>}
@@ -1291,7 +1303,7 @@ export function LayoutCanvas({
             })}
 
             {/* ── Selection frame — mockup clay corner-tick frame (not a blue/green box) ── */}
-            {selStripId && !isEditingGesture && (() => {
+            {selStripId && !isEditingGesture && !markerShows(selStripId) && (() => {
               const s = strips.find(st => st.id === selStripId);
               if (!s || !s.pixels?.length) return null;
               const xs = s.pixels.map(p => p.x);

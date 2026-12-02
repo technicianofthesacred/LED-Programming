@@ -6,7 +6,7 @@ const line = (from, to, n = 5) => ({ pixels: Array.from({ length: n }, (_, i) =>
 
 test('the dot sits one reach before LED 1, on the side away from the strip', () => {
   const dot = stripDotAt(line({ x: 100, y: 50 }, { x: 200, y: 50 }), 2);
-  assert.equal(dot.x, 100 - 26);
+  assert.equal(dot.x, 100 - 40);
   assert.equal(dot.y, 50);
   assert.deepEqual([dot.dx, dot.dy], [-1, 0]);
 });
@@ -20,7 +20,7 @@ test('reversing the strip (LED 1 at the other end) moves the dot to that end', (
 
 test('a one-light strip still gets a dot, above the light', () => {
   const dot = stripDotAt({ pixels: [{ x: 10, y: 10 }] }, 1);
-  assert.deepEqual([dot.x, dot.y], [10, -3]);
+  assert.deepEqual([dot.x, dot.y], [10, -10]);
 });
 
 import { stripOuterEnd } from './stripDots.js';

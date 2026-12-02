@@ -20,14 +20,14 @@ export function readLedStyle() {
 
 const DARK = 'oklch(24% 0.012 240)';
 
-// The wiring aid: white for a pixel being counted, red at its ends. These are
+// The wiring aid: white for a pixel being counted, blue at its first, red at its last. These are
 // literal colours on purpose. They stand for the real light on the strip, not
 // for interface chrome, so they must not follow the theme.
-export const MARKER_LIGHT = { white: '#ffffff', red: '#ff2020' };
+export const MARKER_LIGHT = { white: '#ffffff', blue: '#2f6bff', red: '#ff2020' };
 const BODY = 'oklch(15% 0.012 240)';
-// The frame around an end pixel is interface, not light: a warm coral that reads as
-// "the red one" next to the pixel's own red, softer than the pure red of the LED.
-const END_MARK = 'oklch(70% 0.17 28)';
+// The frame around an end pixel is interface, not light: a soft sky blue at the
+// first LED and a warm coral at the last, gentler than the pure light inside them.
+const END_MARK = { blue: 'oklch(72% 0.13 250)', red: 'oklch(70% 0.17 28)' };
 
 // Direction of travel at each pixel, from its neighbours.
 function tangents(pixels) {
@@ -48,12 +48,12 @@ function pitchOf(pixels) {
   return total / (pixels.length - 1);
 }
 
-// `marker`: per pixel 'white' | 'red' | 'dim' (see lib/wiringMarker.js). White and
+// `marker`: per pixel 'white' | 'blue' | 'red' | 'dim' (see lib/wiringMarker.js). White and
 // red replace the pattern colour whatever the Light toggle says; 'dim' leaves
 // the pixel at its usual resting look.
 export function LedStyleStrip({ style, pixels, colours: patternColours, tint, scale, selected = false, stripId, marker = null }) {
   if (!pixels?.length) return null;
-  const marked = Boolean(marker?.some(mark => mark === 'white' || mark === 'red'));
+  const marked = Boolean(marker?.some(mark => mark === 'white' || mark === 'blue' || mark === 'red'));
   const colours = marked ? pixels.map((_, i) => MARKER_LIGHT[marker[i]] || patternColours[i] || null) : patternColours;
   const markOf = i => (marked && MARKER_LIGHT[marker[i]] ? marker[i] : undefined);
   const pitch = pitchOf(pixels);
@@ -74,9 +74,9 @@ export function LedStyleStrip({ style, pixels, colours: patternColours, tint, sc
             <circle r={win / 2} fill={colours[i] || DARK}/>
             {colours[i] && <circle cx={-win * 0.14} cy={-win * 0.14} r={win * 0.14} fill="white" opacity={0.45}/>}
             {/* An end pixel is the thing being looked for: a soft halo and a thin rounded frame in the chip's own shape make it findable under labels and selection marks without shouting. */}
-            {markOf(i) === 'red' && <>
-              <rect x={-size * 0.95} y={-size * 0.95} width={size * 1.9} height={size * 1.9} rx={size * 0.5} fill={END_MARK} opacity={0.2}/>
-              <rect x={-size * 0.85} y={-size * 0.85} width={size * 1.7} height={size * 1.7} rx={size * 0.42} fill="none" stroke={END_MARK} strokeWidth={size * 0.15}/>
+            {END_MARK[markOf(i)] && <>
+              <rect x={-size * 0.95} y={-size * 0.95} width={size * 1.9} height={size * 1.9} rx={size * 0.5} fill={END_MARK[markOf(i)]} opacity={0.2}/>
+              <rect x={-size * 0.85} y={-size * 0.85} width={size * 1.7} height={size * 1.7} rx={size * 0.42} fill="none" stroke={END_MARK[markOf(i)]} strokeWidth={size * 0.15}/>
             </>}
           </g>
         ))}
