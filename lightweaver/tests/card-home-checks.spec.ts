@@ -15,9 +15,26 @@ test.beforeEach(async ({ page }) => {
 
 // Health is a row of the facts module now (always on screen, nothing to
 // open); the name stays because every test below reads through it.
-async function openChecksPanel(page) {
+async function openChecksPanel(page, loadsProjectId = '') {
   const panel = page.getByTestId('card-checks-recovery');
   await expect(panel).toBeVisible({ timeout: 15_000 });
+  // A card holding a project Studio recognizes reads "ready" at once, while
+  // Studio is still loading that project into the open draft and remounting
+  // Card Home. Wait until the card's project is the open one and has stopped
+  // changing, so a press is not lost to that remount.
+  if (loadsProjectId) {
+    await expect.poll(() => page.evaluate(() => {
+      try { return JSON.parse(localStorage.getItem('lw_autosave_v3') || '{}').id || ''; } catch { return ''; }
+    }), { timeout: 15_000 }).toBe(loadsProjectId);
+  }
+  let last = '';
+  await expect.poll(async () => {
+    const now = await page.evaluate(() => localStorage.getItem('lw_autosave_v3') || '');
+    const settled = now !== '' && now === last;
+    last = now;
+    return settled;
+  }, { timeout: 15_000, intervals: [1000] }).toBe(true);
+  await expect(panel).toBeVisible();
   return panel;
 }
 
@@ -150,7 +167,7 @@ for (const stateId of ['installed-match', 'installed-different']) {
     const card = await connectOverBridge(page, stateId, baseURL!);
     await page.goto(`${STUDIO_ORIGIN}/#screen=card&section=overview`, { waitUntil: 'domcontentloaded' });
     await expect.poll(() => linkState(page), { timeout: CONNECT_BUDGET_MS, intervals: [250] }).toMatch(CONNECTED);
-    const panel = await openChecksPanel(page);
+    const panel = await openChecksPanel(page, stateId === 'installed-match' ? cardState(stateId).projectId : '');
 
     const before = card.requests.length;
     await panel.getByRole('button', { name: 'Verify hardware' }).click();

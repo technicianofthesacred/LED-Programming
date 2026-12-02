@@ -6,8 +6,8 @@ import { useProject } from '../../state/ProjectContext.jsx';
 import { pushLiveHardwareToCard } from '../../lib/cardLiveControl.js';
 import { readCardStatusEnvelope } from '../../lib/cardPushClient.js';
 import { cardConnectionOptionsFor, cardLoadMethodForProtocol } from '../../lib/cardConnection.js';
-import { isCardTransportConnected } from '../../lib/cardConnectionFlow.js';
 import { readPowerSupplySettings, withPowerSupplySettings } from '../../lib/powerSupplySettings.js';
+import { describePowerDraw, formatSupplyRange, recommendPowerRange } from '../../lib/powerRecommendation.js';
 import { readCardCommissioningVerification } from '../../lib/cardInstallGate.js';
 import { cardCrashLine, formatCardCrashDetails, parseCardCrashReport } from '../../lib/cardCrashReport.js';
 import { isDevelopmentFirmwareBuildId } from '../../lib/footerFirmwareStatus.js';
@@ -25,8 +25,9 @@ import '../../styles/lw-card-facts.css';
 //                     (pushLiveHardwareToCard, read back from the exact
 //                     card); "Check colors" is still the two-question
 //                     confirmation (StripColorOrderCheck in the Hardware fold)
-//   power limit       supply amps typed in the row; the card caps itself at
-//                     80% (withPowerSupplySettings, the same writer as Wire)
+//   power             a recommended supply range for the light count (most
+//                     looks to all white); the supply typed in the row is
+//                     reference only, and the card never dims for power
 //   brightness limit  a fader in the row (led.brightnessLimit)
 //   outputs / pins    Installer for a re-test, Layout for planned wiring
 //   artwork placement Layout → Draw, optional
@@ -107,16 +108,6 @@ function Readout({ children, dim, testId }) {
   return <span className={`lw-rv${dim ? ' is-dim' : ''}`} data-testid={testId}>{children}</span>;
 }
 
-function installedPowerLimit(link) {
-  const status = link?.readiness;
-  if (!isCardTransportConnected(link) || !status?.cardId || status.cardId !== link.card?.id
-    || (link.expectedCard?.id && status.cardId !== link.expectedCard.id)
-    || !status.bootId || status.bootId !== link.validatedBootId
-    || status.knownGoodProject !== true || status.provisionalSetup === true) return null;
-  const limit = status.maxMilliamps ?? status.led?.maxMilliamps;
-  return Number.isSafeInteger(limit) && limit > 0 ? limit : null;
-}
-
 function formatWhen(at) {
   if (!at) return '';
   const date = new Date(at);
@@ -141,9 +132,9 @@ export function CardFacts({
   const strips = Array.isArray(currentProject?.layout?.strips) ? currentProject.layout.strips : [];
   const drawn = currentProject?.layout?.starterPending === false && strips.length > 0;
   const designCount = drawn ? designPixelTotal(strips) : 0;
-  const powerLimit = Number.isFinite(Number(led.maxMilliamps)) && Number(led.maxMilliamps) > 0 ? Math.round(Number(led.maxMilliamps)) : 0;
-  const onCardLimit = installedPowerLimit(cardLink);
   const powerSupply = readPowerSupplySettings(standaloneController);
+  const powerLedCount = count || designCount;
+  const powerRange = recommendPowerRange({ ledCount: powerLedCount, milliampsPerPixel: powerSupply.milliampsPerPixel });
   const brightness255 = Math.round((Number.isFinite(Number(led.brightnessLimit)) ? Number(led.brightnessLimit) : 0.45) * 255);
   const installedBuild = Number.isSafeInteger(firmwareStatus?.installedBuildNumber)
     ? firmwareStatus.installedBuildNumber
@@ -405,14 +396,16 @@ export function CardFacts({
             />
           )}
           <Row
-            label="Project limit"
-            hint="80% of supply. Applies when saved to card."
+            label="Power"
+            hint={powerRange
+              ? `${describePowerDraw(powerRange)} Advice only; the card never dims for power.`
+              : 'Advice only; the card never dims for power.'}
             testId="fact-power"
-            note={onCardLimit !== null && onCardLimit !== powerLimit && (
-              <span className="hh lw-fact-note" data-testid="fact-card-power-limit">On card: {onCardLimit} mA</span>
-            )}
           >
-            <label className="lw-inline-field">
+            <Readout dim={!powerRange} testId="fact-power-range">
+              {powerRange ? formatSupplyRange(powerRange) : 'Count the lights first'}
+            </Readout>
+            <label className="lw-inline-field" title="Your supply, for reference only">
               <input
                 className="lw-stepper-input"
                 type="number"
@@ -425,7 +418,6 @@ export function CardFacts({
               />
               <span className="lw-unit">A</span>
             </label>
-            <Readout dim={!powerLimit} testId="fact-power-limit">{powerLimit ? `${powerLimit} mA` : 'Not set'}</Readout>
           </Row>
           <Row label="Brightness" hint="Max firmware output for sellable pieces" testId="fact-brightness">
             <input

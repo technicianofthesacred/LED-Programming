@@ -13,6 +13,7 @@
 // a confident guess onto something that will be wired to mains.
 
 import { estimatePowerBudget } from './controllerProfiles.js';
+import { recommendPowerRange } from './powerRecommendation.js';
 import { readPowerSupplySettings } from './powerSupplySettings.js';
 
 // DrawModePanel's own fallback, kept identical: 96 CSS px per inch over 25.4mm.
@@ -170,6 +171,7 @@ export function buildRunSheet({
       safeAmps: declared ? budget.safeAmps : null,
       headroomAmps: declared ? budget.headroomAmps : null,
       status: declared ? budget.status : 'unknown',
+      range: recommendPowerRange({ ledCount: totalLeds, milliampsPerPixel: supply.milliampsPerPixel }),
     },
   };
 }

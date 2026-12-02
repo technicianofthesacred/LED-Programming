@@ -17,6 +17,12 @@ import { cardProjectFingerprint } from './cardProjectResolver.js';
 import { prepareCardDeployment } from './cardDeployment.js';
 import { normalizePatchBoard } from './patchBoard.js';
 import { sha256Canonical } from './projectRepository.js';
+import { NO_POWER_LIMIT_MILLIAMPS } from './powerRecommendation.js';
+
+function withoutPowerCeiling(project) {
+  delete project.devices.standaloneController.led.maxMilliamps;
+  return project;
+}
 
 const golden = JSON.parse(fs.readFileSync(new URL('./projectShapeGolden.fixture.json', import.meta.url), 'utf8'));
 const sha = text => createHash('sha256').update(text).digest('hex');
@@ -29,7 +35,13 @@ const variants = {
 
 for (const [name, mutate] of Object.entries(variants)) {
   test(`a project without symmetry keeps main's identity (${name})`, () => {
-    const loaded = migrateProject(mutate(structuredClone(golden.input)));
+    const migrated = migrateProject(mutate(structuredClone(golden.input)));
+    // One deliberate move since the golden was measured: every project now
+    // sends the firmware's own current ceiling (power is advice, not a limit;
+    // Adrian, 2026-12-02), so installed cards take it on their next save.
+    // Set that field aside so this test still guards symmetry's identity.
+    assert.equal(migrated.devices.standaloneController.led.maxMilliamps, NO_POWER_LIMIT_MILLIAMPS);
+    const loaded = withoutPowerCeiling(migrated);
     const strips = loaded.layout.strips;
     // Exactly the arguments the install path passes (cardProjectResolver.js).
     const prepared = prepareCardDeployment({
@@ -52,7 +64,7 @@ for (const [name, mutate] of Object.entries(variants)) {
       cardConfigProjectFingerprint: prepared.config.projectFingerprint,
     }, expected);
     // And a second load of what the first one produced changes nothing.
-    assert.equal(sha(JSON.stringify(migrateProject(structuredClone(loaded)))), expected.loadedProjectJsonSha256);
+    assert.equal(sha(JSON.stringify(withoutPowerCeiling(migrateProject(structuredClone(loaded))))), expected.loadedProjectJsonSha256);
   });
 }
 

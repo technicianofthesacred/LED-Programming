@@ -54,10 +54,9 @@ test('the schedule and sheet report the project the wire order actually describe
   await expect(page.getByTestId('sheet-total')).toContainText('44 LEDs');
   await expect(page.getByTestId('sheet-draw')).toContainText('0.53 A');
 
-  // No supply has been declared, so the draw stands and the verdict does not.
+  // Power is advice: a recommended supply range, never a verdict.
   const supply = page.getByTestId('sheet-supply');
-  await expect(supply).toHaveText('Add your supply rating in Wiring & hardware → Hardware & power to estimate spare capacity.');
-  await expect(supply).not.toContainText(/\d[\d.]* A spare/i);
+  await expect(supply).toHaveText('Recommended 0.5 A to 1 A supply. Most looks draw about 0.16 A.');
 });
 
 test('a second strip takes the addresses that follow the first', async ({ page }) => {
@@ -152,7 +151,7 @@ test('the installer can reopen and print a checked wiring sheet on a phone', asy
 });
 
 
-test('wiring and build references start collapsed while power warnings stay visible', async ({ page }) => {
+test('wiring and build references start collapsed and a small supply raises no power warning', async ({ page }) => {
   await freshLayout(page);
   await addLine(page);
   const specsButton = page.getByRole('button', { name: 'Specs' });
@@ -183,8 +182,8 @@ test('wiring and build references start collapsed while power warnings stay visi
   await hardware.locator('summary').click();
   await page.getByRole('spinbutton', { name: 'Power supply amps', exact: true }).fill('0.5');
   await tools.locator(':scope > summary').click();
-  await expect(page.locator('.lww-power-warning')).toBeVisible();
-  await expect(page.locator('.lww-power-warning')).toContainText('your supply is 0.5 A');
+  // Power is advice: a small supply never raises a warning.
+  await expect(page.locator('.lww-power-warning')).toHaveCount(0);
   await build.locator(':scope > summary').click();
   await expect(page.getByTestId('sheet-total')).toBeVisible();
   await expect(page.getByTestId('strip-schedule').locator('tbody tr')).toBeVisible();
