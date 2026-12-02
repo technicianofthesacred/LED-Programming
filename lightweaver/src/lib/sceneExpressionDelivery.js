@@ -1,5 +1,6 @@
 import { evaluateCardInstallGate, readCardAccessLevel, readCardCommissioningVerification } from './cardInstallGate.js';
 import { classifyCardChanges, prepareCardDeployment, verifyCardPostSaveState } from './cardDeployment.js';
+import { connectedCardCapabilities } from './cardCapabilityEvidence.js';
 import { saveProjectToCardFromGesture } from './cardProjectSave.js';
 import { createProjectEnvelope, validateProjectEnvelope } from './projectRepository.js';
 import { compileSceneExpressionNative } from './sceneExpressionNative.js';
@@ -154,7 +155,15 @@ function prepare(project, {
       sidesMirrored: snapshot.pattern?.sidesMirrored !== false,
       symSettings: snapshot.symSettings,
       standaloneController: controller,
-    }, cardEvidence);
+    }, {
+      ...cardEvidence,
+      // The card's own report, else the live link's for this card: a playlist
+      // over several arrangements compiles to zone sets only for a card that
+      // says it holds them.
+      capabilities: cardEvidence.capabilities
+        ?? cardEvidence.status?.capabilities
+        ?? connectedCardCapabilities(undefined, { cardId: cardEvidence.cardId }),
+    });
   } catch (error) {
     return failure('runtime-invalid', { error });
   }

@@ -3,6 +3,7 @@ import { getFirstInstallState, setFirstInstallState, subscribeFirstInstallState 
 import { useProject } from '../../state/ProjectContext.jsx';
 import { StackSectionLinks } from '../patterns/StackSectionLink.jsx';
 import { pushConfigToCard, readCardProjectEvidence, readCardStatusEnvelope } from '../../lib/cardPushClient.js';
+import { connectedCardCapabilities } from '../../lib/cardCapabilityEvidence.js';
 import { prepareCardDeployment, waitForCardDeploymentVerification, correlateCardDeploymentReadinessEvidence, CARD_RESTART_WAIT_MS } from '../../lib/cardDeployment.js';
 import { prepareCardStoragePayload } from '../../lib/cardStoragePayload.js';
 import { withStudioHardwareOperation } from '../../lib/studioHardwareOperation.js';
@@ -54,8 +55,8 @@ export function BlankCardFirstInstall({ host, transport, board, controller, clas
         // A project with several arrangements may need the card's zone sets,
         // which depend on what this card reports. Only then is it asked, and a
         // card that does not answer is built for as an older one.
-        let capabilities;
-        if (compiledWiring?.groupings?.groupings?.length > 1) {
+        let capabilities = connectedCardCapabilities();
+        if (!capabilities && compiledWiring?.groupings?.groupings?.length > 1) {
           try {
             capabilities = (await readCardProjectEvidence({ host: cleanHost, transport: transport || getCardLinkState().transport }))?.capabilities;
           } catch { capabilities = undefined; }

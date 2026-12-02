@@ -124,7 +124,8 @@ import { chooseCardResumePlace, rememberCardResumePlace } from '../lib/cardResum
 import { deriveCardSessionView } from '../lib/cardSessionView.js';
 import { cardSurfaceForLifecycle } from '../lib/cardActionAuthority.js';
 import { activeLightTestPhase, getLightTestActivity, subscribeLightTestActivity } from '../lib/lightTestActivity.js';
-import { cardProjectFingerprint } from '../lib/cardProjectResolver.js';
+import { reconcileCardProjectFingerprint } from '../lib/cardProjectResolver.js';
+import { connectedCardCapabilities, connectedCardEvidence, studioFingerprintForCard, studioFingerprintsForCard } from '../lib/cardCapabilityEvidence.js';
 import { applyTypedLedCountToCard } from '../lib/applyLedCountToCard.js';
 import { prepareCardDeployment, waitForCardDeploymentVerification } from '../lib/cardDeployment.js';
 import { prepareCardStoragePayload } from '../lib/cardStoragePayload.js';
@@ -775,10 +776,13 @@ const DISABLED_OFFLINE_UPDATE_STATE = Object.freeze({ status: 'disabled', regist
 const STUDIO_FRESHNESS_EDIT_IDLE_MS = 5_000;
 const subscribeDisabledOfflineUpdate = () => () => {};
 
-function studioInstallationFingerprint(project) {
+// Every value this project's installation fingerprint may legitimately take for
+// the connected card (cardProjectFingerprintVariants). Scene playback projects
+// hash their whole content, which no card capability changes.
+function studioInstallationFingerprints(project, link) {
   return project?.expressionScenes?.playbackSceneId
-    ? sha256Canonical(project)
-    : cardProjectFingerprint(project);
+    ? [sha256Canonical(project)]
+    : studioFingerprintsForCard(project, link);
 }
 
 function firmwareRecoveryStateFromSession(session) {
@@ -1377,7 +1381,7 @@ function Shell({ offlineUpdateController = null }) {
       projectRevision: readiness.projectRevision,
       projectFingerprint: readiness.projectFingerprint,
       studioProjectId: serializeProject().id,
-      studioProjectFingerprint: studioInstallationFingerprint(serializeProject()),
+      studioProjectFingerprint: studioInstallationFingerprints(serializeProject(), cardLink),
     });
   }, [
     cardLink.state,
@@ -1387,14 +1391,18 @@ function Shell({ offlineUpdateController = null }) {
     reverifyProjectInstallation,
     serializeProject,
   ]);
+  // What the connected card can hold shapes the fingerprint of a project with
+  // several arrangements (zone sets), so the memo below depends on it.
+  const lifecycleCardCapabilitiesKey = JSON.stringify(connectedCardCapabilities(cardLink) || null);
+  const lifecycleCardFingerprint = String(cardLink.readiness?.projectFingerprint || '');
   const lifecycleProject = useMemo(() => {
     const project = serializeProject();
-    const structureFingerprint = studioInstallationFingerprint(project);
+    const structureVariants = studioInstallationFingerprints(project, cardLink);
     const installation = currentInstallation(projectLifecycle);
     // A card-adopted project is bound by its installation record, not by a
     // fingerprint it cannot recompute — so the record stands in for as long as
     // the structure it named is unchanged, not only until the first look edit.
-    const verified = structurallyInstalledRecord(projectLifecycle, structureFingerprint)
+    const verified = structurallyInstalledRecord(projectLifecycle, structureVariants)
       || (installation?.verified === true ? installation : null);
     // Keep the last verified Studio structure as the content-sync baseline
     // after an edit. The edit deliberately revokes `verified` for project
@@ -1404,6 +1412,9 @@ function Shell({ offlineUpdateController = null }) {
     const syncedStudioFingerprint = projectLifecycle.installation?.verified === true
       ? projectLifecycle.installation.studioFingerprint
       : '';
+    // The variant the record (or the card) already holds, so a project written
+    // before capabilities were passed along does not read as edited now.
+    const structureFingerprint = reconcileCardProjectFingerprint(structureVariants, syncedStudioFingerprint, lifecycleCardFingerprint);
     return {
       ...project,
       revision: Number.isSafeInteger(verified?.projectRevision)
@@ -1426,6 +1437,8 @@ function Shell({ offlineUpdateController = null }) {
     projectLifecycle.installation?.studioFingerprint,
     projectLifecycle.installation?.verified,
     projectLifecycle.installedRevision,
+    lifecycleCardCapabilitiesKey,
+    lifecycleCardFingerprint,
     serializeProject,
   ]);
   // FS3: Studio's own light test in progress (never written to the card link).
@@ -1514,7 +1527,8 @@ function Shell({ offlineUpdateController = null }) {
     const project = serializeProject();
     const installation = currentInstallation(projectLifecycle);
     const activeCardId = String(cardLink.card?.id || cardLink.readiness?.cardId || '').trim();
-    const studioFingerprint = studioInstallationFingerprint(project);
+    const studioFingerprints = studioInstallationFingerprints(project, cardLink);
+    const studioFingerprint = reconcileCardProjectFingerprint(studioFingerprints, installation?.studioFingerprint);
     return Object.freeze({
       cardId: installation?.cardId || '',
       playbackSceneId: project.expressionScenes?.playbackSceneId || null,
@@ -1525,10 +1539,10 @@ function Shell({ offlineUpdateController = null }) {
         && installation?.verified === true
         && activeCardId
         && activeCardId === installation.cardId
-        && installation.studioFingerprint === studioFingerprint
+        && studioFingerprints.includes(installation.studioFingerprint)
       ),
     });
-  }, [cardLifecycle.state, cardLink.card?.id, cardLink.readiness?.cardId, connected, projectLifecycle, serializeProject]);
+  }, [cardLifecycle.state, cardLink.card?.id, cardLink.readiness?.cardId, lifecycleCardCapabilitiesKey, connected, projectLifecycle, serializeProject]);
   const expressionPreviewContextKey = useMemo(() => sha256Canonical({
     project: serializeProject(),
     generation: projectLifecycle.generation,
@@ -1680,7 +1694,7 @@ function Shell({ offlineUpdateController = null }) {
     try {
       await withStudioHardwareOperation('save-led-count', async () => {
         const snapshot = serializeProject();
-        const studioFingerprint = cardProjectFingerprint(snapshot);
+        const studioFingerprint = studioFingerprintForCard(snapshot, cardLink);
         const result = await applyTypedLedCountToCard({
           host,
           transport: cardLink.transport,
@@ -1693,6 +1707,9 @@ function Shell({ offlineUpdateController = null }) {
             patchBoard: snapshot.layout?.patchBoard,
             wiring: snapshot.layout?.wiring,
             standaloneController: snapshot.devices?.standaloneController,
+            // The fingerprint above was built for this card's capabilities, so
+            // the config it labels must be too.
+            cardCapabilities: connectedCardCapabilities(cardLink),
           },
         });
         if (result.reason === 'requires-light-test' || result.reason === 'staged-candidate') {
@@ -1750,7 +1767,7 @@ function Shell({ offlineUpdateController = null }) {
     try {
       await withStudioHardwareOperation('save-project', async () => {
         const snapshot = serializeProject();
-        const studioFingerprint = cardProjectFingerprint(snapshot);
+        const studioFingerprint = studioFingerprintForCard(snapshot, cardLink);
         const prepared = prepareCardDeployment({
           projectId: snapshot.id,
           projectName: snapshot.name,
@@ -1761,7 +1778,7 @@ function Shell({ offlineUpdateController = null }) {
           wiring: snapshot.layout?.wiring,
           symmetry: snapshot.layout?.symmetry || null, sidesMirrored: snapshot.pattern?.sidesMirrored !== false,
           standaloneController: snapshot.devices?.standaloneController,
-        });
+        }, connectedCardEvidence(cardLink));
         prepareCardStoragePayload(prepared.runtimePackage);
         const packageForCard = runtimePackageForCardOperation(prepared.runtimePackage, { operation: 'save' });
         // A slow or briefly quiet card is asked again (F-C1), and the footer
@@ -2138,7 +2155,7 @@ function Shell({ offlineUpdateController = null }) {
         wiring: snapshot.layout?.wiring,
         symmetry: snapshot.layout?.symmetry || null, sidesMirrored: snapshot.pattern?.sidesMirrored !== false,
         standaloneController: snapshot.devices?.standaloneController,
-      }).config;
+      }, { capabilities: status.capabilities ?? connectedCardCapabilities(cardLink) }).config;
     } catch (error) {
       return { ok: false, reason: 'wiring-identity-unavailable', message: 'This Layout could not be compiled exactly. Install the Layout changes first.', error };
     }
@@ -2546,7 +2563,7 @@ function Shell({ offlineUpdateController = null }) {
       cardId: evidence.cardId,
       projectRevision: evidence.projectRevision,
       projectFingerprint: evidence.projectFingerprint,
-      studioFingerprint: cardProjectFingerprint(snapshot.project),
+      studioFingerprint: studioFingerprintForCard(snapshot.project, undefined, evidence.projectFingerprint),
       verified: true,
     });
     return next?.installedRevision === expectedMarker.revision

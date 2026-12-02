@@ -12,7 +12,7 @@ import { useProject } from '../state/ProjectContext.jsx';
 import { useCardActions } from './CardActionsProvider.jsx';
 import { getCardLinkState } from '../lib/cardLink.js';
 import { cardPickupKey, projectFromCardParts, recoveredProjectFromCardParts } from '../lib/cardPickup.js';
-import { cardProjectFingerprint } from '../lib/cardProjectResolver.js';
+import { studioFingerprintForCard } from '../lib/cardCapabilityEvidence.js';
 import { createProjectLibraryRecord, saveProjectLibraryRecord } from '../lib/projectStorage.js';
 import { createProjectId } from '../lib/projectModel.js';
 import { cardCopyOrigin, cardPartialOrigin } from '../lib/projectCopyLabel.js';
@@ -93,7 +93,7 @@ export function useOpenCardProject() {
         cardId: status?.cardId || readiness.cardId || '',
         projectRevision: Number(status?.projectRevision ?? readiness.projectRevision),
         projectFingerprint: status?.projectFingerprint || readiness.projectFingerprint || '',
-        studioFingerprint: cardProjectFingerprint(replacement.project),
+        studioFingerprint: studioFingerprintForCard(replacement.project, getCardLinkState(), status?.projectFingerprint || readiness.projectFingerprint),
         verified: true,
       }, { project: replacement.project });
       return { ok: true };

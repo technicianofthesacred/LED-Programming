@@ -11,7 +11,7 @@ import { useCloudLibrary } from '../state/CloudLibraryContext.jsx';
 import { useCardActions } from './CardActionsProvider.jsx';
 import { readCardBackupOnce, useOpenCardProject } from './CardPickup.jsx';
 import { deriveCardProjectLink } from '../lib/cardProjectLink.js';
-import { cardProjectFingerprint } from '../lib/cardProjectResolver.js';
+import { studioFingerprintForCard } from '../lib/cardCapabilityEvidence.js';
 import { forgetCardProject, readCardProjectMemory, rememberCardProject } from '../lib/cardProjectMemory.js';
 import { projectFromCardParts } from '../lib/cardPickup.js';
 import { projectSkeletonFromCardStatus } from '../lib/discoveryCommit.js';
@@ -49,8 +49,10 @@ export function useCardProjectLink() {
   const blank = Boolean(readiness) && classifyCardReadiness(readiness, { expectedCard: cardLink?.expectedCard }).state === 'blank';
 
   const openFingerprint = useMemo(
-    () => (connected && projectId ? cardProjectFingerprint(serializeProject()) : ''),
-    [connected, projectId, serializeProject],
+    () => (connected && projectId
+      ? studioFingerprintForCard(serializeProject(), cardLink, readiness?.projectFingerprint)
+      : ''),
+    [connected, projectId, serializeProject, cardLink, readiness?.projectFingerprint],
   );
   const bootKey = `${cardId}:${readiness?.bootId || ''}`;
   // The offline layout copy, read once per card boot while connected.

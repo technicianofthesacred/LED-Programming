@@ -24,6 +24,7 @@ import {
   normalizeSavedLooks,
 } from '../lib/sectionLookModel.js';
 import { EMPTY_CARD_DEPLOYMENT, prepareCardDeployment } from '../lib/cardDeployment.js';
+import { connectedCardCapabilities } from '../lib/cardCapabilityEvidence.js';
 import { cardStorageRoom, cardStorageRoomLine } from '../lib/cardStoragePayload.js';
 import { normalizePatchBoard } from '../lib/patchBoard.js';
 import { DEFAULT_CIRCLE_SECTION_COUNT } from '../lib/defaultCircleLayout.js';
@@ -189,6 +190,8 @@ const SettingsFieldContext = createContext(null);
     const zones = useMemo(() => patchBoardToZones(board, strips), [board, strips]);
     // A drifted project can still use the connection and inspection tools.
     // Show why packaging failed instead of losing the entire settings page.
+    // What this card can hold shapes what a save would write (zone sets).
+    const connectedCapabilities = connectedCardCapabilities(cardLink);
     const preparedDeploymentAttempt = useMemo(
       () => {
         try {
@@ -201,14 +204,14 @@ const SettingsFieldContext = createContext(null);
               patchBoard: board,
               compiledWiring,
               standaloneController,
-            }),
+            }, connectedCapabilities ? { capabilities: connectedCapabilities } : {}),
             error: null,
           };
         } catch (error) {
           return { deployment: null, error };
         }
       },
-      [projectId, projectName, projectLifecycle.editedRevision, strips, board, compiledWiring, standaloneController],
+      [projectId, projectName, projectLifecycle.editedRevision, strips, board, compiledWiring, standaloneController, connectedCapabilities],
     );
     const deploymentError = preparedDeploymentAttempt.error;
     const savedLooks = normalizeSavedLooks(standaloneController?.looks);
