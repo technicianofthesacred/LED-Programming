@@ -813,3 +813,7 @@
 button.lopt-pin { cursor: pointer; transition: border-color 110ms ease, box-shadow 110ms ease, background 110ms ease; }
 button.lopt-pin:hover, button.lopt-pin:focus-visible { border-color: var(--accent-hi); background: color-mix(in oklab, var(--accent-hi) 12%, var(--bg-elev)); box-shadow: 0 0 12px color-mix(in oklab, var(--accent-hi) 30%, transparent); outline: none; }
 .lopt-pin.is-taken { border-style: dashed; background: transparent; color: var(--text-lo); opacity: 0.55; }
+
+/* Where a strip sits on its pin's wire: first and last LED number. */
+.lyr-wire-range { flex: none; min-width: 60px; margin-left: auto; margin-right: 4px; padding-left: 6px; text-align: right; color: var(--text-lo); font: 10.5px var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lyr-row.is-selected .lyr-wire-range { color: var(--text-mid); }

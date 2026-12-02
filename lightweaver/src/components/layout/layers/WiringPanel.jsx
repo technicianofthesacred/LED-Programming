@@ -538,7 +538,8 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
     window.requestAnimationFrame(() => panelRef.current?.querySelector(`[data-wire-pin-head="${pin}"]`)?.focus());
   };
 
-  const stripRow = (strip, order, sameDensity = true) => {
+  // `firstLed` is where this strip starts on its pin's wire (1 for the first LED), or null off a pin.
+  const stripRow = (strip, order, sameDensity = true, firstLed = null) => {
     const pin = pinOf.get(strip.id);
     const selected = selectedIds.has(strip.id);
     const isHidden = Boolean(hidden?.[strip.id]);
@@ -593,6 +594,12 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
         {!sameDensity && densityOf(strip.id) > 0 && (
           <span className="lyr-wire-dens" data-testid={`wire-density-${strip.id}`} title="LEDs per meter">{densityOf(strip.id)}/m</span>
         )}
+        {firstLed != null && Number(strip.pixelCount) > 0 && (
+          <span className="lyr-wire-range" data-testid={`wire-range-${strip.id}`}
+                title={`LEDs ${firstLed} to ${firstLed + Number(strip.pixelCount) - 1} on this pin's wire. Drag the row to change the order.`}>
+            {firstLed}-{firstLed + Number(strip.pixelCount) - 1}
+          </span>
+        )}
         <button type="button" className="lyr-icon lyr-wire-rev" data-no-drag tabIndex={-1} data-testid={`wire-reverse-${strip.id}`}
                 aria-label={`Reverse ${strip.name}`} aria-pressed={flip.flipped} disabled={reverseOff}
                 title={flip.reason || (locked ? 'Wiring is locked' : flip.flipped ? 'Reversed: fed from the far end. Press to undo.' : 'Reverse the direction of this strip')}
@@ -627,7 +634,15 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
           )}
           <span className="lyr-wire-total" title="Pixels on this pin" data-testid={`wire-pin-total-${pin}`}>{pixels}</span>
         </div>
-        {group.strips.map((strip, index) => stripRow(strip, index + 1, sameDensity))}
+        {(() => {
+          // Each strip starts where the one before it on the wire ends.
+          let next = 1;
+          return group.strips.map((strip, index) => {
+            const first = next;
+            next += Number(strip.pixelCount) || 0;
+            return stripRow(strip, index + 1, sameDensity, first);
+          });
+        })()}
       </div>
     );
   };
