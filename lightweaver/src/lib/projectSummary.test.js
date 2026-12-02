@@ -52,7 +52,7 @@ test('reads stored JSON back and rejects anything malformed', () => {
 });
 
 test('names the counts in one short line', () => {
-  assert.equal(projectSummaryLine({ leds: 41, gpios: [18] }), '41 LEDs · GPIO 18');
-  assert.equal(projectSummaryLine({ leds: 192, gpios: [15, 16, 17] }), '192 LEDs · 3 GPIOs');
+  assert.equal(projectSummaryLine({ leds: 41, gpios: [18] }), '41 LEDs · 1 output');
+  assert.equal(projectSummaryLine({ leds: 192, gpios: [15, 16, 17] }), '192 LEDs · 3 outputs');
   assert.equal(projectSummaryLine(null), '');
 });

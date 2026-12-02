@@ -128,11 +128,12 @@ export function readProjectSummary(value) {
   return { v: PROJECT_SUMMARY_VERSION, leds, gpios, strips, preview };
 }
 
-// "41 LEDs · GPIO 18" or "192 LEDs · 3 GPIOs".
+// "41 LEDs · 1 output" or "192 LEDs · 3 outputs" (an output is one wired
+// GPIO pin; docs/journeys/GLOSSARY.md keeps pin numbers out of labels).
 export function projectSummaryLine(summary) {
   if (!summary) return '';
   const leds = `${summary.leds.toLocaleString()} ${summary.leds === 1 ? 'LED' : 'LEDs'}`;
   if (!summary.gpios.length) return leds;
-  const gpio = summary.gpios.length === 1 ? `GPIO ${summary.gpios[0]}` : `${summary.gpios.length} GPIOs`;
-  return `${leds} · ${gpio}`;
+  const outputs = `${summary.gpios.length} ${summary.gpios.length === 1 ? 'output' : 'outputs'}`;
+  return `${leds} · ${outputs}`;
 }
