@@ -17,6 +17,8 @@ import { CardStatusControl } from '../components/card/CardStatusControl.jsx';
 import { useSetupJourney } from '../hooks/useSetupJourney.js';
 import { useFirmwareReleaseIdentity } from '../hooks/useFirmwareReleaseIdentity.js';
 import { ProjectSaveDialog } from '../components/projects/TopBarProjectDialogs.jsx';
+import { ShareLanding } from '../components/projects/ShareLanding.jsx';
+import { readPendingShareToken } from '../lib/projectShareLanding.js';
 import { OPEN_PROJECTS_PANEL_EVENT, ProjectsPanel } from '../components/projects/ProjectsPanel.jsx';
 import { clearStudioGoogleSignInReturn, studioGoogleSignInOutcome, studioGoogleSignInSaveProject } from '../lib/studioPasswordlessClient.js';
 import { NoticeLayer } from '../components/NoticeLayer.jsx';
@@ -908,7 +910,8 @@ function Shell({ offlineUpdateController = null }) {
   const [googleOutcome, setGoogleOutcome] = useState(studioGoogleSignInOutcome);
   const [googleSaveProjectId] = useState(() => googleOutcome ? studioGoogleSignInSaveProject() : '');
   const [projectsView, setProjectsView] = useState(() => googleOutcome ? 'online' : 'device');
-  const [projectsPanelOpen, setProjectsPanelOpen] = useState(() => Boolean(googleOutcome && !googleSaveProjectId));
+  // A visitor returning from Google with a share link is taken to their copy, not the Projects panel.
+  const [projectsPanelOpen, setProjectsPanelOpen] = useState(() => Boolean(googleOutcome && !googleSaveProjectId && !readPendingShareToken()));
   useEffect(() => {
     if (!googleOutcome || !studioGoogleSignInOutcome()) return;
     const returnHash = clearStudioGoogleSignInReturn();
@@ -3036,6 +3039,7 @@ function Shell({ offlineUpdateController = null }) {
           }}
         />
       )}
+      <ShareLanding onOpened={() => showWorkspaceEvent('Your copy is ready')} />
       <input ref={fileInputRef} data-testid="project-file-input" type="file" accept={PROJECT_IMPORT_ACCEPT} style={{ display: 'none' }} onChange={onFile} />
     </div>
     </CardActionsProvider>
