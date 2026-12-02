@@ -979,3 +979,63 @@ test('a strip dragged onto an empty new GPIO moves there, and an unused new GPIO
   await page.mouse.up();
   await expect(page.getByTestId(`wire-pin-total-${first}`)).toBeVisible();
 });
+
+test('Walk the wire shows a pin\'s strips one after another in wire order, then the whole pin', async ({ page }) => {
+  await arrangeFourLayers(page);
+  await page.getByTestId('mode-wiring').click();
+  const walk = page.locator('[data-testid^="wire-pin-walk-"]').first();
+  const pin = String(await walk.getAttribute('data-testid')).replace('wire-pin-walk-', '');
+  const group = page.getByRole('group', { name: `GPIO ${pin}`, exact: true });
+  const total = await group.locator('.lyr-wire-row').count();
+  expect(total).toBeGreaterThan(1);
+  const testing = () => group.locator('.lyr-wire-row.is-testing .lyr-name').allTextContents();
+  const names = await group.locator('.lyr-wire-row .lyr-name').allTextContents();
+
+  await walk.click();
+  // Watch what is shown while it walks: one strip at a time in the listed order, then the whole pin.
+  const seen: string[] = [];
+  for (let i = 0; i < 60; i += 1) {
+    const now = (await testing()).join('|');
+    if (now && seen[seen.length - 1] !== now) seen.push(now);
+    if (now === names.slice(0, total).join('|')) break;
+    await page.waitForTimeout(100);
+  }
+  expect(seen).toEqual([...names.slice(0, total), names.slice(0, total).join('|')]);
+  await expect(walk).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByTestId(`wire-pin-test-${pin}`)).toHaveAttribute('aria-pressed', 'true');
+
+  // Picking a row ends the test.
+  await group.locator('.lyr-wire-row').first().click();
+  await expect(page.locator('.lyr-wire-row.is-testing')).toHaveCount(0);
+});
+
+test('counting on the lights: in a strip\'s LED box the strip is the one shown, and Up and Down move it one LED at a time', async ({ page }) => {
+  await arrangeFourLayers(page);
+  await page.getByTestId('mode-wiring').click();
+  const row = page.locator('[data-testid^="wire-strip-"]').first();
+  const id = String(await row.getAttribute('data-testid')).replace('wire-strip-', '');
+  const box = page.getByTestId(`wire-pixels-${id}`);
+  const range = page.getByTestId(`wire-range-${id}`);
+  const start = Number(await box.inputValue());
+  await expect(range).toHaveText(`1-${start}`);
+
+  await box.focus();
+  // Only this strip is the one being shown.
+  await expect(page.locator('.lyr-wire-row.is-testing')).toHaveCount(1);
+  await expect(row).toHaveClass(/is-testing/);
+
+  await page.keyboard.press('ArrowUp');
+  await expect(box).toHaveValue(String(start + 1));
+  await expect(range).toHaveText(`1-${start + 1}`);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await expect(box).toHaveValue(String(start - 1));
+  await expect(range).toHaveText(`1-${start - 1}`);
+  // Still in the box, still the strip on show.
+  await expect(box).toBeFocused();
+  await expect(row).toHaveClass(/is-testing/);
+
+  // Leaving the box ends it.
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.lyr-wire-row.is-testing')).toHaveCount(0);
+});
