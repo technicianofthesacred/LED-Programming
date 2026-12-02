@@ -14,9 +14,8 @@
 //     (cardProjectResolver.cardProjectFingerprint), never from this field.
 //   - The card's small offline backup does NOT carry it (layoutBackupFromProject
 //     drops it), because that backup has a hard 768 KB budget on the card.
-import { CUSTOM_PATTERN_REVISIONS_KEY, loadCustomPatterns, writeCustomPatterns } from './customPatterns.js';
+import { CUSTOM_PATTERNS_EVENT, WORKSPACE_ASSETS_EVENT, loadCustomPatterns, writeCustomPatterns } from './customPatterns.js';
 import { isBuiltInPattern } from './patternRegistry.js';
-import { readCommittedWorkspaceSnapshot } from './workspaceAssetsStorage.js';
 
 export const EMBEDDED_CUSTOM_PATTERNS_FIELD = 'embeddedCustomPatterns';
 export const EMBEDDED_CUSTOM_PATTERNS_VERSION = 1;
@@ -63,27 +62,35 @@ export function collectReferencedPatternIds(project) {
   return ids;
 }
 
-function revisionCountFor(id, options) {
-  try {
-    const target = options.storage ?? (typeof localStorage !== 'undefined' ? localStorage : null);
-    if (!target) return 0;
-    const committed = readCommittedWorkspaceSnapshot(target);
-    const map = committed?.customPatternRevisions
-      ?? JSON.parse(target.getItem(CUSTOM_PATTERN_REVISIONS_KEY) || '{}');
-    return Array.isArray(map?.[id]) ? map[id].length : 0;
-  } catch {
-    return 0;
+// serializeProject runs many times per render, and reading the custom patterns
+// means parsing stored JSON. Keep the parsed list until something changes it:
+// a write in this window (CUSTOM_PATTERNS_EVENT) or in another one (storage).
+let cachedPatterns = null;
+let cachedAt = 0;
+const CACHE_MAX_AGE_MS = 1000; // a quiet write (dispatch: false) is picked up within a second
+let cacheListening = false;
+function cachedLocalPatterns() {
+  if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return loadCustomPatterns();
+  if (!cacheListening) {
+    cacheListening = true;
+    const drop = () => { cachedPatterns = null; };
+    window.addEventListener(CUSTOM_PATTERNS_EVENT, drop);
+    window.addEventListener(WORKSPACE_ASSETS_EVENT, drop);
+    window.addEventListener('storage', drop);
   }
+  const now = Date.now();
+  if (!cachedPatterns || now - cachedAt > CACHE_MAX_AGE_MS) { cachedPatterns = loadCustomPatterns(); cachedAt = now; }
+  return cachedPatterns;
 }
 
 /** The portable shape of one custom pattern, or null when it cannot be carried. */
-export function embeddablePattern(pattern, { revision = 0 } = {}) {
+export function embeddablePattern(pattern) {
   if (!isRecord(pattern)) return null;
   const id = typeof pattern.id === 'string' ? pattern.id.trim() : '';
   const name = typeof pattern.name === 'string' ? pattern.name.trim() : '';
   if (!id || !name || typeof pattern.code !== 'string') return null;
   if (pattern.code.length > EMBEDDED_PATTERN_MAX_CODE_CHARS) return null;
-  const out = { id, name, code: pattern.code, revision: Number.isSafeInteger(revision) && revision >= 0 ? revision : 0 };
+  const out = { id, name, code: pattern.code };
   if (typeof pattern.description === 'string') out.description = pattern.description;
   if (typeof pattern.preview === 'string') out.preview = pattern.preview;
   if (Array.isArray(pattern.palette) && pattern.palette.every(color => typeof color === 'string')) out.palette = [...pattern.palette];
@@ -100,11 +107,11 @@ export function embeddablePattern(pattern, { revision = 0 } = {}) {
 export function collectUsedCustomPatterns(project, options = {}) {
   const used = collectReferencedPatternIds(project);
   if (!used.size) return [];
-  const local = options.patterns ?? loadCustomPatterns(options);
+  const local = options.patterns ?? (options.storage ? loadCustomPatterns(options) : cachedLocalPatterns());
   const found = [];
   for (const pattern of local) {
     if (!pattern || !used.has(pattern.id) || isBuiltInPattern(pattern.id)) continue;
-    const entry = embeddablePattern(pattern, { revision: revisionCountFor(pattern.id, options) });
+    const entry = embeddablePattern(pattern);
     if (entry) found.push(entry);
   }
   found.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
@@ -132,10 +139,8 @@ export function withoutEmbeddedCustomPatterns(project) {
 }
 
 function sanitizeEmbedded(entry) {
-  const clean = embeddablePattern(entry, { revision: entry?.revision });
-  if (!clean) return null;
-  const { revision: _revision, ...pattern } = clean;
-  return { ...pattern, custom: true };
+  const clean = embeddablePattern(entry);
+  return clean ? { ...clean, custom: true } : null;
 }
 
 /**

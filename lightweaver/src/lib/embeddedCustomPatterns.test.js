@@ -54,7 +54,7 @@ test('embeds a copy of each used custom pattern and nothing else', () => {
   assert.equal(copy.id, LOTUS.id);
   assert.equal(copy.name, 'Lotus glow');
   assert.equal(copy.code, LOTUS.code);
-  assert.equal(copy.revision, 1);
+  assert.equal('revision' in copy, false);
   assert.deepEqual(collectUsedCustomPatterns(projectUsing(LOTUS.id), { storage }).map(p => p.id), [LOTUS.id]);
 });
 
