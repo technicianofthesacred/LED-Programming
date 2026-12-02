@@ -12,7 +12,9 @@ import {
   syncAccountLabels,
 } from '../../lib/cardPicker.js';
 import { getCardLinkState, subscribeCardLink } from '../../lib/cardLink.js';
-import { supportsCardName, writeCardName } from '../../lib/cardName.js';
+import {
+  cardKnownToTakeName, cardRenameNotice, supportsCardName, writeCardName,
+} from '../../lib/cardName.js';
 import { useOptionalCloudLibrary } from '../../state/CloudLibraryContext.jsx';
 import './card-picker.css';
 
@@ -208,7 +210,8 @@ export function CardPicker({ activeCardId = '', defaultCard = null, activeProjec
     }
     let cardNameOnCard = card.cardName || '';
     let cardFailure = '';
-    if (cardCanTakeName(card)) {
+    const attempted = cardCanTakeName(card);
+    if (attempted) {
       try {
         cardNameOnCard = (await writeCardName({ host: link.host, name: label })).cardName;
       } catch (error) {
@@ -218,12 +221,20 @@ export function CardPicker({ activeCardId = '', defaultCard = null, activeProjec
       }
     }
     const named = { ...card, label, cardName: cardNameOnCard };
-    cloud?.renameCard?.(named, cardNameOnCard || label);
+    // Awaited so the line below can say the account really holds the name.
+    const accountRow = await cloud?.renameCard?.(named, cardNameOnCard || label);
     if (!card.fromAccount) {
       rememberPickerCard(named);
       setCards(previous => [...previous.filter(other => other.id !== card.id), named]);
     }
     setFailure(cardFailure);
+    setMessage(cardRenameNotice({
+      name: label,
+      wroteToCard: attempted && !cardFailure,
+      writeFailed: Boolean(cardFailure),
+      takesNameLater: cardKnownToTakeName({ link, card }),
+      accountSaved: Boolean(accountRow),
+    }));
     finishEdit();
   }
 
