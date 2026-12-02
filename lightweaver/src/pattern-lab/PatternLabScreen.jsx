@@ -1666,6 +1666,13 @@ export default function PatternLabScreen({
         window.location.hash = '#screen=layout';
         return;
       }
+      // A designed look opens back in Looks › Design, on the kept look it belongs to.
+      if (asset?.source?.kind === 'designed-look') {
+        const { setLookDesigner } = await import('../components/layout/canvas/lookDesignerStore.js');
+        setLookDesigner({ pendingOpenKeptId: asset.manifest?.keptId || '' });
+        window.location.hash = '#screen=look-design';
+        return;
+      }
       if (asset?.source?.kind === 'expression-scene') {
         const reopened = await resolveFlowRecordingScene(asset, projectRef.current.expressionScenes);
         if (request !== openSequenceRequestRef.current || latestProjectIdRef.current !== projectId) return;

@@ -170,9 +170,10 @@ function validPositiveInteger(value, maximum = Number.MAX_SAFE_INTEGER) {
 function normalizeManifest(value) {
   // A placed look from Layout (placedLookRecording.js): the look itself is
   // the source, kept whole so it can be opened and recorded again.
-  if (record(value) && value.format === 'lightweaver-placed-lwseq-sidecar') {
+  if (record(value) && (value.format === 'lightweaver-placed-lwseq-sidecar' || value.format === 'lightweaver-designed-lwseq-sidecar')) {
+    const designed = value.format === 'lightweaver-designed-lwseq-sidecar';
     if (value.version !== 1 || value.hashAlgorithm !== 'SHA-256' || !record(value.look)
-      || value.look.kind !== 'placed'
+      || (designed ? !record(value.look.areas) || !record(value.piece) || !Array.isArray(value.piece.stripIds) : value.look.kind !== 'placed')
       || !SHA256_PATTERN.test(value.lookSha256)
       || !SHA256_PATTERN.test(value.layoutPhysicalOrderSha256)
       || !SHA256_PATTERN.test(value.lwseqSha256)
@@ -293,7 +294,8 @@ function normalizeSequenceAsset(value) {
   const byteLength = Number(value.byteLength);
   const expectedBytes = LWSEQ_HEADER_BYTES + manifest.pixelCount * manifest.frameCount * 3;
   const isFlow = manifest.format === 'lightweaver-flow-lwseq-sidecar';
-  const isPlaced = manifest.format === 'lightweaver-placed-lwseq-sidecar';
+  const isDesigned = manifest.format === 'lightweaver-designed-lwseq-sidecar';
+  const isPlaced = isDesigned || manifest.format === 'lightweaver-placed-lwseq-sidecar';
   const recipeId = boundedString(value.recipe?.id, MAX_ID_LENGTH);
   const recipeName = boundedString(value.recipe?.name, MAX_LABEL_LENGTH);
   const outputs = normalizeAssetOutputs(value.outputs, manifest.pixelCount);
@@ -306,7 +308,7 @@ function normalizeSequenceAsset(value) {
     || (!isFlow && !isPlaced && (!recipeId || !recipeName || value.recipe?.sha256 !== manifest.recipeSha256))
     || !outputs) return null;
   const source = isPlaced
-    ? { kind: 'placed-look', payload: clone(manifest.look), sha256: manifest.lookSha256 }
+    ? { kind: isDesigned ? 'designed-look' : 'placed-look', payload: clone(manifest.look), sha256: manifest.lookSha256 }
     : isFlow
     ? { kind: 'expression-scene', payload: clone(manifest.scene), sha256: manifest.sceneSha256 }
     : { kind: 'pattern-lab', payload: clone(manifest.recipe), sha256: manifest.recipeSha256 };

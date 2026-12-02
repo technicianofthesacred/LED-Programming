@@ -18,6 +18,9 @@ export function recordingBakeInput(asset, project) {
   if (!manifest || !/^[a-f0-9]{64}$/.test(manifest.layoutPhysicalOrderSha256 || '')) throw new Error('Recording provenance is incomplete.');
   // A placed look is its own source: the recording keeps the whole look,
   // including whether it plays alike on the sides, so no project choice applies.
+  if (manifest.format === 'lightweaver-designed-lwseq-sidecar') {
+    return { input: { ...project, look: manifest.look, piece: manifest.piece, keptId: manifest.keptId }, editable: true, kind: 'designed' };
+  }
   if (manifest.format === 'lightweaver-placed-lwseq-sidecar') {
     return { input: { ...project, symmetry: project.layoutSymmetry ?? project.symmetry, look: manifest.look },
       editable: true, kind: 'placed' };
@@ -50,6 +53,12 @@ export async function recordedSequenceFreshness(asset, project) {
   try {
     const { input, editable, kind } = recordingBakeInput(asset, project);
     const manifest = asset.manifest;
+    if (kind === 'designed') {
+      const { hashDesignedLookLayout } = await import('./designedLookRecording.js');
+      return await hashDesignedLookLayout(input) === manifest.layoutPhysicalOrderSha256
+        ? { state: 'current', canRebake: true, message: 'Recording matches the saved look and artwork.' }
+        : { state: 'stale', canRebake: true, message: 'Artwork or wiring changed. Record again to update. Frozen playback is preserved.' };
+    }
     if (kind === 'placed') {
       const { hashPlacedLookLayout } = await import('./placedLookRecording.js');
       const hash = await hashPlacedLookLayout(input);
@@ -82,6 +91,14 @@ export async function recordedSequenceFreshness(asset, project) {
 export async function rebakeRecordedSequence(asset, project, { signal } = {}) {
   const { input, kind } = recordingBakeInput(asset, project);
   const controller = project.standaloneController || {};
+  if (kind === 'designed') {
+    const { recordDesignedLook } = await import('./designedLookRecording.js');
+    const bakeResult = await recordDesignedLook({ look: input.look, piece: input.piece, keptId: input.keptId,
+      strips: input.strips, compiledWiring: input.compiledWiring });
+    const result = await createRecordedSequenceAsset({ kind: 'designed-look', bakeResult,
+      controller, label: asset.label, replaceId: asset.id });
+    return applyRecordedSequenceAsset(controller, result);
+  }
   if (kind === 'placed') {
     const { recordPlacedLook } = await import('./placedLookRecording.js');
     const bakeResult = await recordPlacedLook({ look: input.look, strips: input.strips,
