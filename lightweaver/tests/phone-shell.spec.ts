@@ -9,7 +9,7 @@ import { cardState } from './harness/cardStates';
 import { guardRealCard } from './ux/journeyRecorder';
 import { bootSetUp } from './ux/journeySeed';
 import { findStrip, settleEndCheck, stopRunAt } from './ux/drivers';
-import { MIN_TAP, DESKTOP_TAP } from './harness/tapSize';
+import { PHONE_TAP, TOUCH_TAP } from './harness/tapSize';
 
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
 const DESKTOP = { viewport: { width: 1280, height: 800 } };
@@ -175,11 +175,11 @@ test.describe('phone 390, one scale', () => {
 
   test('buttons are 36px tall, not the 44px desktop size', async ({ page }) => {
     await openInstalled(page);
-    expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--lw-tap').trim())).toBe(`${MIN_TAP}px`);
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--lw-tap').trim())).toBe(`${PHONE_TAP}px`);
     const heights = await buttonHeights(page);
     expect(heights.length).toBeGreaterThan(0);
-    for (const h of heights) expect(h).toBeLessThan(DESKTOP_TAP);
-    expect(Math.min(...heights)).toBeGreaterThanOrEqual(MIN_TAP);
+    for (const h of heights) expect(h).toBeLessThan(TOUCH_TAP);
+    expect(Math.min(...heights)).toBeGreaterThanOrEqual(PHONE_TAP);
   });
 
   test('the LED count box is the same scale as the text around it', async ({ page }) => {
@@ -194,17 +194,17 @@ test.describe('phone 390, one scale', () => {
     await page.getByTestId('discovery-start').click();
     await expect(page.getByTestId('discovery-color-proof')).toBeVisible({ timeout: 20_000 });
     // Colour rows and the end check's − / + follow the phone scale Adrian chose
-    // (36 px, harness/tapSize MIN_TAP): big enough to tap, not oversized.
+    // (36 px, harness/tapSize PHONE_TAP): big enough to tap, not oversized.
     const row = page.getByTestId('discovery-colour-row-rgb');
     const rowBox = (await row.boundingBox())!;
-    expect(rowBox.height).toBeGreaterThanOrEqual(MIN_TAP);
-    expect(rowBox.height).toBeLessThanOrEqual(DESKTOP_TAP);
+    expect(rowBox.height).toBeGreaterThanOrEqual(PHONE_TAP);
+    expect(rowBox.height).toBeLessThanOrEqual(TOUCH_TAP);
     expect(await offScale(page)).toEqual([]);
     await row.click();
     await stopRunAt(page, 41);
     const minusBox = (await page.getByTestId('discovery-end-minus').boundingBox())!;
-    expect(minusBox.height).toBeGreaterThanOrEqual(MIN_TAP);
-    expect(minusBox.height).toBeLessThanOrEqual(DESKTOP_TAP);
+    expect(minusBox.height).toBeGreaterThanOrEqual(PHONE_TAP);
+    expect(minusBox.height).toBeLessThanOrEqual(TOUCH_TAP);
     expect(await offScale(page)).toEqual([]);
   });
 });

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { MIN_TAP } from './harness/tapSize';
+import { DESKTOP_TAP, MIN_TAP } from './harness/tapSize';
 import { readdirSync, readFileSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import {
@@ -144,7 +144,7 @@ test('Pattern Lab toolbar keeps labeled workflow steps in one row from workspace
       await expect(step).toBeVisible();
       await expect(step.locator('svg')).toHaveCount(1);
       expect((await step.boundingBox())!.height)
-        .toBeGreaterThanOrEqual(viewport.width <= 640 ? MIN_TAP : viewport.width <= 720 ? 44 : 36);
+        .toBeGreaterThanOrEqual(viewport.width <= 640 ? MIN_TAP : viewport.width <= 720 ? 44 : DESKTOP_TAP);
     }
 
     if (viewport.width <= 640) {
@@ -261,7 +261,7 @@ test('compact project actions never overlap project identity at constrained widt
       await expect(action.locator('svg')).toHaveCount(1);
       await expect(action.locator('.top-action-label')).toBeHidden();
       expect((await action.boundingBox())!.height)
-        .toBeGreaterThanOrEqual(viewport.width <= 640 ? MIN_TAP : viewport.width <= 720 ? 44 : 36);
+        .toBeGreaterThanOrEqual(viewport.width <= 640 ? MIN_TAP : viewport.width <= 720 ? 44 : DESKTOP_TAP);
     }
 
     if (viewport.width <= 360) {

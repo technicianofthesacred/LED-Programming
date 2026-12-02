@@ -324,7 +324,7 @@
 }
 
 .plab-preview-retry {
-  min-height: 40px;
+  min-height: var(--control-h);
   padding: 0 16px;
   border: 1px solid var(--border-soft);
   border-radius: var(--r-sm);
@@ -356,7 +356,7 @@
 }
 
 .plab-live-preview-action {
-  min-height: 40px;
+  min-height: var(--control-h);
   padding: 0 14px;
   border: 1px solid var(--accent);
   border-radius: var(--r-sm);
@@ -800,7 +800,7 @@
 
 .plab-field select {
   width: 100%;
-  min-height: 40px;
+  min-height: var(--control-h);
   padding: 0 10px;
   border: 1px solid var(--border-soft);
   border-radius: var(--r-sm);
@@ -1086,7 +1086,7 @@
 
 .plab-export-actions { margin-top: 12px; }
 .plab-export-actions .btn,
-.plab-diagnostic-playback .btn { min-height: 40px; }
+.plab-diagnostic-playback .btn { min-height: var(--control-h); }
 
 .plab-project-handoff {
   display: grid;
@@ -1116,7 +1116,7 @@
   margin: 0 14px 14px;
 }
 
-.plab-runtime-cleanup .btn { min-height: 40px; justify-content: center; }
+.plab-runtime-cleanup .btn { min-height: var(--control-h); justify-content: center; }
 .plab-runtime-cleanup small { color: var(--text-mid); font-size: var(--text-caption); line-height: 1.45; }
 
 .plab-diagnostics {
@@ -2276,7 +2276,7 @@
 .plab-variations small { color: var(--text-mid); font-size: var(--text-micro); line-height: 1.35; }
 .plab-keep-row { display: flex; align-items: center; gap: 8px; }
 .plab-keep-look { width: fit-content; }
-.plab-save-copy { min-height: 40px; }
+.plab-save-copy { min-height: var(--control-h); }
 .plab-kept-looks { display: grid; gap: 8px; padding-top: 2px; }
 .plab-kept-looks > span { color: var(--text-mid); font: 600 var(--text-micro)/1 var(--font-mono); text-transform: uppercase; letter-spacing: .08em; }
 .plab-kept-looks > div { display: flex; gap: 7px; overflow-x: auto; padding-bottom: 4px; }

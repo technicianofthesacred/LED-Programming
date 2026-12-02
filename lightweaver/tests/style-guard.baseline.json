@@ -2,7 +2,7 @@
   "master": "src/v3/v3-styles.css",
   "totals": {
     "colors": 722,
-    "sizes": 1997,
+    "sizes": 1986,
     "fonts": 139
   },
   "files": {
@@ -248,7 +248,7 @@
     },
     "src/pattern-lab/pattern-lab.css": {
       "colors": 12,
-      "sizes": 193,
+      "sizes": 187,
       "fonts": 1
     },
     "src/scene-expression/scene-expression.css": {
@@ -343,7 +343,7 @@
     },
     "src/styles/v3-card-console.css": {
       "colors": 14,
-      "sizes": 74,
+      "sizes": 69,
       "fonts": 2
     },
     "src/styles/v3-console-shared.css": {

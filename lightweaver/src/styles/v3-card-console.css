@@ -979,7 +979,7 @@
   padding: 8px 16px;
   min-width: 0;
 }
-.card-workspace-screen .lw-status-control .btn { min-height: 40px; white-space: nowrap; }
+.card-workspace-screen .lw-status-control .btn { min-height: var(--control-h); white-space: nowrap; }
 .card-workspace-screen .lw-status-control small {
   max-width: 30ch;
   overflow: hidden;
@@ -998,8 +998,8 @@
   border-left: 0;
   padding: 8px 16px;
 }
-.card-workspace-screen .lw-setup-doors > .btn { width: auto; min-height: 40px; padding: 0 16px; }
-.card-workspace-screen .lw-setup-doors > .lw-icon-btn { width: 40px; height: 40px; min-height: 40px; }
+.card-workspace-screen .lw-setup-doors > .btn { width: auto; min-height: var(--control-h); padding: 0 16px; }
+.card-workspace-screen .lw-setup-doors > .lw-icon-btn { width: var(--control-h); height: var(--control-h); min-height: var(--control-h); }
 
 /* the difference line */
 .card-workspace-screen .lw-status-diff {
@@ -1080,7 +1080,7 @@
 }
 .card-workspace-screen .lw-mod-todo .lw-setup-task > p { flex: 1 1 100%; margin: 0; }
 .card-workspace-screen .lw-mod-todo .lw-setup-task .lw-setup-subprogress { margin: 0; padding: 0; }
-.card-workspace-screen .lw-mod-todo .lw-setup-task .btn { min-height: 40px; }
+.card-workspace-screen .lw-mod-todo .lw-setup-task .btn { min-height: var(--control-h); }
 
 @media (max-width: 980px) {
   .card-workspace-screen .lw-status-grid { grid-template-columns: minmax(0, 1fr); }

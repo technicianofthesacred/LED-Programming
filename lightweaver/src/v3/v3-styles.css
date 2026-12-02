@@ -78,6 +78,7 @@
   --control-h-sm: 28px;
   --control-h: 32px;
   --control-h-touch: 44px;
+  --lw-tap: var(--control-h);   /* every "tap-size" rule follows the control height: 32 desktop, 36 phone, 44 touch */
   --text-page-title: 22px;
   --text-title: 18px;
   --text-section: 15px;

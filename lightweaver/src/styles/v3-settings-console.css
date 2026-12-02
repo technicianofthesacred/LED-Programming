@@ -130,6 +130,9 @@
   color: var(--text-lo);
 }
 .set .set-row.stack .hh { max-width: 62ch; }
+/* On a phone the helper spans the row: a ch cap narrower than the row only
+   wraps it early, and its width moves with the font. */
+@media (max-width: 640px) { .set .set-k .hh { max-width: none; } }
 
 /* ── segmented keys: inset well, raised keys, lit selection ── */
 

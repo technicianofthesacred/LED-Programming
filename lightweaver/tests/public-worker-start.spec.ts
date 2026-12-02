@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { projectAction } from './harness/projectActions';
+import { DESKTOP_TAP } from './harness/tapSize';
 
 const WORKER_ARTWORK = `
   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 180">
@@ -41,15 +42,15 @@ for (const viewport of [
         const action = start.getByRole('button', { name: label, exact: true });
         await expect(action).toBeInViewport({ ratio: 1 });
         const box = await action.boundingBox();
-        expect(box?.height).toBeGreaterThanOrEqual(44);
-        expect(box?.width).toBeGreaterThanOrEqual(44);
+        expect(box?.height).toBeGreaterThanOrEqual(phone ? 44 : DESKTOP_TAP);
+        expect(box?.width).toBeGreaterThanOrEqual(phone ? 44 : DESKTOP_TAP);
         expect(await action.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
       }
 
       const status = page.getByRole('region', { name: 'Card status' });
       const lights = status.getByRole('button', { name: 'Lights Not counted yet Open card setup', exact: true });
       await expect(lights).toBeVisible();
-      expect((await lights.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+      expect((await lights.boundingBox())?.height).toBeGreaterThanOrEqual(phone ? 44 : DESKTOP_TAP);
       await expect(page.getByText('Find my strips counts them', { exact: true })).toHaveCount(1);
       await expect(page.getByRole('region', { name: 'This card' }).getByTestId('fact-lights'))
         .toContainText('Find my strips counts them');

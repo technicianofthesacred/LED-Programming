@@ -75,6 +75,6 @@ Do:
 
 - The owner remote (`client.html`, `src/client/`) keeps its own cream-and-gold palette.
 - Type sizes and corner radii now read from the master. Spacing (padding and gaps) is still typed per screen; the guard's ceilings only go down from here.
-- Big touch-size buttons (--lw-tap) stay 44px on desktop pending a decision; the density rule says 32px.
+- Tap-size buttons (--lw-tap) follow --control-h: 32px desktop, 36px phone, 44px other touch screens (Adrian, 2026-12-02).
 
 Map: .impeccable/surfaces/layout-inspector.md
