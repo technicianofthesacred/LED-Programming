@@ -91,6 +91,7 @@ import { StackSectionLink, stackEditHref } from '../components/patterns/StackSec
 import { activateStackCardControl } from '../components/patterns/activateStackCardControl.js';
 import { StackLibraryTabs, stackLibraryPanelId, stackLibraryTabId } from '../components/patterns/StackLibraryTabs.jsx';
 import { claimCardOutput } from '../lib/cardOutputOwner.js';
+import { RoomSlot } from '../components/RoomSlot.jsx';
 
 function readPlaylistSource(projectId, hasStacks) {
   try {
@@ -184,7 +185,7 @@ function realPatternShape(patternId) {
   return REAL_PATTERN_BY_ID.get(patternId) || adaptPattern(patternId);
 }
 
-  function PlaylistScreen({ connected, cardLink, cardLifecycle, currentProject, go }) {
+  function PlaylistScreen({ connected, cardLink, cardLifecycle, currentProject, go, active = true }) {
     // Where recordings play from on this card: microSD, its own memory, or unsaid.
     const recordingStore = recordingStoreWords(cardLink?.readiness);
     const {
@@ -1237,12 +1238,17 @@ function realPatternShape(patternId) {
         <div className="screen-scroll">
           <div className="pm pl-workspace">
             <header className="pm-hero">
+              <RoomSlot name="status" active={active}>
               <div className="pm-title">
                 <h1>Playlist</h1>
                 <SetupJourneyChip cardLink={cardLink} cardLifecycle={cardLifecycle} project={currentProject} />
               </div>
+              </RoomSlot>
               <div className="pm-actions">
-                <button className="btn" disabled={recoveryPending} onClick={resetLiveOutput}>{I.refresh}Reset live</button>
+                <RoomSlot name="secondary" active={active}>
+                  <button className="btn" disabled={recoveryPending} onClick={resetLiveOutput}>{I.refresh}Reset live</button>
+                </RoomSlot>
+                <RoomSlot name="primary" active={active}>
                 <button
                   className="btn primary"
                   disabled={!installGate.allowed}
@@ -1253,6 +1259,7 @@ function realPatternShape(patternId) {
                 >
                   {I.bolt}<span className="pl-install-label">{playlistSyncing ? 'Sending…' : 'Install playlist'}{!playlistSyncing && <span className="pl-install-location"> on card</span>}</span>
                 </button>
+                </RoomSlot>
               </div>
               {stackInstallBlockerIds?.length > 0 && <div className="pl-stack-install-fixes" id="playlist-install-blockers" data-testid="playlist-install-blockers">
                 <strong>Layout changed</strong>

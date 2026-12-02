@@ -47,6 +47,7 @@ import { verifySceneExpressionFlowBake } from '../lib/sceneExpressionRecording.j
 import { createRecordedSequenceAsset, applyRecordedSequenceAsset } from '../lib/recordedSequenceAsset.js';
 import ShowSceneLibrary from './ShowSceneLibrary.jsx';
 import { claimCardOutput, releaseCardOutput } from '../lib/cardOutputOwner.js';
+import { RoomSlot } from '../components/RoomSlot.jsx';
 
 const SLOW_MODES = MODE_LIBRARY.filter((m) => m.tier === 'slow');
 const LIVELY_MODES = MODE_LIBRARY.filter((m) => m.tier === 'lively');
@@ -1203,6 +1204,7 @@ function ShowScreen({
             </span>
           </div>
           <div className="tp-spring" />
+          <RoomSlot name="primary" active={active && roomTab !== 'scenes' && !sceneEditorOpen}>
           <span className="show-stream-execution">
             {onLights ? 'Streaming from Studio · keep this tab visible' : 'Keep this Studio tab visible during playback'}
           </span>
@@ -1215,6 +1217,7 @@ function ShowScreen({
           >
             {onLights ? 'Stop playing on the lights' : 'Play on the lights'}
           </button>
+          </RoomSlot>
         </div>
 
         {/* body: stage + controls */}

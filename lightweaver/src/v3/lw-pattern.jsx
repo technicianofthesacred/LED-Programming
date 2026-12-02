@@ -155,6 +155,7 @@ import './patterns-workspace.css';
 import '../styles/project-stacks.css';
 import './patterns-studio.css';
 import { STUDIO_ROUTE_EVENT } from '../lib/studioRoute.js';
+import { RoomSlot } from '../components/RoomSlot.jsx';
 
 // Opening a saved look writes its section looks onto the patch board. A side is
 // not a patch, so its look is written through the symmetry, the way the look
@@ -3573,6 +3574,7 @@ function writeSectionDisplayOrder(projectId, ids) {
             <span className="sr-only" role="status">{sectionFixFeedback?.projectId === projectId ? sectionFixFeedback.message : ''}</span>
             {/* hero */}
             <header className="pm-hero">
+              <RoomSlot name="status" active={active}>
               <div className="pm-title">
                 <strong className="pm-artwork-name" data-testid="patterns-artwork-name" title={projectName || undefined}>{projectName || 'Untitled piece'}</strong>
                 <h1 tabIndex={-1}>Patterns &amp; Looks</h1>
@@ -3588,6 +3590,8 @@ function writeSectionDisplayOrder(projectId, ids) {
                   <SetupJourneyChip cardLink={cardLink} cardLifecycle={cardLifecycle} project={currentProject} />
                 )}
               </div>
+              </RoomSlot>
+              <RoomSlot name="primary" active={active}>
               <div className="pm-actions">
                 <button
                   className={`btn${cardBlackedOut ? '' : ' primary'}`}
@@ -3669,6 +3673,7 @@ function writeSectionDisplayOrder(projectId, ids) {
                   }
                 </div>
               </div>
+              </RoomSlot>
               {(stackInstallBlockerIds?.length > 0 || (sectionFixFeedback?.projectId === projectId && sectionFixFeedback.source === 'install')) &&
                 <div className="project-stack-install-fixes" id="pattern-install-blockers" data-testid="pattern-install-blockers">
                   {stackInstallBlockerIds?.length > 0 && !installWarningDismissed && <div className="project-stack-fix-title">

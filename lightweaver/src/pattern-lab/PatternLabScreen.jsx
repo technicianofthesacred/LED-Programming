@@ -82,7 +82,7 @@ const WORKFLOW = [
   ['Choose', 'Pick the pattern you want to begin with.', 'Choose a starting pattern', <svg viewBox="0 0 24 24"><path d="M4 7h6l2 2h8v10H4z"/><path d="M12 12v4M10 14h4"/></svg>],
   ['Edit', 'Shape it with controls that apply to this pattern.', 'Edit color, movement, brightness, and speed', <svg viewBox="0 0 24 24"><path d="M4 7h7M15 7h5M4 12h3M11 12h9M4 17h10M18 17h2"/><circle cx="13" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="16" cy="17" r="2"/></svg>],
   ['Evolve', 'Build a five-to-fifteen-minute journey.', 'Build a long-changing journey', <svg viewBox="0 0 24 24"><path d="M4 14c2-5 4-5 6 0s4 5 6 0 3-4 4-2"/><path d="M4 8h16"/></svg>],
-  ['Add to Patterns', 'Add or update this look in the project.', 'Finish in Patterns', <svg viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v6h7V3M8 15h8v6H8z"/></svg>],
+  ['Add to Looks', 'Add or update this look in the project.', 'Finish in Patterns', <svg viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v6h7V3M8 15h8v6H8z"/></svg>],
 ];
 const COMPATIBILITY_OUTCOMES = [
   ['live-on-card', 'Live on card'],
@@ -127,7 +127,7 @@ function compatibilityBadge(compatibility, recipe = null) {
 
 function promotedActionLabel(compatibility, updating = false) {
   if (!compatibility) return 'Use in Project';
-  return updating ? 'Update in Patterns' : 'Add to Patterns';
+  return updating ? 'Update in Looks' : 'Add to Looks';
 }
 
 function promotedActionHint(compatibility, recipe = null) {
@@ -1553,7 +1553,7 @@ export default function PatternLabScreen({
   function openWorkflowStep(index) {
     setActiveWorkflowStep(index);
     if (index <= 2) setOpenInspectorStep(index);
-    // Choose and Add to Patterns own the browser/library and project action,
+    // Choose and Add to Looks own the browser/library and project action,
     // which need the full sheet. Sculpt and Evolve stay at the owner's current
     // detent so tapping either from the play strip does not swallow the art.
     if (mobileDrawer) {

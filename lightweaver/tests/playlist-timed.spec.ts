@@ -203,7 +203,7 @@ for (const viewport of VIEWPORTS) {
       // One status, one primary action: with the playlist playing, "Install
       // playlist on card" is the only filled button on the screen, and the
       // transport reads as a pressed toggle, not a second primary.
-      const filled = page.locator('.pm button.btn.primary:visible');
+      const filled = page.locator('.pm button.btn.primary:visible, .room-header button.btn.primary:visible');
       await expect(filled).toHaveCount(1);
       await expect(filled).toHaveText(/Install playlist on card/);
       await expect(page.getByTestId('playlist-play-toggle')).toHaveAttribute('aria-pressed', 'true');

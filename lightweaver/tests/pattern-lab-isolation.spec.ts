@@ -99,7 +99,7 @@ test('compact Pattern Lab progression moves focus to each authoring destination'
   const choose = workflow.getByRole('button', { name: 'Choose' });
   const sculpt = workflow.getByRole('button', { name: 'Edit' });
   const evolve = workflow.getByRole('button', { name: 'Evolve' });
-  const save = workflow.getByRole('button', { name: 'Add to Patterns' });
+  const save = workflow.getByRole('button', { name: 'Add to Looks' });
   for (const step of [choose, sculpt, evolve, save]) {
     await expect(step.locator('svg')).toHaveCount(1);
     expect((await step.boundingBox())!.height).toBeGreaterThanOrEqual(36);
@@ -118,7 +118,7 @@ test('compact Pattern Lab progression moves focus to each authoring destination'
   await expect(evolve).toHaveAttribute('aria-current', 'step');
 
   await save.click();
-  await expect(page.getByTestId('pattern-lab-use-in-project-promoted').getByRole('button', { name: /Add to Patterns|Update in Patterns/ })).toBeFocused();
+  await expect(page.getByTestId('pattern-lab-use-in-project-promoted').getByRole('button', { name: /Add to Looks|Update in Looks/ })).toBeFocused();
   await expect(save).toHaveAttribute('aria-current', 'step');
 });
 
@@ -140,7 +140,7 @@ test('Pattern Lab toolbar keeps labeled workflow steps in one row from workspace
     await expect(toolbar.getByRole('status', { name: /private workspace/i })).toBeVisible();
     await expect(toolbar.getByText(/your project and lights stay unchanged/i)).toHaveCount(0);
 
-    for (const name of ['Choose', 'Edit', 'Evolve', 'Add to Patterns']) {
+    for (const name of ['Choose', 'Edit', 'Evolve', 'Add to Looks']) {
       const step = workflow.getByRole('button', { name });
       await expect(step).toBeVisible();
       await expect(step.locator('svg')).toHaveCount(1);
@@ -195,12 +195,12 @@ test('icon-only actions expose immediate styled tooltips on hover and keyboard f
     ['Choose', 'Choose a starting pattern'],
     ['Edit', 'Edit color, movement, brightness, and speed'],
     ['Evolve', 'Build a long-changing journey'],
-    ['Add to Patterns', 'Finish in Patterns'],
+    ['Add to Looks', 'Finish in Patterns'],
   ]);
   for (const [name, copy] of patternTooltips) {
     await assertCustomTooltip(workflow.getByRole('button', { name }), copy);
   }
-  for (const name of ['Edit', 'Evolve', 'Add to Patterns']) {
+  for (const name of ['Edit', 'Evolve', 'Add to Looks']) {
     await expect(workflow.getByRole('button', { name })).toHaveAttribute('data-tooltip-align', 'end');
   }
 

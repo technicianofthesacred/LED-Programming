@@ -1681,7 +1681,7 @@
   }
   .plab-screen[data-sheet-detent="peek"] .plab-action-file,
   .plab-screen[data-sheet-detent="half"] .plab-action-file { display: none; }
-  /* Project handoff belongs to the full Add to Patterns step. Keeping its
+  /* Project handoff belongs to the full Add to Looks step. Keeping its
      two-row explanation in the compact play strip leaves no room for the
      live sliders the strip exists to expose. */
   .plab-screen[data-sheet-detent="peek"] .plab-use-in-project-promoted,

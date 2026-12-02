@@ -1932,3 +1932,16 @@ input[type=range].lw::-moz-range-thumb { width: 14px; height: 14px; border-radiu
 .show-scenes-screen { overflow-y: auto; }
 .show-scenes-body { width: min(720px, 100%); padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-4); }
 @media (max-width: 640px) { .show-scenes-body { padding: var(--space-3) var(--space-2); } }
+/* A screen's action row, carried into the room header: the main button sits
+   rightmost, its secondary actions to its left. */
+.room-slot .pm-actions { display: flex; align-items: center; gap: var(--space-2); flex-wrap: nowrap; margin: 0; }
+.room-slot-primary .pm-actions { flex-direction: row-reverse; }
+.room-slots { padding-bottom: var(--space-1); }
+/* With its title and actions carried into the room header, a screen's own
+   hero row is empty on desktop and gives its height back. */
+.pm-hero:empty { display: none; }
+.room-slot-status .pm-title { display: flex; align-items: baseline; gap: var(--space-2); margin: 0; min-width: 0; }
+.room-slot-status .pm-title h1 { font-size: var(--text-section); margin: 0; }
+.room-slot-status .pm-title .pm-artwork-name { font-size: var(--text-section); }
+.room-header .room-slots { flex: 1 1 auto; }
+.room-header .room-slot-status { margin-right: auto; padding-left: var(--space-4); }
