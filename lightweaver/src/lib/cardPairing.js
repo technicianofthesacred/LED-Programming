@@ -13,7 +13,7 @@ import {
   rePairDiscoveredCardBridgeIdentity,
 } from './cardBridge.js';
 import { normalizeCardHost, readStoredCardHost } from './cardConnection.js';
-import { readPersistedCardIdentity } from './cardIdentity.js';
+import { cardRequiresExactWrites, readPersistedCardIdentity } from './cardIdentity.js';
 import { adoptDiscoveredDirectCard, getCardLinkState } from './cardLink.js';
 import { activateCardTransport } from './cardTransport.js';
 
@@ -47,6 +47,14 @@ export async function pairDiscoveredCard(link = {}, options = {}) {
     delay = ms => new Promise(resolve => setTimeout(resolve, ms)),
   } = options;
   const pairedAtStart = (options.readIdentity || readPersistedCardIdentity)()?.id || '';
+  if (pairedAtStart && cardRequiresExactWrites(pairedAtStart)
+    && link.discoveredCard?.id !== pairedAtStart) {
+    return {
+      ok: false,
+      reason: 'exact-write-required',
+      message: 'Choose a card with verified write support in Manage cards.',
+    };
+  }
   const pairOnce = () => pairDiscoveredCardOnce(link, { ...options, pairedAtStart });
   let result = await pairOnce();
   for (let attempt = 1; !result.ok && attempt <= retryLimit; attempt += 1) {

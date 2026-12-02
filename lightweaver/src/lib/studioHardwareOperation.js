@@ -19,6 +19,10 @@ function operationEvent(target, detail) {
   return event;
 }
 
+export function hasStudioHardwareOperation(target = globalThis.window) {
+  return Boolean(target && registries.get(target)?.size);
+}
+
 export function beginStudioHardwareOperation(operation, target = window) {
   const registry = registryFor(target);
   const token = Symbol(operation);

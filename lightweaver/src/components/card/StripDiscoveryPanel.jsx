@@ -27,7 +27,7 @@ import { dismissNoticeKey, publishNotice } from '../../lib/noticeLayer.js';
 import { isTransientCardFailure, retryWhileTransient } from '../../lib/cardTransientFailure.js';
 import { clearDanglingWiringTransaction } from '../../lib/cardSetupDeploy.js';
 import { getCardBridgeState, sendCardBridgeRequest } from '../../lib/cardBridge.js';
-import { connectCardTransport } from '../../lib/cardTransport.js';
+import { connectCardTransport, fetchCardMutation } from '../../lib/cardTransport.js';
 import { cardConnectionOptionsFor, cardHostToUrl, normalizeCardHost, readStoredCardHost } from '../../lib/cardConnection.js';
 import { prepareCardDeployment } from '../../lib/cardDeployment.js';
 import { readCardFirmwareInfoEnvelope, readCardProjectEvidence, readCardStatusEnvelope } from '../../lib/cardPushClient.js';
@@ -216,7 +216,7 @@ function installFailureText(error) {
 // sent to it, which reads as a dead button.
 async function stopCardPlayback(host) {
   try {
-    await fetch(`${cardHostToUrl(host)}/api/control`, {
+    await fetchCardMutation(`${cardHostToUrl(host)}/api/control`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       cache: 'no-store',

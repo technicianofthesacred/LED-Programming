@@ -3,6 +3,7 @@ import { classifyCardReadiness, isStaleFirmwareMismatch } from './cardReadiness.
 
 export const CARD_IDENTITY_STORAGE_KEY = 'lw_card_identity_v1';
 export const CARD_IDENTITY_FORGOT_AT_KEY = 'lw_card_identity_forgot_at_v1';
+const EXACT_WRITES_KEY_PREFIX = 'lw_card_exact_writes_v1:';
 let volatileForgotAt = 0;
 
 function cleanText(value, maxLength = 128) {
@@ -294,14 +295,37 @@ function cardIdentityError(reason, message) {
   return error;
 }
 
+export function cardRequiresExactWrites(cardId, { storage = defaultStorage() } = {}) {
+  const id = cleanText(cardId, 64);
+  if (!id) return false;
+  if (!storage?.getItem) return typeof window !== 'undefined';
+  try {
+    const active = readPersistedCardIdentity({ storage });
+    return (active?.id === id && active.exactWritesRequired === true)
+      || storage.getItem(EXACT_WRITES_KEY_PREFIX + id) != null;
+  } catch {
+    return true;
+  }
+}
+
+export function activeCardRequiresExactWrites() {
+  const paired = readPersistedCardIdentity();
+  return paired?.exactWritesRequired === true || cardRequiresExactWrites(paired?.id);
+}
+
 export function persistCardIdentity(identity = {}, {
   storage = defaultStorage(),
   acknowledgedAt = new Date().toISOString(),
 } = {}) {
-  if (!storage?.setItem || !cleanText(identity.id, 64)) return false;
+  const id = cleanText(identity.id, 64);
+  if (!storage?.setItem || !id) return false;
+  const previous = readPersistedCardIdentity({ storage });
+  const exactWritesRequired = identity.exactWritesRequired === true || cardRequiresExactWrites(id, { storage });
+  const pickerSelectionId = cleanText(identity.pickerSelectionId, 80)
+    || (previous?.id === id ? cleanText(previous.pickerSelectionId, 80) : '');
   const stable = {
     version: 1,
-    id: cleanText(identity.id, 64),
+    id,
     name: cleanText(identity.name, 128),
     hostname: cleanText(identity.hostname, 253).toLowerCase(),
     address: /^\d{1,3}(?:\.\d{1,3}){3}$/.test(cleanText(identity.address, 64)) ? cleanText(identity.address, 64) : '',
@@ -310,8 +334,15 @@ export function persistCardIdentity(identity = {}, {
     buildNumber: Number.isSafeInteger(Number(identity.buildNumber)) && Number(identity.buildNumber) > 0
       ? Number(identity.buildNumber) : 0,
     acknowledgedAt: cleanText(acknowledgedAt, 64),
+    ...(exactWritesRequired ? { exactWritesRequired: true } : {}),
+    ...(pickerSelectionId ? { pickerSelectionId } : {}),
   };
   try {
+    // This setting survives another selection or Forget. A later legacy
+    // re-pair of the same hardware must still require receiver-side identity.
+    if (exactWritesRequired && storage.getItem(EXACT_WRITES_KEY_PREFIX + id) == null) {
+      storage.setItem(EXACT_WRITES_KEY_PREFIX + id, '1');
+    }
     storage.setItem(CARD_IDENTITY_STORAGE_KEY, JSON.stringify(stable));
     return true;
   } catch {

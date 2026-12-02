@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const web = readFileSync(new URL('../src/LightweaverWeb.cpp', import.meta.url), 'utf8');
 const parserGuard = readFileSync(new URL('../scripts/guard-webserver-control-body.py', import.meta.url), 'utf8');
@@ -114,6 +118,63 @@ for (const [name, next] of [
   const body = web.slice(start, end);
   assert.doesNotMatch(body, /server\.(?:arg|hasArg)\("plain"\)/,
     `${name} must not allow WebServer to allocate an ordinary plain request body`);
+}
+
+// Versioned requests must reach the same handler only after the receiver's
+// identity check. Hook placement is part of the contract for raw transactions.
+assert.match(parserGuard, /\/api\/exact\/v1\//);
+assert.match(parserGuard, /EXACT_ROUTE_GUARD \+ HANDLER_SELECTION_ANCHOR/);
+assert.match(parserGuard, /EXACT_HEADERS_GUARD \+ EARLY_CONTROL_GUARD \+ BODY_BRANCH_ANCHOR/);
+assert.match(parserGuard, /EXACT_HEADERS_GUARD \+ NON_BODY_ARGUMENT_ANCHOR/);
+assert.match(parserGuard, /admitLightweaverExactHttpRequest\(\*this, /);
+const exactGate = web.slice(
+  web.indexOf('bool admitLightweaverExactHttpRequest('),
+  web.indexOf('void setupLightweaverWeb('),
+);
+assert.match(exactGate, /expectedCardId = web\.header\("X-Lightweaver-Card-Id"\)/);
+assert.match(exactGate, /expectedBootId = web\.header\("X-Lightweaver-Boot-Id"\)/);
+assert.match(exactGate, /cardId = runtimeCardId\(\)/);
+assert.match(exactGate, /bootId = runtimeBootId\(\)/);
+assert.match(exactGate, /Access-Control-Allow-Headers[\s\S]*X-Lightweaver-Card-Id,X-Lightweaver-Boot-Id/);
+assert.match(exactGate, /if \(!routeRegistered\) \{\s+web\.send\(404/);
+
+for (const filename of ['../src/LightweaverStorage.cpp', '../src/main.cpp']) {
+  const source = readFileSync(new URL(filename, import.meta.url), 'utf8');
+  assert.match(source, /doc\["capabilities"\]\["exactWrites"\]\["version"\] = lightweaver::kExactWriteProtocolVersion/);
+}
+
+const tempDir = mkdtempSync(join(tmpdir(), 'lightweaver-exact-write-'));
+try {
+  const sourcePath = join(tempDir, 'receiver.cpp');
+  const executable = join(tempDir, 'receiver');
+  writeFileSync(sourcePath, `
+#include <cassert>
+#include "LightweaverExactWritePolicy.h"
+
+int main() {
+  using lightweaver::ExactWriteResult;
+  using lightweaver::exactWriteIdentity;
+  constexpr const char* first = "lw-001000111234";
+  constexpr const char* second = "lw-001000221234";
+  assert(exactWriteIdentity(first, "boot-now", first, "boot-now") == ExactWriteResult::accepted);
+  assert(exactWriteIdentity(first, "boot-now", second, "boot-now") == ExactWriteResult::wrongCard);
+  assert(exactWriteIdentity(first, "boot-before", first, "boot-now") == ExactWriteResult::wrongBoot);
+  assert(exactWriteIdentity("", "boot-now", first, "boot-now") == ExactWriteResult::identityRequired);
+  assert(exactWriteIdentity(nullptr, "boot-now", first, "boot-now") == ExactWriteResult::identityRequired);
+  assert(exactWriteIdentity(first, "", first, "boot-now") == ExactWriteResult::identityRequired);
+  assert(exactWriteIdentity(first, "boot-now", first, "") == ExactWriteResult::identityRequired);
+  assert(exactWriteIdentity("LW-001000111234", "boot-now", first, "boot-now") == ExactWriteResult::wrongCard);
+}
+`);
+  const compiled = spawnSync(process.env.CXX || 'c++', [
+    '-std=c++11', '-Wall', '-Wextra', '-Werror',
+    '-I', fileURLToPath(new URL('../src/', import.meta.url)), sourcePath, '-o', executable,
+  ], { encoding: 'utf8' });
+  assert.equal(compiled.status, 0, compiled.error?.message || compiled.stderr);
+  const run = spawnSync(executable, [], { encoding: 'utf8' });
+  assert.equal(run.status, 0, run.error?.message || run.stderr);
+} finally {
+  rmSync(tempDir, { recursive: true, force: true });
 }
 
 console.log('bounded-runtime-request tests passed');

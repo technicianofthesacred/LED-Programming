@@ -1095,6 +1095,10 @@ const bridgeWindow = {
   },
 };
 
+const legacyBridgeStorage = new Map([
+  ['lw_card_identity_v1', JSON.stringify({ version: 1, id: 'lw-live-preview' })],
+  ['lw_chip_card_host', 'lightweaver.local'],
+]);
 globalThis.window = {
   location: {
     protocol: 'https:',
@@ -1102,10 +1106,9 @@ globalThis.window = {
   },
   opener: bridgeWindow,
   localStorage: {
-    getItem: key => key === 'lw_card_identity_v1'
-      ? JSON.stringify({ version: 1, id: 'lw-live-preview' })
-      : 'lightweaver.local',
-    setItem: () => {},
+    getItem: key => legacyBridgeStorage.get(key) ?? null,
+    setItem: (key, value) => legacyBridgeStorage.set(key, value),
+    removeItem: key => legacyBridgeStorage.delete(key),
   },
   addEventListener(type, listener) {
     listeners.set(type, listener);

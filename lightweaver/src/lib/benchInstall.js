@@ -1,3 +1,4 @@
+import { captureCardMutation, fetchCardMutation } from './cardTransport.js';
 // Installing the bench config — the ONE card write in the discovery flow, and
 // the wait that proves it actually landed.
 //
@@ -108,17 +109,18 @@ function benchConfigNeedsReboot(response) {
 }
 
 async function postBenchConfigDirect({ host, config, guardImpl, fetchImpl, preflightComplete = false }) {
+  const binding = captureCardMutation(host);
   // http/file Studio (local dev, or Studio served from the card): the same
   // identity guard every other direct mutation runs, then the ordinary
   // /api/config POST. No bridge authority is involved because there is no
   // bridge.
   if (!preflightComplete) await guardImpl(host, { fetchImpl, timeoutMs: BENCH_PREFLIGHT_TIMEOUT_MS });
   const doFetch = fetchImpl || globalThis.fetch;
-  const response = await doFetch(`${cardHostToUrl(host)}/api/config`, {
+  const response = await fetchCardMutation(`${cardHostToUrl(host)}/api/config`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(config),
-  });
+  }, doFetch, binding);
   const body = await response.json().catch(() => ({}));
   if (!response.ok || body?.ok === false) {
     throw new BenchInstallError('refused', body?.error || 'The card refused the discovery setup.');

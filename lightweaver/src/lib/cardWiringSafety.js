@@ -1,3 +1,4 @@
+import { captureCardMutation, fetchCardMutation } from './cardTransport.js';
 import {
   canPushDirectlyToCard,
   cardHostToUrl,
@@ -151,7 +152,8 @@ async function directRequest(endpoint, payload, {
   fetchImpl,
   requestOptions,
 }) {
-  if (endpoint.method !== 'GET') {
+  const binding = endpoint.method === 'GET' ? null : captureCardMutation(host);
+  if (binding) {
     await guardDirectCardMutation(host, { fetchImpl, timeoutMs });
   }
   const ctrl = new AbortController();
@@ -162,7 +164,10 @@ async function directRequest(endpoint, payload, {
       request.headers = { 'Content-Type': 'application/json' };
       request.body = JSON.stringify(payload || {});
     }
-    const response = await fetchImpl(`${cardHostToUrl(host)}${endpoint.path}`, request);
+    const url = `${cardHostToUrl(host)}${endpoint.path}`;
+    const response = binding
+      ? await fetchCardMutation(url, request, fetchImpl, binding)
+      : await fetchImpl(url, request);
     const body = await response.json().catch(() => null);
     if (!response.ok || body?.ok === false) {
       throw wiringError(

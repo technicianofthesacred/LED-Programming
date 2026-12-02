@@ -1,3 +1,4 @@
+import { activeCardRequiresExactWrites } from './cardIdentity.js';
 import { pixelsToWledHexArray } from './wledPixels.js';
 
 export const DEFAULT_WLED_PUSH_FPS = 25;
@@ -55,6 +56,12 @@ export function makeWledWsUrl(ip, { preferProxy = true, locationObj = globalThis
   return `${protocol}//${originHost}/api/wled/ws?ip=${encodeURIComponent(host)}&wsPort=81`;
 }
 
+export function requireLegacyWledWrite() {
+  if (activeCardRequiresExactWrites()) {
+    throw new Error('The selected Lightweaver card requires exact writes. Use Lightweaver controls.');
+  }
+}
+
 export async function requestWledJson(ip, route, {
   method = 'GET',
   body,
@@ -62,6 +69,7 @@ export async function requestWledJson(ip, route, {
   preferProxy = true,
   fetchImpl = globalThis.fetch,
 } = {}) {
+  if (method.toUpperCase() !== 'GET') requireLegacyWledWrite();
   if (!fetchImpl) throw new Error('fetch is not available');
   const fetchOpts = {
     method,
@@ -75,6 +83,7 @@ export async function requestWledJson(ip, route, {
       return await fetchJson(fetchImpl, makeWledProxyUrl(ip, proxyRoute), fetchOpts, timeoutMs);
     } catch (error) {
       if (!shouldFallbackFromProxy(error)) throw error;
+      if (method.toUpperCase() !== 'GET') requireLegacyWledWrite();
     }
   }
 
@@ -121,6 +130,7 @@ function normalizeWledHost(ip) {
 }
 
 export async function postWledStateDirect(ip, state, timeoutMs = DEFAULT_WLED_HTTP_TIMEOUT_MS) {
+  requireLegacyWledWrite();
   if (!ip) throw new Error('Missing WLED IP address');
   const r = await fetch(`http://${ip}/json/state`, {
     method: 'POST',

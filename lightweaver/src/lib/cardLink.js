@@ -29,11 +29,13 @@ import {
   classifyPairedCardReadiness,
   compareCardIdentity,
   cardIdentityForgotAfter,
+  cardRequiresExactWrites,
   normalizeCardIdentity,
   persistCardIdentity,
   readPersistedCardIdentity,
   verifyExpectedCardAtHost,
 } from './cardIdentity.js';
+import { supportsExactCardWrites } from './cardExactWrites.js';
 import { readCardCommissioning } from './cardCommissioningFlow.js';
 import { isCardLinkConnected as isFreshCardLinkConnected, isCardTransportConnected } from './cardConnectionFlow.js';
 import { classifyCardReadiness, isDifferentCardMismatch } from './cardReadiness.js';
@@ -219,9 +221,18 @@ function relearnedExpectedCard(expectedCard, classified) {
 }
 
 function applyStatusEnvelope(prev, event, transport, host) {
-  const rememberedCard = event.expectedCard || prev.expectedCard || null;
+  let rememberedCard = event.expectedCard || prev.expectedCard || null;
+  if (prev.expectedCard?.exactWritesRequired && rememberedCard?.id === prev.expectedCard.id) {
+    rememberedCard = { ...rememberedCard, exactWritesRequired: true };
+  }
   const card = event.card || normalizeCardIdentity(event.readiness || {}, host);
   const readiness = event.readiness ?? null;
+  if (rememberedCard?.exactWritesRequired && !supportsExactCardWrites(readiness)) {
+    return clearedLiveEvidence(prev, {
+      state: 'disconnected', reason: 'firmware-incompatible', transport, host,
+      expectedCard: rememberedCard, card: null, discoveredCard: null, missedPings: 0,
+    });
+  }
   // F13: a same-id firmware difference is an updated card, not a stranger. This
   // accepts the live firmware, rewrites the remembered identity whole, and
   // re-classifies against it, so blank/safe-mode/boot/runtime verdicts below
@@ -837,6 +848,15 @@ export function reduceCardLink(prev = initialCardLinkState(), event = {}, {
         state: 'disconnected', reason: 'never-connected', transport: '', card: null,
       });
     }
+    case 'picker-identity-selected': {
+      if (prev.handoffCorrelation || !event.expectedCard?.exactWritesRequired) return prev;
+      return clearedLiveEvidence(prev, {
+        state: 'connecting', reason: '', transport: 'direct', host,
+        expectedCard: event.expectedCard, card: null, discoveredCard: null,
+        directDiscoveryBootId: '', bridgeLifecycle: null, bridgeWindowMayRemain: false,
+        missedPings: 0, plannedRestartUntil: 0, checkHoldUntil: 0,
+      }, { requireStable: false, clearValidatedBoot: true });
+    }
     case 'direct-status': {
       if (event.connected) {
         // The bridge keepalive is authoritative while a bridge is up.
@@ -1168,6 +1188,9 @@ export function createCardLink({
     }
     const pingHost = state.host;
     const epoch = visibilityEpoch;
+    const generation = state.operationGeneration;
+    const isCurrent = () => epoch === visibilityEpoch && state.host === pingHost
+      && state.operationGeneration === generation && directPingable();
     directPinging = true;
     const askDirectOnce = async () => {
       const fetcher = fetchImpl || (typeof globalThis !== 'undefined' ? globalThis.fetch : null);
@@ -1188,10 +1211,10 @@ export function createCardLink({
       } catch (firstError) {
         // Same rule as the bridge: a miss means asked twice, answered neither
         // time. See the comment there.
-        if (epoch !== visibilityEpoch || state.host !== pingHost || !directPingable()) throw firstError;
+        if (!isCurrent()) throw firstError;
         readiness = await askDirectOnce();
       }
-      if (epoch === visibilityEpoch && state.host === pingHost && directPingable()) {
+      if (isCurrent()) {
         dispatch({
           type: 'direct-ping-ok', host: pingHost, readiness,
           card: normalizeCardIdentity(readiness, pingHost),
@@ -1201,7 +1224,7 @@ export function createCardLink({
     } catch {
       // As with the bridge ping: a probe that spanned a visibility change is
       // not evidence the card went away.
-      if (epoch === visibilityEpoch && state.host === pingHost && directPingable()) {
+      if (isCurrent()) {
         dispatch({ type: 'direct-ping-missed', host: pingHost });
       }
     } finally {
@@ -1706,6 +1729,8 @@ export function getSharedCardLink() {
   win?.addEventListener?.(CARD_BRIDGE_CHANGED_EVENT, (event) => {
     if (isCardLinkUserDisconnected(sharedLink.getState())) return;
     const detail = event?.detail || {};
+    const paired = readPersistedCardIdentity();
+    if (paired?.id && cardRequiresExactWrites(paired.id)) return;
     if (detail.handoffCorrelation) {
       const current = sharedLink.getState();
       if (!sameWifiHandoffCorrelation(current.handoffCorrelation, detail.handoffCorrelation)) {
@@ -2096,6 +2121,8 @@ export function cardLinkBootstrapFailureReason(error) {
 
 export async function bootstrapCardLink() {
   const link = getSharedCardLink();
+  const paired = readPersistedCardIdentity();
+  if (paired?.id && cardRequiresExactWrites(paired.id)) return link.getState();
   const start = link.getState();
   // A commissioning handoff has its own exact card and can intentionally
   // differ from the remembered pairing. Leave its correlated verification
@@ -2122,6 +2149,8 @@ export async function bootstrapCardLink() {
     const readiness = comparison.ok
       ? await fetchBridgeCardReadiness(getCardBridgeState().host)
       : null;
+    const currentPairing = readPersistedCardIdentity();
+    if (currentPairing?.id && cardRequiresExactWrites(currentPairing.id)) return link.getState();
     if (startupSuperseded()) return link.getState();
     const blank = classifiedCardBlank(readiness, card.id);
     link.dispatch({
@@ -2135,6 +2164,8 @@ export async function bootstrapCardLink() {
     // pay this failing re-ping on every startup. A successful bridge
     // establishment sets the flag again (see dispatch's connected-bridge arm).
     writeBridgeWasActive(false);
+    const currentPairing = readPersistedCardIdentity();
+    if (currentPairing?.id && cardRequiresExactWrites(currentPairing.id)) return link.getState();
     link.dispatch({
       type: 'bridge-lost',
       reason: cardLinkBootstrapFailureReason(error),
@@ -2147,6 +2178,8 @@ export async function bootstrapCardLink() {
 // click — that is fine) and waits for its ready handshake, which arrives via
 // the CARD_BRIDGE_CHANGED_EVENT wiring above.
 export function connectCardLink(rawHost = '', { background = false } = {}) {
+  const paired = readPersistedCardIdentity();
+  if (paired?.id && cardRequiresExactWrites(paired.id)) return null;
   if (background) return isCardLinkUserDisconnected() ? null : existingCardBridgeWindow(rawHost);
   resumeCardLink();
   const link = getSharedCardLink();

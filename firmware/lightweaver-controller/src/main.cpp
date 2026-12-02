@@ -28,6 +28,7 @@
 #include "LightweaverCrashRecorder.h"
 #include "LightweaverMedia.h"
 #include "LightweaverOwnerCapability.h"
+#include "LightweaverExactWritePolicy.h"
 #include <Preferences.h>
 #include <esp_task_wdt.h>
 #include <esp_system.h>
@@ -3080,6 +3081,7 @@ String runtimeFirmwareInfo() {
   lightweaverCrashReportSummary(doc["crash"].to<JsonObject>());
   doc["lastCrash"] = serialized(lightweaverCrashLastCrashJson());
   doc["capabilities"]["ownerNoTouch"] = LW_OWNER_NO_TOUCH_VERSION;
+  doc["capabilities"]["exactWrites"]["version"] = lightweaver::kExactWriteProtocolVersion;
   doc["capabilities"]["symmetrySides"] = LW_SYMMETRY_SIDES_VERSION;
   doc["capabilities"]["layerArrangements"] = LW_LAYER_ARRANGEMENTS_VERSION;
   doc["capabilities"]["lookZoneSets"] = LW_LOOK_ZONE_SETS_VERSION;
