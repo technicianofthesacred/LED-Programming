@@ -51,6 +51,7 @@ const PRIVILEGED_BRIDGE_TYPES = new Set([
   'beacon-ports',
   'beacon-port',
   'owner-capability',
+  'card-name',
   'media-begin',
   'media-chunk',
   'media-commit',
@@ -99,6 +100,7 @@ const RETRYABLE_BRIDGE_TYPES = new Set([
   'status',
   'ping',
   'config',
+  'card-name',
   'recover-lights',
   'wiring-status',
   'wiring-activate',
@@ -117,13 +119,14 @@ const RETRYABLE_BRIDGE_TYPES = new Set([
 // reads the card back instead. todo/plans/false-failures.md, follow-up F-B1.
 const RESTARTING_WRITE_TYPES = new Set(['config', 'recover-lights']);
 
-export const CARD_BRIDGE_PROTOCOL_VERSION = 9;
+export const CARD_BRIDGE_PROTOCOL_VERSION = 10;
 export const CARD_BRIDGE_FEATURE_VERSIONS = {
   frame: 1,
   'wifi-handoff-ack': 2,
   'release-bridge': 6,
   'sequence-media': 7,
   'client-playlist': 9,
+  'card-name': 10,
 };
 
 export const CARD_BRIDGE_CHANGED_EVENT = 'lightweaver-card-bridge-changed';

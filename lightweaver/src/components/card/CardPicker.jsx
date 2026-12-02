@@ -191,11 +191,12 @@ export function CardPicker({ activeCardId = '', defaultCard = null, activeProjec
   }
 
   // The connected card takes the name itself when its firmware can hold one and
-  // the link is direct (the write path every card write uses). A card on older
-  // firmware, a bridge link or a card that is not connected keeps the name in
-  // this browser and the account only, exactly as before.
+  // the link is direct or a card-page bridge on a recent enough card. A card on
+  // older firmware, or one that is not connected, keeps the name in this
+  // browser and the account only, and says so when the bridge is too old.
   function cardCanTakeName(card) {
-    return card.id === activeCardId && link?.state === 'connected-direct' && link.card?.id === card.id
+    return card.id === activeCardId
+      && (link?.state === 'connected-direct' || link?.state === 'connected-bridge') && link.card?.id === card.id
       && link.readiness?.cardId === card.id && supportsCardName(link.readiness);
   }
 
@@ -210,9 +211,11 @@ export function CardPicker({ activeCardId = '', defaultCard = null, activeProjec
     let cardFailure = '';
     if (cardCanTakeName(card)) {
       try {
-        cardNameOnCard = (await writeCardName({ host: link.host, name: label })).cardName;
+        cardNameOnCard = (await writeCardName({
+          host: link.host, name: label, transport: link.state === 'connected-bridge' ? 'bridge' : 'direct',
+        })).cardName;
       } catch (error) {
-        cardFailure = error?.reason === 'too-long' || error?.reason === 'not-printable'
+        cardFailure = error?.reason === 'too-long' || error?.reason === 'not-printable' || error?.reason === 'bridge-too-old'
           ? error.message
           : 'The name is saved here, but the card itself could not take it. Try again while it is connected.';
       }

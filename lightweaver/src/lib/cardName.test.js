@@ -133,3 +133,31 @@ test('clearing the name writes an empty string', async () => {
   assert.equal(result.cardName, '');
   assert.deepEqual(JSON.parse(cleared.calls[0].init.body), { cardName: '' });
 });
+
+test('over the bridge the name is relayed as a card-name request', async () => {
+  const calls = [];
+  const bridgeRequestImpl = async (type, payload, options) => { calls.push({ type, payload, options }); return { ok: true, cardName: 'Hallway' }; };
+  const result = await writeCardName({ host: '192.168.18.70', name: ' Hallway ', transport: 'bridge', bridgeRequestImpl, bridgeVersion: 10 });
+  assert.deepEqual(result, { ok: true, cardName: 'Hallway' });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].type, 'card-name');
+  assert.deepEqual(calls[0].payload, { cardName: 'Hallway' });
+  assert.equal(calls[0].options.host, '192.168.18.70');
+});
+
+test('a bridge older than version 10 keeps the name Studio-side and says why', async () => {
+  let sent = 0;
+  const bridgeRequestImpl = async () => { sent += 1; return { ok: true, cardName: 'Hallway' }; };
+  await assert.rejects(
+    writeCardName({ host: '192.168.18.70', name: 'Hallway', transport: 'bridge', bridgeRequestImpl, bridgeVersion: 9 }),
+    error => error instanceof CardNameError && error.reason === 'bridge-too-old'
+      && error.message === 'This card needs its next update before it can take the name over Wi-Fi.',
+  );
+  assert.equal(sent, 0);
+});
+
+test('a bridge reply that does not echo the name is unacknowledged, a refusal is refused', async () => {
+  const base = { host: '192.168.18.70', name: 'Hallway', transport: 'bridge', bridgeVersion: 10 };
+  await assert.rejects(writeCardName({ ...base, bridgeRequestImpl: async () => ({ ok: true, cardName: 'Other' }) }), { reason: 'unacknowledged' });
+  await assert.rejects(writeCardName({ ...base, bridgeRequestImpl: async () => ({ ok: false, error: 'no' }) }), { reason: 'refused' });
+});

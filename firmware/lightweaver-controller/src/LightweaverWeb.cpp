@@ -205,7 +205,9 @@ void scheduleApTeardown(uint32_t generation);
 // opener (targetOrigin = the already-validated studioOrigin) and focuses it,
 // instead of reloading the opener tab and discarding its in-memory state.
 // Studio feature-detects, so a pre-v7 card simply keeps reloading the tab.
-constexpr int LW_BRIDGE_VERSION = 9;
+// v10 adds 'card-name': the owner's rename of the card, relayed to
+// /api/card-name for an HTTPS Studio that cannot fetch the card directly.
+constexpr int LW_BRIDGE_VERSION = 10;
 
 String apSsid() {
   uint64_t mac = ESP.getEfuseMac();
@@ -543,6 +545,7 @@ String studioBridgeScript() {
                   "else if(m.type==='beacon-ports'){response=await get('/api/beacon/port')}"
                   "else if(m.type==='beacon-port'){response=await post('/api/beacon/port',m.payload||{})}"
                   "else if(m.type==='firmware-info'){response=await get('/api/firmware-info')}"
+                  "else if(m.type==='card-name'){response=await post('/api/card-name',m.payload||{})}"
                   "else if(m.type==='owner-capability'){response=await post('/api/owner/capability',m.payload||{})}"
                   "else if(m.type==='media-begin'||m.type==='media-chunk'||m.type==='media-commit'||m.type==='media-abort'){response=await post('/api/media/'+m.type.slice(6),m.payload||{},30000)}"
                   "else if(m.type==='media-read'){response=await post('/api/media/read',m.payload||{},30000)}"

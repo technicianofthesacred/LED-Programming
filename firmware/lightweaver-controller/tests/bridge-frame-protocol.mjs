@@ -67,7 +67,8 @@ const web = readFileSync(resolve(here, '../src/LightweaverWeb.cpp'), 'utf8');
 const bridgeVersionMatch = web.match(/constexpr int LW_BRIDGE_VERSION = (\d+);/);
 assert.ok(bridgeVersionMatch, 'LightweaverWeb.cpp must pin the bridge protocol version constant');
 const bridgeVersion = Number(bridgeVersionMatch[1]);
-assert.equal(bridgeVersion, 9, 'the bridge protocol version should be 9 (restricted client playlist relay)');
+assert.equal(bridgeVersion, 10, 'the bridge protocol version should be 10 (card-name relay)');
+assert.ok(web.includes("m.type==='card-name'){response=await post('/api/card-name'"), 'the bridge relays card-name to /api/card-name');
 assert.match(web, /if\(p\.lwPhysical===1\)frame\.lwPhysical=1/,
   'the card-page bridge must preserve the Studio physical-frame marker');
 
