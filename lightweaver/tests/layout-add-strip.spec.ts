@@ -197,3 +197,40 @@ test('Done and Escape each close the tool', async ({ page }) => {
   await expect(page.getByTestId('add-strip-tray')).toHaveCount(0);
   await expect(page.getByTestId('layout-add-strip')).toHaveAttribute('aria-pressed', 'false');
 });
+
+test('a strip added to a pin that already has strips starts after the last LED on that wire, and dragging a row renumbers', async ({ page }) => {
+  await openOwnerLayout(page);
+  await page.getByTestId('mode-wiring').click();
+  const ranges = () => page.locator('[data-testid^="wire-range-"]').allTextContents();
+  const before = await ranges();
+  expect(before[0]).toMatch(/^1-\d+$/);
+  const lastEnd = Number(before[before.length - 1].split('-')[1]);
+
+  await page.getByTestId('layout-add-strip').click();
+  await page.getByTestId('add-strip-tool-line').click();
+  const canvas = await canvasBox(page);
+  await page.mouse.move(canvas.x + 60, canvas.y + canvas.height - 80);
+  await page.mouse.down();
+  await page.mouse.move(canvas.x + 300, canvas.y + canvas.height - 80, { steps: 8 });
+  await page.mouse.up();
+  await page.getByTestId('add-strip-done').click();
+
+  // The new strip is last on the wire and begins at the next LED.
+  await expect.poll(async () => (await ranges()).length).toBe(before.length + 1);
+  const after = await ranges();
+  expect(after.slice(0, before.length)).toEqual(before);
+  expect(Number(after[after.length - 1].split('-')[0])).toBe(lastEnd + 1);
+
+  // Carry the first row below the second: the two swap and their LED numbers follow.
+  const rows = page.locator('[data-testid^="wire-strip-"]');
+  const from = (await rows.nth(0).boundingBox())!;
+  const to = (await rows.nth(1).boundingBox())!;
+  await page.mouse.move(from.x + 70, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 76, from.y + from.height / 2 + 8, { steps: 3 });
+  await page.mouse.move(to.x + 76, to.y + to.height * 0.8, { steps: 8 });
+  await page.mouse.up();
+  const firstSize = Number(before[0].split('-')[1]);
+  const secondSize = Number(before[1].split('-')[1]) - firstSize;
+  await expect.poll(ranges).toEqual([`1-${secondSize}`, `${secondSize + 1}-${secondSize + firstSize}`, ...after.slice(2)]);
+});
