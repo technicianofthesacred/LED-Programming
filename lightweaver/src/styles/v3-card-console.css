@@ -713,7 +713,7 @@
 
 /* ── round 7: edit in the row ─────────────────────────────── */
 .card-workspace-screen .lw-stepper { display: inline-flex; align-items: center; gap: var(--space-2); }
-.card-workspace-screen .lw-stepper-key { min-width: 36px; padding: 0; font-family: var(--font-mono); font-size: 16px; }
+.card-workspace-screen .lw-stepper-key { min-width: 36px; padding: 0; font-family: var(--font-mono); font-size: var(--text-section); }
 .card-workspace-screen .lw-stepper-input,
 .card-workspace-screen .lw-inline-field .lw-stepper-input {
   width: 68px;

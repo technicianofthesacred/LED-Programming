@@ -129,7 +129,7 @@ section.lw-facts.is-compact .lw-stepper-key {
   background: var(--bg-elev);
   color: var(--text-hi);
   font-family: var(--font-mono);
-  font-size: 16px;
+  font-size: var(--text-section);
 }
 @media (pointer: coarse) {
   section.lw-facts.is-compact .lw-stepper-key { display: inline-flex; align-items: center; justify-content: center; }

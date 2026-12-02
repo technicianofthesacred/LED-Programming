@@ -9,7 +9,7 @@ import { cardState } from './harness/cardStates';
 import { guardRealCard } from './ux/journeyRecorder';
 import { bootSetUp } from './ux/journeySeed';
 import { findStrip, settleEndCheck, stopRunAt } from './ux/drivers';
-import { PHONE_TAP, TOUCH_TAP } from './harness/tapSize';
+import { DESKTOP_TAP, PHONE_TAP, TOUCH_TAP } from './harness/tapSize';
 
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
 const DESKTOP = { viewport: { width: 1280, height: 800 } };
@@ -219,8 +219,8 @@ test.describe('desktop 1280 is unchanged', () => {
     expect(rail.w).toBeLessThan(80);
     expect(rail.h).toBeGreaterThan(rail.vh / 2);
     await expect(page.locator('.rail-workshop')).toBeVisible();
-    // Only the phone sheet lowers the tap size; desktop and touch tablets keep 44px.
-    expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--lw-tap').trim())).toBe('');
+    // Desktop tap size follows the 32px control height (Adrian, 2026-12-02); phones 36, touch 44.
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--lw-tap').trim())).toBe(`${DESKTOP_TAP}px`);
     const bar = await rect(page, '.status-bar');
     expect(bar.bottom).toBeGreaterThanOrEqual(bar.vh - 1);
     await publishWarning(page);

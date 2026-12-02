@@ -359,7 +359,7 @@
 /* ── Phone: one column, with a jump bar so each part is one press away ──── */
 @media (max-width: 760px) {
   .pm.pm-workspace.pm-studio { padding: var(--space-2) var(--space-2) var(--space-4); }
-  .pm.pm-workspace.pm-studio .pm-artwork-name { font-size: var(--text-title); }
+  .pm.pm-workspace.pm-studio .pm-artwork-name { font-size: var(--text-section); }
   .pm.pm-workspace.pm-studio .pm-jump {
     position: sticky;
     top: 0;

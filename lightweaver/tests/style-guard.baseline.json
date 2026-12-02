@@ -3,7 +3,7 @@
   "totals": {
     "colors": 722,
     "sizes": 1263,
-    "fonts": 139
+    "fonts": 137
   },
   "files": {
     "card.html": {
@@ -274,7 +274,7 @@
     "src/styles/lw-card-facts.css": {
       "colors": 0,
       "sizes": 15,
-      "fonts": 1
+      "fonts": 0
     },
     "src/styles/lw-draw.css": {
       "colors": 1,
@@ -334,7 +334,7 @@
     "src/styles/v3-card-console.css": {
       "colors": 14,
       "sizes": 32,
-      "fonts": 2
+      "fonts": 1
     },
     "src/styles/v3-console-shared.css": {
       "colors": 16,

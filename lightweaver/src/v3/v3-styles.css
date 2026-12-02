@@ -110,8 +110,9 @@
 
 /* Touch screens get 44px controls; desktop stays slim (28/32). */
 @media (pointer: coarse) { :root { --control-h: var(--control-h-touch); } }
-/* Phones: 36px controls (Adrian, 2026-11-23), matching --lw-tap in lw-phone.css. */
-@media (max-width: 640px) { :root { --control-h: 36px; } }
+/* Phones: every control 36px (Adrian, 2026-11-23), matching --lw-tap in lw-phone.css,
+   and the phone title step is 17px (the phone scale: title 17, section 15, body 13, labels 11). */
+@media (max-width: 640px) { :root { --control-h: 36px; --control-h-sm: 36px; --text-title: 17px; } }
 
 
 :root[data-theme="daylight"] {
