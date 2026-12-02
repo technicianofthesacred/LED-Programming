@@ -16,6 +16,7 @@ import {
   touchTargetShortfalls,
 } from './helpers/pattern-lab.ts';
 import { fileURLToPath } from 'node:url';
+import { openStudioPlace, railItem } from './harness/rooms';
 
 const SRC_DIR = fileURLToPath(new URL('../src/', import.meta.url));
 const APP_SOURCE = readFileSync(resolve(SRC_DIR, 'v3/app.jsx'), 'utf8');
@@ -361,9 +362,8 @@ test('existing Studio routes remain available beside Pattern Lab', async ({ page
   ];
 
   for (const route of routes) {
-    const railItem = page.getByRole('button', { name: route.label, exact: true });
-    await railItem.click();
-    await expect(railItem).toHaveAttribute('aria-current', 'page');
+    await openStudioPlace(page, route.label);
+    await expect(railItem(page, route.label)).toHaveAttribute('aria-current', 'page');
     await expect(page.locator(route.mounted).first()).toBeVisible();
     await expect(page.getByTestId('pattern-lab-screen')).toHaveCount(0);
   }

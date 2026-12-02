@@ -184,7 +184,7 @@ test('Playlist links to the exact blocked look, and repair preserves its playlis
   await expect(cue.getByRole('button', { name: 'Live', exact: true })).toBeDisabled();
   await link.focus();
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(/#screen=pattern$/);
+  await expect(page).toHaveURL(/#screen=pattern(&tab=stacks)?$/);
   const correction = updateSections(page.getByTestId('stack-review'));
   await expect(correction).toBeFocused();
   await expect(page.getByTestId('look-name')).toHaveValue(lookName);

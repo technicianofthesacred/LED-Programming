@@ -154,6 +154,7 @@ import { LookArtwork } from '../components/patterns/LookArtwork.jsx';
 import './patterns-workspace.css';
 import '../styles/project-stacks.css';
 import './patterns-studio.css';
+import { STUDIO_ROUTE_EVENT } from '../lib/studioRoute.js';
 
 // Opening a saved look writes its section looks onto the patch board. A side is
 // not a patch, so its look is written through the symmetry, the way the look
@@ -1757,8 +1758,12 @@ function writeSectionDisplayOrder(projectId, ids) {
       const stale = getProjectStackReview(saved, targetsForSavedLook(saved)).needsReview;
       focusSectionFixRef.current = stale;
       selectSavedStack(saved, stale, 'edit');
-      params.delete('editStack');
-      window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#${params.toString()}`);
+      // Re-read the hash: opening the stack just moved the URL to the Stacks
+      // tab, and writing the copy read above would put the old tab back.
+      const after = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+      after.delete('editStack');
+      window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#${after.toString()}`);
+      window.dispatchEvent(new Event(STUDIO_ROUTE_EVENT));
     }, [savedLooks, scratchScope, pendingLookSave]);
 
     useEffect(() => {
