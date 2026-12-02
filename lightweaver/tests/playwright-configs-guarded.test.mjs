@@ -10,7 +10,8 @@ import assert from 'node:assert/strict';
 import { spawnSync, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 const execFileAsync = promisify(execFile);
-import { readFileSync, readdirSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -60,7 +61,11 @@ for (const file of tracked) {
     // Local playwright binary: no npx lookup per config.
     const bin = path.join(lightweaver, 'node_modules', '.bin', 'playwright');
     const run = await execFileAsync(bin, ['test', '-c', path.join(repo, file), '--list', '--reporter=json'], {
-      cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, env: childEnv,
+      cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024,
+      // Four listings run at once. Sharing one cold transform cache let one
+      // process read a file another was still writing, which surfaced as
+      // "does not provide an export named ..." for a random module.
+      env: { ...childEnv, PWTEST_CACHE_DIR: mkdtempSync(path.join(tmpdir(), 'lw-pw-list-')) },
     }).catch(error => ({ stdout: error.stdout || '', stderr: error.stderr || String(error) }));
     let report;
     // The root config also collects node:test files, which print TAP on load;

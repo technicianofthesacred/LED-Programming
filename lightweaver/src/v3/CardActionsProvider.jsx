@@ -34,7 +34,7 @@ import { readCardPatternsFromCard, readCardZonesFromCard } from '../lib/cardLive
 import { recoverCardLightsVerified } from '../lib/cardRecoverLights.js';
 import { importProjectFromPickedFile } from '../lib/projectTransfer.js';
 import { installedProjectIdFromCardStatus } from '../lib/cardReadiness.js';
-import { cardProjectFingerprint } from '../lib/cardProjectResolver.js';
+import { studioFingerprintForCard } from '../lib/cardCapabilityEvidence.js';
 import { getCardLinkState, isCardLinkConnected } from '../lib/cardLink.js';
 import { clearAbandonedCardEditIntent, readCardEditIntent } from '../lib/cardEditIntent.js';
 import {
@@ -180,7 +180,7 @@ export function CardActionsProvider({ deps, children }) {
     const document = result.project?.document;
     const cardId = String(link?.card?.id || readiness.cardId || '').trim();
     const cardFingerprint = String(readiness.projectFingerprint || '').trim().toLowerCase();
-    const studioFingerprint = document ? cardProjectFingerprint(document) : '';
+    const studioFingerprint = document ? studioFingerprintForCard(document, link, cardFingerprint) : '';
     if (document && cardId && document.id === projectId && cardFingerprint && studioFingerprint === cardFingerprint) {
       const lifecycle = app.readProjectLifecycle?.() || {};
       app.markProjectInstalled?.({

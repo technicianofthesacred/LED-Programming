@@ -1,7 +1,8 @@
 import { normalizeWifiHandoffHost } from './cardWifiHandoff.js';
 import { blockSerialPort, quarantineSerialPort, serialPortCleanupState } from './flashConnection.js';
 
-const PROTOCOL = 'lightweaver-usb-wifi';
+export const USB_WIFI_PROTOCOL = 'lightweaver-usb-wifi';
+const PROTOCOL = USB_WIFI_PROTOCOL;
 const MESSAGES = Object.freeze({
   ssid_not_found: 'The card could not find that Wi-Fi network. Check the network name, range, and 2.4 GHz availability.',
   authentication_failed: 'The access point rejected authentication. Check the Wi-Fi password and network security settings.',
@@ -44,8 +45,8 @@ function requestId() { return globalThis.crypto.randomUUID(); }
 // so a whole authenticated JSON frame in one write can lose its tail before
 // the parser sees a newline. Small writes spaced across loop ticks keep the
 // exact same request and deadline without changing the card protocol.
-const SERIAL_WRITE_CHUNK_BYTES = 64;
-const SERIAL_WRITE_PACE_MS = 20;
+export const SERIAL_WRITE_CHUNK_BYTES = 64;
+export const SERIAL_WRITE_PACE_MS = 20;
 
 // No HTTP, browser storage, logging, or event bus participates in this channel.
 // Only this explicitly selected, freshly verified USB port receives secrets.

@@ -133,6 +133,17 @@ export function reverifyInstallation(state, evidence = {}) {
   return bindUnrecordedInstall(state, evidence);
 }
 
+// A Studio structural fingerprint is given as one string or as the list of
+// values the same project hashes to (built for the connected card's
+// capabilities first, then without them — cardProjectFingerprintVariants). A
+// record written under either rule recognises the project; both are exact
+// recomputations, so this never degrades into project-id equality.
+function fingerprintList(value) {
+  return (Array.isArray(value) ? value : [value])
+    .map(item => String(item || '').trim().toLowerCase())
+    .filter(Boolean);
+}
+
 function reverifyRecordedInstallation(state, evidence = {}) {
   const installation = state.installation;
   if (installation.verified === true) return state;
@@ -176,7 +187,7 @@ function reverifyRecordedInstallation(state, evidence = {}) {
   // it. Re-verification is about proving the open project is the installed one,
   // and a project rewired since the install is not.
   if (recordedStudioFingerprint
-    && recordedStudioFingerprint !== String(evidence.studioProjectFingerprint || '').trim().toLowerCase()) return state;
+    && !fingerprintList(evidence.studioProjectFingerprint).includes(recordedStudioFingerprint.toLowerCase())) return state;
 
   return { ...state, installation: { ...installation, verified: true } };
 }
@@ -190,7 +201,8 @@ function bindUnrecordedInstall(state, evidence) {
   const cardId = String(evidence.cardId || '').trim();
   const projectRevision = Number(evidence.projectRevision);
   const cardFingerprint = String(evidence.projectFingerprint || '').trim().toLowerCase();
-  const studioFingerprint = String(evidence.studioProjectFingerprint || '').trim().toLowerCase();
+  const studioFingerprints = fingerprintList(evidence.studioProjectFingerprint);
+  const studioFingerprint = studioFingerprints.includes(cardFingerprint) ? cardFingerprint : (studioFingerprints[0] || '');
   const cardProjectId = sanitizeProjectId(evidence.projectId);
   const studioProjectId = sanitizeProjectId(evidence.studioProjectId);
   if (!cardId || !Number.isSafeInteger(projectRevision) || projectRevision < 0) return state;
@@ -245,8 +257,7 @@ export function structurallyInstalledRecord(state, studioFingerprint) {
   const installation = state?.installation;
   if (installation?.verified !== true) return null;
   const recorded = String(installation.studioFingerprint || '');
-  const current = String(studioFingerprint || '').trim().toLowerCase();
-  return recorded && recorded === current ? installation : null;
+  return recorded && fingerprintList(studioFingerprint).includes(recorded.toLowerCase()) ? installation : null;
 }
 
 export function replaceProjectLifecycle(state) {

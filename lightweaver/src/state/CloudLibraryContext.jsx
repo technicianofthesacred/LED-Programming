@@ -22,6 +22,7 @@ import {
   writeWorkspaceAssets,
 } from '../lib/workspaceAssets.js';
 import { useProject } from './ProjectContext.jsx';
+import { useAccountCards } from './useAccountCards.js';
 
 const ACTIVE_REMOTE_KEY = 'lw_cloud_active_project_v1';
 const RETURN_REFRESH_MS = 15000;
@@ -404,6 +405,12 @@ export function CloudLibraryProvider({ children, client: suppliedClient }) {
   } = useProject();
 
   const [session, setSession] = useState({ status: 'loading', username: '', displayName: '', role: null, error: null });
+  const {
+    cards: accountCardList,
+    saveCard: saveAccountCard,
+    forgetCard: forgetAccountCard,
+    renameCard: renameAccountCard,
+  } = useAccountCards({ client, session });
   const [projectsByState, setProjectsByState] = useState({ active: [], archived: [] });
   const [activeRemoteProject, setActiveRemoteProject] = useState(null);
   const [restoringOnlineProject, setRestoringOnlineProject] = useState(false);
@@ -2135,6 +2142,10 @@ export function CloudLibraryProvider({ children, client: suppliedClient }) {
     syncState,
     workspaceAssets,
     browserProjects,
+    cards: accountCardList,
+    saveCard: saveAccountCard,
+    forgetCard: forgetAccountCard,
+    renameCard: renameAccountCard,
     login,
     logout,
     bootstrapOwner,
@@ -2173,12 +2184,12 @@ export function CloudLibraryProvider({ children, client: suppliedClient }) {
     claimBrowserProjects,
     resolveConflict,
   }), [
-    accountAction, activeRemoteProject, archiveProject, assignProject, bootstrapOwner, browserProjects,
+    accountAction, accountCardList, activeRemoteProject, archiveProject, assignProject, bootstrapOwner, browserProjects,
     changePassword, claimBrowserProjects, createAccount, createProject, deleteProject, duplicateProject,
     exportMaster, exportProject, importProject, listAccounts, listAssignments, listHistory, listProjectDrafts, login, logout,
     detachProject, loadSession, openMatchingCardProject, openProject, projectsByState, readCardProjectCandidate, refreshProjects, renameProject, resolveConflict,
     promoteDraft, resetAccountPassword, resolveWorkspaceAssetConflict, restoreHistory, restoreMaster,
-    restoringOnlineProject, saveNow,
+    restoringOnlineProject, saveNow, saveAccountCard, forgetAccountCard, renameAccountCard,
     session, setAccountRole, setAccountStatus, signIn, syncState, unarchiveProject, unassignProject, workspaceAssets,
   ]);
 

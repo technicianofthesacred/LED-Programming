@@ -61,6 +61,12 @@ function normalizeProjectOrigin(value) {
     kind,
     cardId: String(value.cardId || '').trim(),
     at: Number.isFinite(Number(value.at)) ? Number(value.at) : 0,
+    // A card-copy names the card project it was copied from, and whether the
+    // copy holds only strips and wiring (see cardCopyOrigin).
+    ...(kind === 'card-copy' ? {
+      sourceProjectId: String(value.sourceProjectId || '').trim(),
+      partial: value.partial === true,
+    } : {}),
   };
 }
 
