@@ -17,6 +17,7 @@ import {
   isImplicitDefaultPatternPlaylist,
   normalizeCardPlaylist,
   normalizePlaylistTiming,
+  normalizePlaylistTuning,
 } from './cardPlaylist.js';
 import { normalizePatternLabSequenceAssets } from './patternLabHandoff.js';
 
@@ -386,9 +387,7 @@ function buildRuntimeLooksFromPlaylist({
   const savedLookById = new Map(savedLooks.map(look => [look.id, look]));
   const sequenceAssetById = new Map(sequenceAssets.map(asset => [asset.id, asset]));
 
-  return (playlist || [])
-    .filter(item => item?.enabled !== false)
-    .map(item => {
+  const buildLook = item => {
       if (item.type === 'sequence') {
         const asset = sequenceAssetById.get(item.sequenceAssetId);
         if (!asset?.mediaRef) return null;
@@ -474,8 +473,40 @@ function buildRuntimeLooksFromPlaylist({
         preset: runtimePatternId,
         brightness: 1,
       };
-    })
+  };
+
+  return (playlist || [])
+    .filter(item => item?.enabled !== false)
+    .map(item => tuneRuntimeLook(buildLook(item), item, runtimeZones))
     .filter(Boolean);
+}
+
+// An entry's own tuning (speed, colour shift, brightness) rides on the look's
+// zones, because the card applies speed and hue per zone. A look with no zones
+// (a plain pattern) gets the project's zones for this. Brightness only scales
+// down. An untuned entry comes back untouched, so its config is unchanged.
+export function tuneRuntimeLook(look, item, runtimeZones) {
+  const tuning = normalizePlaylistTuning(item?.tuning);
+  if (!look || !tuning) return look;
+  if (look.mode === 'sequence' || look.nativeRecipe) return look;
+  let zones = Array.isArray(look.zones) && look.zones.length ? look.zones : null;
+  let plain = false;
+  if (!zones) {
+    const sourceZones = (runtimeZones || []).filter(zone => zone.sourceOnly !== true);
+    if (!sourceZones.length) return look;
+    // Keep each zone's mirror: a look zone's mirror replaces the zone's own on
+    // the card, so dropping it here would stop a mirrored side copying.
+    zones = zoneLooksFromZones(sourceZones.map(zone => ({ ...zone, patternId: look.preset })));
+    plain = true;
+  }
+  const hueUnits = Math.round(tuning.hueShift * 256 / 360);
+  const tuned = zones.map(zone => ({
+    ...zone,
+    speed: Math.min(3, Math.max(0.05, Math.round((Number(zone.speed ?? 1) * tuning.speed) * 1000) / 1000)),
+    hueShift: Math.min(128, Math.max(-128, Math.round(Number(zone.hueShift ?? 0) + hueUnits))),
+    brightness: Math.round(Math.min(1, Math.max(0, Number(zone.brightness ?? 1))) * tuning.brightness * 1000) / 1000,
+  }));
+  return { ...look, ...(plain ? { mode: 'combo' } : {}), zones: tuned };
 }
 
 function applyLookFieldsToZone(zone, look) {

@@ -216,11 +216,11 @@
     display: none;
   }
   .pm .pl-row .pl-actions {
-    grid-template-columns: minmax(0, 1fr) 44px 44px;
+    grid-template-columns: auto minmax(0, 1fr) 44px 44px;
     gap: 4px;
   }
   .pm .pl-row .pl-actions.pl-actions--arr {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px 44px;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) 44px 44px;
   }
   .pm.pl-workspace .pl-row .pl-arrangement {
     height: 30px;

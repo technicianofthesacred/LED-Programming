@@ -1,6 +1,7 @@
 /* Studio shell (app.jsx), converted from the v3 mockup to an ES module and
    wired to the real ProjectProvider. The shell chrome (TopBar/Rail/StatusBar)
    keeps the mockup markup; data/handlers are threaded in from project state. */
+import { readFirstRunGuideDone } from '../lib/firstRunGuide.js';
 import { cardNeedsTouch } from '../lib/cardNeedsTouch.js';
 import { confirmedBoardProfile } from '../lib/boardLedPins.js';
 import React, { Component, lazy, Suspense, useState, useEffect, useCallback, useMemo, useRef, useSyncExternalStore } from 'react';
@@ -857,7 +858,7 @@ function Shell({ offlineUpdateController = null }) {
     projectName, setProjectName, serializeProject, flushProjectAutosave, replaceProject, replaceWithNewProject, requestReplacementConfirmation,
     projectLifecycle, projectLifecycleLabel, markProjectPersisted, markProjectEdited, markProjectInstalled, isProjectLifecycleMarkerCurrent,
     projectHasUnsavedChanges, reverifyProjectInstallation, setExpressionScenes, readProjectLifecycle,
-    compiledWiring, sectionTargets,
+    compiledWiring, sectionTargets, starterPending,
   } = useProject();
   const offlineUpdateState = useSyncExternalStore(
     offlineUpdateController?.subscribe || subscribeDisabledOfflineUpdate,
@@ -2878,7 +2879,10 @@ function Shell({ offlineUpdateController = null }) {
           // Patterns) a floating box sits over the working panel's buttons, and
           // the chip's dot says something is waiting.
           onCardScreen: view === 'card' && cardRoute.section !== 'install',
-          suppressAutoOpen: connectionCenterOpen || cardControlOpen,
+          // While the first-run guide shows, it is the one thing asking: the
+          // summary waits behind its chip dot instead of covering Card Home.
+          suppressAutoOpen: connectionCenterOpen || cardControlOpen
+            || (starterPending === true && !readFirstRunGuideDone()),
           updateDismissed: Number.isSafeInteger(firmwareStatus.releaseBuildNumber)
             && (summaryCardId && updatePromptDismissed.cardId === summaryCardId
               ? updatePromptDismissed.build : readDismissedCardUpdate(summaryCardId)) === firmwareStatus.releaseBuildNumber,

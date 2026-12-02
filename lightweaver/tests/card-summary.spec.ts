@@ -151,3 +151,23 @@ test('with an older build and a differing project, the project gets the primary 
   await expect(page.getByTestId('card-summary-update')).not.toHaveClass(/primary/);
   await expect(summary(page).locator('button.primary')).toHaveCount(1);
 });
+
+test('Card Home carries one health line: project, firmware and online, with nothing stacked above it', async ({ page }) => {
+  const card = await matchingCard(page, onRelease);
+  await openAt(page, card, '#screen=card');
+  const line = page.getByTestId('card-health-line');
+  await expect(line).toBeVisible({ timeout: 40000 });
+  await expect(page.getByTestId('card-health-project')).toHaveText('Project matches');
+  await expect(page.getByTestId('card-health-firmware')).toHaveText('Firmware current');
+  await expect(page.getByTestId('card-detected-state')).toHaveCount(0);
+  await expect(line).toHaveCount(1);
+});
+
+test('the health line says Update available for an older build and Project differs for another project', async ({ page }) => {
+  const card = await differingCard(page, olderRelease);
+  await openAt(page, card, '#screen=card');
+  await expect(page.getByTestId('card-health-line')).toBeVisible({ timeout: 40000 });
+  await expect(page.getByTestId('card-health-project')).toHaveText('Project differs');
+  await expect(page.getByTestId('card-health-project')).toHaveAttribute('data-tone', 'attention');
+  await expect(page.getByTestId('card-health-firmware')).toHaveText('Update available');
+});
