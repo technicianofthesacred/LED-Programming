@@ -1,4 +1,10 @@
 import { createLibraryBackup } from './backup.js';
+import {
+  ACCOUNT_CARD_LIMIT,
+  accountKeyOf,
+  publicAccountCardFromRow,
+  validateAccountCardId,
+} from './accountCards.js';
 import { readProjectSummary } from '../../../../src/lib/projectSummary.js';
 import {
   boundCardIdOf,
@@ -1313,6 +1319,75 @@ export function createD1R2LibraryStore(env, options = {}) {
     });
   }
 
+  function requireAccountKey(identity) {
+    const key = accountKeyOf(identity);
+    if (!key) fail('forbidden', 'This library operation is not allowed.', 403);
+    return key;
+  }
+
+  async function listAccountCards({ identity }) {
+    const accountKey = requireAccountKey(identity);
+    const { results } = await db.prepare(`
+      SELECT card_id, name, hostname, address, firmware_version, build_number,
+             project_id, project_title, last_seen_at, created_at
+      FROM account_cards
+      WHERE account_id = ?
+      ORDER BY last_seen_at DESC, card_id
+      LIMIT ?
+    `).bind(accountKey, ACCOUNT_CARD_LIMIT).all();
+    return (results || []).map(publicAccountCardFromRow);
+  }
+
+  async function saveAccountCard({ identity, cardId, card }) {
+    const accountKey = requireAccountKey(identity);
+    validateAccountCardId(cardId);
+    const seenAt = timestamp();
+    await db.batch([
+      db.prepare(`
+        INSERT INTO account_cards (
+          account_id, card_id, name, hostname, address, firmware_version, build_number,
+          project_id, project_title, last_seen_at, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT (account_id, card_id) DO UPDATE SET
+          name = excluded.name,
+          hostname = excluded.hostname,
+          address = excluded.address,
+          firmware_version = excluded.firmware_version,
+          build_number = excluded.build_number,
+          project_id = excluded.project_id,
+          project_title = excluded.project_title,
+          last_seen_at = excluded.last_seen_at
+      `).bind(
+        accountKey, cardId, card.name, card.hostname, card.address, card.firmwareVersion,
+        card.buildNumber, card.projectId, card.projectTitle, seenAt, seenAt,
+      ),
+      db.prepare(`
+        DELETE FROM account_cards
+        WHERE account_id = ?
+          AND card_id NOT IN (
+            SELECT card_id FROM account_cards
+            WHERE account_id = ?
+            ORDER BY last_seen_at DESC, card_id
+            LIMIT ?
+          )
+      `).bind(accountKey, accountKey, ACCOUNT_CARD_LIMIT),
+    ]);
+    const row = await db.prepare(`
+      SELECT card_id, name, hostname, address, firmware_version, build_number,
+             project_id, project_title, last_seen_at, created_at
+      FROM account_cards WHERE account_id = ? AND card_id = ?
+    `).bind(accountKey, cardId).first();
+    return row ? publicAccountCardFromRow(row) : null;
+  }
+
+  async function forgetAccountCard({ identity, cardId }) {
+    const accountKey = requireAccountKey(identity);
+    validateAccountCardId(cardId);
+    await db.prepare('DELETE FROM account_cards WHERE account_id = ? AND card_id = ?')
+      .bind(accountKey, cardId).run();
+    return { forgotten: true };
+  }
+
   return {
     listProjects,
     createProject,
@@ -1332,5 +1407,8 @@ export function createD1R2LibraryStore(env, options = {}) {
     listCustomerAssignments,
     listProjectDrafts,
     promoteDraft,
+    listAccountCards,
+    saveAccountCard,
+    forgetAccountCard,
   };
 }

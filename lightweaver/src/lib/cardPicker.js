@@ -111,14 +111,86 @@ export function rememberPickerCard(record) {
   } catch { return false; }
 }
 
-export function renamePickerCard(id, label) {
+export function readPickerLabel(id) {
+  if (!HARDWARE_ID.test(id || '')) return '';
+  try { return cleanText(browserStorage()?.getItem(LABEL_PREFIX + id), 80); }
+  catch { return ''; }
+}
+
+// `allowUnrecorded` is for a card this browser has not seen yet, such as one the
+// account remembers, so its name can be set before the first connection.
+export function renamePickerCard(id, label, { allowUnrecorded = false } = {}) {
   if (!HARDWARE_ID.test(id || '')) return false;
   const storage = browserStorage();
-  if (!storage || (!storedRecord(storage, id) && readPersistedCardIdentity({ storage })?.id !== id)) return false;
+  if (!storage) return false;
+  if (!allowUnrecorded && !storedRecord(storage, id) && readPersistedCardIdentity({ storage })?.id !== id) return false;
   try {
     storage.setItem(LABEL_PREFIX + id, cleanText(label, 80));
     return true;
   } catch { return false; }
+}
+
+// Forgets what this browser remembers about a card. The paired card is still
+// listed from its pairing until another card is chosen.
+export function forgetPickerCard(id) {
+  if (!HARDWARE_ID.test(id || '')) return false;
+  const storage = browserStorage();
+  if (!storage) return false;
+  try {
+    storage.removeItem(CARD_PREFIX + id);
+    storage.removeItem(LABEL_PREFIX + id);
+    return true;
+  } catch { return false; }
+}
+
+// The account's cards as picker records. They are known by name and address
+// only: this browser has not verified them, and selecting one still runs the
+// picker's fresh card and boot check.
+export function accountPickerRecords(rows = []) {
+  return (Array.isArray(rows) ? rows : []).flatMap(row => {
+    if (!HARDWARE_ID.test(row?.cardId || '')) return [];
+    return [{
+      ...pickerRecord({
+        id: row.cardId,
+        hostname: row.hostname,
+        address: row.address,
+        projectId: row.projectId,
+        projectTitle: row.projectTitle,
+        lastSeenAt: row.lastSeenAt,
+      }, cleanText(row.name, 80)),
+      fromAccount: true,
+    }];
+  });
+}
+
+// Account cards join the browser's own list. A card both know keeps this
+// browser's record and only borrows what it lacks.
+export function mergeAccountCards(records = [], rows = []) {
+  const known = new Map(records.map(card => [card.id, card]));
+  const merged = [...records];
+  for (const account of accountPickerRecords(rows)) {
+    const local = known.get(account.id);
+    if (!local) {
+      merged.push(account);
+      continue;
+    }
+    const index = merged.indexOf(local);
+    merged[index] = {
+      ...local,
+      label: local.label || account.label,
+      hostname: local.hostname || account.hostname,
+      address: local.address || account.address,
+      projectTitle: local.projectTitle || (local.noProject ? '' : account.projectTitle),
+    };
+  }
+  return merged;
+}
+
+// A name set on the account fills in only where this browser has none.
+export function syncAccountLabels(rows = []) {
+  for (const account of accountPickerRecords(rows)) {
+    if (account.label && !readPickerLabel(account.id)) renamePickerCard(account.id, account.label, { allowUnrecorded: true });
+  }
 }
 
 async function probePickerCard(host, { expectedCardId = '', fetchImpl, signal, timeoutMs } = {}) {
@@ -194,6 +266,7 @@ export async function searchPickerCards({
   signal,
   onCard = () => {},
   sweep = false,
+  accountCards = [],
   fetchImpl = globalThis.fetch,
 } = {}) {
   const canContinue = () => !signal?.aborted && !getActiveUsbInspection();
@@ -202,7 +275,10 @@ export async function searchPickerCards({
   const records = readCardPickerRecords();
   const paired = readPersistedCardIdentity();
   const browserProjects = listProjectLibraryRecords();
+  const accountRecords = accountPickerRecords(accountCards);
+  // The account's addresses go first: a new computer has nothing else to try.
   const known = [
+    ...accountRecords.flatMap(card => [card.address, card.hostname]),
     paired?.address,
     paired?.hostname,
     ...records.flatMap(card => [card.address, card.hostname, card.host]),
@@ -240,7 +316,7 @@ export async function searchPickerCards({
     for (const batch of batches([...stationHints], SWEEP_CONCURRENCY)) {
       await Promise.all(batch.map(([host, id]) => check(host, SWEEP_TIMEOUT_MS, id)));
     }
-    const subnet = [...found.values(), ...records].map(card => privateSubnet(card.address)).find(Boolean);
+    const subnet = [...found.values(), ...records, ...accountRecords].map(card => privateSubnet(card.address)).find(Boolean);
     if (subnet) {
       const remaining = Array.from({ length: 254 }, (_, index) => `${subnet}.${index + 1}`)
         .filter(host => !candidates.has(host));
