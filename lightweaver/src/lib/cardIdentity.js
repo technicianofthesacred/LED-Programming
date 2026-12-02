@@ -1,5 +1,6 @@
 import { normalizeCardKaleidoscopeMappings } from './cardRuntimeContract.js';
 import { classifyCardReadiness, isStaleFirmwareMismatch } from './cardReadiness.js';
+import { supportsCardName } from './cardNameRules.js';
 
 export const CARD_IDENTITY_STORAGE_KEY = 'lw_card_identity_v1';
 export const CARD_IDENTITY_FORGOT_AT_KEY = 'lw_card_identity_forgot_at_v1';
@@ -67,7 +68,11 @@ export function normalizeCardIdentity(payload = {}, host = '') {
   const pixelCount = outputPixels || reportedPixels;
   return {
     id: cleanText(source.cardId || source.id || source.pieceId || source.piece?.cardId, 64),
-    name: scaffoldFreeName(cleanText(source.cardName || source.name || source.pieceName || source.piece?.name, 128)) || 'Lightweaver',
+    // A card that advertises `cardName` reports a name of its own there, which
+    // is not the project's name; only older sources used `cardName` for that.
+    name: scaffoldFreeName(cleanText(supportsCardName(source)
+      ? source.name || source.pieceName || source.piece?.name
+      : source.cardName || source.name || source.pieceName || source.piece?.name, 128)) || 'Lightweaver',
     firmwareVersion: cleanText(source.firmwareVersion, 48),
     buildId: cleanText(source.buildId || source.firmwareBuild || source.build, 96),
     // The comparable firmware identity the card compiles in as LW_BUILD_NUMBER.

@@ -28,7 +28,8 @@ import { recoverCardLights } from '../lib/cardLiveControl.js';
 import { cardConnectionOptionsFor, readStoredCardHost } from '../lib/cardConnection.js';
 import { getCardLinkState, isCardLinkConnected, noteCardRestartPlanned, noteCardRestartSettled } from '../lib/cardLink.js';
 import { waitForCardRestart } from '../lib/cardDeployment.js';
-import { cardProjectFingerprint, resolveCardProject, describeResolvedCardProject } from '../lib/cardProjectResolver.js';
+import { resolveCardProject, describeResolvedCardProject } from '../lib/cardProjectResolver.js';
+import { studioFingerprintForCard, studioFingerprintsForCard } from '../lib/cardCapabilityEvidence.js';
 import { isBenchProjectEvidence } from '../lib/benchConfig.js';
 import { readCardCommissioningVerification } from '../lib/cardInstallGate.js';
 import { isUncountedHeadroomCount, projectSkeletonFromCardStatus } from '../lib/discoveryCommit.js';
@@ -260,7 +261,7 @@ export function SetupScreen({
       // The structure this binding was made against. A project reconstructed
       // from a card hashes to something the card never held, so this is what
       // later distinguishes "still the adopted structure" from "rewired since".
-      studioFingerprint: adopted ? cardProjectFingerprint(adopted) : '',
+      studioFingerprint: adopted ? studioFingerprintForCard(adopted, cardLink, status?.projectFingerprint || readiness.projectFingerprint) : '',
       verified: true,
     });
   };
@@ -356,8 +357,8 @@ export function SetupScreen({
   // card reports right now: same card, same installed project id as the open
   // project, same project revision, same fingerprint it was recorded with.
   const installationMatch = useMemo(() => {
-    const studioStructureFingerprint = cardProjectFingerprint(currentProject);
-    const installation = structurallyInstalledRecord(projectLifecycle, studioStructureFingerprint)
+    const studioFingerprints = studioFingerprintsForCard(currentProject, cardLink);
+    const installation = structurallyInstalledRecord(projectLifecycle, studioFingerprints)
       || currentInstallation(projectLifecycle);
     if (installation?.verified !== true) return false;
     const readiness = cardLink?.readiness || {};
@@ -371,7 +372,7 @@ export function SetupScreen({
     } else if (fingerprint
       || identity(installation.projectFingerprint)
       || !identity(installation.studioFingerprint)
-      || identity(installation.studioFingerprint) !== identity(studioStructureFingerprint)) {
+      || !studioFingerprints.some(value => identity(value) === identity(installation.studioFingerprint))) {
       // A card flashed before fingerprint reporting answers with an empty
       // fingerprint for a project it genuinely holds. The record adopted off
       // that exact card carries the structural stand-in instead, and only an

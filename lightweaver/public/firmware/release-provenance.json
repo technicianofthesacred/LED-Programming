@@ -1,36 +1,36 @@
 {
   "schemaVersion": 2,
-  "sourceRevision": "ec2ba96ee10fc686db7ef1283601488a7a3290e4",
-  "workflowRun": "46799237177",
+  "sourceRevision": "f9341a1781eda3edaea94ab521c6bb9c11f5874d",
+  "workflowRun": "46818916217",
   "target": "esp32-s3-n16r8",
-  "firmwareVersion": "1.2.20",
-  "buildId": "ec2ba96ee10fc686db7ef1283601488a7a3290e4",
-  "buildNumber": 3232,
+  "firmwareVersion": "1.2.21",
+  "buildId": "f9341a1781eda3edaea94ab521c6bb9c11f5874d",
+  "buildNumber": 3237,
   "image": {
-    "url": "/firmware/releases/1.2.20/ec2ba96ee10fc686db7ef1283601488a7a3290e4/lightweaver-controller-esp32s3-factory.bin",
-    "size": 2765808,
-    "sha256": "6e9e398babe2332bc82d17a642c347874c224d4be778be9c65ababd64566bb0f",
+    "url": "/firmware/releases/1.2.21/f9341a1781eda3edaea94ab521c6bb9c11f5874d/lightweaver-controller-esp32s3-factory.bin",
+    "size": 2780384,
+    "sha256": "9b05b6efb12e00cc11cb50ab7e002ee0dd70ef88de4e0855929518f85a0b1755",
     "cardStudioReadback": {
       "offset": 0,
-      "size": 2765808,
-      "sha256": "6e9e398babe2332bc82d17a642c347874c224d4be778be9c65ababd64566bb0f"
+      "size": 2780384,
+      "sha256": "9b05b6efb12e00cc11cb50ab7e002ee0dd70ef88de4e0855929518f85a0b1755"
     }
   },
   "update": {
     "image": {
-      "url": "/firmware/releases/1.2.20/ec2ba96ee10fc686db7ef1283601488a7a3290e4/lightweaver-controller-esp32s3-app.bin",
-      "size": 2700272,
-      "sha256": "f417a4106f4d646e6b00b0101b5ab371ebc748d994bc96cd24f9bd735df68df5"
+      "url": "/firmware/releases/1.2.21/f9341a1781eda3edaea94ab521c6bb9c11f5874d/lightweaver-controller-esp32s3-app.bin",
+      "size": 2714848,
+      "sha256": "624acf424033251969e1da7f7fd68554af1901d6dd043fdf1e35a40215db3803"
     },
     "ticket": {
-      "url": "/firmware/releases/1.2.20/ec2ba96ee10fc686db7ef1283601488a7a3290e4/firmware-update-ticket.json",
+      "url": "/firmware/releases/1.2.21/f9341a1781eda3edaea94ab521c6bb9c11f5874d/firmware-update-ticket.json",
       "size": 742,
-      "sha256": "64abeaa27364754a62d7ad49739a080d29a79ed93499260d16c492b3b105384a"
+      "sha256": "00c7b8858923e31f29539bb88d02a4cfb536849c45d57bed198390c0d64f0799"
     },
     "signature": {
-      "url": "/firmware/releases/1.2.20/ec2ba96ee10fc686db7ef1283601488a7a3290e4/firmware-update-ticket.sig",
+      "url": "/firmware/releases/1.2.21/f9341a1781eda3edaea94ab521c6bb9c11f5874d/firmware-update-ticket.sig",
       "size": 87,
-      "sha256": "f305b7d988dc3bed8a41b2b528f527f470dcc29cac7e9f6ab6de7039d961b5f0"
+      "sha256": "61e093d9afbc67d806145e032c014532784278be22fd0fcd627056ee387444d6"
     },
     "partition": {
       "layout": "default_16MB.csv",
@@ -41,8 +41,8 @@
     }
   },
   "cardStudio": {
-    "buildId": "ec2ba96ee10fc686db7ef1283601488a7a3290e4",
-    "buildNumber": 3232,
+    "buildId": "f9341a1781eda3edaea94ab521c6bb9c11f5874d",
+    "buildNumber": 3237,
     "projectSchema": {
       "min": 3,
       "max": 3
@@ -51,92 +51,87 @@
       "min": 2,
       "max": 2
     },
-    "totalSize": 1147077,
-    "bundleSha256": "9a16b298df01485f6c6aa6c02a929b01f638e311e32aca5c3dc4eb22a183ca81",
+    "totalSize": 1154322,
+    "bundleSha256": "6fcfa95bc002e4a1f164d60d3bd01dad85a9f045d20e94c8898752c2d3d42ef1",
     "releaseMetadata": {
-      "size": 32245,
-      "sha256": "8c9b6ee9ea1e16221f427506772a7c37db4843428b7d6e17a96117c0e4369b81"
+      "size": 32242,
+      "sha256": "96afff21346a2aaf26bdfe88f2a2f22275500df14881c798753a2a0e354d6e1c"
     },
     "assets": [
       {
-        "path": "/studio/assets/activateStackCardControl-D2Dm_BIy.js",
-        "size": 1003,
-        "sha256": "4d719fb01fa46741c9b04a73d405d773ad5becfc05cdc96e8c1f9a1b4c760b40"
+        "path": "/studio/assets/activateStackCardControl-KxJCPi5d.js",
+        "size": 989,
+        "sha256": "e691bf4cfbc3cf6bdaf4e9c711b058256c050ed4d4f199e26c3e002049b83ad3"
       },
       {
-        "path": "/studio/assets/card-CVoOLYiA.js",
-        "size": 570377,
-        "sha256": "f7a255eb40a0964c3aadf875eef05f9b9abf4d07ea5fc4de14bb7a2668abe292"
+        "path": "/studio/assets/card-BEvyQT8E.js",
+        "size": 578148,
+        "sha256": "8215d99635cdc3dd2dafe70d2b77601db65b626affe9a8cbd33eca6e2924e0ea"
       },
       {
-        "path": "/studio/assets/card-CwLoKDU9.css",
-        "size": 48921,
-        "sha256": "b84e12c2daff5b6b8fcdebb531a5367e7ea92e1c0852ec70269258622fb23dd2"
+        "path": "/studio/assets/card-Clcqd13k.css",
+        "size": 49104,
+        "sha256": "c426acd418f514bff1b143794e8bc3688fde3ab29bf0349422511e91e48e9252"
       },
       {
-        "path": "/studio/assets/cardClearProject-fT7-IpeA.js",
-        "size": 2090,
-        "sha256": "ffb1230458e46455b7d5c34bae3ab4cf1495fbe5e6077ab24e955c5a7d031a4d"
+        "path": "/studio/assets/cardClearProject-WoRUwweu.js",
+        "size": 665,
+        "sha256": "6776ddae071f7be96693392dfd74a0c05aa3de05352d34f4c464f2dff98f9a90"
       },
       {
-        "path": "/studio/assets/CardSetupOverlay-auZv88b9.js",
-        "size": 28571,
-        "sha256": "5e5d0f057c0fa354f4787684ff673be4abf607149fdd7927af353a01b690f07f"
+        "path": "/studio/assets/CardSetupOverlay-CDCLVh5E.js",
+        "size": 28632,
+        "sha256": "3de43b2caa5d161b1a0e42dc6c01a17815f4b6d061eefcc390175eebdbf1c1ba"
       },
       {
-        "path": "/studio/assets/esp32-BVs-J03d.js",
+        "path": "/studio/assets/esp32-BogjBuP1.js",
         "size": 1480,
-        "sha256": "5d8b8210d42b369f677a9e66f0bf391aed2a5f5d03bbaf4a01be9f7bff720544"
+        "sha256": "0f9efcd8970dc9ff644c68aa4445c400c0ca97df03178228d3caad5e48dd0bbe"
       },
       {
-        "path": "/studio/assets/esp32c2-DEJqS83z.js",
-        "size": 1006,
-        "sha256": "066c00f5dfbf28d172545fb65813d1928f5cd87d30ad7e9d75ed22ac9e2a1151"
+        "path": "/studio/assets/esp32c2-BVZBoLjF.js",
+        "size": 1011,
+        "sha256": "72452d2741d2253a3f48650b4fbcd39ceb4455c2007c71eaf3ba615e2304b84f"
       },
       {
-        "path": "/studio/assets/esp32c3-CUg2-MGY.js",
-        "size": 1154,
-        "sha256": "86d461d9cbdc088948b83d6fd019f7684915ec1cc903131e9ed0f0fff5102093"
+        "path": "/studio/assets/esp32c3-D2at1Ep5.js",
+        "size": 1152,
+        "sha256": "3b8cf2c94e489af0071b5c37702fe2b9ca0e11f26ef7e141fef06956dfa94cb5"
       },
       {
-        "path": "/studio/assets/esp32c5-Dn1RApLq.js",
-        "size": 1859,
-        "sha256": "ab3c74f2f08bbc4cf441eba537ab6d76351b765d0e9f972017ad01601517372e"
+        "path": "/studio/assets/esp32c5-BKjr7PNK.js",
+        "size": 1872,
+        "sha256": "512235302ba34f3d832024b4c709281e7777bf578563796eaa6911c2a3e2e0ba"
       },
       {
-        "path": "/studio/assets/esp32c6-B3Jcl7lq.js",
-        "size": 931,
-        "sha256": "96b6cf0b8d69e519cfe9707d98bf9ba585ce8b9237d91c4b1cb33eb723cdc4da"
+        "path": "/studio/assets/esp32c6-CLui70uc.js",
+        "size": 932,
+        "sha256": "48be0c91af6686f80a72caae986f5e2114d4e068c5e0b9685ac545c09b150732"
       },
       {
-        "path": "/studio/assets/esp32c61-fb-MeZXK.js",
-        "size": 1115,
-        "sha256": "8cf752815d1f78f1a3d766918be61a7e7ea75b74559bb02b171cc97210cc557b"
+        "path": "/studio/assets/esp32c61-JwpkWucF.js",
+        "size": 1117,
+        "sha256": "638434df572de97699bde61c73134d8aef2d3f91c78e26a3cac6c1dd1133c448"
       },
       {
-        "path": "/studio/assets/esp32h2-WxEMnp-4.js",
-        "size": 1034,
-        "sha256": "cd76b47bec9d495bba4b754081aec517051e02245829b04b7b9a1117e8c03d9d"
+        "path": "/studio/assets/esp32h2-BSCQ7K-y.js",
+        "size": 1042,
+        "sha256": "3eda7dc53d5b8492cbb8eed33823601dbe7ef5ae2740dbfec66a160c726f7a99"
       },
       {
-        "path": "/studio/assets/esp32p4-9Vx69tS5.js",
-        "size": 2412,
-        "sha256": "7fc522ca561818c60db57c307bf187d3acedd616baaf1e3d1aeb3ee6cbef7526"
+        "path": "/studio/assets/esp32p4-MCmqhCKn.js",
+        "size": 2394,
+        "sha256": "014c6e4728371c82033453736fe1b6fe0167262ccef02307dc55335530255980"
       },
       {
-        "path": "/studio/assets/esp32s2-uNNthEgs.js",
-        "size": 1829,
-        "sha256": "c0db2086a5eb6e875774842eb81066bb80687af61bc30d399bd35096768157fe"
+        "path": "/studio/assets/esp32s2-BF6Zjs9D.js",
+        "size": 1848,
+        "sha256": "6c5ce3b4ec02c3887caf3e7fd88d520810549ab51caa6eaf491a353ac3b7b0ca"
       },
       {
-        "path": "/studio/assets/esp32s3-BbtgGPJP.js",
-        "size": 1405,
-        "sha256": "2a202f1a20248383daa7af064cd602105487e3a75314e8f411fc4179cdadda6e"
-      },
-      {
-        "path": "/studio/assets/lw-card-Cwg2kS5V.js",
-        "size": 139496,
-        "sha256": "0093dde116c7d5cd8f79fef0d67a535da61d9d05b59c94b8db1eefaaf1e34314"
+        "path": "/studio/assets/esp32s3-CmTEBSJz.js",
+        "size": 1403,
+        "sha256": "2f6173467285cdee5034a6fe1dcdece08ca66c55c9e02ade47c59cb02196f7af"
       },
       {
         "path": "/studio/assets/lw-card-DG6MLGTl.css",
@@ -144,9 +139,14 @@
         "sha256": "3bcd96189c44bf8793bda64d26bab4f424174f2146d5c246c61f7d22803a7abe"
       },
       {
-        "path": "/studio/assets/lw-pattern-B4b-nTi3.js",
-        "size": 30136,
-        "sha256": "83e0e55b5a5e135c723983eeb824471d9a131ffa4e2f62a8df1d1c28106dbdf9"
+        "path": "/studio/assets/lw-card-DoEUAQvU.js",
+        "size": 140039,
+        "sha256": "46fbdf8767a4800d28503541fe7b48f548cc6f18beb39de28cee3bc293380fcf"
+      },
+      {
+        "path": "/studio/assets/lw-pattern-CTFZn8bw.js",
+        "size": 30171,
+        "sha256": "2d4e4f65ce6a70885657f224a6ec6c1835d93f240ff561ec4f6f0b1ef3acafdb"
       },
       {
         "path": "/studio/assets/lw-pattern-Dj9wPMZS.css",
@@ -154,19 +154,19 @@
         "sha256": "ab1b3d498c009653183bbd31e6a030404a52747ec8d54a00ee0126649100a2c5"
       },
       {
+        "path": "/studio/assets/lw-playlist--UoDfNr6.js",
+        "size": 11553,
+        "sha256": "62cefa9861b7abace94e88a353a3cbe3d23602b0fe09061cdd3bf398b9913669"
+      },
+      {
         "path": "/studio/assets/lw-playlist-BmLqOPAA.css",
         "size": 2004,
         "sha256": "56427d570112bbdfa0a5398d402b8a11785fb4b8c3ae29e2603b0d8ea16daa99"
       },
       {
-        "path": "/studio/assets/lw-playlist-Qx9gGHgW.js",
-        "size": 11513,
-        "sha256": "49711c8000f3c354fa01fa3c7c2b5d7b0d8b94203da0c2dbbc7d8b78b5bd269a"
-      },
-      {
-        "path": "/studio/assets/lw-show-Bv6YsIiB.js",
-        "size": 34183,
-        "sha256": "5b6dec643264c81b86c91b99b1e3f5743a540daa99eef99022d7fb9390684969"
+        "path": "/studio/assets/lw-show-3mOV5_hH.js",
+        "size": 34247,
+        "sha256": "d39e42e30fd35bea8ac044f5d3f654491162afa3af94bf3dd3bc534c180ed290"
       },
       {
         "path": "/studio/assets/lw-show-DLy77nSG.css",
@@ -189,19 +189,19 @@
         "sha256": "86b6eb2ea6443ccaa6330ce226b927e82ca92925e882d95a9bb0e71eab0555d7"
       },
       {
-        "path": "/studio/assets/PatternLabScreen-Ctbje74r.js",
-        "size": 47141,
-        "sha256": "cd082636a987cc48f4f9b11d3d86f9d6ecd1bc6ab1bc5ba93ca1e429cf7e1d62"
-      },
-      {
         "path": "/studio/assets/PatternLabScreen-Do_ykxlF.css",
         "size": 8870,
         "sha256": "6ab4ab167181fabfb5c790ae297ab63939289ba7e5b328535035f28043d4eb70"
       },
       {
-        "path": "/studio/assets/RecordedSequenceChoice-AI5MJHSd.js",
-        "size": 2826,
-        "sha256": "148c1af87d8a78314f3d8c2cd0023b3b0c491a105c19a3a43dc0eb650e7b03d6"
+        "path": "/studio/assets/PatternLabScreen-J8ooRvfK.js",
+        "size": 47066,
+        "sha256": "d46678ce25586094752ec3bc5ccc6d63263db6e10b648a6604623e057861f7ea"
+      },
+      {
+        "path": "/studio/assets/RecordedSequenceChoice-CUvI8wLf.js",
+        "size": 2816,
+        "sha256": "4a88f38fefb623f780c1aaebadae983346e62c22748532046d9642e13f428c70"
       },
       {
         "path": "/studio/assets/RecordedSequenceChoice-Ey6mO_nV.css",
@@ -209,19 +209,19 @@
         "sha256": "87d1948ad664ec8f9eb16c68463aea99f99e1699c03ce726ea137b277910baa6"
       },
       {
+        "path": "/studio/assets/SceneExpressionEditor-BzkuDFZ6.js",
+        "size": 8730,
+        "sha256": "5c29911345454152c9e59e443cfb3a7e5c66acd53599fb1a8c9fa1c5a1025abb"
+      },
+      {
         "path": "/studio/assets/SceneExpressionEditor-DG30f7mi.css",
         "size": 2225,
         "sha256": "846c40819050d713dd030ec5cd6735981a94d4f7dd7086fe16af5bf49cc35a4f"
       },
       {
-        "path": "/studio/assets/SceneExpressionEditor-ezQdm83K.js",
-        "size": 8713,
-        "sha256": "628e04f60091319c9979d6fda1c63a8b873e5995479b4fdf222250da658d0d5a"
-      },
-      {
-        "path": "/studio/assets/StackSectionLink-I4pZ2MAb.js",
-        "size": 299,
-        "sha256": "d94cf61fa8ae8c50c74674ac4eeee74a42b3873b719133c19bb00441be0087fe"
+        "path": "/studio/assets/StackSectionLink--TcvKoGW.js",
+        "size": 310,
+        "sha256": "e3ef599d4946f0a5df8b7a1d72b390c144cff5673cc2bd3119feeebb6423188b"
       },
       {
         "path": "/studio/assets/StripColorOrderCheck-DlQRFnOR.css",
@@ -229,9 +229,9 @@
         "sha256": "019aefd521c393513b05fc7ddf534d0d2f7c58a9551e10fe982b5bafb3e62b53"
       },
       {
-        "path": "/studio/assets/StripColorOrderCheck-MlkqNYGd.js",
-        "size": 1989,
-        "sha256": "2ce8e402b2ef96860102fcea54d007bda6d90aa29a4039a269b1ffa10ff48dd8"
+        "path": "/studio/assets/StripColorOrderCheck-kffbpCFZ.js",
+        "size": 1990,
+        "sha256": "d578cbc923b165657debb03305be94fb472cc26e34c1d757c74960d5ba0ac5b0"
       },
       {
         "path": "/studio/assets/stub_flasher_32-DIlGCCSz.js",
@@ -295,8 +295,8 @@
       },
       {
         "path": "/studio/",
-        "size": 189,
-        "sha256": "9fa2cb3fd49dfdfbe1ce2afda914ba8af61b07bf60e9391a3e43d56edb926e94"
+        "size": 206,
+        "sha256": "eb8c6c772d8f2c3c5191577fc063cb887097e6dfde3adaf5081650a889bfe5e2"
       },
       {
         "path": "/studio/fonts/general-sans-latin.woff2",
@@ -326,7 +326,7 @@
     ]
   },
   "toolchain": {
-    "sourceRevision": "ec2ba96ee10fc686db7ef1283601488a7a3290e4",
+    "sourceRevision": "f9341a1781eda3edaea94ab521c6bb9c11f5874d",
     "platformio": "6.1.19",
     "platform": "espressif32@7.0.1",
     "framework": "framework-arduinoespressif32@3.20017.241212+sha.dcc1105b",

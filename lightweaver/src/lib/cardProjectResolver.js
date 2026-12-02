@@ -29,6 +29,26 @@ export function cardProjectFingerprint(project, capabilities = undefined) {
   }
 }
 
+// Every fingerprint a card could legitimately hold for this project: the one
+// built for the card's capabilities first, then the one built without them.
+// A card written before capabilities were passed along holds the second for a
+// project with several arrangements; both are exact recomputations, so
+// accepting either is not a relaxation, only recognition of an older write.
+export function cardProjectFingerprintVariants(project, capabilities = undefined) {
+  const withCapabilities = cardProjectFingerprint(project, capabilities);
+  const plain = capabilities ? cardProjectFingerprint(project) : withCapabilities;
+  const variants = [...new Set([withCapabilities, plain].filter(Boolean))];
+  return variants.length ? variants : [withCapabilities];
+}
+
+// The variant equal to a reference (a recorded or card-reported fingerprint),
+// else the first. Keeps a record written under either rule stable.
+export function reconcileCardProjectFingerprint(variants, ...references) {
+  const list = Array.isArray(variants) ? variants : [variants];
+  const wanted = references.map(value => String(value || '').trim().toLowerCase()).filter(Boolean);
+  return list.find(value => wanted.includes(String(value || '').toLowerCase())) ?? list[0] ?? '';
+}
+
 export function cardProjectId(value) {
   return typeof value === 'string' ? value : '';
 }
@@ -36,7 +56,7 @@ export function cardProjectId(value) {
 export function matchesCardProjectEvidence(project, evidence) {
   if (!project || typeof project !== 'object'
     || cardProjectId(project.id) !== cardProjectId(evidence.projectId)) return false;
-  return cardProjectFingerprint(project, evidence.capabilities) === evidence.projectFingerprint;
+  return cardProjectFingerprintVariants(project, evidence.capabilities).includes(evidence.projectFingerprint);
 }
 
 const CARD_PROJECT_EVIDENCE_FIELDS = Object.freeze([

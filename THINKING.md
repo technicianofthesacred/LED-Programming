@@ -710,3 +710,21 @@ now only runs on a crash loop at boot.
 - **A camera-based wall check.** The card already knows what it draws; reading its own frame is exact and needs no setup.
 
 **Open:** other `prepareCardDeployment` callers (app.jsx, lw-pattern.jsx, cardSectionSync.js) don't pass capabilities, so a card saved with sets may read back as "differs" from those paths. Colour comparison covers static looks only, and the UI passes no expected colours yet.
+
+## 2026-12-02 — Wi-Fi can be changed over USB on a card that holds a project; the card has its own name
+
+**Topic:** Adrian asked why a card on the wrong Wi-Fi, with a project on it, could only be fixed by joining the card's own network and touching it. Two related gaps came out: USB Wi-Fi setup refused any card that was not fresh, and a card had no name apart from its project's. Firmware 1.2.21.
+
+**Convergent answer, Wi-Fi:** A cable is physical possession, and the 2026-11-23 rule says nothing on the card may need a touch. So `scan` and `provision` now work over USB on a configured card, advertised by hello `usbWifiChange: true`. The change writes only the `wifi` key and a `wifiPrev` slot. A host test runs the real storage code against a keyed NVS adapter and shows no project, look, playlist or output key is touched. `freshInstallEligible` keeps its meaning (a blank card), and the identity match, busy guards, duplicate-delivery handling and secret scrubbing are unchanged.
+
+**The fallback, which did not exist before:** Before the new credentials are written the old ones are stashed in `wifiPrev`. If the first join fails (the 15 s join timeout, or the station restart failing) the card restores the stash as proven, removes the slot, and rejoins the old network. Association with the new network, or the credentials being marked proven, discards the slot. A power cut is safe: the stash is written first, the restore rewrites `wifi` before removing the slot, and a kept slot is restored at boot. A damaged slot is removed. The web setup page and a Wi-Fi reset discard it. Studio then says "The card went back to its previous Wi-Fi, and your project is unchanged." and never says so for an older card.
+
+**Card name:** NVS key `cardName`, at most 32 bytes of printable UTF-8, empty by default, kept through project saves, clears and firmware updates, cleared only by a factory reset. Set by `POST /api/card-name` under the usual origin allowlist and exact-write guard, with no touch. Reported in status, firmware-info and the USB hello, capability `cardName`. Display rule, one function: the card's own name, then this browser's label, then the account name, then the project name or fallback.
+
+**Rejected, with reasons:**
+- **A touch or confirm step for the change.** Contradicts 2026-11-23; the cable already proves presence.
+- **Reusing the project name as the card name.** A project save or clear would rename the card. The legacy `cardName` that older sources used for the project is ignored unless the card advertises the capability.
+- **A longer retry window before rolling back.** The card would sit off the owner's network for longer; one failed join is the signal.
+- **A bridge relay for the name.** Direct writes cover the owner at the card; a relay is its own trust surface.
+
+**Open:** the rollback and the fenced rejoin after it are proven in host tests only; they need one bench run on the physical card (a deliberately wrong password, then watch it return). A slow join over 15 s rolls back, which is the intended trade. The quiet "Change Wi-Fi over USB" entry sits only on the flash screen, not Connection Center.

@@ -439,6 +439,7 @@ async function localBindings() {
     '0005_mandala_account_link.sql',
     '0006_project_bound_card.sql',
     '0007_project_summary.sql',
+    '0008_account_cards.sql',
   ]) {
     const migration = await readFile(new URL(`../migrations/${migrationName}`, import.meta.url), 'utf8');
     for (const statement of migration.split(';').map(value => value.trim()).filter(Boolean)) {
@@ -1527,4 +1528,45 @@ test('D1 stores the bound card id on create, update and restore, and never copie
   assert.equal(restored.boundCardId, 'lw-b0fe81f61b44');
   const listed = await store.listProjects({ identity: actor });
   assert.equal(listed.find(p => p.id === created.id).boundCardId, 'lw-b0fe81f61b44');
+});
+
+test('D1 account cards upsert in place, stay per account, forget, and keep the 64 newest', async t => {
+  const { mf, db, bucket } = await localBindings();
+  t.after(() => mf.dispose());
+  let tick = 0;
+  const store = createD1R2LibraryStore({ PROJECTS_DB: db, PROJECT_BLOBS: bucket }, {
+    now: () => new Date(Date.UTC(2026, 11, 1, 0, 0, tick++)).toISOString(),
+  });
+  const mine = { accountId: 'acct-a', role: 'customer', subject: 'account:acct-a' };
+  const other = { accountId: 'acct-b', role: 'customer', subject: 'account:acct-b' };
+  const card = {
+    name: 'Hall', hostname: 'lightweaver.local', address: '192.168.18.70', firmwareVersion: '1.2.20',
+    buildNumber: 1900, projectId: 'lwproj-hall', projectTitle: 'Hallway',
+  };
+  const first = await store.saveAccountCard({ identity: mine, cardId: 'lw-b0fe81f61b44', card });
+  assert.equal(first.address, '192.168.18.70');
+  const again = await store.saveAccountCard({
+    identity: mine, cardId: 'lw-b0fe81f61b44', card: { ...card, address: '192.168.18.71', name: null },
+  });
+  assert.equal(again.createdAt, first.createdAt);
+  assert.equal(again.address, '192.168.18.71');
+  assert.equal(again.name, null);
+  assert.equal((await store.listAccountCards({ identity: mine })).length, 1);
+  assert.deepEqual(await store.listAccountCards({ identity: other }), []);
+  await store.forgetAccountCard({ identity: other, cardId: 'lw-b0fe81f61b44' });
+  assert.equal((await store.listAccountCards({ identity: mine })).length, 1);
+  await store.forgetAccountCard({ identity: mine, cardId: 'lw-b0fe81f61b44' });
+  assert.deepEqual(await store.listAccountCards({ identity: mine }), []);
+
+  const blank = { name: null, hostname: null, address: null, firmwareVersion: null, buildNumber: null, projectId: null, projectTitle: null };
+  const id = n => `lw-${n.toString(16).padStart(12, '0')}`;
+  for (let n = 0; n < 66; n += 1) {
+    await store.saveAccountCard({ identity: mine, cardId: id(n), card: blank });
+  }
+  const kept = await store.listAccountCards({ identity: mine });
+  assert.equal(kept.length, 64);
+  assert.equal(kept[0].cardId, id(65));
+  assert.equal(kept.some(row => row.cardId === id(0) || row.cardId === id(1)), false);
+  const count = await db.prepare('SELECT COUNT(*) AS n FROM account_cards WHERE account_id = ?').bind('acct-a').first();
+  assert.equal(count.n, 64);
 });

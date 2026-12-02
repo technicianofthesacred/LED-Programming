@@ -194,6 +194,18 @@ async function projectMediaOperation(operation, document) {
   }
 }
 
+const ACCOUNT_CARD_ID = /^lw-[a-f\d]{12}$/;
+const ACCOUNT_CARD_TEXT = ['name', 'hostname', 'address', 'firmwareVersion', 'projectId', 'projectTitle'];
+
+function isAccountCard(value) {
+  return isRecord(value)
+    && typeof value.cardId === 'string'
+    && ACCOUNT_CARD_ID.test(value.cardId)
+    && typeof value.lastSeenAt === 'string'
+    && ACCOUNT_CARD_TEXT.every(key => value[key] === null || typeof value[key] === 'string')
+    && (value.buildNumber === null || Number.isSafeInteger(value.buildNumber));
+}
+
 export function createCloudLibraryClient({
   fetchImpl = fetch,
   baseUrl = '/api/library',
@@ -372,6 +384,26 @@ export function createCloudLibraryClient({
         body: {},
       });
       if (!isRecord(result.payload) || result.payload.unassigned !== true) throw invalidResponse(result.status);
+      return result.payload;
+    },
+
+    async listCards() {
+      const result = await send('cards');
+      return resultField(result.payload, 'cards', value => (
+        Array.isArray(value) && value.every(isAccountCard)
+      ), result.status);
+    },
+
+    async saveCard(cardId, card) {
+      if (!ACCOUNT_CARD_ID.test(cardId || '')) throw new TypeError('A card id is required.');
+      const result = await send(`cards/${encodeURIComponent(cardId)}`, { method: 'PUT', body: card });
+      return resultField(result.payload, 'card', isAccountCard, result.status);
+    },
+
+    async forgetCard(cardId) {
+      if (!ACCOUNT_CARD_ID.test(cardId || '')) throw new TypeError('A card id is required.');
+      const result = await send(`cards/${encodeURIComponent(cardId)}`, { method: 'DELETE' });
+      if (!isRecord(result.payload) || result.payload.forgotten !== true) throw invalidResponse(result.status);
       return result.payload;
     },
 

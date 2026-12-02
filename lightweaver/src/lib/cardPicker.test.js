@@ -1,11 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  accountPickerRecords,
+  forgetPickerCard,
+  mergeAccountCards,
+  pickerCardName,
   readCardPickerRecords,
+  readPickerLabel,
   rememberPickerCard,
   renamePickerCard,
   searchPickerCards,
   selectPickerCard,
+  syncAccountLabels,
 } from './cardPicker.js';
 import { CARD_IDENTITY_STORAGE_KEY, persistCardIdentity, readPersistedCardIdentity } from './cardIdentity.js';
 import { resetCardWriteLeaseRegistryForTests } from './cardWriteLease.js';
@@ -27,6 +33,7 @@ function storageFixture(t) {
     key: index => [...values.keys()][index] ?? null,
     getItem: key => values.get(key) ?? null,
     setItem: (key, value) => values.set(key, value),
+    removeItem: key => values.delete(key),
   };
   t.mock.method(globalThis, 'fetch', async () => { throw new Error('Unexpected network request'); });
   const previous = globalThis.window;
@@ -117,6 +124,32 @@ test('manual address verification sends only fresh reads and leaves the active c
   assert.equal(wrong.reason, 'wrong-card');
   assert.equal(readPersistedCardIdentity().address, hostA);
   assert.deepEqual(requests.map(({ init }) => init.method), ['GET', 'GET']);
+});
+
+test('a card with a name of its own shows it ahead of this browser label, and the project name stays the project name', async t => {
+  storageFixture(t);
+  const requests = [];
+  const fetchImpl = routeStatuses({
+    [hostA]: status(cardA, { capabilities: { cardName: 1 }, cardName: 'Hallway' }),
+    [hostB]: status(cardB, { cardName: 'Old project name' }),
+    [hostC]: status(cardC, { capabilities: { cardName: 1 }, cardName: '' }),
+  }, requests);
+  const result = await searchPickerCards({ hosts: [hostA, hostB, hostC], fetchImpl });
+  const byId = id => result.cards.find(card => card.id === id);
+  assert.equal(byId(cardA).cardName, 'Hallway');
+  assert.equal(byId(cardA).name, 'Device nickname');
+  assert.equal(pickerCardName({ ...byId(cardA), label: 'My label' }), 'Hallway');
+  // A card without the capability never has a card name, whatever it sends.
+  assert.equal(byId(cardB).cardName, '');
+  assert.equal(pickerCardName({ ...byId(cardB), label: 'My label' }), 'My label');
+  assert.equal(byId(cardC).cardName, '');
+  assert.equal(pickerCardName(byId(cardC)), 'Device nickname');
+  // It is remembered with the card, so the name still shows before the next probe.
+  assert.ok(rememberPickerCard(byId(cardA)));
+  assert.equal(readCardPickerRecords().find(card => card.id === cardA).cardName, 'Hallway');
+  // Account rows lend a label; the card's own name still wins over it.
+  const merged = mergeAccountCards(readCardPickerRecords(), [{ cardId: cardA, name: 'Account name' }]);
+  assert.equal(pickerCardName(merged.find(card => card.id === cardA)), 'Hallway');
 });
 
 test('failed, cancelled, or non-Lightweaver replies cannot create verified rows', async t => {
@@ -256,4 +289,101 @@ test('an exact selection leaves the previous pairing intact when storage refuses
   });
   assert.equal(selected.reason, 'storage-unavailable');
   assert.equal(readPersistedCardIdentity().id, cardA);
+});
+
+const accountRow = (cardId, fields = {}) => ({
+  cardId, name: null, hostname: null, address: null, firmwareVersion: null, buildNumber: null,
+  projectId: null, projectTitle: null, lastSeenAt: '2026-12-01T10:00:00.000Z', createdAt: '2026-11-01T10:00:00.000Z',
+  ...fields,
+});
+
+test('account cards join the list as known cards this browser has not seen', t => {
+  storageFixture(t);
+  const merged = mergeAccountCards([], [
+    accountRow(cardA, { name: 'Hall', address: hostA, projectTitle: 'Hallway' }),
+    accountRow('not-a-card'),
+    accountRow('lw-bad', { address: hostB }),
+  ]);
+  assert.equal(merged.length, 1);
+  assert.equal(merged[0].id, cardA);
+  assert.equal(merged[0].label, 'Hall');
+  assert.equal(merged[0].address, hostA);
+  assert.equal(merged[0].projectTitle, 'Hallway');
+  assert.equal(merged[0].lastSeenAt, '2026-12-01T10:00:00.000Z');
+  assert.equal(merged[0].fromAccount, true);
+  assert.equal(merged[0].exactWrites, false);
+});
+
+test('account rows never carry a setup, public or URL address into the picker', () => {
+  const [record] = accountPickerRecords([accountRow(cardA, { address: '192.168.4.1', hostname: 'http://evil.example' })]);
+  assert.equal(record.address, '');
+  assert.equal(record.hostname, '');
+  assert.equal(accountPickerRecords([accountRow(cardA, { address: '8.8.8.8' })])[0].address, '');
+});
+
+test('a card this browser already knows keeps its own record and only borrows what is missing', t => {
+  storageFixture(t);
+  rememberPickerCard({ id: cardA, name: 'Firmware name', host: hostA, address: hostA, projectTitle: 'Local title' });
+  renamePickerCard(cardA, 'My label');
+  const merged = mergeAccountCards(readCardPickerRecords(), [
+    accountRow(cardA, { name: 'Account name', address: hostB, hostname: 'hall.local', projectTitle: 'Account title' }),
+  ]);
+  assert.equal(merged.length, 1);
+  assert.equal(merged[0].label, 'My label');
+  assert.equal(merged[0].address, hostA);
+  assert.equal(merged[0].hostname, 'hall.local');
+  assert.equal(merged[0].projectTitle, 'Local title');
+  assert.equal(merged[0].fromAccount, undefined);
+});
+
+test('account names sync into the label store only where this browser has none', t => {
+  storageFixture(t);
+  renamePickerCard(cardA, 'Mine', { allowUnrecorded: true });
+  syncAccountLabels([
+    accountRow(cardA, { name: 'Account A' }),
+    accountRow(cardB, { name: 'Account B' }),
+    accountRow(cardC, { name: null }),
+  ]);
+  assert.equal(readPickerLabel(cardA), 'Mine');
+  assert.equal(readPickerLabel(cardB), 'Account B');
+  assert.equal(readPickerLabel(cardC), '');
+});
+
+test('an unrecorded card can only be renamed on request, and forgetting clears record and label', t => {
+  storageFixture(t);
+  assert.equal(renamePickerCard(cardA, 'x'), false);
+  assert.equal(renamePickerCard(cardA, 'x', { allowUnrecorded: true }), true);
+  rememberPickerCard({ id: cardB, name: 'B', host: hostB, address: hostB });
+  renamePickerCard(cardB, 'Label B');
+  assert.equal(forgetPickerCard(cardB), true);
+  assert.equal(readPickerLabel(cardB), '');
+  assert.deepEqual(readCardPickerRecords().map(card => card.id), []);
+});
+
+test('Find cards probes account addresses first and sweeps the subnet they name', async t => {
+  storageFixture(t);
+  const requests = [];
+  const result = await searchPickerCards({
+    sweep: true,
+    accountCards: [accountRow(cardA, { address: '10.20.30.40', name: 'Hall' })],
+    fetchImpl: routeStatuses({ '10.20.30.40': status(cardA), '10.20.30.41': status(cardB) }, requests),
+  });
+  const hosts = requests.map(({ url }) => new URL(url).hostname);
+  assert.equal(hosts[0], '10.20.30.40');
+  assert.ok(hosts.includes('10.20.30.41'));
+  assert.deepEqual(result.cards.map(card => card.id).sort(), [cardA, cardB]);
+  assert.equal(readPersistedCardIdentity(), null);
+});
+
+test('switching to an account card still runs the fresh card check and refuses a different card', async t => {
+  storageFixture(t);
+  const requests = [];
+  const [record] = accountPickerRecords([accountRow(cardA, { address: hostA })]);
+  const result = await selectPickerCard(record, {
+    connect: true,
+    fetchImpl: routeStatuses({ [hostA]: status(cardB) }, requests),
+  });
+  assert.equal(result.ok, false);
+  assert.ok(requests.length > 0);
+  assert.equal(readPersistedCardIdentity(), null);
 });
