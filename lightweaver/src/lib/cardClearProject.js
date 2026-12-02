@@ -1,3 +1,4 @@
+import { captureCardMutation, fetchCardMutation } from './cardTransport.js';
 // The non-destructive escape from a card stranded on the bench/provisional
 // Find-my-strips project (discovery findings 2026-08-06 #1/#5b).
 // POST /api/clear-project with the {"confirm":"CLEAR"} token erases only the
@@ -40,17 +41,18 @@ function requireClearAcknowledgement(response) {
 }
 
 async function postClearProjectDirect({ host, timeoutMs, fetchImpl, guardImpl }) {
+  const binding = captureCardMutation(host);
   await guardImpl(host, { fetchImpl, timeoutMs });
   const doFetch = fetchImpl || globalThis.fetch;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    const response = await doFetch(`${cardHostToUrl(host)}/api/clear-project`, {
+    const response = await fetchCardMutation(`${cardHostToUrl(host)}/api/clear-project`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ confirm: CLEAR_PROJECT_CONFIRM_TOKEN }),
       signal: ctrl.signal,
-    });
+    }, doFetch, binding);
     const body = await response.json().catch(() => ({}));
     if (!response.ok || body?.ok !== true) {
       throw new ClearProjectError('refused', body?.error || `The card refused the clear (${response.status}).`);

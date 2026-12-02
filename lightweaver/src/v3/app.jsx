@@ -1915,6 +1915,10 @@ function Shell({ offlineUpdateController = null }) {
     setCardControlOpen(false);
     setConnectionCenterOpen(true);
   }, []);
+  const manageCardsFromCardControl = useCallback(() => {
+    reconnectFromCardControl();
+    setConnectPanelIntent('manage-cards');
+  }, [reconnectFromCardControl]);
   const openAdvancedPattern = useCallback(pattern => {
     const intent = cardEditIntentForPattern(pattern);
     if (!intent) return;
@@ -2988,6 +2992,7 @@ function Shell({ offlineUpdateController = null }) {
         onClose={closeCardControl}
         onAdvanced={openAdvancedPattern}
         onReconnect={reconnectFromCardControl}
+        onManageCards={__LIGHTWEAVER_BUILD_TARGET__ !== 'card-local' ? manageCardsFromCardControl : undefined}
       />
       <ProjectsPanel
         open={projectsPanelOpen}

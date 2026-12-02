@@ -1,3 +1,4 @@
+import { captureCardMutation, fetchCardMutation } from './cardTransport.js';
 // The blank-card port probe: "click port 18, and if a strip is on 18 it lights."
 //
 // A freshly flashed card runs nothing but the factory beacon, which sweeps its
@@ -49,16 +50,19 @@ function requestTimeout() {
 async function directBeacon(host, { method = 'GET', body = null } = {}) {
   // A probe lights real LEDs, so it carries the same identity guard as any other
   // direct card mutation: a mis-targeted probe would light a stranger's piece.
-  if (method !== 'GET') await guardDirectCardMutation(host);
+  const binding = method === 'GET' ? null : captureCardMutation(host);
+  if (binding) await guardDirectCardMutation(host);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), requestTimeout());
   try {
-    const response = await fetch(`${cardHostToUrl(host)}/api/beacon/port`, {
+    const url = `${cardHostToUrl(host)}/api/beacon/port`;
+    const init = {
       method,
       cache: 'no-store',
       signal: controller.signal,
       ...(body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}),
-    });
+    };
+    const response = binding ? await fetchCardMutation(url, init, globalThis.fetch, binding) : await fetch(url, init);
     return await response.json().catch(() => ({ ok: false }));
   } finally {
     clearTimeout(timer);

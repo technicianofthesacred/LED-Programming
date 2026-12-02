@@ -20,7 +20,7 @@ import { openCardFlow } from '../../lib/cardFlowEntry.js';
 import { rememberCardReturnIntent } from '../../lib/cardReturnIntent.js';
 import { cardTaskCopy } from '../../lib/cardTaskCopy.js';
 import { connectPanelRouteOut } from '../../lib/connectPanelRouting.js';
-import { cardBuildLabel, readPersistedCardIdentity, setupNetworkLabelForCardId } from '../../lib/cardIdentity.js';
+import { cardBuildLabel, cardRequiresExactWrites, readPersistedCardIdentity, setupNetworkLabelForCardId } from '../../lib/cardIdentity.js';
 import { connectCardLink } from '../../lib/cardLink.js';
 import { pairDiscoveredCard } from '../../lib/cardPairing.js';
 import { getActiveCardTransportAuthority } from '../../lib/cardTransport.js';
@@ -36,6 +36,7 @@ import { usbWifiErrorMessage } from '../../lib/usbWifiProvisioning.js';
 import { BridgeResumePanel } from './BridgeResumePanel.jsx';
 import { ConnectedBoardSetup } from './ConnectedBoardSetup.jsx';
 import { CardLoadingStatus } from './CardLoadingStatus.jsx';
+import { CardPicker } from './CardPicker.jsx';
 
 function platformCapabilities() {
   if (typeof window === 'undefined') return detectPlatformCapabilities();
@@ -108,6 +109,7 @@ export function CardConnectionCenter({
   const [usbLocatedHost, setUsbLocatedHost] = useState('');
   const capabilities = useMemo(platformCapabilities, [open]);
   const rememberedCard = readPersistedCardIdentity();
+  const exactPairing = Boolean(rememberedCard?.id && cardRequiresExactWrites(rememberedCard.id));
   const hasKnownCard = Boolean(link.card?.id || link.expectedCard?.id || rememberedCard?.id);
   const hasSetupHost = [host, link.host, setupEvidence.host].includes(SETUP_HOST);
   const setupNetworkRequested = connectIntent === 'setup-network';
@@ -595,6 +597,28 @@ export function CardConnectionCenter({
       || (!firstRunConnect && !directAttempt?.connected && !directBusy && !failedDirectRecovery && !sameWifiFailure));
 
   const isConnected = link.state === 'connected-direct' || link.state === 'connected-bridge';
+  const showCardPicker = __LIGHTWEAVER_BUILD_TARGET__ !== 'card-local'
+    && !installerSetup && !setupNetworkRequested && !hasSetupHost && !showSetupSteps
+    && !usbInspection && !bridgeResult && !link.handoffCorrelation
+    && intent !== 'blank-card' && intent !== 'factory-beacon';
+  const pickerDefaultCard = isConnected ? link.card : rememberedCard;
+  const verifiedStatus = isConnected && link.readiness?.cardId === link.card?.id ? link.readiness : null;
+  const activeProject = verifiedStatus && (link.cardBlank === true || verifiedStatus.projectId) ? {
+    projectId: verifiedStatus.provisionalSetup ? '' : verifiedStatus.projectId || '',
+    projectRevision: verifiedStatus.projectRevision,
+    projectFingerprint: verifiedStatus.projectFingerprint,
+    noProject: link.cardBlank === true,
+  } : null;
+  const focusPicker = showCardPicker && connectIntent === 'manage-cards';
+  const picker = showCardPicker && (
+    <CardPicker
+      activeCardId={isConnected ? link.card?.id : ''}
+      defaultCard={exactCardId.test(pickerDefaultCard?.id || '') ? pickerDefaultCard : null}
+      activeProject={activeProject}
+      onConnected={setDirectAttempt}
+      unavailable={directBusy || pairingBusy || bridgeBusy}
+    />
+  );
   const boardCardId = link.card?.id;
   const showBoardSetup = onOpenBoardManager && onSetUpLights && isConnected
     && (installerSetup || link.cardBlank || !(link.readiness?.playbackReady && link.readiness?.knownGoodProject))
@@ -724,12 +748,14 @@ export function CardConnectionCenter({
     >
       <header className="card-connection-head">
         <div>
-          <p className="card-connection-kicker">Card connection</p>
+          {!focusPicker && <p className="card-connection-kicker">Card connection</p>}
           <h2 id="card-connection-title">Connect Lightweaver</h2>
         </div>
         <button type="button" className="card-connection-close" onClick={closeAndRestore} aria-label="Close connection center">×</button>
       </header>
 
+      {focusPicker && picker}
+      {!focusPicker && <>
       {(installerSetup || showBoardSetup) && <InstallerSetupProgress step={showBoardSetup ? 'board' : 'connect'} />}
 
       {usbInspection && (
@@ -918,7 +944,7 @@ export function CardConnectionCenter({
 
           <div className="card-connection-actions">
             {renderPrimaryAction()}
-            {action.secondaryAction?.id === 'adopt-discovered-card' && (
+            {!exactPairing && action.secondaryAction?.id === 'adopt-discovered-card' && (
               <button type="button" className="btn" onClick={useDiscoveredCard}>Use this card instead</button>
             )}
             {action.secondaryAction?.id === 'trust-updated-card' && (
@@ -942,6 +968,8 @@ export function CardConnectionCenter({
         </div>
       )}
 
+      {!focusPicker && picker}
+
       <details
         className="card-connection-details"
         open={connectionDetailsOpen}
@@ -961,9 +989,16 @@ export function CardConnectionCenter({
             <button type="submit" className="btn">Save</button>
           </div>
         </form>
-        <p>Connecting through the card&rsquo;s own page is retained temporarily as a rollout fallback.</p>
-        <button type="button" className="btn" onClick={() => connect(host, { bridge: true })}>Connect through the card&rsquo;s own page (fallback)</button>
+        {exactPairing ? (
+          <button type="button" className="btn" onClick={() => connect(host, { exactHost: true })}>Reconnect at this address</button>
+        ) : (
+          <>
+            <p>Connecting through the card&rsquo;s own page is retained temporarily as a rollout fallback.</p>
+            <button type="button" className="btn" onClick={() => connect(host, { bridge: true })}>Connect through the card&rsquo;s own page (fallback)</button>
+          </>
+        )}
       </details>
+      </>}
     </section>
   );
 }

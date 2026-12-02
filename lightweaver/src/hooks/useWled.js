@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { DEFAULT_WLED_PUSH_FPS, makeWledFrameMessage, makeWledWsUrl, requestWledJson } from '../lib/deviceController.js';
+import { DEFAULT_WLED_PUSH_FPS, makeWledFrameMessage, makeWledWsUrl, requestWledJson, requireLegacyWledWrite } from '../lib/deviceController.js';
 
 const STORAGE_KEY = 'lw_wled_ip';
 const PUSH_FPS_KEY = 'lw_wled_push_fps';
@@ -165,6 +165,7 @@ export function useWled() {
     lastPushRef.current = now;
 
     try {
+      requireLegacyWledWrite();
       ws.send(JSON.stringify(makeWledFrameMessage(pixels)));
     } catch { /* socket may be closing */ }
   }, []);
