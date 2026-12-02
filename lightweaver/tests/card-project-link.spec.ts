@@ -5,15 +5,9 @@ import { test, expect } from '@playwright/test';
 import { createCardSimulator, readyInstallProject } from './harness/cardSimulator';
 import { BENCH_DISCOVERY_STATE, BENCH_DISCOVERY_OUTPUTS } from './harness/benchDiscoveryCard';
 import { LAYOUT_BACKUP_CARD_STATE } from './harness/cardStates';
+import { openCardHome } from './harness/cardHomeSetup';
 
 test.describe.configure({ timeout: 120000 });
-
-const REMEMBER_CARD = ({ id, firmwareVersion, buildId }: Record<string, string>) => {
-  if (window !== window.top) return;
-  localStorage.setItem('lw_card_identity_v1', JSON.stringify({ version: 1, id, firmwareVersion, buildId }));
-  localStorage.setItem('lw_card_host', 'lightweaver.local');
-  localStorage.setItem('lw_chip_card_host', 'lightweaver.local');
-};
 
 // The strip-finding setup as the incident card held it: 41 lights on GPIO 18.
 function strip41Card() {
@@ -29,13 +23,6 @@ async function seedTestStrip(page: any) {
     project.layout.strips[0].pixelCount = 21;
     project.layout.strips[1].pixelCount = 20;
   });
-}
-
-async function openCardHome(page: any, card: ReturnType<typeof createCardSimulator>) {
-  await page.addInitScript(REMEMBER_CARD, { id: card.state.cardId, firmwareVersion: card.state.firmwareVersion, buildId: card.state.buildId });
-  // Studio is already loaded on the install route (hash-only change would not rerun init scripts).
-  await page.goto('/#screen=card', { waitUntil: 'domcontentloaded' });
-  await page.reload({ waitUntil: 'domcontentloaded' });
 }
 
 const libraryNames = (page: any) => page.evaluate(() => {

@@ -2755,6 +2755,7 @@ function Shell({ offlineUpdateController = null }) {
         isProjectSwitchSnapshotCurrent,
         openMatchingCardProject: cloudLibrary.openMatchingCardProject,
         openLibraryProject: cloudLibrary.openProject,
+        refreshCloudProjects: cloudLibrary.refreshProjects,
         markProjectInstalled,
         readProjectLifecycle,
         onMatchedProjectLoaded: onMatchedCardProjectLoaded,
@@ -2777,7 +2778,7 @@ function Shell({ offlineUpdateController = null }) {
         onPreferences={() => openCardSection('preferences')}
       />
       <Rail view={underlyingView} navigate={navigateStudio} openCard={openCardSection} />
-      <CardPickup cardLink={cardLink} active={underlyingView !== 'card'} />
+      <CardPickup cardLink={cardLink} active={underlyingView !== 'card' && cloudLibrary.session.status !== 'loading'} />
 
       <ScreenErrorBoundary key={underlyingView} onBeforeReload={flushProjectAutosave} onRecover={() => navigateStudio('layout')}>
         <Suspense fallback={<div className="screen route-loading"><StudioLoader label="Loading Studio screen…" /></div>}>

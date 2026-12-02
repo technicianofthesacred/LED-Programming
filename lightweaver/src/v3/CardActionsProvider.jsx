@@ -167,10 +167,20 @@ export function CardActionsProvider({ deps, children }) {
     const link = getCardLinkState();
     const readiness = link?.readiness || {};
     const projectId = installedProjectIdFromCardStatus(readiness);
-    const active = Array.isArray(app.activeCloudProjects) ? app.activeCloudProjects : [];
-    const meta = cloudId
-      ? active.find(project => project.id === cloudId)
-      : active.find(project => project.embeddedProjectId && project.embeddedProjectId === projectId);
+    const findIn = list => (cloudId
+      ? list.find(project => project.id === cloudId)
+      : list.find(project => project.embeddedProjectId && project.embeddedProjectId === projectId));
+    let meta = findIn(Array.isArray(app.activeCloudProjects) ? app.activeCloudProjects : []);
+    // A card can answer before the signed-in library has listed its projects
+    // (a new computer, first connect). Ask the library once before deciding
+    // the project is not in it, or the card's bare strips would open in place
+    // of the real project with its artwork.
+    if (!meta && app.refreshCloudProjects) {
+      try {
+        const lists = await app.refreshCloudProjects();
+        meta = findIn(Array.isArray(lists?.active) ? lists.active : []);
+      } catch { /* offline or signed out: the list in hand stands */ }
+    }
     if (!meta || !app.openLibraryProject) return { ok: false, reason: 'not-in-library' };
     let saved;
     try { saved = await app.saveBeforeCardProjectSwitch?.(); } catch { saved = { ok: false, reason: 'authoritative-save-failed' }; }
