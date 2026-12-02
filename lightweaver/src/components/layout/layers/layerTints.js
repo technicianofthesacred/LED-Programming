@@ -4,11 +4,11 @@ import { flattenGrouping, stripIdsIn, unsortedStripIds } from '../../../lib/grou
 // strips share a colour only when they sit in the same layer. Wiring: each pin
 // keeps its hue and the tone alternates along the wire, so neighbours differ.
 
-export const LOOSE_TINT = 'oklch(0.56 0.012 80)';
+export const LOOSE_TINT = 'oklch(0.46 0.012 80)';
 
 export function layerTint(index) {
   const hue = (28 + index * 137.508) % 360;
-  return `oklch(0.58 0.07 ${Number(hue.toFixed(2))})`;
+  return `oklch(0.46 0.06 ${Number(hue.toFixed(2))})`;
 }
 
 // A layer that holds exactly one GPIO's strips wears that GPIO's colour, so a
@@ -43,8 +43,8 @@ export function arrangeTints(grouping, strips, gpioColors = null) {
   return { stripTints, layerTints };
 }
 
-const WIRE_LIGHT = 0.64;
-const WIRE_DARK = 0.5;
+const WIRE_LIGHT = 0.52;
+const WIRE_DARK = 0.4;
 
 export function wiringTone(color, index) {
   const lightness = index % 2 === 0 ? WIRE_LIGHT : WIRE_DARK;

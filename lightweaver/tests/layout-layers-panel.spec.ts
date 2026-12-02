@@ -1039,3 +1039,32 @@ test('counting on the lights: in a strip\'s LED box the strip is the one shown, 
   await page.keyboard.press('Escape');
   await expect(page.locator('.lyr-wire-row.is-testing')).toHaveCount(0);
 });
+
+test('the strip test bar: pick a strip, test it on the lights, and minus and plus move its last LED', async ({ page }) => {
+  await arrangeFourLayers(page);
+  await page.getByTestId('mode-wiring').click();
+  const bar = page.getByTestId('wire-strip-test');
+  // Always there, so it is clear where testing lives.
+  await expect(bar).toBeVisible();
+  const row = page.locator('[data-testid^="wire-strip-"]').first();
+  const id = String(await row.getAttribute('data-testid')).replace('wire-strip-', '');
+  const range = page.getByTestId(`wire-range-${id}`);
+  const start = Number(await page.getByTestId(`wire-pixels-${id}`).inputValue());
+  await row.locator('.lyr-name').click();
+  await expect(bar).toContainText(`LEDs 1 to ${start}`);
+  await page.getByTestId('wire-strip-test-start').click();
+  await expect(bar).toHaveAttribute('data-testing', 'true');
+  await expect(row).toHaveClass(/is-testing/);
+  await expect(page.locator('.lyr-wire-row.is-testing')).toHaveCount(1);
+  await page.getByTestId('wire-strip-test-plus').click();
+  await page.getByTestId('wire-strip-test-plus').click();
+  await expect(page.getByTestId('wire-strip-test-count')).toHaveText(`${start + 2} LEDs`);
+  await expect(range).toHaveText(`1-${start + 2}`);
+  await page.getByTestId('wire-strip-test-minus').click();
+  await expect(range).toHaveText(`1-${start + 1}`);
+  // Still the one strip on show after each press.
+  await expect(row).toHaveClass(/is-testing/);
+  await page.getByTestId('wire-strip-test-done').click();
+  await expect(page.locator('.lyr-wire-row.is-testing')).toHaveCount(0);
+  await expect(bar).toHaveAttribute('data-testing', 'false');
+});

@@ -2,9 +2,9 @@
 // through reorder, import and reload, and vary lightness in wire order.
 // Deep, quieter tones (Adrian, 2026-12-02): every hue still tells pins apart,
 // but none glows as brightly as the lights themselves. One place sets them:
-export const PIN_CHROMA = 0.07;
-export const PIN_LIGHTNESS = 0.58;           // a pin, a layer, a lone strip
-const WIRE_RANGE = [0.64, 0.48];             // first to last strip along a pin
+export const PIN_CHROMA = 0.06;
+export const PIN_LIGHTNESS = 0.46;           // a pin, a layer, a lone strip
+const WIRE_RANGE = [0.52, 0.38];             // first to last strip along a pin
 const PIN_HUES = {
   4: 12, 5: 168, 6: 324, 7: 78, 15: 257,
   16: 146, 17: 302, 18: 235, 21: 55,

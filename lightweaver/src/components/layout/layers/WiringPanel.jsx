@@ -834,6 +834,69 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
         )}
       </div>
 
+      {/* Test one strip on the lights: it shows white with a blue first LED and a red
+          last LED, and minus and plus move the red end one LED at a time until it
+          sits on the strip's real last LED. Same test as typing in the count box. */}
+      {!guide && (() => {
+        const counting = pinTest?.counting ? pinTest.ids[0] : null;
+        const picked = [...selectedIds];
+        const id = counting || (picked.length === 1 ? picked[0] : null);
+        const strip = id ? (strips || []).find(item => item.id === id) : null;
+        if (!strip) {
+          return (
+            <div className="lyr-striptest is-idle" data-testid="wire-strip-test">
+              <span className="lyr-striptest-meta">Pick a strip to test its LED count on the lights.</span>
+            </div>
+          );
+        }
+        const pin = pinOf.get(strip.id);
+        const group = groups.find(item => item.output.pin === pin);
+        let first = null;
+        if (group) {
+          first = 1;
+          for (const item of group.strips) { if (item.id === strip.id) break; first += Number(item.pixelCount) || 0; }
+        }
+        const count = Number(strip.pixelCount) || 0;
+        const testing = counting === strip.id;
+        const step = delta => {
+          const next = Math.max(1, count + delta);
+          if (next !== count) { showMessage(actions.setCount?.(strip.id, next) || ''); refresh(); }
+        };
+        return (
+          <div className="lyr-striptest" data-testid="wire-strip-test" data-testing={testing ? 'true' : 'false'}>
+            <div className="lyr-striptest-head">
+              <span className="lyr-striptest-name">{strip.name}</span>
+              <span className="lyr-striptest-meta">
+                {pin != null ? pinName(pin) : 'Not on a pin'}{first != null && count > 0 ? ` · LEDs ${first} to ${first + count - 1}` : ''}
+              </span>
+            </div>
+            {testing ? (
+              <>
+                <p className="lyr-striptest-hint">Blue is the first LED, red the last. Red short of the end: plus. Past it: minus.</p>
+                <div className="lyr-striptest-row">
+                  <button type="button" className="btn lyr-striptest-step" data-testid="wire-strip-test-minus"
+                          aria-label={`One LED fewer on ${strip.name}`} disabled={locked || count <= 1} onClick={() => step(-1)}>−</button>
+                  <output className="lyr-striptest-count" data-testid="wire-strip-test-count" aria-live="polite">{count} LEDs</output>
+                  <button type="button" className="btn lyr-striptest-step" data-testid="wire-strip-test-plus"
+                          aria-label={`One LED more on ${strip.name}`} disabled={locked} onClick={() => step(1)}>+</button>
+                  <button type="button" className="btn lyr-striptest-done" data-testid="wire-strip-test-done"
+                          onClick={() => countOnLights(strip.id, pin, false)}>Done</button>
+                </div>
+                {(locked || liveReason) && (
+                  <p className="lyr-striptest-note" data-testid="wire-strip-test-note">
+                    {locked ? 'Unlock wiring to change the count.' : `${liveReason} The artwork shows it meanwhile.`}
+                  </p>
+                )}
+              </>
+            ) : (
+              <button type="button" className="btn lyr-striptest-start" data-testid="wire-strip-test-start" disabled={pin == null}
+                      title={pin == null ? 'Put this strip on a GPIO first' : undefined}
+                      onClick={() => countOnLights(strip.id, pin, true)}>Test this strip on the lights</button>
+            )}
+          </div>
+        );
+      })()}
+
       {message && <p className="lyr-foot-error" role="alert">{message}</p>}
 
       <div className="lyr-foot">
