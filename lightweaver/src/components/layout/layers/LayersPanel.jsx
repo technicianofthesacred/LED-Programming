@@ -578,7 +578,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
       update(current => moveNodes(current, grouping.id, refs, { parentId: drop.parentId, beforeRef: drop.beforeRef }));
     },
   });
-  useRowShift(drag, () => panelRef.current);
+  const dropSlot = useRowShift(drag, () => panelRef.current);
 
   const nudge = (ref, direction) => {
     const node = info.get(ref);
@@ -1757,7 +1757,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
       )}
 
       {drag && (
-        <RowDragGhost drag={drag}>
+        <RowDragGhost drag={drag} slot={dropSlot}>
           {drag.alt && drag.ids.some(isLayerRef) && <span className="lyr-ghost-plus" data-testid="layer-drag-copy">+</span>}
         </RowDragGhost>
       )}

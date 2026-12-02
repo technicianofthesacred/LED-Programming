@@ -206,10 +206,16 @@ export function useLayoutStrips(ctx) {
   // caller can change the view (Fit all) instead of the data.
   // Each new strip is nudged +24px per existing strip so it never lands exactly
   // on top of another one. A multi-strip starter is added in one history step.
+  // `placed` is for the Add strip tool: { strips, keepNames } where strips are
+  // already-placed planned strips (the owner dragged them out on the canvas).
+  // They are used as given, at the position they were drawn, so there is no
+  // sizing to the view and no nudge, and `ledCount` is the total to share out.
+  // `keepNames` takes each planned name as it is instead of numbering it.
+  // Without `placed` nothing here changes.
   // Returns the new strip ids, first strip first.
-  const addPrimitiveStrip = useCallback((type, ledCount, ledsPerM, lengthM, onExceedsView) => {
+  const addPrimitiveStrip = useCallback((type, ledCount, ledsPerM, lengthM, onExceedsView, placed) => {
     const seed = [...strips];
-    const offset = 24 * strips.length;
+    const offset = placed ? 0 : 24 * strips.length;
     const effectiveDensity = Number.isFinite(Number(ledsPerM)) && Number(ledsPerM) > 0
       ? Number(ledsPerM)
       : densityFor(nextStripId(seed));
@@ -219,13 +225,19 @@ export function useLayoutStrips(ctx) {
     const physicalLength = Number.isFinite(Number(lengthM)) && Number(lengthM) > 0
       ? Number(lengthM)
       : (requestedCount ?? DEFAULT_STARTER_PIXEL_COUNT) / effectiveDensity;
-    const plan = planStarterShapes({
-      type,
-      visible: visibleRectRef?.current,
-      lengthM: physicalLength,
-      pxPerMm: safePxPerMm,
-      trueSize: true,
-    });
+    const plan = placed?.strips?.length
+      ? {
+        strips: placed.strips,
+        exceedsView: false,
+        totalLength: placed.strips.reduce((sum, planned) => sum + planned.svgLength, 0),
+      }
+      : planStarterShapes({
+        type,
+        visible: visibleRectRef?.current,
+        lengthM: physicalLength,
+        pxPerMm: safePxPerMm,
+        trueSize: true,
+      });
     // No count given (legacy callers): derive it from the drawn length.
     const total = requestedCount ?? Math.max(1, Math.round((plan.totalLength / safePxPerMm) * effectiveDensity / 1000));
     const counts = distributeLedCounts(total, plan.strips.map(planned => planned.svgLength));
@@ -237,7 +249,9 @@ export function useLayoutStrips(ctx) {
       const id = nextStripId(seed);
       seed.push({ id });
       let name = planned.name;
-      if (plan.strips.length === 1) {
+      if (placed?.keepNames) {
+        // The caller named it.
+      } else if (plan.strips.length === 1) {
         // "Circle", "Circle 2", "Circle 3"… so rows stay tellable-apart.
         const sameShape = strips.filter(s =>
           s.name === planned.name || s.name?.startsWith(`${planned.name} `)).length;

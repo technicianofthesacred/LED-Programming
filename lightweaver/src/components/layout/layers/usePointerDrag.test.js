@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rowShifts } from './usePointerDrag.js';
+import { rowGap, rowShifts } from './usePointerDrag.js';
 
 const row = (height, extra = {}) => ({ height, lifted: false, drop: null, ...extra });
 
@@ -22,4 +22,12 @@ test('several carried rows open a gap as tall as all of them, and rows of differ
 
 test('with no landing place beside a row, nothing slides', () => {
   assert.equal(rowShifts([row(20, { lifted: true }), row(20, { drop: 'into' }), row(20)]), null);
+});
+
+test('the gap sits where the carried rows will land, allowing for the rows that closed up above it', () => {
+  // Carrying row 2 down to land after row 5: the gap is one row up from row 6's resting place.
+  assert.deepEqual(rowGap([row(20), row(20, { lifted: true }), row(20), row(20), row(20, { drop: 'after' }), row(20)]), { insertAt: 5, offset: -20, height: 20 });
+  // Carrying a row up: nothing above the landing place has closed.
+  assert.deepEqual(rowGap([row(20), row(20, { drop: 'before' }), row(20), row(20, { lifted: true })]), { insertAt: 1, offset: 0, height: 20 });
+  assert.equal(rowGap([row(20, { lifted: true }), row(20)]), null);
 });

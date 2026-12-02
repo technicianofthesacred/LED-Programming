@@ -41,8 +41,9 @@ test('compact inspector keeps units inline and moves selected-strip facts to Spe
   await expect(inspector.getByLabel('Strip length in metres')).toBeVisible();
   await page.getByTestId('layout-specs-trigger').click();
   const specs = page.getByTestId('layout-specs-panel');
-  await expect(specs.getByTestId(/strip-pitch-/)).toBeVisible();
-  await expect(specs.getByTestId(/strip-emit-/)).toBeVisible();
+  // Pitch and emission are drawing details an owner never needs here.
+  await expect(specs.getByTestId(/strip-pitch-/)).toHaveCount(0);
+  await expect(specs.getByTestId(/strip-emit-/)).toHaveCount(0);
   await expect(specs.getByTestId(/strip-first-led-/)).toBeVisible();
   await specs.getByRole('button', { name: 'Change project chipset' }).click();
   await expect(specs.getByTestId('project-led-chipset')).toBeVisible();

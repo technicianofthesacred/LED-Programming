@@ -386,7 +386,7 @@ test('Playlist copy and download equal the canonical compact 19-look payload', a
   await page.getByRole('button', { name: 'Download card config', exact: true }).click();
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toBe('nineteen-look-playlist-export-playlist-config.json');
-  await expect(page.getByRole('button', { name: 'Export project', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Projects', exact: true })).toBeVisible();
   const stream = await download.createReadStream();
   const chunks: Buffer[] = [];
   for await (const chunk of stream) chunks.push(Buffer.from(chunk));

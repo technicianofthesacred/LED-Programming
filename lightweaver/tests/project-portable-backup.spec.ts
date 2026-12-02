@@ -1,6 +1,7 @@
 import { expect, stubSaveFilePicker, test } from './studioTest';
 import { readFile } from 'node:fs/promises';
 import { createDefaultProject } from '../src/lib/projectModel.js';
+import { projectAction } from './harness/projectActions';
 
 const artwork = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
   <g id="outer" data-name="Outer ring"><path d="M 20 20 H 180 V 180 H 20 Z" fill="none" stroke="red"/></g>
@@ -18,7 +19,7 @@ test('downloads an editable project backup and opens it in a fresh browser', asy
   await page.getByTestId('project-name-input').fill('Bench Mandala');
   await page.getByTestId('project-name-input').press('Enter');
 
-  await page.getByRole('button', { name: 'Save project', exact: true }).click();
+  await projectAction(page, 'Save project');
   await page.getByRole('button', { name: 'Save in browser' }).click();
   await expect(page.getByTestId('workspace-notice')).toContainText('Bench Mandala saved in browser library');
   await page.getByTestId('topbar-projects').click();
@@ -79,7 +80,7 @@ test('downloads an editable project backup and opens it in a fresh browser', asy
     await expect(reopened.locator('.la-strip-row')).toHaveCount(2);
 
     const restoredDownload = reopened.waitForEvent('download');
-    await reopened.getByRole('button', { name: 'Export project', exact: true }).click();
+    await projectAction(reopened, 'Export project');
     const restoredPath = testInfo.outputPath('restored.lw.json');
     await (await restoredDownload).saveAs(restoredPath);
     const restored = JSON.parse(await readFile(restoredPath, 'utf8'));
@@ -127,7 +128,7 @@ test('a finished backup preserves only the revision captured before the file pic
       });
     });
   });
-  await page.getByRole('button', { name: 'Export project', exact: true }).click();
+  await projectAction(page, 'Export project');
   await expect.poll(() => page.evaluate(() => typeof (window as any).finishProjectBackup)).toBe('function');
   await rename('Newer edit');
   await page.evaluate(() => (window as any).finishProjectBackup());

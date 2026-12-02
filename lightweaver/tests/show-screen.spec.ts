@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { cardProjectFingerprint } from '../src/lib/cardProjectResolver.js';
+import { projectAction } from './harness/projectActions';
 
 const capturedPageErrors = new WeakMap<object, string[]>();
 
@@ -196,7 +197,7 @@ async function installMatchingShowCardProject(page: any, project: any) {
 }
 
 async function readCanonicalShowProject(page: any) {
-  await page.getByRole('button', { name: 'Export project' }).click();
+  await projectAction(page, 'Export project');
   await expect.poll(async () => page.evaluate(() => Boolean((window as any).__showProjectBlob))).toBe(true);
   return page.evaluate(async () => JSON.parse(await (window as any).__showProjectBlob.text()));
 }

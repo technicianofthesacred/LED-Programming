@@ -29,6 +29,9 @@ export function PasswordlessSignIn({ methods, googleOutcome, onSignedIn, savePro
   const [notice, setNotice] = useState(() => GOOGLE_NOTICES[googleOutcome] || '');
   // A Google outcome is the first thing the owner needs to read on return.
   const googleNotice = notice && notice === GOOGLE_NOTICES[googleOutcome];
+  // Google is the one way most owners sign in, so the email form waits behind
+  // a link unless Google is unavailable or just failed.
+  const [emailOpen, setEmailOpen] = useState(() => !methods.google || Boolean(GOOGLE_NOTICES[googleOutcome]));
   const codeField = useRef(null);
   const emailField = useRef(null);
   const baseId = useId();
@@ -93,18 +96,20 @@ export function PasswordlessSignIn({ methods, googleOutcome, onSignedIn, savePro
 
   return (
     <section className="cloud-library-guidance studio-sign-in" aria-labelledby={`${baseId}-title`}>
-      <strong id={`${baseId}-title`}>Sign in to your online library</strong>
-      <p className="studio-sign-in-lede">Your projects and artwork, on any computer.</p>
+      <strong id={`${baseId}-title`}>Sign in to open your projects on any computer</strong>
       {googleNotice && <p className="cloud-account-error" role="alert">{notice}</p>}
       {methods.google && !recipient && (
         <button type="button" className="btn primary studio-sign-in-google" disabled={busy} onClick={startGoogle}>
           <GoogleMark />Continue with Google
         </button>
       )}
-      {methods.google && methods.email && !recipient && (
-        <span className="studio-sign-in-alternative">Or sign in by email</span>
+      {methods.google && methods.email && !recipient && !emailOpen && (
+        <button type="button" className="studio-sign-in-email-link" onClick={() => {
+          setEmailOpen(true);
+          requestAnimationFrame(() => emailField.current?.focus());
+        }}>Use email instead</button>
       )}
-      {methods.email && (
+      {methods.email && emailOpen && (
         <form onSubmit={submit}>
           {recipient ? (
             <>

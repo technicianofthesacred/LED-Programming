@@ -92,15 +92,21 @@ function PinList({ pins, fallback }) {
   return values.length ? formatGpio(values.join(', ')) : fallback;
 }
 
-export function WiringPinEvidence({ evidence, children }) {
+// `plannedEditor` replaces the read-only planned-pins row with the control that
+// changes them, so a screen that can edit the pins shows them once, not twice.
+// `extraFacts` are further rows in the same list (Layout's power estimate).
+export function WiringPinEvidence({ evidence, children, plannedEditor = null, extraFacts = null }) {
   const { plannedPins, countedPins, livePins, mismatches, wiringCheck, countHistoryUnknown } = evidence;
   return (
-    <div className="wiring-pin-evidence" data-testid="wiring-pin-evidence">
+    <div className={`wiring-pin-evidence${plannedEditor ? ' is-editable' : ''}`} data-testid="wiring-pin-evidence">
       <dl className="wiring-pin-facts">
-        <div><dt>Planned pins</dt><dd data-testid="planned-pins"><PinList pins={plannedPins} fallback="No outputs planned" /></dd></div>
+        {plannedEditor
+          ? <div className="wiring-pin-editor-row"><dt>Planned pins</dt><dd>{plannedEditor}</dd></div>
+          : <div><dt>Planned pins</dt><dd data-testid="planned-pins"><PinList pins={plannedPins} fallback="No outputs planned" /></dd></div>}
         <div><dt>Last counted pins</dt><dd data-testid="last-counted-pins"><PinList pins={countedPins} fallback={countHistoryUnknown ? 'Unknown' : 'No count recorded'} /></dd></div>
         <div><dt>Card-configured pins</dt><dd data-testid="card-configured-pins"><PinList pins={livePins} fallback={livePins ? 'No outputs configured' : 'Unknown'} /></dd></div>
         <div><dt>Wiring check</dt><dd>{evidence.hasMismatch ? 'Re-test planned wiring' : wiringCheck}</dd></div>
+        {extraFacts}
       </dl>
       {children}
       {mismatches.length > 0 && (

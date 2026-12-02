@@ -78,8 +78,23 @@ async function boot(page: Page, planned: number[], counted: number[], configured
   return card;
 }
 
+// Card Home reads the planned pins; Layout's Specs edits them in the same row,
+// so there the planned pins are the values of the pin pickers, in output order.
+async function expectPlannedPins(scope: ReturnType<Page['getByTestId']>, planned: string) {
+  await expect(scope.getByTestId('wiring-pin-evidence').first()).toBeVisible();
+  const editor = scope.getByTestId('planned-pins-editor');
+  if (await editor.count() === 0) {
+    await expect(scope.getByTestId('planned-pins')).toHaveText(planned);
+    return;
+  }
+  const pins = planned.replace(/^GPIO /, '').split(', ');
+  const selects = editor.locator('select');
+  await expect(selects).toHaveCount(pins.length);
+  for (const [index, pin] of pins.entries()) await expect(selects.nth(index)).toHaveValue(pin);
+}
+
 async function expectPins(scope: ReturnType<Page['getByTestId']>, planned: string, counted: string, live: string) {
-  await expect(scope.getByTestId('planned-pins')).toHaveText(planned);
+  await expectPlannedPins(scope, planned);
   await expect(scope.getByTestId('last-counted-pins')).toHaveText(counted);
   await expect(scope.getByTestId('card-configured-pins')).toHaveText(live);
 }
@@ -114,7 +129,7 @@ test('four moved outputs retain separate evidence and open the installer from Ca
   await expect(wire.getByTestId('wire-full-white')).toContainText('10.02 A');
   await expect(wire.getByRole('alert').filter({ hasText: /supply/i })).toBeVisible();
   await expect(wire.getByRole('button', { name: 'Use GPIO 38' })).toHaveCount(0);
-  await expect(wire.getByRole('combobox', { name: 'Pin for LED output' })).toBeEnabled();
+  await expect(wire.getByRole('combobox', { name: 'Pin for Output 1' })).toBeEnabled();
   await expect(wire.getByRole('link', { name: 'Replace GPIO 38' })).toHaveAttribute('href', '#screen=discovery&replace=38');
   await expect(wire.getByRole('link', { name: 'Replace GPIO 41' })).toHaveAttribute('href', '#screen=discovery&replace=41');
   const wireEvidence = wire.getByRole('region', { name: 'Wiring evidence' });

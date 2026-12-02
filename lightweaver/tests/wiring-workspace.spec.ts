@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { compileWiring } from '../src/lib/wiringCompiler.js';
+import { projectAction } from './harness/projectActions';
 
 const TEST_CARD_ID = 'lw-wiring-tests';
 
@@ -90,7 +91,7 @@ async function saveProject(page: any) {
   const fromStorage = await page.evaluate(() => localStorage.getItem('lw_autosave_v3'));
   if (fromStorage) return JSON.parse(fromStorage);
   const pending = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Export project', exact: true }).click();
+  await projectAction(page, 'Export project');
   const download = await pending;
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'lw-wire-save-')), 'project.json');
   await download.saveAs(file);

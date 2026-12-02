@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { projectAction } from './harness/projectActions';
 
 // Persistence & recovery fixtures (defects B-1 / B-2).
 //
@@ -159,7 +160,7 @@ test('fresh boot is a clean New project and New project needs no discard confirm
   await page.waitForTimeout(700);
   await expect(page.getByTestId('workspace-notice')).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'New project' }).click();
+  await projectAction(page, 'New project');
   // Neither the accessible replacement dialog nor window.confirm may fire on
   // an untouched app.
   await page.waitForTimeout(400);

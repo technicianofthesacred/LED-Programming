@@ -308,7 +308,9 @@ export function ProjectLibraryPanel({ googleOutcome, methods, methodsError, retr
           )}
           {notice && <p className="cloud-library-notice" role="status">{notice}</p>}
           <section className="project-library-management" aria-label="Manage the online library">
-            {library.session.role !== 'customer' && <div className="cloud-create-row">
+            {/* Signed-in work saves online on its own; this row is only for
+                saving the open project before its first edit. */}
+            {library.session.role !== 'customer' && !library.activeRemoteProject && <div className="cloud-create-row">
               <label htmlFor="cloud-new-project-title">Save this artwork online</label>
               <input
                 id="cloud-new-project-title"
@@ -322,16 +324,20 @@ export function ProjectLibraryPanel({ googleOutcome, methods, methodsError, retr
               <button type="button" className="btn primary" disabled={busy === 'create'} onClick={create}>Create online project</button>
             </div>}
 
-            {library.session.role !== 'customer' && <div className="cloud-library-tools">
-              <button type="button" className="btn" onClick={() => projectImportRef.current?.click()}>Import project</button>
-              <input ref={projectImportRef} data-testid="cloud-project-import" type="file" accept=".lw.json,.lwproj.json,.json" hidden onChange={importIndividual} />
-              <button type="button" className="btn" onClick={library.exportMaster}>Download master backup</button>
-              <button type="button" className="btn" onClick={() => masterRestoreRef.current?.click()}>Restore master backup</button>
-              <input ref={masterRestoreRef} data-testid="cloud-master-restore" type="file" accept=".lw-library.json,.json" hidden onChange={restoreMaster} />
-              {library.browserProjects.length > 0 && (
-                <button type="button" className="btn" disabled={busy === 'claim'} onClick={claimBrowserProjects}>Bring browser projects online</button>
-              )}
-            </div>}
+            {library.session.role !== 'customer' && library.browserProjects.length > 0 && (
+              <button type="button" className="btn cloud-claim-browser" disabled={busy === 'claim'} onClick={claimBrowserProjects}>Bring browser projects online</button>
+            )}
+            {library.session.role !== 'customer' && <details className="cloud-library-fold" data-testid="cloud-library-backups">
+              <summary>Backups and import</summary>
+              <div className="cloud-library-tools">
+                <button type="button" className="btn ghost-sm" onClick={() => projectImportRef.current?.click()}>Import project</button>
+                <button type="button" className="btn ghost-sm" onClick={library.exportMaster}>Download master backup</button>
+                <button type="button" className="btn ghost-sm" onClick={() => masterRestoreRef.current?.click()}>Restore master backup</button>
+              </div>
+            </details>}
+            {/* The file pickers stay outside the fold so a closed fold can still receive a chosen file. */}
+            <input ref={projectImportRef} data-testid="cloud-project-import" type="file" accept=".lw.json,.lwproj.json,.json" hidden onChange={importIndividual} />
+            <input ref={masterRestoreRef} data-testid="cloud-master-restore" type="file" accept=".lw-library.json,.json" hidden onChange={restoreMaster} />
 
             <AccountAccessPanel googleOutcome={googleOutcome} methods={methods} methodsError={methodsError}
               retryMethods={retryMethods} part="admin" />

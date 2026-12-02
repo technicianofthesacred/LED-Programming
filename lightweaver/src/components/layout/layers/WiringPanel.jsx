@@ -27,6 +27,8 @@ import { claimLiveStream, releaseLiveStream, useLiveFrameStream, useLiveStreamOw
 const Icon = {
   // An output: a plug with two pins. It stands in for the words, the number is in the tab beside it.
   output: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 1.500v3.500M10.5 1.500v3.500M3.500 5h9v2.500a4.500 4.500 0 0 1-9 0zM8 12v2.500"/></svg>,
+  test: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9 1.500 4 9h3.500L7 14.500 12 7H8.500z"/></svg>,
+  walk: <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3" cy="8" r="1.400"/><circle cx="8" cy="8" r="1.400"/><circle cx="13" cy="8" r="1.400"/><path d="M4.800 8h1.400M9.800 8h1.400"/></svg>,
   flip: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 5.5h10m-2.5-2.5 2.5 2.5-2.5 2.5M13.5 10.5h-10m2.5-2.5-2.5 2.5 2.5 2.5"/></svg>,
   eye: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.500 8S4 3.500 8 3.500 14.500 8 14.500 8 12 12.500 8 12.500 1.500 8 1.500 8z"/><circle cx="8" cy="8" r="2"/></svg>,
   eyeOff: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.500 8S4 3.500 8 3.500c.9 0 1.700.2 2.400.5M14.500 8s-2.500 4.500-6.500 4.500c-.9 0-1.700-.2-2.400-.5M2.500 2.500l11 11"/></svg>,
@@ -76,6 +78,9 @@ const LIVE_ICON = <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy
 // What a pin is called on screen, in one place.
 const PIN_WORD = 'GPIO';
 const pinName = pin => `${PIN_WORD} ${pin}`;
+
+// How long each strip stays lit while walking a pin's wire.
+export const WALK_STEP_MS = 900;
 
 // Why a stream that was wanted is not reaching the strip, or '' while it is
 // fine. A stream that died after starting ends 'restored' with its error kept.
@@ -128,7 +133,7 @@ export function LedTotal({ state, testId, wrapTestId, onError }) {
 }
 
 // The pixel count of one strip, typed straight into the row.
-function PixelField({ strip, locked, onCommit, onStep }) {
+function PixelField({ strip, locked, onCommit, onStep, onCounting = null }) {
   const [draft, setDraft] = useState(null);
   const pending = useRef(null);
   const change = value => { pending.current = value; setDraft(value); };
@@ -143,20 +148,64 @@ function PixelField({ strip, locked, onCommit, onStep }) {
   };
   return <input type="number" className="lyr-wire-px" data-testid={`wire-pixels-${strip.id}`} data-wire-pixels={strip.id}
                 aria-label={`${strip.name} pixels`} readOnly={locked}
-                title={locked ? 'Wiring is locked' : 'Pixels in this strip. Type a number, then Enter or Tab for the next strip.'}
+                title={locked ? 'Wiring is locked' : 'LEDs in this strip. While you are in this box the strip shows on the lights with its last LED red: press Up or Down to move it one LED at a time, or type a number and press Enter.'}
                 min={1} step={1} inputMode="numeric" value={draft ?? String(strip.pixelCount)}
-                onFocus={event => event.target.select()}
+                onFocus={event => { event.target.select(); onCounting?.(true); }}
                 onChange={event => change(event.target.value)}
-                onBlur={settle}
+                onBlur={() => { settle(); onCounting?.(false); }}
                 onKeyDown={event => {
                   event.stopPropagation();
                   if (event.key === 'Enter') { event.preventDefault(); settle(); onStep(event.currentTarget, event.shiftKey ? -1 : 1); }
+                  // One LED more or fewer, at once, so the red end LED on the real strip follows each press.
+                  else if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && !locked) {
+                    event.preventDefault();
+                    const base = pending.current !== null && Number.isSafeInteger(Number(pending.current)) ? Number(pending.current) : strip.pixelCount;
+                    const next = Math.max(1, base + (event.key === 'ArrowUp' ? 1 : -1) * (event.shiftKey ? 10 : 1));
+                    pending.current = null;
+                    setDraft(null);
+                    if (next !== strip.pixelCount) onCommit(next);
+                  }
                   else if (event.key === 'Escape') { event.preventDefault(); pending.current = null; setDraft(null); event.currentTarget.blur(); }
                 }}/>;
 }
 
 // Double-click a GPIO header: set the LEDs per meter of every strip on that pin
 // at once. A strip that needs its own density gets it from its own options.
+// The pop-up that asks which pin a new GPIO uses. Every pin the card offers is
+// shown in number order: the free ones can be chosen, the ones already carrying
+// strips are shown as taken, so the owner sees the whole card at once.
+function NewPinDialog({ free, taken, onPick, onClose }) {
+  const dialogRef = useRef(null);
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (dialog && !dialog.open) dialog.showModal();
+    return () => { if (dialog?.open) dialog.close(); };
+  }, []);
+  const pins = [...new Set([...free, ...taken])].sort((x, y) => x - y);
+  return (
+    <dialog ref={dialogRef} className="lopt lopt-newpin" data-testid="wire-new-gpio-dialog" aria-labelledby="new-pin-title"
+            onCancel={event => { event.preventDefault(); onClose(); }}
+            onClick={event => { if (event.target === dialogRef.current) onClose(); }}>
+      <header className="lopt-head">
+        <h2 id="new-pin-title" className="lopt-title">New {PIN_WORD}</h2>
+      </header>
+      <div className="lopt-newpin-body">
+        <p className="lopt-help">{free.length ? 'Which pin on the card does it plug into?' : 'Every pin this card offers already has strips on it.'}</p>
+        <div className="lopt-pin-grid" role="group" aria-label="Pins on the card">
+          {pins.map(pin => (free.includes(pin)
+            ? <button key={pin} type="button" className="lopt-pin" data-testid={`wire-new-gpio-pin-${pin}`} title={`Add ${pinName(pin)}`} onClick={() => onPick(pin)}>{pin}</button>
+            : <span key={pin} className="lopt-pin is-taken" data-testid={`wire-new-gpio-taken-${pin}`} title={`${pinName(pin)} already has strips`} aria-label={`${pinName(pin)}, in use`}>{pin}</span>
+          ))}
+        </div>
+        <p className="lopt-help">Dimmed pins are in use. Nothing changes until you move a strip onto the new pin.</p>
+      </div>
+      <footer className="lopt-foot">
+        <button type="button" className="btn" data-testid="wire-new-gpio-cancel" onClick={onClose}>Cancel</button>
+      </footer>
+    </dialog>
+  );
+}
+
 function PinOptions({ pin, strips, actionsRef, locked, onClose, onApplied }) {
   const dialogRef = useRef(null);
   const [error, setError] = useState('');
@@ -247,9 +296,13 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
   const markerRef = useRef({ strips, compiledWiring, selected: [] });
   // Guided placement: { queue, current } while it runs. Its strip is the marker.
   const [guide, setGuide] = useState(null);
+  // A test of one pin on the lights: { pin, ids, step } while it runs. `step` is
+  // null while the whole pin shows, or the place in `ids` while walking the wire.
+  const [pinTest, setPinTest] = useState(null);
+  const testIds = pinTest ? (pinTest.step == null ? pinTest.ids : [pinTest.ids[pinTest.step]].filter(Boolean)) : null;
   markerRef.current = {
     strips, compiledWiring,
-    selected: guide ? [guide.current] : [...new Set([...(selectedStripIds || []), selStripId].filter(Boolean))],
+    selected: guide ? [guide.current] : testIds || [...new Set([...(selectedStripIds || []), selStripId].filter(Boolean))],
   };
   const live = useLiveFrameStream({
     running: liveWanted && card.connected && Boolean(compiledWiring?.ok),
@@ -368,9 +421,51 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
   useEffect(() => {
     if (!guideOn && guideLiveRef.current) { guideLiveRef.current = false; setLiveWanted(false); }
   }, [guideOn]);
-  // The canvas draws the marker for the same strip.
+  // The canvas draws the marker for the same strips: the guide's, or the pin under test.
   const guideId = guide?.current ?? null;
-  useEffect(() => { onGuideStripRef.current?.(guideId); }, [guideId]);
+  const markedKey = guideId != null ? String(guideId) : testIds ? testIds.join(',') : '';
+  useEffect(() => { onGuideStripRef.current?.(guideId != null ? guideId : testIds && testIds.length ? testIds : null); }, [markedKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Testing a pin. It turns Live on when the card allows it and off again after,
+  // unless Live was already on. Picking a row, the guide, a new project or a
+  // changed wire order ends it.
+  const testLiveRef = useRef(false);
+  const startPinTest = (pin, ids, walk) => {
+    if (!ids.length) return;
+    if (!liveWanted && !liveReason) { claimLiveStream('wiring'); setLiveProblem(''); setLiveWanted(true); testLiveRef.current = true; }
+    setPinTest({ pin, ids, step: walk ? 0 : null });
+  };
+  const countOnLights = (stripId, pin, on) => {
+    if (on) {
+      if (!liveWanted && !liveReason) { claimLiveStream('wiring'); setLiveProblem(''); setLiveWanted(true); testLiveRef.current = true; }
+      setPinTest({ pin, ids: [stripId], step: null, counting: true });
+    } else setPinTest(current => (current?.counting && current.ids[0] === stripId ? null : current));
+  };
+  // LEDs the connected card drives on each pin right now (from its last status), or null with no card.
+  const cardPins = card.connected && Array.isArray(card.status?.outputs)
+    ? new Map(card.status.outputs.map(output => [Number(output.pin ?? output.gpio), Number(output.pixels ?? output.count) || 0]))
+    : null;
+  const testOn = Boolean(pinTest);
+  useEffect(() => {
+    if (!testOn && testLiveRef.current) { testLiveRef.current = false; setLiveWanted(false); }
+  }, [testOn]);
+  const walking = pinTest && pinTest.step != null;
+  useEffect(() => {
+    if (!walking) return undefined;
+    const timer = window.setTimeout(() => {
+      setPinTest(current => {
+        if (!current || current.step == null) return current;
+        // After the last strip the whole pin shows again.
+        return current.step + 1 < current.ids.length ? { ...current, step: current.step + 1 } : { ...current, step: null };
+      });
+    }, WALK_STEP_MS);
+    return () => window.clearTimeout(timer);
+  }, [walking, pinTest?.step]); // eslint-disable-line react-hooks/exhaustive-deps
+  const selectionKey = [...new Set([...(selectedStripIds || []), selStripId].filter(Boolean))].join(',');
+  const selectionAtTest = useRef('');
+  useEffect(() => { if (testOn) selectionAtTest.current = selectionKey; }, [testOn]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (testOn && selectionKey !== selectionAtTest.current) setPinTest(current => (current?.counting ? current : null)); }, [selectionKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (guideOn) setPinTest(null); }, [guideOn]);
+  useEffect(() => { setPinTest(null); }, [projectId]);
   useEffect(() => () => { onGuideStripRef.current?.(null); }, []);
   useEffect(() => {
     if (!guideId) return;
@@ -434,7 +529,7 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
       refresh();
     },
   });
-  useRowShift(drag, () => panelRef.current);
+  const dropSlot = useRowShift(drag, () => panelRef.current);
 
   const stepFrom = (element, direction) => {
     const fields = [...(panelRef.current?.querySelectorAll('[data-wire-pixels]') || [])];
@@ -503,7 +598,8 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
     window.requestAnimationFrame(() => panelRef.current?.querySelector(`[data-wire-pin-head="${pin}"]`)?.focus());
   };
 
-  const stripRow = (strip, order, sameDensity = true) => {
+  // `firstLed` is where this strip starts on its pin's wire (1 for the first LED), or null off a pin.
+  const stripRow = (strip, order, sameDensity = true, firstLed = null) => {
     const pin = pinOf.get(strip.id);
     const selected = selectedIds.has(strip.id);
     const isHidden = Boolean(hidden?.[strip.id]);
@@ -514,11 +610,13 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
     const offArtwork = notOnArtwork.has(strip.id);
     const pick = event => {
       if (suppressClickRef.current) return;
+      // Picking a strip takes the lights over from a pin test (the count box keeps its own).
+      setPinTest(current => (current?.counting ? current : null));
       if (event.shiftKey || event.metaKey || event.ctrlKey) toggleStripSel(strip.id); else selectStrip(strip.id);
     };
     return (
       <div key={strip.id}
-           className={`lyr-row lyr-wire-row${selected ? ' is-selected' : ''}${isHidden ? ' is-hidden' : ''}${lifted ? ' is-lifted' : ''}${locked ? ' is-locked' : ''}${offArtwork ? ' is-unplaced' : ''}${guide?.current === strip.id ? ' is-guide' : ''}`}
+           className={`lyr-row lyr-wire-row${selected ? ' is-selected' : ''}${isHidden ? ' is-hidden' : ''}${lifted ? ' is-lifted' : ''}${locked ? ' is-locked' : ''}${offArtwork ? ' is-unplaced' : ''}${guide?.current === strip.id ? ' is-guide' : ''}${testIds?.includes(strip.id) ? ' is-testing' : ''}`}
            data-testid={`wire-strip-${strip.id}`} data-wire-row={strip.id} data-wire-pin={pin ?? ''} data-drop={rowMark(strip)}
            tabIndex={-1} style={{ '--depth': 1, '--drop-depth': 1 }}
            title={`${strip.name}. Double-click for options, or its name to rename.`}
@@ -558,11 +656,18 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
         {!sameDensity && densityOf(strip.id) > 0 && (
           <span className="lyr-wire-dens" data-testid={`wire-density-${strip.id}`} title="LEDs per meter">{densityOf(strip.id)}/m</span>
         )}
+        {firstLed != null && Number(strip.pixelCount) > 0 && (
+          <span className="lyr-wire-range" data-testid={`wire-range-${strip.id}`}
+                title={`LEDs ${firstLed} to ${firstLed + Number(strip.pixelCount) - 1} on this pin's wire. Drag the row to change the order.`}>
+            {firstLed}-{firstLed + Number(strip.pixelCount) - 1}
+          </span>
+        )}
         <button type="button" className="lyr-icon lyr-wire-rev" data-no-drag tabIndex={-1} data-testid={`wire-reverse-${strip.id}`}
                 aria-label={`Reverse ${strip.name}`} aria-pressed={flip.flipped} disabled={reverseOff}
                 title={flip.reason || (locked ? 'Wiring is locked' : flip.flipped ? 'Reversed: fed from the far end. Press to undo.' : 'Reverse the direction of this strip')}
                 onClick={event => { event.stopPropagation(); actions.flip?.(strip.id); refresh(); }}>{Icon.flip}</button>
         <PixelField strip={strip} locked={locked} onStep={stepFrom}
+                    onCounting={on => countOnLights(strip.id, pinOf.get(strip.id), on)}
                     onCommit={count => { showMessage(actions.setCount?.(strip.id, count) || ''); refresh(); }}/>
       </div>
     );
@@ -590,9 +695,51 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
           {sameDensity && densities[0] > 0 && (
             <span className="lyr-wire-dens" data-testid={`wire-pin-density-${pin}`} title="LEDs per meter">{densities[0]}/m</span>
           )}
+          {(() => {
+            const testing = pinTest?.pin === pin && !pinTest.counting;
+            const stepping = testing && pinTest.step != null;
+            const onCard = cardPins ? cardPins.get(pin) || 0 : null;
+            // A pin the card does not drive yet stays dark whatever is sent to it.
+            const dark = onCard === 0;
+            const lights = dark ? ' The card does not drive this pin yet: press Save to card first.' : liveReason ? ` ${liveReason}` : '';
+            return (
+              <>
+                <button type="button" className="lyr-icon lyr-wire-test" data-no-drag tabIndex={-1} data-testid={`wire-pin-test-${pin}`}
+                        aria-pressed={testing && !stepping} aria-label={`Test ${pinName(pin)} on the lights`} disabled={dark}
+                        title={testing && !stepping ? 'Stop the test' : `Light only this pin's strips, white with red ends.${lights}`}
+                        onClick={event => { event.stopPropagation(); if (testing && !stepping) setPinTest(null); else startPinTest(pin, ids, false); }}>
+                  {Icon.test}
+                </button>
+                {ids.length > 1 && (
+                  <button type="button" className="lyr-icon lyr-wire-test" data-no-drag tabIndex={-1} data-testid={`wire-pin-walk-${pin}`}
+                          aria-pressed={stepping} aria-label={`Walk the wire on ${pinName(pin)}`} disabled={dark}
+                          title={stepping ? 'Stop walking' : `Light this pin's strips one after another, in wire order.${lights}`}
+                          onClick={event => { event.stopPropagation(); if (stepping) setPinTest(null); else startPinTest(pin, ids, true); }}>
+                    {Icon.walk}
+                  </button>
+                )}
+              </>
+            );
+          })()}
+          {cardPins && cardPins.get(pin) !== pixels && (
+            <span className="lyr-wire-cardnote" data-testid={`wire-pin-card-${pin}`}
+                  title={(cardPins.get(pin) || 0) === 0
+                    ? 'The card does not drive this pin yet, so it stays dark. Press Save to card, then test it.'
+                    : `The card is set for ${cardPins.get(pin)} LEDs on this pin and Studio has ${pixels}. LEDs past ${cardPins.get(pin)} stay dark until you press Save to card.`}>
+              {(cardPins.get(pin) || 0) === 0 ? 'not on card' : `card: ${cardPins.get(pin)}`}
+            </span>
+          )}
           <span className="lyr-wire-total" title="Pixels on this pin" data-testid={`wire-pin-total-${pin}`}>{pixels}</span>
         </div>
-        {group.strips.map((strip, index) => stripRow(strip, index + 1, sameDensity))}
+        {(() => {
+          // Each strip starts where the one before it on the wire ends.
+          let next = 1;
+          return group.strips.map((strip, index) => {
+            const first = next;
+            next += Number(strip.pixelCount) || 0;
+            return stripRow(strip, index + 1, sameDensity, first);
+          });
+        })()}
       </div>
     );
   };
@@ -666,7 +813,7 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
         )}
         {groups.map(pinGroup)}
         {emptyPins.map(emptyGroup)}
-        <button type="button" className="lyr-row lyr-wire-add" data-testid="wire-new-gpio" aria-expanded={pinPicker} disabled={locked}
+        <button type="button" className="lyr-row lyr-wire-add" data-testid="wire-new-gpio" aria-haspopup="dialog" disabled={locked}
                 title={locked ? 'Unlock wiring to add a pin' : 'Add another pin, then drop strips onto it'}
                 onClick={() => setPinPicker(open => !open)}>
           <span className="lyr-eye" aria-hidden="true"/>
@@ -696,15 +843,6 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
               <span key={pin} className="lyr-wire-chip" data-wire-free={pin} data-testid={`wire-free-pin-${pin}`}
                     data-drop={drag.allowed && drag.drop?.kind === 'pin' && drag.drop.pin === pin ? 'into' : undefined}
                     title={`Drop here to move the strip to GPIO ${pin}`}>{pin}</span>
-            ))}
-          </div>
-        )}
-        {pinPicker && !drag && (
-          <div className="lyr-wire-free is-picker" data-testid="wire-new-gpio-pins" role="group" aria-label="Choose the pin to add">
-            <span className="lyr-wire-free-label">{pickablePins.length ? 'Which pin?' : 'Every pin this card offers is in use.'}</span>
-            {pickablePins.map(pin => (
-              <button key={pin} type="button" className="lyr-wire-chip is-button" data-testid={`wire-new-gpio-pin-${pin}`}
-                      title={`Add ${pinName(pin)}`} onClick={() => addPin(pin)}>{pin}</button>
             ))}
           </div>
         )}
@@ -753,7 +891,10 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
           : null;
       })()}
 
-      {drag && <RowDragGhost drag={drag}/>}
+      {pinPicker && (
+        <NewPinDialog free={pickablePins} taken={[...inUse, ...emptyPins]} onPick={addPin} onClose={() => setPinPicker(false)}/>
+      )}
+      {drag && <RowDragGhost drag={drag} slot={dropSlot}/>}
     </section>
   );
 }

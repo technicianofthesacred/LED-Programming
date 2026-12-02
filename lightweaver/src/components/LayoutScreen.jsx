@@ -5,6 +5,8 @@ import { svgPt, sampleStripPixels, clampLedCount } from '../lib/layoutGeometry.j
 import { planStarterShapes, distributeLedCounts } from '../lib/primitiveStarters.js';
 import { visibleRectFromView } from '../lib/primitiveFit.js';
 import { LayoutCanvas } from './layout/canvas/LayoutCanvas.jsx';
+import { AddStripTray } from './layout/canvas/AddStripTray.jsx';
+import { useAddStripTool } from './layout/hooks/useAddStripTool.js';
 import { LayersPanel, LayersLockIcon } from './layout/layers/LayersPanel.jsx';
 import { useGroupings } from './layout/hooks/useGroupings.js';
 import { activeGrouping } from '../lib/groupings.js';
@@ -33,7 +35,6 @@ import {
 } from '../lib/kaleidoscope.js';
 import { reflectionEditorPoints, removeReflectionPoint } from '../lib/reflectionEdit.js';
 import { useKaleidoscopeCalibration } from './layout/hooks/useKaleidoscopeCalibration.js';
-import { stripPitchMm } from '../lib/wireBuildSheet.js';
 import { estimateWiringFrameTiming } from '../lib/wiringFrameTiming.js';
 import { normalizeCardLedType } from '../lib/cardHardwareContract.js';
 import { DEFAULT_STANDALONE_LED } from '../lib/standaloneController.js';
@@ -81,25 +82,7 @@ function usePhoneWidth() {
   return phone;
 }
 
-function SelectedStripSpecs({ strip, sectionFamilies, wiring, pxPerMm, ledType }) {
-  if (!strip) return (
-    <section className="la-selected-specs" aria-label="Selected strip specs">
-      <p className="la-selected-specs-empty">Select a strip to see its measurements.</p>
-    </section>
-  );
-
-  const runs = wiring.runs.filter(run => run.type === 'strip' && run.source?.stripId === strip.id);
-  const run = runs.length === 1 ? runs[0] : null;
-  const pitchMm = stripPitchMm(strip, strip.pixelCount, pxPerMm);
-  const emission = strip.emit === 'omni'
-    ? 'Omni'
-    : Number.isFinite(Number(strip.angle)) ? `${Math.round(Number(strip.angle))}°` : '—';
-  const firstLight = !run
-    ? '—'
-    : run.seamLed != null
-      ? String(run.seamLed + 1)
-      : run.physicalDirection === 'source-reverse' ? String(strip.pixelCount) : '1';
-
+function SelectedStripSpecs({ strip, sectionFamilies, wiring, ledType }) {
   const openChipsetSettings = event => {
     const specsBody = event.currentTarget.closest('.la-specs-body');
     const tools = specsBody?.querySelector('[data-testid="advanced-installation-tools"]');
@@ -108,21 +91,31 @@ function SelectedStripSpecs({ strip, sectionFamilies, wiring, pxPerMm, ledType }
     tools.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     window.requestAnimationFrame(() => tools.querySelector('summary')?.focus());
   };
+  // Chipset is project-wide, so it reads the same whether or not a strip is selected.
+  const chipset = (
+    <div><dt>Chipset</dt><dd>{ledType}<button type="button" className="la-specs-inline-action" onClick={openChipsetSettings} aria-label="Change project chipset">Change</button></dd></div>
+  );
+  if (!strip) return (
+    <section className="la-selected-specs" aria-label="Selected strip specs">
+      <dl>{chipset}</dl>
+    </section>
+  );
+
+  const runs = wiring.runs.filter(run => run.type === 'strip' && run.source?.stripId === strip.id);
+  const run = runs.length === 1 ? runs[0] : null;
+  const firstLight = !run
+    ? '—'
+    : run.seamLed != null
+      ? String(run.seamLed + 1)
+      : run.physicalDirection === 'source-reverse' ? String(strip.pixelCount) : '1';
 
   return (
     <section className="la-selected-specs" aria-label={`Selected strip specs for ${displayStripName(strip, sectionFamilies)}`}>
-      <header>
-        <strong>{displayStripName(strip, sectionFamilies)}</strong>
-        <span>Selected strip</span>
-      </header>
       <dl>
-        <div><dt>LED spacing (pitch)</dt><dd data-testid={`strip-pitch-${strip.id}`}>{pitchMm === null ? '—' : `${pitchMm.toFixed(1)} mm`}</dd></div>
-        <div><dt>Emission</dt><dd data-testid={`strip-emit-${strip.id}`}>{emission}</dd></div>
+        <div><dt>{displayStripName(strip, sectionFamilies)}</dt><dd>{strip.pixelCount} LEDs</dd></div>
         <div><dt>First light</dt><dd data-testid={`strip-first-led-${strip.id}`}>{firstLight}</dd></div>
-        <div><dt>Chipset · project-wide</dt><dd>{ledType}</dd></div>
+        {chipset}
       </dl>
-      <p>Chipset applies to every output.</p>
-      <button type="button" className="btn" onClick={openChipsetSettings}>Change project chipset</button>
     </section>
   );
 }
@@ -181,7 +174,13 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
   // Advanced is a visit that is not remembered. The older browser specs still
   // expect the inspector first, so the test server sets legacyDefault (see
   // lib/layoutSideTab.js and the Playwright configs).
-  const legacyDefault = legacyInspectorDefault(import.meta.env);
+  // A browser can ask for the owner layout with lw_layout_owner_mode (the
+  // owner-tool browser specs do), which wins over the build switch.
+  const [legacyDefault] = useState(() => {
+    let storage = null;
+    try { storage = window.localStorage; } catch { /* Optional. */ }
+    return legacyInspectorDefault(import.meta.env, storage);
+  });
   const [sideTab, setSideTabState] = useState(() => {
     let stored = null;
     try { stored = window.localStorage.getItem(SIDE_TAB_STORAGE_KEY); } catch { /* Optional. */ }
@@ -512,6 +511,14 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
   // actually shown, and never for Free draw (no geometry until drawn). The
   // geometry mirrors createStarterPrimitive exactly (same definition + sizing
   // helpers) so pressing Create causes no visual jump.
+  // Owners add strips with one tool (Pen plus six shapes, dragged out to size);
+  // the legacy test layout keeps the Draw and Shapes buttons as they were.
+  const addStrip = useAddStripTool({
+    state, enabled: !legacyDefault, wiring, standaloneController, wiringActionsRef,
+    suspended: Boolean(firstLedPicker) || Boolean(kaleidoscopeEditor),
+  });
+  // Drawing that belongs to the older inspector: the pen is the tool's own.
+  const legacyDrawMode = drawMode && !addStrip.penActive;
   const starterGhostVisible = state.starterLayoutActive && mode === 'draw' && !drawMode && !state.pendingDraw;
   const starterGhost = useMemo(() => {
     if (!starterGhostVisible || !starterPreview || starterPreview.shape === 'free') return null;
@@ -543,7 +550,7 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
   // Layers panel (owners always; the legacy test server once Layers is chosen).
   // Otherwise they still bring up the older inspector, as they always did.
   const selectionRule = selectionInLayersPanel({ legacyDefault, sideTab });
-  const detailsNeeded = shapesOpen || drawMode || Boolean(state.pendingDraw) || Boolean(firstLedPicker)
+  const detailsNeeded = shapesOpen || legacyDrawMode || Boolean(state.pendingDraw) || Boolean(firstLedPicker)
     || Boolean(kaleidoscopeEditor)
     || (!selectionRule && (pathSel.length > 0 || Boolean(selLayer && !existingStrip)));
   // Owners have no Advanced tab: the new panels are the only home, and the old
@@ -559,9 +566,9 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
   // their own Cancel, so Back appears only for flows it can end.
   const detailsFlow = detailsFlowName({
     firstLedPicker: Boolean(firstLedPicker), kaleidoscopeEditor: Boolean(kaleidoscopeEditor), pendingDraw: Boolean(state.pendingDraw),
-    drawMode, shapesOpen, pathSelected: pathSel.length > 0,
+    drawMode: legacyDrawMode, shapesOpen, pathSelected: pathSel.length > 0,
   });
-  const canLeaveFlow = canLeaveDetailsFlow({ drawMode, pendingDraw: Boolean(state.pendingDraw) });
+  const canLeaveFlow = canLeaveDetailsFlow({ drawMode: legacyDrawMode, pendingDraw: Boolean(state.pendingDraw) });
   const leaveDetailsFlow = () => {
     if (firstLedPicker) cancelFirstLedPicker();
     if (kaleidoscopeEditor) setKaleidoscopeEditor(null);
@@ -620,7 +627,9 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
       if (cut) return cut;
     }
     if (!tintsActive || layersMode !== 'wiring') return null;
-    if (guideStripId && strips.some(strip => strip.id === guideStripId)) return wiringMarkerColours(strips, { selectedIds: new Set([guideStripId]) });
+    // One strip (the guide's) or several (a pin under test).
+    const marked = (Array.isArray(guideStripId) ? guideStripId : guideStripId ? [guideStripId] : []).filter(id => strips.some(strip => strip.id === id));
+    if (marked.length) return wiringMarkerColours(strips, { selectedIds: new Set(marked) });
     return wiringMarkerColours(strips, { selectedIds: new Set([...(selectedStripIds || []), selStripId].filter(Boolean)) });
   }, [tintsActive, layersMode, strips, selectedStripIds, selStripId, guideStripId, cutPreview]);
   const canvasStrips = starterStripsSuppressed ? [] : strips;
@@ -670,6 +679,20 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
       },
     },
     draw: { mode, drawMode, waypoints, ghostPt, ghostD },
+    addStrip: addStrip.enabled ? {
+      open: addStrip.open,
+      shapeToolActive: addStrip.shapeToolActive,
+      onPointerDownCapture: addStrip.onPointerDownCapture,
+      onClickCapture: addStrip.onClickCapture,
+      preview: addStrip.preview,
+      readout: addStrip.readout,
+      tray: (
+        <AddStripTray tool={addStrip.tool} onTool={addStrip.selectTool}
+                      density={addStrip.density} densities={addStrip.densities} onDensity={addStrip.setDensity}
+                      pin={addStrip.pin} pinChoices={addStrip.pinChoices} onPin={addStrip.setPin}
+                      onDone={addStrip.close}/>
+      ),
+    } : null,
     interaction: {
       isEditingGesture, isPanning, rubberBand, movingStripIds,
       dragOver, cursorSvgPt, zoom, hoveredSubPathId,
@@ -820,7 +843,28 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
                     title={svgText || (!state.starterLayoutActive && strips.length) ? 'Import an SVG to replace this layout' : 'Import an SVG to map LED strips'}>
               Import SVG
             </button>
-            <button type="button" className={`tb-btn${drawMode ? ' active' : ''}`}
+            {addStrip.enabled && (
+              <button type="button" className={`tb-btn${addStrip.open ? ' active' : ''}`} data-testid="layout-add-strip"
+                      aria-pressed={addStrip.open}
+                      title="Add an LED strip: draw a path with the pen, or drag out a line, circle, square, rings, spiral or grid."
+                      onClick={() => {
+                        setSpecsOpen(false);
+                        setShapesOpen(false);
+                        if (state.starterLayoutActive) {
+                          // An empty piece starts from the first-shape picker.
+                          requestAnimationFrame(() => {
+                            const picker = document.querySelector('[data-testid="layout-primitive-picker"]');
+                            picker?.scrollIntoView({ block: 'nearest' });
+                            picker?.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
+                          });
+                          return;
+                        }
+                        addStrip.toggle();
+                      }}>
+                Add strip
+              </button>
+            )}
+            {!addStrip.enabled && <button type="button" className={`tb-btn${drawMode ? ' active' : ''}`}
                     aria-pressed={drawMode} title="Draw a new LED strip path on the artwork."
                     onClick={() => {
                       if (!drawMode && state.starterLayoutActive) state.clearStarterLayout();
@@ -831,8 +875,8 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
                       setShapesOpen(false);
                     }}>
               {drawMode ? 'Drawing…' : 'Draw'}
-            </button>
-            <button type="button" className="tb-btn" ref={shapesTrigger} data-testid="layout-add-strip"
+            </button>}
+            {!addStrip.enabled && <button type="button" className="tb-btn" ref={shapesTrigger} data-testid="layout-add-strip"
                     title="Choose a shape for a new LED strip"
                     onClick={() => {
                       setSpecsOpen(false);
@@ -849,7 +893,7 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
                       } else setShapesOpen(v => !v);
                     }}>
               Shapes
-            </button>
+            </button>}
           </div>
           <div className="la-view-tools">
             <div className="tb-group" role="group" aria-label="Edit history">
@@ -1024,7 +1068,6 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
                 sectionFamilies={state.sectionFamilies}
                 strip={selectedSpecsStrip}
                 wiring={wiring}
-                pxPerMm={state.pxPerMm}
                 ledType={selectedSpecsLedType}
               />
               <WirePlanTools

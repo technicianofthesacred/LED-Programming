@@ -1,4 +1,5 @@
 import { test, expect, type Route } from '@playwright/test';
+import { projectAction } from './harness/projectActions';
 
 let cardMutations: string[];
 
@@ -71,7 +72,7 @@ test('Show opens the same shared scene source in its editor', async ({ page }) =
 
 test('switching to a new legacy-empty project clears the previous scene source', async ({ page }) => {
   await page.getByLabel('Scene title').fill('Previous project scene');
-  await page.getByRole('button', { name: 'New project' }).click();
+  await projectAction(page, 'New project');
   const replacement = page.getByRole('dialog', { name: 'Replace current project?' });
   if (await replacement.isVisible()) await replacement.getByRole('button', { name: 'Replace project' }).click();
   await expect(page.getByLabel('Scene title')).toHaveValue('New scene');
