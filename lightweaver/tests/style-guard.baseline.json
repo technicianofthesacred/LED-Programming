@@ -1,7 +1,7 @@
 {
   "master": "src/v3/v3-styles.css",
   "totals": {
-    "colors": 722,
+    "colors": 726,
     "sizes": 2187,
     "fonts": 1145
   },
@@ -57,12 +57,12 @@
       "fonts": 14
     },
     "src/components/layout/canvas/LayoutCanvas.jsx": {
-      "colors": 23,
+      "colors": 24,
       "sizes": 2,
       "fonts": 0
     },
     "src/components/layout/canvas/LedStyles.jsx": {
-      "colors": 4,
+      "colors": 7,
       "sizes": 0,
       "fonts": 0
     },
