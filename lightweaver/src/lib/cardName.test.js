@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  CARD_NAME_MAX_BYTES, CardNameError, cardNameFromStatus, normalizeCardNameInput, supportsCardName, writeCardName,
+  CARD_NAME_MAX_BYTES, CARD_RENAME_LATER_SENTENCE, CardNameError, cardKnownToTakeName, cardNameFromStatus, cardRenameNotice, normalizeCardNameInput, supportsCardName, writeCardName,
 } from './cardName.js';
 import { cardDisplayName, pickCardName, shortCardName } from './cardDisplayName.js';
 import { normalizeCardReadiness } from './cardReadiness.js';
@@ -132,4 +132,40 @@ test('clearing the name writes an empty string', async () => {
   const result = await writeCardName({ host: '192.168.18.70', name: '   ', ...cleared });
   assert.equal(result.cardName, '');
   assert.deepEqual(JSON.parse(cleared.calls[0].init.body), { cardName: '' });
+});
+
+const BRIDGE_LINK = { state: 'connected-bridge', card: { id: 'lw-b0fe81f61b44' }, readiness: { cardId: 'lw-b0fe81f61b44', cardNameSupported: true } };
+
+test('a rename the card did not take says where it was saved and when the card gets it', () => {
+  const base = { name: 'Hallway', takesNameLater: true };
+  assert.equal(cardRenameNotice({ ...base, accountSaved: true }),
+    'Saved to your account. The card takes this name the next time it is connected directly.');
+  assert.equal(cardRenameNotice({ ...base, accountSaved: false }),
+    'Saved in this browser. The card takes this name the next time it is connected directly.');
+  assert.match(CARD_RENAME_LATER_SENTENCE, /connected directly\.$/);
+});
+
+test('the line stays quiet when the card took the name, refused it, cannot hold one, or no name was given', () => {
+  const base = { name: 'Hallway', takesNameLater: true, accountSaved: true };
+  assert.equal(cardRenameNotice({ ...base, wroteToCard: true }), '');
+  assert.equal(cardRenameNotice({ ...base, writeFailed: true }), '');
+  assert.equal(cardRenameNotice({ ...base, takesNameLater: false }), '');
+  assert.equal(cardRenameNotice({ ...base, name: '   ' }), '');
+  assert.equal(cardRenameNotice(), '');
+});
+
+test('only a card that has shown it can hold a name is promised one later', () => {
+  const card = { id: 'lw-b0fe81f61b44' };
+  // Connected, and its live status says it can.
+  assert.equal(cardKnownToTakeName({ link: BRIDGE_LINK, card }), true);
+  // Connected but on older firmware: no promise, even if a stale record has a name.
+  assert.equal(cardKnownToTakeName({
+    link: { ...BRIDGE_LINK, readiness: { cardId: card.id } }, card: { ...card, cardName: 'Old' },
+  }), false);
+  // Not connected: only a name the card itself once reported counts.
+  assert.equal(cardKnownToTakeName({ link: { state: 'disconnected' }, card }), false);
+  assert.equal(cardKnownToTakeName({ link: { state: 'disconnected' }, card: { ...card, cardName: 'Hallway' } }), true);
+  // A link to a different card says nothing about this one.
+  assert.equal(cardKnownToTakeName({ link: BRIDGE_LINK, card: { id: 'lw-aaaaaaaaaaaa' } }), false);
+  assert.equal(cardKnownToTakeName(), false);
 });
