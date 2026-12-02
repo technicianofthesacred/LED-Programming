@@ -119,7 +119,7 @@
    exactly one .sec-h (its "Voices" head); the cards below it render none. */
 .sh .sh-mod > .sec-h,
 .sh .sh-mod > [data-testid="show-voices"] > .sec-h {
-  margin: 0 -14px var(--space-3);
+  margin: 0 calc(-1 * var(--space-4)) var(--space-3);
   padding: var(--space-3) var(--space-4);
   background: var(--bg-elev);
   border-bottom: 1px solid var(--border-hair);

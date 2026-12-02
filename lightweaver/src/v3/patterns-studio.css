@@ -367,7 +367,7 @@
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 4px;
-    margin: 0 -10px var(--space-2);
+    margin: 0 calc(-1 * var(--space-2)) var(--space-2);
     padding: 4px var(--space-2);
     border-bottom: 1px solid var(--border-hair);
     background: var(--bg-app);
@@ -385,7 +385,7 @@
   .pm.pm-workspace.pm-studio .pm-grid { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
   .pm.pm-workspace.pm-studio .pm-main { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
   .pm.pm-workspace.pm-studio :is(.pm-preview-pane, .pm-section-register, .pm-browse, .pm-instrument) { scroll-margin-top: 58px; }
-  .pm.pm-workspace.pm-studio .pm-target .pm-piece-stage[data-preview-mode="piece"]:not(:has(.pm-preview-empty)) { height: clamp(132px, 36vw, 220px); }
+  .pm.pm-workspace.pm-studio .pm-target .pm-piece-stage[data-preview-mode="piece"]:not(:has(.pm-preview-empty)) { height: clamp(120px, 32vw, 220px); }
   /* One toolbar row above the stage: what is playing, then where to look. */
   .pm.pm-workspace.pm-studio .pm-target .pm-preview-controls { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--space-2); }
   .pm.pm-workspace.pm-studio .pm-target .pm-preview-meta { flex: 0 1 auto; min-width: 0; min-height: 0; }
@@ -393,7 +393,7 @@
   .pm.pm-workspace.pm-studio .pm-target .pm-preview-meta .m { display: block; max-width: 9ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pm.pm-workspace.pm-studio .pm-preview-nav { flex: 1 1 auto; }
   .pm.pm-workspace.pm-studio .pm-jump { margin-bottom: var(--space-2); }
-  .pm.pm-workspace.pm-studio .pm-hero { margin-bottom: var(--space-2); }
+  .pm.pm-workspace.pm-studio .pm-hero { margin-bottom: var(--space-1); }
   .pm.pm-workspace.pm-studio, .pm.pm-workspace.pm-studio:is([data-section-scale="medium"], [data-section-scale="large"]) { --pm-row: 44px; --pm-cell: 48px; }
   .pm.pm-workspace.pm-studio[data-section-scale="large"] .pm-section-register .pm-section-list { grid-template-columns: minmax(0, 1fr); }
   .pm.pm-workspace.pm-studio .pm-section-group[data-group-kind="family"],

@@ -262,7 +262,7 @@
 .pm .pm-browse > .sec-h,
 .pm .pm-target > .sec-h,
 .pm .pm-pane > .sec-h {
-  margin: 0 -14px var(--space-3);
+  margin: 0 calc(-1 * var(--space-4)) var(--space-3);
   padding: var(--space-3) var(--space-4);
   background: var(--bg-elev);
   border-bottom: 1px solid var(--border-hair);
@@ -394,7 +394,7 @@
     box-shadow: var(--lw-inset-deep);
   }
   .pm .pm-pane .slider-row .sl-bar input[type=range].lw::-webkit-slider-thumb {
-    margin-top: -7px;
+    margin-top: calc(-1 * var(--space-2));
   }
 }
 

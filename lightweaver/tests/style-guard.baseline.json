@@ -2,7 +2,7 @@
   "master": "src/v3/v3-styles.css",
   "totals": {
     "colors": 722,
-    "sizes": 1264,
+    "sizes": 1263,
     "fonts": 139
   },
   "files": {
@@ -443,7 +443,7 @@
     },
     "src/v3/patterns-workspace.css": {
       "colors": 0,
-      "sizes": 35,
+      "sizes": 34,
       "fonts": 0
     },
     "src/v3/show-scene-library.css": {

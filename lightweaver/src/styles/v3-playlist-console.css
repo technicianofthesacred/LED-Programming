@@ -76,7 +76,7 @@
   justify-content: space-between;
   flex-wrap: nowrap;
   gap: var(--space-2);
-  margin: 0 -12px;
+  margin: 0 calc(-1 * var(--space-3));
   padding: 0 var(--space-3);
   background: var(--bg-elev);
   border-bottom: 1px solid var(--border-hair);
@@ -174,11 +174,11 @@
   gap: var(--space-4);
   flex-wrap: wrap;
   padding: var(--space-2) var(--space-4);
-  margin: 2px -12px 0;
+  margin: 2px calc(-1 * var(--space-3)) 0;
   background: var(--bg-elev);
   border-top: 1px solid var(--border-hair);
 }
-.pm .pl-timing:last-child { margin-bottom: -10px; }
+.pm .pl-timing:last-child { margin-bottom: calc(-1 * var(--space-2)); }
 .pm .pl-timing-field {
   display: flex;
   align-items: center;
@@ -375,7 +375,7 @@
   background-size: var(--lw-graph-step) var(--lw-graph-step);
 }
 .pm .pl-cardnow > .sec-h {
-  margin: 0 -12px var(--space-2);
+  margin: 0 calc(-1 * var(--space-3)) var(--space-2);
   padding: var(--space-2) var(--space-3);
   background: var(--bg-elev);
   border-bottom: 1px solid var(--border-hair);

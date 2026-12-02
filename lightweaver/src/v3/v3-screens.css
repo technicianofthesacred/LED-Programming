@@ -337,7 +337,7 @@ input[type=range].lw::-moz-range-thumb { width: 14px; height: 14px; border-radiu
 }
 .card-setup-overlay-close {
   width: var(--lw-tap, 44px); height: var(--lw-tap, 44px); flex: 0 0 auto; display: grid; place-items: center;
-  margin-right: -5px; border-radius: var(--r-sm); color: var(--text-mid);
+  margin-right: calc(-1 * var(--space-1)); border-radius: var(--r-sm); color: var(--text-mid);
 }
 .card-setup-overlay-close:hover:not(:disabled) { color: var(--text-hi); background: var(--bg-elev); }
 .card-setup-overlay-close:disabled { cursor: wait; opacity: .38; }
@@ -1666,7 +1666,7 @@ input[type=range].lw::-moz-range-thumb { width: 14px; height: 14px; border-radiu
 .cloud-account-admin > summary h4 { margin: 0; }
 .cloud-account-admin-count { margin-left: auto; color: var(--text-faint); font-family: var(--font-mono); font-size: var(--text-micro); }
 .cloud-account-admin:not([open]) { padding-block: var(--space-2); }
-.studio-sign-in > .studio-sign-in-lede { margin: -6px 0 0; color: var(--text-lo); font-size: var(--text-small); }
+.studio-sign-in > .studio-sign-in-lede { margin: calc(-1 * var(--space-2)) 0 0; color: var(--text-lo); font-size: var(--text-small); }
 
 /* ── Compact Projects panel (2026-12-01) ─────────────────────────────────
    Adrian: far too big for what it shows; narrower, more compact, and the
@@ -1728,7 +1728,7 @@ input[type=range].lw::-moz-range-thumb { width: 14px; height: 14px; border-radiu
 .projects-panel .cloud-project-main > span { font-size: var(--text-caption); }
 .projects-panel .cloud-project-row.is-active .cloud-project-main > strong { color: var(--accent); }
 .projects-panel .topbar-project-row > .cloud-rename { grid-column: 1 / -1; }
-.projects-panel .cloud-project-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0; margin-left: -6px; }
+.projects-panel .cloud-project-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0; margin-left: calc(-1 * var(--space-2)); }
 .projects-panel .projects-row-actions .btn:not(:first-child),
 .projects-panel .cloud-project-actions .btn {
   min-height: 20px; padding: 0 var(--space-2); border: 0; background: none;

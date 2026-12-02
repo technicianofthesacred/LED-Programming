@@ -31,7 +31,7 @@
   border: 1px solid var(--border-soft); border-radius: var(--r-sm);
   color: var(--text-hi); font-family: var(--font-mono); font-size: var(--text-small); padding: 0 var(--space-2);
 }
-.lw-shape-count-unit { color: var(--text-faint); font-family: var(--font-mono); font-size: var(--text-caption); margin-left: -5px; }
+.lw-shape-count-unit { color: var(--text-faint); font-family: var(--font-mono); font-size: var(--text-caption); margin-left: calc(-1 * var(--space-1)); }
 .lw-shape-count-note {
   flex: 1; min-width: 0;
   font-family: var(--font-mono); font-size: var(--text-micro); color: var(--text-faint);

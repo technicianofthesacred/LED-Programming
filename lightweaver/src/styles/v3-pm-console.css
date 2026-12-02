@@ -202,7 +202,7 @@
   .pm.pm-workspace .pm-actions .pm-menu > .btn { min-height: var(--control-h); }
 }
 .pm .pm-pane { padding: 0 var(--space-3) var(--space-3); }
-.pm .pm-pane > .sec-h { margin: 0 -12px var(--space-2); padding: var(--space-3) var(--space-3); }
+.pm .pm-pane > .sec-h { margin: 0 calc(-1 * var(--space-3)) var(--space-2); padding: var(--space-3) var(--space-3); }
 
 /* ── faders: the label explains, the bar sits beside it ───── */
 

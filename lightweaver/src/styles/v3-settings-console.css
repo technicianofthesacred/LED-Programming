@@ -74,7 +74,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  margin: 0 -18px 4px;
+  margin: 0 calc(-1 * var(--space-4)) 4px;
   padding: var(--space-3) var(--space-4);
   background: var(--bg-elev);
   border-bottom: 1px solid var(--border-soft);
@@ -434,12 +434,12 @@
 /* ── visual setup: the ring becomes the hero ─────────────── */
 
 .set .set-ring {
-  margin: var(--space-4) -18px 0;
+  margin: var(--space-4) calc(-1 * var(--space-4)) 0;
   padding: 0 var(--space-4) 4px;
   border-top: 1px solid var(--border-soft);
 }
 .set .set-ring > .sec-h {
-  margin: 0 -18px var(--space-4);
+  margin: 0 calc(-1 * var(--space-4)) var(--space-4);
   padding: var(--space-3) var(--space-4);
   background: var(--bg-elev);
   border-bottom: 1px solid var(--border-soft);
@@ -617,7 +617,7 @@
   }
 
   .set .card.set-card { padding: 0 var(--space-4) var(--space-3); }
-  .set .card.set-card > .sec-h { margin: 0 -14px 4px; padding: var(--space-3) var(--space-4); flex-wrap: wrap; }
+  .set .card.set-card > .sec-h { margin: 0 calc(-1 * var(--space-4)) 4px; padding: var(--space-3) var(--space-4); flex-wrap: wrap; }
   .set .card.set-card > .sec-h .m { margin-left: 0; flex-basis: 100%; }
 
   .set .set-outputs-toolbar { flex-direction: column; align-items: stretch; }
@@ -650,8 +650,8 @@
     overflow-wrap: anywhere;
   }
 
-  .set .set-ring { margin-inline: -14px; padding-inline: var(--space-4); }
-  .set .set-ring > .sec-h { margin-inline: -14px; padding-inline: var(--space-4); }
+  .set .set-ring { margin-inline: calc(-1 * var(--space-4)); padding-inline: var(--space-4); }
+  .set .set-ring > .sec-h { margin-inline: calc(-1 * var(--space-4)); padding-inline: var(--space-4); }
   .set .set-ring-body { flex-direction: column; align-items: stretch; gap: var(--space-4); }
   .set .set-ring-stage { align-self: center; }
 }

@@ -2254,7 +2254,7 @@
   cursor: pointer;
 }
 .plab-rehearsal[aria-pressed='true'] { border-color: var(--accent); color: var(--text-hi); background: color-mix(in srgb, var(--accent) 8%, transparent); }
-.plab-studio-live-note { margin: -8px 0 0; color: var(--text-mid); font: 500 var(--text-micro)/1.45 var(--font-mono); }
+.plab-studio-live-note { margin: calc(-1 * var(--space-2)) 0 0; color: var(--text-mid); font: 500 var(--text-micro)/1.45 var(--font-mono); }
 .plab-variation-actions { display: flex; align-items: center; gap: var(--space-2); }
 .plab-variation-trigger,
 .plab-creative-undo,

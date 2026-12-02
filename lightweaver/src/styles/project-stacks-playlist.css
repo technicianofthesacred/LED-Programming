@@ -3,7 +3,7 @@
 
 .pl-stack-order-help { margin: 4px 0 var(--space-2); color: var(--text-mid); font-size: var(--text-small); line-height: 1.45; }
 .pl-order-jump { flex: none; min-height: var(--lw-tap, 44px); border: 0; background: transparent; color: var(--accent); font: inherit; font-size: var(--text-small); font-weight: 700; text-decoration: underline; cursor: pointer; }
-.pl-back-to-order { display: none; margin: -6px 0 4px; }
+.pl-back-to-order { display: none; margin: calc(-1 * var(--space-2)) 0 4px; }
 .pl-stack-selection-preview { display: flex; flex-wrap: wrap; gap: 4px var(--space-3); margin: var(--space-2) 0; padding: var(--space-2) var(--space-2); list-style: none; border: 1px solid var(--accent-line); border-radius: var(--r-lg); background: var(--accent-soft); font-size: var(--text-small); }
 .pl-stack-selection-preview li { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .pl-repeat-feedback { margin: var(--space-2) 0; color: var(--danger); font-size: var(--text-small); }
