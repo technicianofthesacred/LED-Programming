@@ -828,17 +828,6 @@ button.lopt-pin:hover, button.lopt-pin:focus-visible { border-color: var(--accen
 .lyr-wire-cardnote { flex: none; margin-right: 6px; padding: 0 5px; border: 1px solid color-mix(in oklab, var(--warn) 55%, transparent); border-radius: 3px; color: var(--warn); font: 10.5px var(--font-mono); white-space: nowrap; }
 .lyr-wire-test:disabled { opacity: 0.35; cursor: default; }
 
-/* Strip test, above the footer: one strip on the lights, minus and plus move its
-   red last LED. Always present so the owner can see where testing lives. */
-.lyr-striptest { display: grid; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--border-hair); background: var(--bg-panel); }
-.lyr-striptest.is-idle { padding-block: 6px; }
-.lyr-striptest-head { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-.lyr-striptest-name { color: var(--text-hi); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lyr-striptest-meta { color: var(--text-mid); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lyr-striptest-hint, .lyr-striptest-note { margin: 0; color: var(--text-mid); font-size: 12px; line-height: 1.4; }
-.lyr-striptest-note { color: var(--text-lo); }
-.lyr-striptest-row { display: grid; grid-template-columns: 40px minmax(0, 1fr) 40px auto; align-items: center; gap: 6px; }
-.lyr-striptest-step { justify-content: center; min-height: 36px; padding: 0; font-size: 18px; font-weight: 600; }
-.lyr-striptest-count { text-align: center; color: var(--text-hi); font: 600 14px var(--font-mono); font-variant-numeric: tabular-nums; }
-.lyr-striptest-start { justify-self: start; }
-@media (pointer: coarse) { .lyr-striptest-step { min-height: 44px; } .lyr-striptest-row { grid-template-columns: 48px minmax(0, 1fr) 48px auto; } }
+/* Minus and plus beside the picked strip's count (Wiring). */
+.lyr-wire-step { width: 22px; min-width: 22px; font: 600 14px var(--font-mono); color: var(--text-hi); }
+.lyr-wire-step:disabled { color: var(--text-lo); }

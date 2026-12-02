@@ -436,6 +436,12 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
     if (!liveWanted && !liveReason) { claimLiveStream('wiring'); setLiveProblem(''); setLiveWanted(true); testLiveRef.current = true; }
     setPinTest({ pin, ids, step: walk ? 0 : null });
   };
+  // Minus or plus on the picked strip: one LED fewer or more, with that strip alone on the lights.
+  const stepCount = (strip, delta) => {
+    const next = Math.max(1, (Number(strip.pixelCount) || 0) + delta);
+    if (!(pinTest?.counting && pinTest.ids[0] === strip.id)) countOnLights(strip.id, pinOf.get(strip.id), true);
+    if (next !== Number(strip.pixelCount)) { showMessage(actions.setCount?.(strip.id, next) || ''); refresh(); }
+  };
   const countOnLights = (stripId, pin, on) => {
     if (on) {
       if (!liveWanted && !liveReason) { claimLiveStream('wiring'); setLiveProblem(''); setLiveWanted(true); testLiveRef.current = true; }
@@ -602,6 +608,7 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
 
   // `firstLed` is where this strip starts on its pin's wire (1 for the first LED), or null off a pin.
   const stripRow = (strip, order, sameDensity = true, firstLed = null) => {
+    const stepper = !locked && selectedIds.size === 1 && selectedIds.has(strip.id) && pinOf.has(strip.id);
     const pin = pinOf.get(strip.id);
     const selected = selectedIds.has(strip.id);
     const isHidden = Boolean(hidden?.[strip.id]);
@@ -668,9 +675,21 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
                 aria-label={`Reverse ${strip.name}`} aria-pressed={flip.flipped} disabled={reverseOff}
                 title={flip.reason || (locked ? 'Wiring is locked' : flip.flipped ? 'Reversed: fed from the far end. Press to undo.' : 'Reverse the direction of this strip')}
                 onClick={event => { event.stopPropagation(); actions.flip?.(strip.id); refresh(); }}>{Icon.flip}</button>
+        {/* The one picked strip gets minus and plus beside its count: each press moves its
+            red last LED one along, on the artwork and on the lights. */}
+        {stepper && (
+          <button type="button" className="lyr-icon lyr-wire-step" data-no-drag tabIndex={-1} data-testid={`wire-step-down-${strip.id}`}
+                  aria-label={`One LED fewer on ${strip.name}`} title="One LED fewer" disabled={Number(strip.pixelCount) <= 1}
+                  onClick={event => { event.stopPropagation(); stepCount(strip, -1); }}>−</button>
+        )}
         <PixelField strip={strip} locked={locked} onStep={stepFrom}
                     onCounting={on => countOnLights(strip.id, pinOf.get(strip.id), on)}
                     onCommit={count => { showMessage(actions.setCount?.(strip.id, count) || ''); refresh(); }}/>
+        {stepper && (
+          <button type="button" className="lyr-icon lyr-wire-step" data-no-drag tabIndex={-1} data-testid={`wire-step-up-${strip.id}`}
+                  aria-label={`One LED more on ${strip.name}`} title="One LED more"
+                  onClick={event => { event.stopPropagation(); stepCount(strip, 1); }}>+</button>
+        )}
       </div>
     );
   };
@@ -833,69 +852,6 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
           </div>
         )}
       </div>
-
-      {/* Test one strip on the lights: it shows white with a blue first LED and a red
-          last LED, and minus and plus move the red end one LED at a time until it
-          sits on the strip's real last LED. Same test as typing in the count box. */}
-      {!guide && (() => {
-        const counting = pinTest?.counting ? pinTest.ids[0] : null;
-        const picked = [...selectedIds];
-        const id = counting || (picked.length === 1 ? picked[0] : null);
-        const strip = id ? (strips || []).find(item => item.id === id) : null;
-        if (!strip) {
-          return (
-            <div className="lyr-striptest is-idle" data-testid="wire-strip-test">
-              <span className="lyr-striptest-meta">Pick a strip to test its LED count on the lights.</span>
-            </div>
-          );
-        }
-        const pin = pinOf.get(strip.id);
-        const group = groups.find(item => item.output.pin === pin);
-        let first = null;
-        if (group) {
-          first = 1;
-          for (const item of group.strips) { if (item.id === strip.id) break; first += Number(item.pixelCount) || 0; }
-        }
-        const count = Number(strip.pixelCount) || 0;
-        const testing = counting === strip.id;
-        const step = delta => {
-          const next = Math.max(1, count + delta);
-          if (next !== count) { showMessage(actions.setCount?.(strip.id, next) || ''); refresh(); }
-        };
-        return (
-          <div className="lyr-striptest" data-testid="wire-strip-test" data-testing={testing ? 'true' : 'false'}>
-            <div className="lyr-striptest-head">
-              <span className="lyr-striptest-name">{strip.name}</span>
-              <span className="lyr-striptest-meta">
-                {pin != null ? pinName(pin) : 'Not on a pin'}{first != null && count > 0 ? ` · LEDs ${first} to ${first + count - 1}` : ''}
-              </span>
-            </div>
-            {testing ? (
-              <>
-                <p className="lyr-striptest-hint">Blue is the first LED, red the last. Red short of the end: plus. Past it: minus.</p>
-                <div className="lyr-striptest-row">
-                  <button type="button" className="btn lyr-striptest-step" data-testid="wire-strip-test-minus"
-                          aria-label={`One LED fewer on ${strip.name}`} disabled={locked || count <= 1} onClick={() => step(-1)}>−</button>
-                  <output className="lyr-striptest-count" data-testid="wire-strip-test-count" aria-live="polite">{count} LEDs</output>
-                  <button type="button" className="btn lyr-striptest-step" data-testid="wire-strip-test-plus"
-                          aria-label={`One LED more on ${strip.name}`} disabled={locked} onClick={() => step(1)}>+</button>
-                  <button type="button" className="btn lyr-striptest-done" data-testid="wire-strip-test-done"
-                          onClick={() => countOnLights(strip.id, pin, false)}>Done</button>
-                </div>
-                {(locked || liveReason) && (
-                  <p className="lyr-striptest-note" data-testid="wire-strip-test-note">
-                    {locked ? 'Unlock wiring to change the count.' : `${liveReason} The artwork shows it meanwhile.`}
-                  </p>
-                )}
-              </>
-            ) : (
-              <button type="button" className="btn lyr-striptest-start" data-testid="wire-strip-test-start" disabled={pin == null}
-                      title={pin == null ? 'Put this strip on a GPIO first' : undefined}
-                      onClick={() => countOnLights(strip.id, pin, true)}>Test this strip on the lights</button>
-            )}
-          </div>
-        );
-      })()}
 
       {message && <p className="lyr-foot-error" role="alert">{message}</p>}
 
