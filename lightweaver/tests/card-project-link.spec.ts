@@ -6,6 +6,8 @@ import { createCardSimulator, readyInstallProject } from './harness/cardSimulato
 import { BENCH_DISCOVERY_STATE, BENCH_DISCOVERY_OUTPUTS } from './harness/benchDiscoveryCard';
 import { LAYOUT_BACKUP_CARD_STATE } from './harness/cardStates';
 import { openCardHome } from './harness/cardHomeSetup';
+import { LibraryFixture } from './harness/libraryFixture';
+import { MATRIX_PROJECT_ID, cardState } from './harness/cardStates';
 
 test.describe.configure({ timeout: 120000 });
 
@@ -89,4 +91,83 @@ test('signed out, card holds Gallery Lotus with the layout backup: open the offl
   await expect.poll(async () => page.evaluate(() => JSON.parse(localStorage.getItem('lw_autosave_v3') || '{}').name), { timeout: 30000 }).toBe('Gallery Lotus');
   const autosave = await page.evaluate(() => JSON.parse(localStorage.getItem('lw_autosave_v3') || '{}'));
   expect(autosave.layout.strips.length).toBeGreaterThan(0);
+});
+
+// The open project is the one the card holds. Whether the account's library
+// has it decides if Card Home offers to save it online.
+async function openMatchingProject(page: any, library: LibraryFixture, afterInstall?: () => Promise<void>) {
+  const card = createCardSimulator(cardState('installed-match'));
+  await library.install(page);
+  await afterInstall?.();
+  await card.install(page);
+  await readyInstallProject(page, project => {
+    project.id = MATRIX_PROJECT_ID;
+    project.name = 'Innerstellar';
+  });
+  await openCardHome(page, card);
+  return card;
+}
+
+test('signed in, project not in the library: one click saves it online under the card\'s project id', async ({ page }) => {
+  const library = new LibraryFixture('owner');
+  await openMatchingProject(page, library);
+
+  const row = page.getByTestId('card-project-link');
+  await expect(row).toBeVisible({ timeout: 40000 });
+  await expect(page.getByTestId('card-project-link-line')).toHaveText('Innerstellar is on this card');
+  const primary = page.getByTestId('card-project-link-primary');
+  await expect(primary).toHaveText('Save this project online');
+  expect(library.projects.size).toBe(0);
+
+  await primary.click();
+  await expect(page.getByRole('status').filter({ hasText: 'Saved online. Other computers will now open it with its artwork.' })).toBeVisible({ timeout: 30000 });
+  expect(library.projects.size).toBe(1);
+  const saved = [...library.projects.values()][0];
+  expect(saved.title).toBe('Innerstellar');
+  expect(saved.document.id).toBe(MATRIX_PROJECT_ID);
+  // Now in the library: no second offer.
+  await expect(primary).toHaveCount(0);
+});
+
+test('signed out, project not in a library: offers to sign in to save it online', async ({ page }) => {
+  const library = new LibraryFixture(null);
+  await openMatchingProject(page, library);
+
+  await expect(page.getByTestId('card-project-link')).toBeVisible({ timeout: 40000 });
+  await expect(page.getByTestId('card-project-link-primary')).toHaveText('Sign in to save this project online');
+  expect(library.projects.size).toBe(0);
+});
+
+test('signed in, project already in the library: nothing new is offered', async ({ page }) => {
+  const library = new LibraryFixture('owner');
+  const open: any = (await import('../src/lib/projectModel.js')).createDefaultProject();
+  open.id = MATRIX_PROJECT_ID;
+  open.name = 'Innerstellar';
+  library.seed('Innerstellar', { revisions: [open] });
+  await openMatchingProject(page, library);
+
+  // The row stays quiet for a matching card; give the library list time to arrive.
+  await expect(page.getByTestId('card-project-chip')).toBeVisible({ timeout: 40000 });
+  await page.waitForTimeout(2000);
+  await expect(page.getByTestId('card-project-link')).toHaveCount(0);
+  await expect(page.getByText('Save this project online')).toHaveCount(0);
+});
+
+test('signed in, library list still loading: nothing is offered until it arrives', async ({ page }) => {
+  const library = new LibraryFixture('owner');
+  let release: () => void = () => {};
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  // Registered after the fixture's own handler, so it runs first and holds the list.
+  await openMatchingProject(page, library, async () => {
+    await page.route('**/api/library/projects?*', async route => {
+      if (route.request().method() === 'GET') await gate;
+      await route.fallback();
+    });
+  });
+
+  await expect(page.getByTestId('card-project-chip')).toBeVisible({ timeout: 40000 });
+  await page.waitForTimeout(1500);
+  await expect(page.getByTestId('card-project-link')).toHaveCount(0);
+  release();
+  await expect(page.getByTestId('card-project-link-primary')).toHaveText('Save this project online', { timeout: 30000 });
 });

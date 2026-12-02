@@ -21,7 +21,7 @@ import { readFileSync } from 'node:fs';
 import { classifyChangedPaths, LANE_NAMES } from './ci-changed-lanes.mjs';
 import { cardBundleCheckRelevant } from './ci-card-bundle-check.mjs';
 import { firmwareBundleOnly } from './ci-changed-lanes.mjs';
-import { countInWords, readRegister } from './firmware-queue.mjs';
+import { countInWords, describeOldest, readRegister } from './firmware-queue.mjs';
 
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
 // NOT trimmed: an unstaged porcelain line begins with a space (" M path"), and
@@ -51,6 +51,12 @@ console.log(waiting.length === 0
   ? 'Waiting for the next card update: nothing.'
   : `Waiting for the next card update: ${countInWords(waiting.length).toLowerCase()} `
     + `${waiting.length === 1 ? 'change' : 'changes'} (npm run firmware:waiting).`);
+
+if (waiting.length) console.log(describeOldest({ waiting }));
+if (lanes.firmware && !firmwareBundleOnly(paths) && paths.some(path => path.startsWith('firmware/'))) {
+  console.log('Firmware source changed: before a signed release, prove it on the spare card: '
+    + 'npm run bench:rig -- --card <id> --flash');
+}
 
 function versionNumbers(value) {
   const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(String(value).trim());
