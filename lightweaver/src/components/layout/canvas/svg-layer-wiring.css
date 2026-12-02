@@ -24,7 +24,7 @@
   inset: auto auto 12px 12px;
   max-width: min(50%, 36ch);
   margin: 0;
-  padding: 4px 8px;
+  padding: 4px var(--space-2);
   color: var(--text-hi);
   font-size: var(--text-small);
   background: var(--bg-canvas);

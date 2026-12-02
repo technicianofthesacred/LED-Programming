@@ -12,11 +12,11 @@
 
 .lwb-wizard {
   display: block;
-  padding: 16px 4px 14px;
+  padding: var(--space-4) 4px var(--space-4);
 }
 
 .lwb-progress {
-  margin: 0 0 6px;
+  margin: 0 0 var(--space-2);
   text-align: center;
   font-family: var(--font-mono);
   font-size: var(--text-caption);
@@ -37,7 +37,7 @@
 }
 
 .lwb-question {
-  margin: 8px 0 4px;
+  margin: var(--space-2) 0 4px;
   text-align: center;
   font-size: var(--text-title);
   font-weight: 700;
@@ -48,7 +48,7 @@
 
 .lwb-hint,
 .lwb-quiz-hint {
-  margin: 0 0 14px;
+  margin: 0 0 var(--space-4);
   text-align: center;
   font-size: var(--text-small);
   line-height: 1.5;
@@ -56,7 +56,7 @@
 }
 
 .lwb-note {
-  margin: 0 0 10px;
+  margin: 0 0 var(--space-2);
   text-align: center;
   font-size: var(--text-small);
   line-height: 1.4;
@@ -64,14 +64,14 @@
 }
 
 .lwb-sending {
-  margin: 0 0 10px;
+  margin: 0 0 var(--space-2);
   text-align: center;
   font-size: var(--text-small);
   color: var(--text-faint);
 }
 
 .lwb-complete {
-  margin: 0 0 10px;
+  margin: 0 0 var(--space-2);
   text-align: center;
   font-size: var(--text-small);
   color: var(--ok);
@@ -88,9 +88,9 @@
 
 .lwb-illus {
   display: flex;
-  gap: 3px;
+  gap: var(--space-1);
   justify-content: center;
-  margin: 14px 0;
+  margin: var(--space-4) 0;
 }
 
 .lwb-illus-cell {
@@ -128,7 +128,7 @@
 }
 
 .lwb-btn-row {
-  margin-top: 8px;
+  margin-top: var(--space-2);
 }
 
 .lwb-btn-compact {
@@ -144,7 +144,7 @@
 
 /* UiCard blocks (delivery failure / feature gap) inside the wizard */
 .lwb-wizard .lwui-card {
-  margin: 0 0 12px;
+  margin: 0 0 var(--space-3);
   text-align: left;
 }
 
@@ -152,9 +152,9 @@
 
 .lwb-trouble {
   display: grid;
-  gap: 12px;
-  margin-top: 12px;
-  padding: 14px;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+  padding: var(--space-4);
   background: var(--bg-elev);
   border: 1px solid var(--border-hair);
   border-radius: var(--r-lg);
@@ -169,7 +169,7 @@
 
 .lwb-trouble-item {
   display: grid;
-  gap: 6px;
+  gap: var(--space-2);
 }
 
 .lwb-trouble-item > span {
@@ -189,8 +189,8 @@
 
 .lwb-nav {
   display: flex;
-  gap: 6px;
-  margin-top: 14px;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
 }
 
 .lwb-nav .btn {
@@ -217,7 +217,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: var(--space-2);
   min-width: 0;
 }
 
@@ -247,7 +247,7 @@
 }
 
 .lwb-quiz-body {
-  padding-top: 12px;
+  padding-top: var(--space-3);
 }
 
 .lwb-quiz-step {
@@ -272,7 +272,7 @@
   width: 64px;
   height: 64px;
   border-radius: 14px;
-  margin: 10px auto 14px;
+  margin: var(--space-2) auto var(--space-4);
   background: var(--bg-elev-2);
 }
 
@@ -298,7 +298,7 @@
 
 .lwb-quiz-answers {
   display: grid;
-  gap: 8px;
+  gap: var(--space-2);
   /* Held to a readable centre column: stretched edge-to-edge these read as
      banners rather than choices. */
   max-width: 336px;
@@ -312,9 +312,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--space-2);
   min-height: var(--lw-tap, 44px);
-  padding: 0 12px;
+  padding: 0 var(--space-3);
   border-radius: var(--r-lg);
   background: var(--bg-elev);
   border: 1px solid var(--border);
@@ -358,7 +358,7 @@
 }
 
 .lwb-quiz-status {
-  margin: 10px 0 0;
+  margin: var(--space-2) 0 0;
   text-align: center;
   font-size: var(--text-caption);
   color: var(--text-faint);
@@ -375,7 +375,7 @@
 /* Machine color-order token — detail-on-demand only, rendered at the bottom
    of the opened check (change 11: "GRB" stays out of primary copy). */
 .lwb-quiz-order {
-  margin-top: 12px;
+  margin-top: var(--space-3);
   text-align: center;
 }
 

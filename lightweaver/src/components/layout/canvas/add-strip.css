@@ -8,7 +8,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   box-sizing: border-box;
   max-width: calc(100% - 180px);
   padding: 4px;
@@ -38,11 +38,11 @@
 .la .add-strip-tool:focus-visible,
 .la .add-strip-done:focus-visible,
 .la .add-strip-field select:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
-.la .add-strip-field { display: inline-flex; align-items: center; gap: 6px; color: var(--text-lo); }
+.la .add-strip-field { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--text-lo); }
 .la .add-strip-field select {
   height: var(--control-h-sm);
   max-width: 150px;
-  padding: 0 6px;
+  padding: 0 var(--space-2);
   border: 1px solid var(--border-soft);
   border-radius: var(--r-md);
   background: var(--bg-elev);
@@ -52,7 +52,7 @@
 }
 .la .add-strip-done {
   height: 28px;
-  padding: 0 12px;
+  padding: 0 var(--space-3);
   border: 1px solid var(--accent-line);
   border-radius: var(--r-md);
   background: transparent;
@@ -66,7 +66,7 @@
 .la .add-strip-readout {
   position: absolute;
   z-index: 12;
-  padding: 3px 7px;
+  padding: var(--space-1) var(--space-2);
   border: 1px solid var(--border);
   border-radius: var(--r-md);
   background: var(--bg-panel);

@@ -2,7 +2,7 @@
   position: relative;
   overflow: visible;
   max-height: none;
-  padding-block: 3px;
+  padding-block: var(--space-1);
 }
 
 .la-workspace-toolbar .tb-btn { white-space: nowrap; }
@@ -11,7 +11,7 @@
 .la-workspace-toolbar .la-preview-tools {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
 }
 
 .la-workspace-toolbar .la-preview-tools { margin-inline-start: auto; }
@@ -20,7 +20,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   font-size: var(--text-small);
 }
 .la .la-workspace-toolbar .la-preview-trigger,
@@ -41,11 +41,11 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 4px 8px;
+  gap: 4px var(--space-2);
 }
 .la-artwork-role {
   justify-content: space-between;
-  padding: 4px 10px;
+  padding: 4px var(--space-2);
   color: var(--text-mid);
   font-size: var(--text-small);
 }
@@ -59,14 +59,14 @@
   color: var(--text-mid);
   font-variant-numeric: tabular-nums;
 }
-.la .la-led-strips-heading { min-height: 26px; padding: 4px 10px; background: transparent; }
-.la .la-gpio-group-head { min-height: 24px; padding: 4px 8px; }
+.la .la-led-strips-heading { min-height: 26px; padding: 4px var(--space-2); background: transparent; }
+.la .la-gpio-group-head { min-height: 24px; padding: 4px var(--space-2); }
 .la .la-gpio-group .la-strip-row button { min-height: var(--control-h); }
-.la .la-strip-settings-head { padding-bottom: 2px; gap: 4px 6px; }
+.la .la-strip-settings-head { padding-bottom: 2px; gap: 4px var(--space-2); }
 .la .la-strip-settings-head:has(> .la-data-route > div:only-child) {
   display: grid; grid-template-columns: minmax(0, 1fr) auto;
 }
-.la .la-strip-settings-head .la-data-route > div { gap: 2px 5px; }
+.la .la-strip-settings-head .la-data-route > div { gap: 2px var(--space-1); }
 .la .la-strip-settings-head .la-row-count {
   height: 32px; gap: 2px; background: transparent; border: 0;
 }
@@ -84,7 +84,7 @@
   flex: 1 0 100%;
   box-sizing: border-box;
   margin: 2px 0 0;
-  padding: 5px 6px;
+  padding: var(--space-1) var(--space-2);
   color: var(--text-mid);
   font: var(--text-small)/1.35 var(--font-ui);
 }
@@ -97,7 +97,7 @@
 .la .la-strip-pin-button {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: var(--space-1);
   flex: 0 0 auto;
   margin: 0;
   padding: 0 4px;
@@ -116,13 +116,13 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 4px 8px;
-  padding: 4px 8px;
+  gap: 4px var(--space-2);
+  padding: 4px var(--space-2);
 }
 .la .la-installer-nav .la-install-actions { flex-wrap: nowrap; }
 .la .la-installer-nav .la-install-actions > .btn { white-space: nowrap; }
 .la .la-installer-nav > :is(.la-installer-complete, .la-refresh-warning) { grid-column: 1 / -1; }
-.la .la-installer-complete { display: flex; flex-wrap: wrap; gap: 4px 8px; }
+.la .la-installer-complete { display: flex; flex-wrap: wrap; gap: 4px var(--space-2); }
 .installer-setup-current > span { display: grid; gap: 2px; color: var(--text-hi); line-height: 1.15; }
 .installer-setup-current small { color: var(--text-mid); font-size: var(--text-caption); }
 .installer-setup-current strong { font-size: var(--text-body); }
@@ -131,7 +131,7 @@
   height: auto;
   background: none;
 }
-.la .la-installer-strip-row { gap: 2px 8px; }
+.la .la-installer-strip-row { gap: 2px var(--space-2); }
 .la .la-strip-pin-action { display: contents; }
 .la .la-installer-strip-actions { display: flex; flex: 0 0 auto; gap: 4px; margin-inline-start: auto; }
 .la .la-installer-strip-summary { color: var(--text-mid); font: var(--text-caption) var(--font-mono); }
@@ -147,7 +147,7 @@
     content: '';
     width: 6px;
     height: 6px;
-    margin-inline: 3px;
+    margin-inline: var(--space-1);
     border: solid currentColor;
     border-width: 0 1px 1px 0;
     transform: rotate(45deg);
@@ -164,14 +164,14 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 4px 8px;
+  gap: 4px var(--space-2);
   padding-bottom: 4px;
 }
 .la .la-strip-pin-field {
   display: flex;
   flex: 1 1 160px;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   min-width: 0;
   color: var(--text-mid);
   font-size: var(--text-caption);
@@ -233,7 +233,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
-  margin-block-start: 6px;
+  margin-block-start: var(--space-2);
 }
 
 @media (max-width: 740px) {
@@ -241,7 +241,7 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 2px 4px;
-    padding: 3px 8px;
+    padding: var(--space-1) var(--space-2);
     z-index: 39;
   }
   .la .la-workspace-toolbar .la-create-tools { grid-column: 1 / -1; }
@@ -249,7 +249,7 @@
   .la .la-workspace-toolbar .la-zoom button {
     min-height: var(--control-h);
     justify-content: center;
-    padding-inline: 8px;
+    padding-inline: var(--space-2);
   }
   .la .la-workspace-toolbar .tb-btn.icon,
   .la .la-workspace-toolbar .la-zoom button { min-width: 34px; }
@@ -269,7 +269,7 @@
     z-index: 41;
     max-width: calc(100% - 16px);
     flex-wrap: wrap;
-    padding: 6px;
+    padding: var(--space-2);
     background: var(--bg-elev);
     border: 1px solid var(--border);
     border-radius: var(--r-md);
@@ -340,13 +340,13 @@
   /* The rail claims 57px. At the narrowest widths the canvas keeps its
      separate Fit board button, so it need not compete for toolbar width. */
   .la .la-workspace-toolbar .la-toolbar-fit { display: none; }
-  .la .la-workspace-toolbar .la-create-tools { flex-wrap: wrap; gap: 3px; }
-  .la .la-workspace-toolbar .la-create-tools .tb-btn { padding-inline: 5px; }
+  .la .la-workspace-toolbar .la-create-tools { flex-wrap: wrap; gap: var(--space-1); }
+  .la .la-workspace-toolbar .la-create-tools .tb-btn { padding-inline: var(--space-1); }
   .la .la-overlay.br {
     inset: auto 8px 8px;
     flex-flow: row wrap;
     align-items: center;
-    gap: 0 10px;
+    gap: 0 var(--space-2);
   }
   .la .la-overlay.br > div { gap: 4px; }
   .la .la-overlay.br .la-canvas-cursor { flex-basis: 100%; order: -1; justify-content: start; }
@@ -366,7 +366,7 @@
 .la .la-part-wiring-tools .lw-connected-child { display: block; }
 .la .la-part-wiring-tools :is(.la-strip-pin-field, .lw-connected-child label) {
   display: grid;
-  gap: 3px;
+  gap: var(--space-1);
 }
 .la .la-part-wiring-tools :is(.la-gpio-select, .lw-connected-child input) {
   height: var(--control-h);

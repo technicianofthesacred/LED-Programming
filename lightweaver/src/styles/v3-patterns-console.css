@@ -28,9 +28,9 @@
 
 /* ── the pattern bank: schematic cells ───────────────────── */
 
-.pm .pm-cards { gap: 8px; }
+.pm .pm-cards { gap: var(--space-2); }
 .pm .pmcard {
-  gap: 7px;
+  gap: var(--space-2);
   border-radius: var(--r-sm);
   border-color: var(--border-hair);
   background: var(--lw-well);
@@ -145,9 +145,9 @@
      column tile's own text. Named here so the middle tile reads left like the
      two beside it. */
   align-items: stretch;
-  gap: 5px;
+  gap: var(--space-1);
   min-width: 0;
-  padding: 11px 14px;
+  padding: var(--space-3) var(--space-4);
   border: 0;
   border-left: 1px solid var(--border-hair);
 }
@@ -180,7 +180,7 @@
 .pm .pm-targetcard .tc-total {
   flex-direction: row;
   align-items: baseline;
-  gap: 6px;
+  gap: var(--space-2);
 }
 .pm .pm-targetcard .tc-total strong {
   order: 1;
@@ -201,7 +201,7 @@
 .pm .pm-targetcard .tc-patval {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: var(--space-2);
 }
 /* amber only once the runtime has confirmed the send — it means "the card is
    doing this right now", and it must not be spent on an intention */
@@ -255,15 +255,15 @@
   box-shadow: none;
   overflow: hidden;
 }
-.pm .pm-browse { padding: 0 14px 14px; }
-.pm .pm-target { padding: 0 14px 14px; margin-top: 14px; margin-bottom: 0; }
+.pm .pm-browse { padding: 0 var(--space-4) var(--space-4); }
+.pm .pm-target { padding: 0 var(--space-4) var(--space-4); margin-top: var(--space-4); margin-bottom: 0; }
 
 /* the header bar breaks out of the module's own padding */
 .pm .pm-browse > .sec-h,
 .pm .pm-target > .sec-h,
 .pm .pm-pane > .sec-h {
-  margin: 0 -14px 12px;
-  padding: 12px 14px;
+  margin: 0 -14px var(--space-3);
+  padding: var(--space-3) var(--space-4);
   background: var(--bg-elev);
   border-bottom: 1px solid var(--border-hair);
 }
@@ -288,22 +288,22 @@
 
 /* ── tiles: four across, the strand large enough to read ──── */
 
-.pm .pm-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
-.pm .pmcard { padding: 8px; gap: 8px; }
+.pm .pm-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); }
+.pm .pmcard { padding: var(--space-2); gap: var(--space-2); }
 /* 44px and edge-to-edge: the board's cell art is a band of colour the width
    of the cell, not a strip floating inside 9px of padding. The padding was
    there for the bead row, which needs breathing room; a gradient does not,
    and inset it read as a smaller, weaker swatch than the design. */
 .pm .pmcard-led {
   height: 44px;
-  padding: 0 9px;
+  padding: 0 var(--space-2);
 }
 .pm .pmcard-led:has(.ledrow.is-gradient) { padding: 0; }
-.pm .pmcard-led .ledrow { gap: 6px; }
+.pm .pmcard-led .ledrow { gap: var(--space-2); }
 .pm .pmcard-led .led { width: 8px; height: 8px; }
 .pm .pmcard-sub {
   display: flex;
-  gap: 8px;
+  gap: var(--space-2);
   font-family: var(--font-mono);
   font-size: var(--text-micro);
   letter-spacing: 0.1em;
@@ -315,7 +315,7 @@
 /* naming and saving the mix is the one thing in here that is not a readout,
    so it sits under the tiles rather than above them */
 
-.pm .pm-target .pm-mixbar { margin: 12px 0 0; }
+.pm .pm-target .pm-mixbar { margin: var(--space-3) 0 0; }
 .pm .pm-targetcard { border-radius: var(--r-sm); }
 
 /* ── faders: name and hint left, bar and value right ─────── */
@@ -330,7 +330,7 @@
   /* the bar column now carries the number too, so it needs the room for it */
   grid-template-columns: minmax(0, 1fr) clamp(148px, 54%, 230px);
   align-items: center;
-  margin-bottom: 12px;
+  margin-bottom: var(--space-3);
 }
 .pm .pm-pane .slider-row .lab {
   flex-direction: column;
@@ -354,7 +354,7 @@
   grid-column: 2;
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: var(--space-2);
   min-width: 0;
 }
 .pm .pm-pane .slider-row .sl-bar input[type=range] {
@@ -402,7 +402,7 @@
 /* the live status strip sits inside the bank now; it is one line, not a band */
 .pm .pm-browse > .pm-livebar {
   padding: 0;
-  margin: -4px 0 10px;
+  margin: -4px 0 var(--space-2);
   background: none;
   border: 0;
   border-radius: 0;
@@ -510,7 +510,7 @@
   display: flex;
   gap: 2px;
   flex: 0 0 auto;
-  margin-left: 10px;
+  margin-left: var(--space-2);
   padding: 2px;
   border: 1px solid var(--lw-border-hair, var(--border-hair));
   border-radius: var(--r-sm);
@@ -518,7 +518,7 @@
 }
 .pm .pm-ledmode button {
   min-height: 22px;
-  padding: 0 8px;
+  padding: 0 var(--space-2);
   border: 1px solid transparent;
   border-radius: var(--r-sm);
   background: transparent;
@@ -557,7 +557,7 @@
      the toggle clipped to "On my piec", and vertical padding took it to 61px
      against the 44px cap that `preview toolbar is one compact desktop row`
      exists to hold. The rule is the border and the spacing under it. */
-  margin: 0 0 10px;
+  margin: 0 0 var(--space-2);
   padding: 0;
   /* A shadow, not a border — a 1px border took the row to 45px against a 44px
      cap. This draws the same hairline and adds no height. */

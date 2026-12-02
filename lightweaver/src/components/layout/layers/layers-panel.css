@@ -17,7 +17,7 @@
 
 /* Wiring | Arrange (| Details on a phone): a full-width switch above everything. */
 .la-side-switch { position: sticky; top: 0; z-index: 4; display: flex; flex: none; box-sizing: border-box; height: 26px; border-bottom: 1px solid var(--border-hair); background: var(--bg-canvas); }
-.la-side-switch button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; flex: 1 1 33.333%; min-width: 0; height: 100%; padding: 0 6px; border: 0; border-radius: 0; background: transparent; color: var(--text-mid); font-size: var(--text-small); font-weight: 500; }
+.la-side-switch button { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); flex: 1 1 33.333%; min-width: 0; height: 100%; padding: 0 var(--space-2); border: 0; border-radius: 0; background: transparent; color: var(--text-mid); font-size: var(--text-small); font-weight: 500; }
 .la-side-switch button + button { border-left: 1px solid var(--border-soft); }
 .la-side-switch button:hover { color: var(--text-hi); }
 .la-side-switch button[aria-pressed="true"] { background: var(--bg-elev-2); color: var(--text-hi); }
@@ -31,7 +31,7 @@
 .la .la-mode-nav.la-nav-empty { display: none; }
 
 /* Specs, Save to card and the info button, at the right end of the toolbar. */
-.la .la-workspace-toolbar .la-toolbar-end { flex: none; margin-inline-start: 8px; padding-inline-start: 8px; border-left: 1px solid var(--border-soft); }
+.la .la-workspace-toolbar .la-toolbar-end { flex: none; margin-inline-start: var(--space-2); padding-inline-start: var(--space-2); border-left: 1px solid var(--border-soft); }
 .la .la-workspace-toolbar .la-toolbar-end > .btn { height: var(--control-h); min-height: var(--control-h); padding-block: 0; font-family: var(--font-ui); white-space: nowrap; }
 /* Details, Specs and Save to card are 30px icon buttons; the words live in aria-label and title. */
 .la .la-workspace-toolbar .la-toolbar-end > .btn.la-icon-btn { position: relative; display: inline-grid; place-items: center; flex: none; box-sizing: border-box; width: 30px; min-width: 30px; padding: 0; }
@@ -50,7 +50,7 @@
 }
 
 /* The bar over the inspector on desktop: a way back to Wiring or Arrange. */
-.la-details-bar { padding-left: 10px; border-top: 0; }
+.la-details-bar { padding-left: var(--space-2); border-top: 0; }
 .la-details-back { margin-left: auto; padding: 2px 4px; border: 0; border-radius: var(--r-md); background: transparent; color: var(--accent-hi); font-size: var(--text-small); text-decoration: underline; text-underline-offset: 2px; }
 .la-details-back:hover { color: var(--text-hi); }
 .la-details-back:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
@@ -72,7 +72,7 @@
   min-width: 64px;
   max-width: 170px;
   height: var(--control-h-sm);
-  padding: 0 10px;
+  padding: 0 var(--space-2);
   border: 0;
   border-bottom: 1px solid var(--border-hair);
   border-right: 1px solid var(--border-hair);
@@ -82,13 +82,13 @@
   font-size: var(--text-small);
   font-weight: 500;
 }
-.arr-tab-uses { flex: none; margin-left: 5px; color: var(--text-lo); font-size: var(--text-caption); font-variant-numeric: tabular-nums; }
+.arr-tab-uses { flex: none; margin-left: var(--space-1); color: var(--text-lo); font-size: var(--text-caption); font-variant-numeric: tabular-nums; }
 .arr-tabs:not([data-hide-uses]) .arr-tab[data-has-uses] { min-width: 86px; }
 .arr-tab-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .arr-tab:hover { color: var(--text-hi); }
 .arr-tab.is-open { border-top: 2px solid var(--accent-hi); border-bottom-color: var(--bg-panel); background: var(--bg-panel); color: var(--text-hi); }
 .arr-tab:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: -2px; }
-.arr-tab-edit { padding: 0 3px; width: 130px; }
+.arr-tab-edit { padding: 0 var(--space-1); width: 130px; }
 .arr-tab-edit .lyr-name-field { width: 100%; height: 20px; }
 .arr-fixed { display: flex; flex: none; align-items: center; border-bottom: 1px solid var(--border-hair); }
 .arr-btn { display: inline-grid; place-items: center; flex: none; box-sizing: border-box; width: 26px; height: var(--control-h-sm); padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--text-lo); font-size: var(--text-small); font-variant-numeric: tabular-nums; }
@@ -96,7 +96,7 @@
 .arr-btn:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: -2px; }
 .arr-overflow { width: 30px; }
 .arr-menu { position: absolute; top: 100%; right: 0; z-index: 20; display: flex; flex-direction: column; min-width: 150px; max-width: 100%; padding: 2px 0; border: 1px solid var(--border); background: var(--bg-elev-2); }
-.arr-item { display: block; box-sizing: border-box; width: 100%; min-height: 26px; padding: 0 10px; overflow: hidden; border: 0; border-radius: 0; background: transparent; color: var(--text-hi); font-size: var(--text-small); text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.arr-item { display: block; box-sizing: border-box; width: 100%; min-height: 26px; padding: 0 var(--space-2); overflow: hidden; border: 0; border-radius: 0; background: transparent; color: var(--text-hi); font-size: var(--text-small); text-align: left; text-overflow: ellipsis; white-space: nowrap; }
 .arr-item:hover, .arr-item:focus-visible { background: var(--bg-sel); outline: none; }
 .arr-item[aria-disabled="true"] { color: var(--text-lo); cursor: default; }
 .arr-item[aria-disabled="true"]:hover { background: transparent; }
@@ -116,7 +116,7 @@
   align-items: center;
   gap: 2px;
   min-height: 26px;
-  padding: 0 6px 0 0;
+  padding: 0 var(--space-2) 0 0;
   border-bottom: 1px solid var(--border-hair);
   cursor: grab;
   user-select: none;
@@ -142,7 +142,7 @@
   flex: none;
   align-self: stretch;
   width: 26px;
-  margin: 0 3px 0 2px;
+  margin: 0 var(--space-1) 0 2px;
   background: var(--border);
   color: var(--lw-on-live, var(--bg-app));
   font: 600 var(--text-caption) var(--font-mono);
@@ -164,12 +164,12 @@
 
 .lyr-name { flex: 0 1 auto; min-width: 48px; padding: 4px 4px; overflow: hidden; color: inherit; text-overflow: ellipsis; white-space: nowrap; }
 .lyr-layer-name { font-weight: 600; }
-.lyr-name-field { flex: 1; min-width: 0; height: 22px; padding: 0 5px; border: 1px solid var(--accent-hi); border-radius: var(--r-md); background: var(--bg-canvas); color: var(--text-hi); font: inherit; caret-color: var(--accent-hi); user-select: text; -webkit-user-select: text; }
+.lyr-name-field { flex: 1; min-width: 0; height: 22px; padding: 0 var(--space-1); border: 1px solid var(--accent-hi); border-radius: var(--r-md); background: var(--bg-canvas); color: var(--text-hi); font: inherit; caret-color: var(--accent-hi); user-select: text; -webkit-user-select: text; }
 .lyr-name-field:focus { outline: none; }
 .lyr-name-field::selection { background: var(--accent-soft); }
 
 /* Small muted markers straight after the name. */
-.lyr-mark { display: inline-flex; align-items: center; flex: 0 1 auto; gap: 3px; min-width: 0; color: var(--text-lo); font-size: var(--text-caption); white-space: nowrap; }
+.lyr-mark { display: inline-flex; align-items: center; flex: 0 1 auto; gap: var(--space-1); min-width: 0; color: var(--text-lo); font-size: var(--text-caption); white-space: nowrap; }
 .lyr-mark svg { width: 12px; height: 12px; }
 .lyr-mark-mirror { flex-shrink: 100; }
 .lyr-mark-mirror span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -204,27 +204,27 @@
 .lyr-row[data-drop="after"]::after { bottom: -50%; box-shadow: inset 0 2px 0 var(--accent-hi); }
 .lyr-row[data-drop="into"] { outline: 1px dashed var(--accent-hi); outline-offset: -1px; background: var(--bg-sel); }
 
-.lyr-section-head { display: flex; align-items: center; min-height: 26px; padding: 0 8px; border-bottom: 1px solid var(--border-hair); color: var(--text-lo); font-size: var(--text-caption); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
+.lyr-section-head { display: flex; align-items: center; min-height: 26px; padding: 0 var(--space-2); border-bottom: 1px solid var(--border-hair); color: var(--text-lo); font-size: var(--text-caption); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
 .lyr-unsorted[data-drop] { outline: 1px dashed var(--accent-hi); outline-offset: -1px; }
 .lyr-unsorted-empty { min-height: 28px; }
 .lyr-unsorted-empty span { display: none; }
-.lyr-unsorted-empty[data-drop] { display: flex; align-items: center; padding: 0 10px; color: var(--text-hi); font-size: var(--text-small); }
+.lyr-unsorted-empty[data-drop] { display: flex; align-items: center; padding: 0 var(--space-2); color: var(--text-hi); font-size: var(--text-small); }
 .lyr-unsorted-empty[data-drop] span { display: inline; }
-.lyr-help { display: grid; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--border-hair); color: var(--text-mid); font-size: var(--text-caption); }
+.lyr-help { display: grid; gap: var(--space-2); padding: var(--space-2) var(--space-2); border-bottom: 1px solid var(--border-hair); color: var(--text-mid); font-size: var(--text-caption); }
 .lyr-help p { margin: 0; }
-.lyr-help div { display: flex; flex-wrap: wrap; gap: 6px; }
-.lyr-help .btn { min-height: var(--control-h-sm); padding: 2px 9px; font-size: var(--text-small); }
+.lyr-help div { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.lyr-help .btn { min-height: var(--control-h-sm); padding: 2px var(--space-2); font-size: var(--text-small); }
 .lyr-tail { min-height: 16px; }
 .lyr-tail[data-drop] { box-shadow: inset 0 2px 0 var(--accent-hi); }
 
 /* Illustrator's bottom bar: the layer count on the left, four icon buttons on the right. */
-.lyr-foot { container-type: inline-size; position: sticky; bottom: 0; z-index: 3; display: flex; align-items: center; gap: 2px; height: 30px; padding: 0 6px 0 10px; border-top: 1px solid var(--border-hair); background: var(--bg-panel); }
-.lyr-foot-count { display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0; color: var(--text-lo); font-size: var(--text-caption); white-space: nowrap; }
-.lyr-foot-leds { flex: none; width: 64px; height: 22px; padding: 0 5px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-canvas); color: var(--text-hi); font: var(--text-small) var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; appearance: textfield; -moz-appearance: textfield; }
+.lyr-foot { container-type: inline-size; position: sticky; bottom: 0; z-index: 3; display: flex; align-items: center; gap: 2px; height: 30px; padding: 0 var(--space-2) 0 var(--space-2); border-top: 1px solid var(--border-hair); background: var(--bg-panel); }
+.lyr-foot-count { display: flex; flex: 1; align-items: center; gap: var(--space-2); min-width: 0; color: var(--text-lo); font-size: var(--text-caption); white-space: nowrap; }
+.lyr-foot-leds { flex: none; width: 64px; height: 22px; padding: 0 var(--space-1); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-canvas); color: var(--text-hi); font: var(--text-small) var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; appearance: textfield; -moz-appearance: textfield; }
 .lyr-foot-leds::-webkit-outer-spin-button, .lyr-foot-leds::-webkit-inner-spin-button { appearance: none; margin: 0; }
 .lyr-foot-leds:hover { border-color: var(--text-lo); }
 .lyr-foot-leds:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
-.lyr-foot-error { margin: 0; padding: 4px 10px; border-top: 1px solid var(--border-hair); background: var(--bg-panel); color: color-mix(in oklch, var(--danger) 70%, var(--text-hi)); font-size: var(--text-caption); }
+.lyr-foot-error { margin: 0; padding: 4px var(--space-2); border-top: 1px solid var(--border-hair); background: var(--bg-panel); color: color-mix(in oklch, var(--danger) 70%, var(--text-hi)); font-size: var(--text-caption); }
 .lyr-foot .lyr-icon[data-drop] { border-color: var(--accent-hi); border-style: dashed; background: var(--bg-sel); color: var(--text-hi); }
 .lyr-foot .lyr-icon:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
 
@@ -232,7 +232,7 @@
   position: fixed;
   z-index: 80;
   max-width: 220px;
-  padding: 4px 9px;
+  padding: 4px var(--space-2);
   overflow: hidden;
   transform: translate(12px, 14px);
   border: 1px solid var(--border);
@@ -264,7 +264,7 @@
 .lyr-row-ghost-body, .lyr-row-ghost-body > .lyr-row { box-sizing: border-box; width: 100%; height: 100%; }
 .lyr-row-ghost-body > .lyr-row { border-bottom: 0; cursor: grabbing; }
 .lyr-row-ghost *, .lyr-row-ghost { pointer-events: none; }
-.lyr-row-ghost-count { position: absolute; top: 50%; right: 8px; display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; transform: translateY(-50%); border-radius: var(--r-lg); background: var(--accent-hi); color: var(--bg-canvas); font: 600 var(--text-caption) var(--font-mono); font-variant-numeric: tabular-nums; }
+.lyr-row-ghost-count { position: absolute; top: 50%; right: 8px; display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 var(--space-1); transform: translateY(-50%); border-radius: var(--r-lg); background: var(--accent-hi); color: var(--bg-canvas); font: 600 var(--text-caption) var(--font-mono); font-variant-numeric: tabular-nums; }
 
 @media (pointer: coarse), (max-width: 600px) {
   .lyr-row { min-height: 40px; }
@@ -297,7 +297,7 @@
    block with hairlines between its parts. The only colour is the patterns' own. */
 .ptn { flex: none; border-bottom: 1px solid var(--border-hair); background: var(--bg-panel); color: var(--text-hi); font-size: var(--text-small); }
 /* The title bar of a panel, like an Illustrator panel tab. Double-click folds it. */
-.pnl-bar { display: flex; align-items: center; gap: 6px; flex: none; width: 100%; height: 26px; padding: 0 8px 0 4px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border-hair); background: var(--bg-elev); cursor: default; user-select: none; -webkit-user-select: none; }
+.pnl-bar { display: flex; align-items: center; gap: var(--space-2); flex: none; width: 100%; height: 26px; padding: 0 var(--space-2) 0 4px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border-hair); background: var(--bg-elev); cursor: default; user-select: none; -webkit-user-select: none; }
 .pnl-fold { display: inline-grid; place-items: center; flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--r-md); background: transparent; color: var(--text-lo); }
 .pnl-fold:hover { background: var(--bg-elev-2); color: var(--text-hi); }
 .pnl-fold:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
@@ -311,7 +311,7 @@
 .ptn-recent { display: contents; }
 .ptn-swatch.is-recent-last::after { content: ''; position: absolute; top: 0; bottom: 0; right: -2px; width: 1px; background: var(--border); pointer-events: none; }
 
-.ptn-swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(30px, 1fr)); grid-auto-rows: min-content; align-content: start; gap: 3px; max-height: calc(var(--ptn-swatch-h, 66px) + 12px); padding: 6px 8px; overflow-y: auto; border-bottom: 1px solid var(--border-hair); scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+.ptn-swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(30px, 1fr)); grid-auto-rows: min-content; align-content: start; gap: var(--space-1); max-height: calc(var(--ptn-swatch-h, 66px) + 12px); padding: var(--space-2) var(--space-2); overflow-y: auto; border-bottom: 1px solid var(--border-hair); scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
 .ptn-swatches::-webkit-scrollbar { width: 8px; }
 .ptn-swatches::-webkit-scrollbar-track { background: transparent; }
 .ptn-swatches::-webkit-scrollbar-thumb { border-radius: var(--r-md); background: var(--border); }
@@ -326,9 +326,9 @@
 .ptn-swatch[data-dragging] { opacity: 0.4; }
 .ptn-swatch:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
 
-.ptn-preview { position: relative; height: 26px; margin: 6px 8px; overflow: hidden; border: 1px solid var(--border-soft); border-radius: var(--r-md); background: var(--bg-canvas); }
+.ptn-preview { position: relative; height: 26px; margin: var(--space-2) var(--space-2); overflow: hidden; border: 1px solid var(--border-soft); border-radius: var(--r-md); background: var(--bg-canvas); }
 /* The pattern's name sits on the bar itself, on a small plate so it reads over any gradient. */
-.ptn-name { position: absolute; left: 4px; top: 50%; z-index: 1; max-width: calc(100% - 8px); padding: 1px 6px; overflow: hidden; transform: translateY(-50%); border-radius: var(--r-md); background: color-mix(in oklch, var(--bg-canvas) 78%, transparent); color: var(--text-hi); font-size: var(--text-caption); font-weight: 600; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
+.ptn-name { position: absolute; left: 4px; top: 50%; z-index: 1; max-width: calc(100% - 8px); padding: 1px var(--space-2); overflow: hidden; transform: translateY(-50%); border-radius: var(--r-md); background: color-mix(in oklch, var(--bg-canvas) 78%, transparent); color: var(--text-hi); font-size: var(--text-caption); font-weight: 600; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
 .ptn-name:empty { display: none; }
 
 /* The drag handle between the Pattern panel and the Layers title bar. */
@@ -339,18 +339,18 @@
 .ptn-preview-fill { width: 100%; height: 100%; background-size: 200% 100%; animation: ptn-scroll linear infinite; }
 @keyframes ptn-scroll { from { background-position: 0 0; } to { background-position: 100% 0; } }
 
-.ptn-sliders { display: grid; gap: 0; padding: 2px 8px 4px; border-bottom: 1px solid var(--border-hair); }
-.ptn-slider, .lopt-slider { display: grid; grid-template-columns: 68px 1fr 48px; align-items: center; gap: 8px; height: 22px; min-height: 22px; }
+.ptn-sliders { display: grid; gap: 0; padding: 2px var(--space-2) 4px; border-bottom: 1px solid var(--border-hair); }
+.ptn-slider, .lopt-slider { display: grid; grid-template-columns: 68px 1fr 48px; align-items: center; gap: var(--space-2); height: 22px; min-height: 22px; }
 .ptn-slider-label, .lopt-slider-label { color: var(--text-mid); }
 .ptn-slider input[type="range"], .lopt-slider input[type="range"] { width: 100%; min-width: 0; margin: 0; accent-color: var(--accent-hi); }
 .ptn-slider input[type="range"]:focus-visible, .lopt-slider input[type="range"]:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
 .ptn-slider input:disabled, .lopt-slider input:disabled { opacity: 0.4; }
 .ptn-slider-value, .lopt-slider-value { color: var(--text-hi); font: var(--text-caption) var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; }
 
-.ptn-apply { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 8px; border-bottom: 1px solid var(--border-hair); color: var(--text-mid); }
+.ptn-apply { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) var(--space-2); border-bottom: 1px solid var(--border-hair); color: var(--text-mid); }
 .ptn-apply-text { min-width: 0; overflow-wrap: anywhere; }
 .ptn-seg { display: inline-flex; flex: none; border: 1px solid var(--border-soft); border-radius: var(--r-md); overflow: hidden; }
-.ptn-seg button { min-height: 22px; padding: 0 9px; border: 0; background: transparent; color: var(--text-mid); font-size: var(--text-small); }
+.ptn-seg button { min-height: 22px; padding: 0 var(--space-2); border: 0; background: transparent; color: var(--text-mid); font-size: var(--text-small); }
 .ptn-seg button + button { border-left: 1px solid var(--border-soft); }
 .ptn-seg button:hover { color: var(--text-hi); }
 .ptn-seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--text-hi); }
@@ -378,32 +378,32 @@
 .lopt-over-panel::backdrop { background: transparent; }
 .lopt::backdrop { background: color-mix(in oklch, var(--bg-canvas) 70%, transparent); }
 .lopt-card { display: grid; }
-.lopt-title { margin: 0; padding: 9px 12px; border-bottom: 1px solid var(--border-hair); font-size: var(--text-small); font-weight: 600; }
-.lopt-grid { display: grid; grid-template-columns: 84px 1fr; align-items: center; gap: 6px 8px; padding: 10px 12px; }
+.lopt-title { margin: 0; padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border-hair); font-size: var(--text-small); font-weight: 600; }
+.lopt-grid { display: grid; grid-template-columns: 84px 1fr; align-items: center; gap: var(--space-2) var(--space-2); padding: var(--space-2) var(--space-3); }
 .lopt-label { color: var(--text-mid); }
-.lopt-input { width: 100%; min-width: 0; height: var(--control-h-sm); padding: 0 6px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-canvas); color: var(--text-hi); font: inherit; }
+.lopt-input { width: 100%; min-width: 0; height: var(--control-h-sm); padding: 0 var(--space-2); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-canvas); color: var(--text-hi); font: inherit; }
 .lopt-input:hover:not(:disabled) { border-color: var(--text-lo); }
 .lopt-input:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
 .lopt-input:disabled { opacity: 0.45; }
 .lopt-number { font: var(--text-caption) var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; appearance: textfield; -moz-appearance: textfield; }
 .lopt-number::-webkit-outer-spin-button, .lopt-number::-webkit-inner-spin-button { appearance: none; margin: 0; }
-.lopt-color { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.lopt-color { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .lopt-chip { flex: none; width: 14px; height: 14px; border: 1px solid var(--border-soft); border-radius: var(--r-sm); }
-.lopt-check { display: flex; align-items: center; gap: 8px; min-height: 24px; }
+.lopt-check { display: flex; align-items: center; gap: var(--space-2); min-height: 24px; }
 .lopt-check input { margin: 0; accent-color: var(--accent-hi); }
 .lopt-check input:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
-.lopt-locked { margin: 0; padding: 0 12px 8px; color: var(--text-lo); font-size: var(--text-caption); }
+.lopt-locked { margin: 0; padding: 0 var(--space-3) var(--space-2); color: var(--text-lo); font-size: var(--text-caption); }
 .lopt-hint { color: var(--text-lo); font-size: var(--text-caption); }
 .lopt-sliders { display: grid; gap: 2px; min-width: 0; }
 .lopt-sliders .lopt-slider { grid-template-columns: 62px 1fr 40px; }
-.lopt-section { padding: 8px 12px; border-top: 1px solid var(--border-hair); }
-.lopt-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
-.lopt-buttons .btn, .lopt-foot .btn { min-height: var(--control-h-sm); padding: 2px 9px; font-size: var(--text-small); }
+.lopt-section { padding: var(--space-2) var(--space-3); border-top: 1px solid var(--border-hair); }
+.lopt-buttons { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.lopt-buttons .btn, .lopt-foot .btn { min-height: var(--control-h-sm); padding: 2px var(--space-2); font-size: var(--text-small); }
 .lopt-buttons .btn:focus-visible, .lopt-foot .btn:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
 .lopt-note { grid-column: 1 / -1; margin: 0; color: var(--text-lo); font-size: var(--text-caption); }
-.lopt-help { margin: 6px 0 0; color: var(--text-lo); font-size: var(--text-caption); }
-.lopt-error { margin: 0; padding: 6px 12px; border-top: 1px solid var(--border-hair); color: color-mix(in oklch, var(--danger) 70%, var(--text-hi)); font-size: var(--text-caption); }
-.lopt-foot { display: flex; justify-content: flex-end; padding: 8px 12px; border-top: 1px solid var(--border-hair); }
+.lopt-help { margin: var(--space-2) 0 0; color: var(--text-lo); font-size: var(--text-caption); }
+.lopt-error { margin: 0; padding: var(--space-2) var(--space-3); border-top: 1px solid var(--border-hair); color: color-mix(in oklch, var(--danger) 70%, var(--text-hi)); font-size: var(--text-caption); }
+.lopt-foot { display: flex; justify-content: flex-end; padding: var(--space-2) var(--space-3); border-top: 1px solid var(--border-hair); }
 
 @media (pointer: coarse), (max-width: 600px) {
   .lopt-input { height: var(--control-h); }
@@ -414,12 +414,12 @@
 
 /* The last thing in a row: a swatch of the pattern playing there. Full
    strength on the row that owns the pattern, quieter where it is inherited. */
-.lyr-fx { flex: none; width: 22px; height: 22px; margin-left: 5px; border: 1px solid var(--border-soft); border-radius: var(--r-sm); opacity: 0.5; }
+.lyr-fx { flex: none; width: 22px; height: 22px; margin-left: var(--space-1); border: 1px solid var(--border-soft); border-radius: var(--r-sm); opacity: 0.5; }
 .lyr-fx.is-own { opacity: 1; border-color: var(--text-lo); }
 .lyr-fx.is-empty { opacity: 1; border-style: dashed; }
 
 /* Mirror, in the bottom bar: the one footer button with a word on it, because it needs explaining. */
-.lyr-mirror-btn { display: inline-flex; align-items: center; gap: 4px; height: var(--control-h-sm); padding: 0 8px 0 6px; border: 1px solid var(--border-soft); border-radius: var(--r-md); background: transparent; color: var(--text-hi); font-size: var(--text-small); }
+.lyr-mirror-btn { display: inline-flex; align-items: center; gap: 4px; height: var(--control-h-sm); padding: 0 var(--space-2) 0 var(--space-2); border: 1px solid var(--border-soft); border-radius: var(--r-md); background: transparent; color: var(--text-hi); font-size: var(--text-small); }
 .lyr-mirror-btn:hover:not(:disabled) { border-color: var(--border); background: var(--bg-elev-2); }
 .lyr-mirror-btn:disabled { color: var(--text-lo); opacity: 0.6; }
 .lyr-mirror-btn[aria-pressed="true"] { border-color: var(--accent-hi); background: var(--accent-soft); }
@@ -434,12 +434,12 @@
 /* Wiring mode: one group per GPIO pin, strips in wire order. Rows reuse the
    Layers row look; the pixel count is a field that reads as text until pointed at. */
 .lyr-wiring { min-height: 0; }
-.pnl-bar-plain { padding-left: 10px; border-top: 0; }
+.pnl-bar-plain { padding-left: var(--space-2); border-top: 0; }
 .lyr-wire-group { display: block; }
 .lyr-wire-head { cursor: default; }
 .lyr-wire-row.is-locked { cursor: default; }
 .lyr-wire-n { flex: none; min-width: 12px; color: var(--text-lo); font: var(--text-caption) var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; }
-.lyr-wire-n + .lyr-name, .lyr-wire-n + .lyr-name-field { margin-left: 3px; }
+.lyr-wire-n + .lyr-name, .lyr-wire-n + .lyr-name-field { margin-left: var(--space-1); }
 .lyr-wire-rev { margin-left: auto; width: 22px; height: 22px; }
 .lyr-wire-px, .lyr-wire-total {
   flex: none;
@@ -457,12 +457,12 @@
 .lyr-wire-px:focus { border-color: var(--accent-hi); background: var(--bg-canvas); color: var(--text-hi); outline: none; }
 .lyr-wire-px:read-only { cursor: default; }
 .lyr-row.is-selected .lyr-wire-px { color: var(--text-hi); }
-.lyr-wire-total { display: inline-flex; align-items: center; justify-content: flex-end; padding: 0 5px; margin-left: auto; line-height: 22px; }
+.lyr-wire-total { display: inline-flex; align-items: center; justify-content: flex-end; padding: 0 var(--space-1); margin-left: auto; line-height: 22px; }
 .lyr-wire-head .lyr-wire-total { color: var(--text-hi); }
 /* Shown only while a strip is dragged. It floats over the list, just above the footer, so no row moves. */
-.lyr-wire-free { position: absolute; left: 0; right: 0; bottom: 100%; z-index: 4; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 6px 10px; border-top: 1px solid var(--border-hair); background: var(--bg-panel); }
+.lyr-wire-free { position: absolute; left: 0; right: 0; bottom: 100%; z-index: 4; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: var(--space-2) var(--space-2); border-top: 1px solid var(--border-hair); background: var(--bg-panel); }
 .lyr-wire-free-label { flex: none; margin-right: 2px; color: var(--text-lo); font-size: var(--text-caption); }
-.lyr-wire-chip { display: inline-grid; place-items: center; box-sizing: border-box; height: var(--control-h-sm); min-width: 28px; padding: 0 6px; border: 1px dashed var(--border); border-radius: var(--r-md); color: var(--text-mid); font: var(--text-caption) var(--font-mono); font-variant-numeric: tabular-nums; user-select: none; -webkit-user-select: none; }
+.lyr-wire-chip { display: inline-grid; place-items: center; box-sizing: border-box; height: var(--control-h-sm); min-width: 28px; padding: 0 var(--space-2); border: 1px dashed var(--border); border-radius: var(--r-md); color: var(--text-mid); font: var(--text-caption) var(--font-mono); font-variant-numeric: tabular-nums; user-select: none; -webkit-user-select: none; }
 .lyr-wire-chip[data-drop] { border-style: solid; border-color: var(--accent-hi); background: var(--bg-sel); color: var(--text-hi); }
 .lyr-lock-btn { margin-left: auto; }
 .lyr-wire-px:focus-visible { outline: none; }
@@ -475,9 +475,9 @@
 
 /* Dragging a pattern swatch onto a row. The ghost follows the pointer, the row
    under it takes a tint of the pattern, and a mirror's other side is outlined. */
-.ptn-ghost { position: fixed; z-index: 90; display: grid; justify-items: start; gap: 3px; pointer-events: none; }
+.ptn-ghost { position: fixed; z-index: 90; display: grid; justify-items: start; gap: var(--space-1); pointer-events: none; }
 .ptn-ghost-chip { width: 30px; height: var(--control-h); box-sizing: border-box; border: 1px solid var(--text-hi); border-radius: var(--r-sm); background-size: 200% 100%; box-shadow: 0 6px 16px oklch(0.05 0.005 60 / 0.45); animation: ptn-scroll 3s linear infinite; }
-.ptn-ghost-name { max-width: 160px; padding: 1px 5px; overflow: hidden; border-radius: var(--r-md); background: color-mix(in oklch, var(--bg-canvas) 78%, transparent); color: var(--text-hi); font-size: var(--text-caption); line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+.ptn-ghost-name { max-width: 160px; padding: 1px var(--space-1); overflow: hidden; border-radius: var(--r-md); background: color-mix(in oklch, var(--bg-canvas) 78%, transparent); color: var(--text-hi); font-size: var(--text-caption); line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
 
 .lyr-row[data-pattern-drop], .lyr-row[data-pattern-landed] { isolation: isolate; }
 .lyr-row[data-pattern-drop]::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--ptn-drop); opacity: 0.28; pointer-events: none; }
@@ -532,7 +532,7 @@
 .lyr-row .lyr-colorbar { margin-right: 0; }
 .lyr-arrow-gap { width: 2px; }
 .lyr-row .lyr-name { padding: 2px 4px 2px 2px; }
-.lyr-row .lyr-fx { width: 18px; height: 18px; margin: 0 4px 0 5px; }
+.lyr-row .lyr-fx { width: 18px; height: 18px; margin: 0 4px 0 var(--space-1); }
 .lyr-target { display: inline-grid; place-items: center; flex: none; align-self: stretch; width: 22px; border-left: 1px solid var(--border-hair); cursor: pointer; }
 .lyr-target i { width: 9px; height: 9px; border: 1px solid var(--text-mid); border-radius: 50%; }
 .lyr-target:hover i { border-color: var(--text-hi); }
@@ -546,25 +546,25 @@
 /* Swatch options, and the settings line in Layer options. */
 .lopt-static { color: var(--text-hi); }
 .lopt-preview { grid-column: 2; margin: 0; }
-.lopt-help-first { margin-top: 0; margin-bottom: 8px; }
-.lopt-swatch-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.lopt-help-first { margin-top: 0; margin-bottom: var(--space-2); }
+.lopt-swatch-line { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-width: 0; }
 .lopt-swatch-settings { min-width: 0; color: var(--text-lo); font-size: var(--text-caption); overflow-wrap: anywhere; }
-.lopt-swatch-line .btn { flex: none; min-height: 24px; padding: 2px 9px; font-size: var(--text-small); }
+.lopt-swatch-line .btn { flex: none; min-height: 24px; padding: 2px var(--space-2); font-size: var(--text-small); }
 .lopt-swatch-line .btn:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
 
 /* The gradient and its sliders inside Layer and Strip options. */
-.lopt-swatch-editor { display: grid; gap: 6px; min-width: 0; }
+.lopt-swatch-editor { display: grid; gap: var(--space-2); min-width: 0; }
 .lopt-swatch-editor .lopt-help { margin: 0; }
 .lopt-link { padding: 0; border: 0; background: none; color: var(--accent-hi); font: inherit; text-decoration: underline; cursor: pointer; }
 .lopt-link:disabled { color: var(--text-lo); cursor: default; }
 .lopt-swatch-editor .lopt-preview { grid-column: auto; }
-.lopt-swatch-choice { display: flex; align-items: center; gap: 8px; }
+.lopt-swatch-choice { display: flex; align-items: center; gap: var(--space-2); }
 .lopt-swatch-mode { flex: 1; min-width: 0; color: var(--text-mid); }
 .lopt-swatch-choice .btn { flex: 1; }
 .lopt-swatch-choice .btn[aria-pressed="true"] { border-color: var(--accent-hi); color: var(--text-hi); background: var(--bg-sel); }
 .lopt-swatch-editor { grid-template-columns: minmax(0, 1fr); }
 .lopt-swatch-choice { min-width: 0; }
-.lopt-swatch-choice .btn { flex: 1 1 0; min-width: 0; padding-left: 6px; padding-right: 6px; white-space: nowrap; }
+.lopt-swatch-choice .btn { flex: 1 1 0; min-width: 0; padding-left: var(--space-2); padding-right: var(--space-2); white-space: nowrap; }
 
 /* Illustrator's gestures: the tree scrolls inside itself; the Pattern/Layers divider; the lock column; the right-click menu. */
 .lyr-scroll { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
@@ -591,7 +591,7 @@
 .arr-menu.lyr-ctx { position: fixed; right: auto; z-index: 70; max-width: none; }
 
 /* Option/Alt while dragging layers: the badge says they are copied, not moved. */
-.lyr-ghost-plus { display: inline-grid; place-items: center; width: 12px; height: 12px; margin-left: 6px; border: 1px solid var(--accent-hi); border-radius: 50%; color: var(--accent-hi); font-size: var(--text-caption); line-height: 1; }
+.lyr-ghost-plus { display: inline-grid; place-items: center; width: 12px; height: 12px; margin-left: var(--space-2); border: 1px solid var(--accent-hi); border-radius: 50%; color: var(--accent-hi); font-size: var(--text-caption); line-height: 1; }
 
 /* More than a card plays at once. */
 .lyr-parts.is-over { color: color-mix(in oklch, var(--danger) 70%, var(--text-hi)); }
@@ -601,7 +601,7 @@
 }
 
 /* Recently used: one fixed line of its own above the swatches. */
-.ptn-recent-row { display: flex; align-items: center; gap: 3px; height: 24px; padding: 4px 8px 0; overflow: hidden; }
+.ptn-recent-row { display: flex; align-items: center; gap: var(--space-1); height: 24px; padding: 4px var(--space-2) 0; overflow: hidden; }
 .ptn-recent-label { flex: none; width: 44px; color: var(--text-lo); font-size: var(--text-caption); }
 .ptn-recent-row .ptn-swatch { flex: none; width: 32px; }
 /* The X on an arrangement tab. It asks before deleting. */
@@ -628,16 +628,16 @@
 .ptn-swatch.is-placed { background-size: 100% 100%; }
 .ptn-placed-status { display: block; }
 .ptn-placed-fill { width: 100%; height: 100%; }
-.ptn-placed-buttons { position: absolute; right: 4px; top: 50%; z-index: 1; display: flex; gap: 3px; transform: translateY(-50%); }
-.ptn-text-button { min-height: 18px; padding: 0 7px; border: 0; border-radius: var(--r-md); background: color-mix(in oklch, var(--bg-canvas) 78%, transparent); color: var(--text-hi); font-size: var(--text-caption); line-height: 1.3; }
+.ptn-placed-buttons { position: absolute; right: 4px; top: 50%; z-index: 1; display: flex; gap: var(--space-1); transform: translateY(-50%); }
+.ptn-text-button { min-height: 18px; padding: 0 var(--space-2); border: 0; border-radius: var(--r-md); background: color-mix(in oklch, var(--bg-canvas) 78%, transparent); color: var(--text-hi); font-size: var(--text-caption); line-height: 1.3; }
 .ptn-text-button:hover { background: var(--bg-elev-2); }
 .ptn-text-button:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
 .lopt[data-placement="side"] { inset: 8px 8px auto auto; margin: 0; max-height: calc(100dvh - 16px); }
 .lopt[data-placement="side"]::backdrop { background: transparent; }
-.lopt-placed-body .la-placed { margin: 8px 12px 10px; }
-.lopt-symmetry-body { margin: 8px 12px 10px; }
+.lopt-placed-body .la-placed { margin: var(--space-2) var(--space-3) var(--space-2); }
+.lopt-symmetry-body { margin: var(--space-2) var(--space-3) var(--space-2); }
 .lopt-symmetry-body .la-symmetry { margin: 0; }
-.lopt-symmetry-hint { margin: 10px 0 0; color: var(--text-faint); font-size: var(--text-caption); line-height: 1.5; }
+.lopt-symmetry-hint { margin: var(--space-2) 0 0; color: var(--text-faint); font-size: var(--text-caption); line-height: 1.5; }
 .lopt-symmetry-hint .ptn-text-button { vertical-align: baseline; background: var(--bg-elev-2); }
 @media (pointer: coarse), (max-width: 600px) {
   .ptn-text-button { min-height: var(--control-h-sm); }
@@ -650,11 +650,11 @@
 .lyr-wire-out .lyr-name { padding-left: 0; }
 
 /* The older-project pin check: one row tall, above the wire list. */
-.lyr-wire-notice { cursor: default; justify-content: space-between; gap: 8px; padding: 0 6px 0 8px; background: var(--bg-elev); color: var(--text-hi); }
+.lyr-wire-notice { cursor: default; justify-content: space-between; gap: var(--space-2); padding: 0 var(--space-2) 0 var(--space-2); background: var(--bg-elev); color: var(--text-hi); }
 .lyr-wire-notice .lyr-name { flex: 1 1 auto; padding-left: 0; }
-.lyr-wire-notice .btn { flex: none; min-height: 19px; padding: 0 8px; font-size: var(--text-caption); }
+.lyr-wire-notice .btn { flex: none; min-height: 19px; padding: 0 var(--space-2); font-size: var(--text-caption); }
 /* The neutral kind: a plain line, not a warning. It may wrap to two lines. */
-.lyr-wire-notice.is-quiet { height: auto; min-height: 22px; padding-top: 3px; padding-bottom: 3px; color: var(--text-mid); font-size: var(--text-small); }
+.lyr-wire-notice.is-quiet { height: auto; min-height: 22px; padding-top: var(--space-1); padding-bottom: var(--space-1); color: var(--text-mid); font-size: var(--text-small); }
 .lyr-wire-notice.is-quiet .lyr-name { white-space: normal; line-height: 1.35; }
 /* Place with the lights: the bar may wrap its buttons under the sentence. */
 .lyr-wire-notice.is-guide-bar { flex-wrap: wrap; }
@@ -663,36 +663,36 @@
 .lyr-wire-row.is-guide { background: var(--bg-sel); box-shadow: inset 0 0 0 1px var(--accent-hi); }
 
 /* A strip a card rebuilt that is not on the artwork yet: a small dashed ring before its name. */
-.lyr-unplaced-dot { flex: none; box-sizing: border-box; width: 8px; height: 8px; margin-right: 5px; border: 1px dashed var(--text-lo); border-radius: 50%; background: transparent; }
+.lyr-unplaced-dot { flex: none; box-sizing: border-box; width: 8px; height: 8px; margin-right: var(--space-1); border: 1px dashed var(--text-lo); border-radius: 50%; background: transparent; }
 
 /* The "More" fold at the bottom of Strip options. */
-.lopt-more { margin-top: 6px; border-top: 1px solid var(--border-hair); padding-top: 4px; }
+.lopt-more { margin-top: var(--space-2); border-top: 1px solid var(--border-hair); padding-top: 4px; }
 .lopt-more > summary { cursor: pointer; color: var(--text-mid); font-size: var(--text-small); list-style: none; padding: 2px 0; }
 .lopt-more > summary::-webkit-details-marker { display: none; }
-.lopt-more > summary::before { content: '\25B8'; display: inline-block; margin-right: 5px; transition: transform 0.1s; }
+.lopt-more > summary::before { content: '\25B8'; display: inline-block; margin-right: var(--space-1); transition: transform 0.1s; }
 .lopt-more[open] > summary::before { transform: rotate(90deg); }
 .lopt-more > summary:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
-.lopt-more-body { display: grid; gap: 6px; padding: 4px 0 2px; }
-.lopt-more-row { display: grid; grid-template-columns: 84px 1fr; align-items: center; gap: 6px 8px; }
-.lopt-length { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.lopt-more-body { display: grid; gap: var(--space-2); padding: 4px 0 2px; }
+.lopt-more-row { display: grid; grid-template-columns: 84px 1fr; align-items: center; gap: var(--space-2) var(--space-2); }
+.lopt-length { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .lopt-length .lopt-input { width: 72px; }
 .lopt-parts { display: grid; gap: 4px; }
-.lopt-part { display: grid; grid-template-columns: minmax(0, 1fr) 64px auto auto; align-items: center; gap: 6px; }
+.lopt-part { display: grid; grid-template-columns: minmax(0, 1fr) 64px auto auto; align-items: center; gap: var(--space-2); }
 .lopt-part-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lopt-more .btn { min-height: var(--control-h-sm); padding: 2px 9px; font-size: var(--text-small); }
+.lopt-more .btn { min-height: var(--control-h-sm); padding: 2px var(--space-2); font-size: var(--text-small); }
 
 /* Side lists inside Symmetry options. */
-.lopt-sym-sides { display: grid; gap: 6px; margin-top: 8px; }
+.lopt-sym-sides { display: grid; gap: var(--space-2); margin-top: var(--space-2); }
 /* The side's colour is a small swatch before its name, the same colour as its band on the artwork. */
 .lopt-sym-side { border: 1px solid var(--border-hair); border-radius: var(--r-md); }
-.lopt-sym-side:not(.is-own) .lopt-sym-name::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: var(--r-sm); background: var(--side-tint, var(--border)); }
+.lopt-sym-side:not(.is-own) .lopt-sym-name::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: var(--space-2); border-radius: var(--r-sm); background: var(--side-tint, var(--border)); }
 .lopt-sym-side[data-drop="into"] { outline: 1px dashed var(--accent-hi); outline-offset: -1px; background: var(--bg-sel); }
-.lopt-sym-head { display: flex; align-items: center; gap: 8px; min-height: 24px; padding: 0 6px; border-bottom: 1px solid var(--border-hair); }
+.lopt-sym-head { display: flex; align-items: center; gap: var(--space-2); min-height: 24px; padding: 0 var(--space-2); border-bottom: 1px solid var(--border-hair); }
 .lopt-sym-name { flex: 1 1 auto; color: var(--text-hi); font-weight: 600; }
 .lopt-sym-state { color: var(--text-lo); font-size: var(--text-caption); }
-.lopt-sym-head .btn { min-height: 20px; padding: 0 8px; font-size: var(--text-caption); }
-.lopt-sym-empty { margin: 0; padding: 4px 8px; color: var(--text-lo); font-size: var(--text-caption); }
-.lopt-sym-row { gap: 6px; padding: 0 4px 0 6px; cursor: grab; }
+.lopt-sym-head .btn { min-height: 20px; padding: 0 var(--space-2); font-size: var(--text-caption); }
+.lopt-sym-empty { margin: 0; padding: 4px var(--space-2); color: var(--text-lo); font-size: var(--text-caption); }
+.lopt-sym-row { gap: var(--space-2); padding: 0 4px 0 var(--space-2); cursor: grab; }
 .lopt-sym-row:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: -2px; }
 .lopt-sym-row .lyr-name { flex: 1 1 auto; }
 .lopt-sym-n { flex: none; width: 14px; color: var(--text-lo); font: var(--text-caption) var(--font-mono); text-align: right; }
@@ -701,7 +701,7 @@
 .lopt-sym-error { padding-left: 0; padding-right: 0; border-top: 0; }
 
 /* The first-light flow in the older inspector: one hint, Cancel, and any error. */
-.la-first-light-flow { display: grid; gap: 6px; justify-items: start; padding: 8px 10px; }
+.la-first-light-flow { display: grid; gap: var(--space-2); justify-items: start; padding: var(--space-2) var(--space-2); }
 .la-first-light-flow .hint { margin: 0; }
 
 /* Arrange footer: the LED total as text on the left, three small icons on the right, one row. */
@@ -730,19 +730,19 @@
 .sel .pnl-bar .lyr-icon { width: 22px; height: 22px; }
 .sel .lyr-icon svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .sel-list { max-height: 144px; overflow-y: auto; }
-.sel-row { padding-left: 6px; }
+.sel-row { padding-left: var(--space-2); }
 .sel-n { margin-right: 4px; color: var(--accent-hi); font-weight: 600; }
 .sel-row .lyr-name { flex: 1 1 auto; }
 .sel-len { margin-right: 2px; padding: 0 4px; color: var(--text-lo); cursor: inherit; }
-.sel-body { display: grid; gap: 6px; padding: 8px 10px; }
+.sel-body { display: grid; gap: var(--space-2); padding: var(--space-2) var(--space-2); }
 .sel-name { width: 100%; box-sizing: border-box; height: 24px; border-color: var(--border); }
 .sel-name:focus { border-color: var(--accent-hi); }
-.sel-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.sel-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .sel-place { width: 100%; box-sizing: border-box; height: 24px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-elev); color: var(--text-mid); font-size: var(--text-small); }
 .sel-place:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
-.sel-actions .btn, .sel-make .btn { min-height: var(--control-h-sm); padding: 2px 9px; font-size: var(--text-small); }
-.sel-make { display: flex; align-items: center; gap: 8px; }
-.sel-leds { display: inline-flex; align-items: center; gap: 6px; color: var(--text-mid); font-size: var(--text-small); }
+.sel-actions .btn, .sel-make .btn { min-height: var(--control-h-sm); padding: 2px var(--space-2); font-size: var(--text-small); }
+.sel-make { display: flex; align-items: center; gap: var(--space-2); }
+.sel-leds { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--text-mid); font-size: var(--text-small); }
 .sel-led-field { width: 64px; height: 24px; border-color: var(--border); background: var(--bg-canvas); text-align: right; }
 .sel-led-field:focus { border-color: var(--accent-hi); }
 .sel-row:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: -2px; }
@@ -770,8 +770,8 @@
 
 /* A GPIO the owner added that holds no strip yet, and the pin chooser for it. */
 .lyr-wire-head.is-empty-pin { color: var(--text-mid); }
-.lyr-wire-empty { flex: 1 1 auto; min-width: 0; padding-right: 6px; overflow: hidden; color: var(--text-lo); font-size: var(--text-caption); text-align: right; text-overflow: ellipsis; white-space: nowrap; }
-.lyr-wire-head.is-empty-pin .btn { flex: none; min-height: 19px; margin-right: 4px; padding: 0 8px; font-size: var(--text-caption); }
+.lyr-wire-empty { flex: 1 1 auto; min-width: 0; padding-right: var(--space-2); overflow: hidden; color: var(--text-lo); font-size: var(--text-caption); text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+.lyr-wire-head.is-empty-pin .btn { flex: none; min-height: 19px; margin-right: 4px; padding: 0 var(--space-2); font-size: var(--text-caption); }
 .lyr-wire-chip.is-button { cursor: pointer; border-style: solid; background: transparent; font: inherit; font-size: var(--text-caption); }
 .lyr-wire-chip.is-button:hover, .lyr-wire-chip.is-button:focus-visible { border-color: var(--accent-hi); background: var(--bg-sel); color: var(--text-hi); }
 
@@ -807,15 +807,15 @@
 
 /* New GPIO: the card's pins as a small board to choose from. */
 .lopt-newpin { width: min(340px, calc(100vw - 24px)); }
-.lopt-newpin-body { display: grid; gap: 10px; padding: 12px 14px 4px; }
-.lopt-pin-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 6px; }
+.lopt-newpin-body { display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-4) 4px; }
+.lopt-pin-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: var(--space-2); }
 .lopt-pin { display: inline-grid; place-items: center; box-sizing: border-box; height: 38px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-elev); color: var(--text-hi); font: 500 var(--text-body) var(--font-mono); font-variant-numeric: tabular-nums; }
 button.lopt-pin { cursor: pointer; transition: border-color 110ms ease, box-shadow 110ms ease, background 110ms ease; }
 button.lopt-pin:hover, button.lopt-pin:focus-visible { border-color: var(--accent-hi); background: color-mix(in oklab, var(--accent-hi) 12%, var(--bg-elev)); box-shadow: 0 0 12px color-mix(in oklab, var(--accent-hi) 30%, transparent); outline: none; }
 .lopt-pin.is-taken { border-style: dashed; background: transparent; color: var(--text-lo); opacity: 0.55; }
 
 /* Where a strip sits on its pin's wire: first and last LED number. */
-.lyr-wire-range { flex: none; min-width: 60px; margin-left: auto; margin-right: 4px; padding-left: 6px; text-align: right; color: var(--text-lo); font: var(--text-caption) var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lyr-wire-range { flex: none; min-width: 60px; margin-left: auto; margin-right: 4px; padding-left: var(--space-2); text-align: right; color: var(--text-lo); font: var(--text-caption) var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .lyr-row.is-selected .lyr-wire-range { color: var(--text-mid); }
 
 /* Testing a pin on the lights: the two small keys on its header and the strip being shown. */
@@ -824,5 +824,5 @@ button.lopt-pin:hover, button.lopt-pin:focus-visible { border-color: var(--accen
 .lyr-wire-row.is-testing { background: var(--bg-sel); box-shadow: inset 0 0 0 1px var(--accent-line); }
 
 /* Where Studio and the connected card disagree about a pin: a quiet note on its header. */
-.lyr-wire-cardnote { flex: none; margin-right: 6px; padding: 0 5px; border: 1px solid color-mix(in oklab, var(--warn) 55%, transparent); border-radius: var(--r-md); color: var(--warn); font: var(--text-caption) var(--font-mono); white-space: nowrap; }
+.lyr-wire-cardnote { flex: none; margin-right: var(--space-2); padding: 0 var(--space-1); border: 1px solid color-mix(in oklab, var(--warn) 55%, transparent); border-radius: var(--r-md); color: var(--warn); font: var(--text-caption) var(--font-mono); white-space: nowrap; }
 .lyr-wire-test:disabled { opacity: 0.35; cursor: default; }

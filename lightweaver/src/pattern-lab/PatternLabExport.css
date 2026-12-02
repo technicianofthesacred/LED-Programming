@@ -1,8 +1,8 @@
 .plab-recordings-list {
   display: grid;
-  gap: 8px;
+  gap: var(--space-2);
   list-style: none;
-  margin: 10px 0 0;
+  margin: var(--space-2) 0 0;
   padding: 0;
 }
 
@@ -11,8 +11,8 @@
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 8px;
-  padding-block: 8px;
+  gap: var(--space-2);
+  padding-block: var(--space-2);
   border-top: 1px solid var(--border-hair);
 }
 

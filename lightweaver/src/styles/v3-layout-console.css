@@ -27,7 +27,7 @@
 /* ── toolbar: sunken key wells, raised keys ──────────────── */
 
 .la .toolbar {
-  gap: 10px;
+  gap: var(--space-2);
   background: var(--bg-panel);
   border-bottom-color: var(--border-soft);
   box-shadow: none;
@@ -71,7 +71,7 @@
 
 /* The phone toolbar wraps and scrolls within its capped height. */
 @media (max-width: 900px) {
-  .la .toolbar { gap: 8px; }
+  .la .toolbar { gap: var(--space-2); }
 }
 .la .la-zoom {
   gap: 4px;
@@ -134,13 +134,13 @@
      at thirds, which floats the title in the middle of the bar. The dot
      belongs against the title; only the meta goes right. */
   justify-content: flex-start;
-  gap: 10px;
-  padding: 12px 16px;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
   border-bottom: 1px solid var(--border-hair);
   background: var(--bg-elev);
 }
 .la .strip-discovery.is-embedded > .panel-head {
-  padding: 14px 16px 10px;
+  padding: var(--space-4) var(--space-4) var(--space-2);
   background: var(--bg-panel);
   border-bottom: 0;
 }
@@ -197,15 +197,15 @@
    instrument rather than three floating pairs. */
 
 .la .la-strip-physical-row {
-  gap: 6px;
-  padding: 5px 6px;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
   border-radius: var(--r-md);
   background: var(--lw-well);
   border-color: var(--border-hair);
   box-shadow: var(--lw-inset);
 }
 .la .la-strip-physical-field + .la-strip-physical-field {
-  padding-left: 6px;
+  padding-left: var(--space-2);
   border-left-color: var(--border-hair);
 }
 .la .la-strip-physical-field > .k {
@@ -256,7 +256,7 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--space-2);
 }
 .la .la-install-actions > .btn { flex: 0 1 auto; }
 .la .la-install-actions > .la-specs-trigger {
@@ -271,7 +271,7 @@
 .la .la-specs-attention {
   width: 6px;
   height: 6px;
-  margin-left: 6px;
+  margin-left: var(--space-2);
   border-radius: 50%;
   background: var(--danger);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--danger) 18%, transparent);
@@ -306,7 +306,7 @@
   top: calc(100% + 6px);
   right: 0;
   width: min(240px, calc(100vw - 32px));
-  padding: 9px 10px;
+  padding: var(--space-2) var(--space-2);
   border: 1px solid var(--border-soft);
   border-radius: var(--r-sm);
   background: var(--bg-elev-2);
@@ -325,28 +325,28 @@
 .la .la-specs-header {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2);
   min-height: 43px;
-  padding: 6px 10px;
+  padding: var(--space-2) var(--space-2);
   border-bottom: 1px solid var(--border-hair);
   background: var(--bg-elev);
 }
 .la .la-specs-header strong { font-size: 0.75rem; color: var(--text-hi); }
-.la .la-specs-back { min-height: 30px; padding-inline: 8px; }
-.la .la-specs-body { min-width: 0; padding: 10px; }
+.la .la-specs-back { min-height: 30px; padding-inline: var(--space-2); }
+.la .la-specs-body { min-width: 0; padding: var(--space-2); }
 .la .la-specs-body > .lw-wire-path.is-embedded {
   margin: 0;
   padding: 0;
   border: 0;
   background: none;
 }
-.la .la-specs-body > .lwbs { margin: 10px 0 0; }
+.la .la-specs-body > .lwbs { margin: var(--space-2) 0 0; }
 /* Specs reads as two compact fact lists in one idiom: name on the left,
    value on the right, one hairline between rows. */
 .la .la-selected-specs,
 .la .la-specs-body .wire-discovered-list {
-  margin: 0 0 8px;
-  padding: 2px 10px;
+  margin: 0 0 var(--space-2);
+  padding: 2px var(--space-2);
   border: 1px solid var(--border-hair);
   border-radius: var(--r-sm);
   background: var(--bg-panel);
@@ -359,7 +359,7 @@
   flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-3);
   min-height: 30px;
   padding: 4px 0;
   border-bottom: 1px solid var(--border-hair);
@@ -373,7 +373,7 @@
 .la .la-specs-body .wiring-pin-facts dd {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   margin: 0;
   color: var(--text-hi);
   font-family: var(--font-mono);
@@ -393,11 +393,11 @@
 .la .la-specs-inline-action:hover { text-decoration: underline; }
 .la .la-specs-body .wiring-pin-evidence { gap: 0; }
 .la .la-specs-body .wiring-pin-evidence > .wire-capacity-line,
-.la .la-specs-body .wiring-pin-evidence > .wiring-pin-mismatches { padding: 6px 0; font-size: var(--text-caption); }
-.la .la-specs-body .wiring-pin-actions { padding: 4px 0 8px; }
-.la .la-specs-body .wiring-pin-actions > .btn { min-height: var(--control-h-sm); padding-inline: 9px; font-size: var(--text-caption); }
+.la .la-specs-body .wiring-pin-evidence > .wiring-pin-mismatches { padding: var(--space-2) 0; font-size: var(--text-caption); }
+.la .la-specs-body .wiring-pin-actions { padding: 4px 0 var(--space-2); }
+.la .la-specs-body .wiring-pin-actions > .btn { min-height: var(--control-h-sm); padding-inline: var(--space-2); font-size: var(--text-caption); }
 .la .la-specs-body .lw-wire-path.is-embedded > .lww-tools-panel,
-.la .la-specs-body > .lwbs { margin-top: 8px; }
+.la .la-specs-body > .lwbs { margin-top: var(--space-2); }
 
 /* ═══ strip schedule + build sheet ═════════════════════════
    The two read-outs somebody wires from. Both are modules in
@@ -407,7 +407,7 @@
    ═══════════════════════════════════════════════════════════ */
 
 .la .lwbs {
-  margin: 0 16px 16px;
+  margin: 0 var(--space-4) var(--space-4);
   border: 1px solid var(--border-hair);
   border-radius: var(--r-sm);
   background-color: var(--bg-panel);
@@ -432,7 +432,7 @@
   font-size: var(--text-caption);
 }
 .la .lwbs-table th {
-  padding: 8px 8px 7px;
+  padding: var(--space-2) var(--space-2) var(--space-2);
   text-align: left;
   font-size: 0.6875rem;
   font-weight: 600;
@@ -443,16 +443,16 @@
   white-space: nowrap;
 }
 .la .lwbs-table td {
-  padding: 9px 8px;
+  padding: var(--space-2) var(--space-2);
   color: var(--text-mid);
   border-bottom: 1px solid var(--border-hair);
   white-space: nowrap;
 }
 .la .lwbs-table tr:last-child td { border-bottom: 0; }
 .la .lwbs-table th:first-child,
-.la .lwbs-table td:first-child { padding-left: 13px; }
+.la .lwbs-table td:first-child { padding-left: var(--space-3); }
 .la .lwbs-table th:last-child,
-.la .lwbs-table td:last-child { padding-right: 13px; }
+.la .lwbs-table td:last-child { padding-right: var(--space-3); }
 .la .lwbs-ix { width: 1%; color: var(--text-faint); }
 .la .lwbs-ix,
 .la .lwbs-n {
@@ -472,12 +472,12 @@
   display: inline-block;
   width: 4px;
   height: 11px;
-  margin-right: 7px;
+  margin-right: var(--space-2);
   border-radius: var(--r-sm);
   vertical-align: -1px;
 }
 .la .lwbs-note {
-  padding: 10px 13px 12px;
+  padding: var(--space-2) var(--space-3) var(--space-3);
   font-size: var(--text-caption);
   line-height: 1.5;
   color: var(--text-faint);
@@ -490,13 +490,13 @@
   display: grid;
   grid-template-columns: 62px minmax(0, 1fr);
   gap: 0;
-  padding: 4px 13px 12px;
+  padding: 4px var(--space-3) var(--space-3);
   font-family: var(--font-ui);
   font-size: var(--text-caption);
   line-height: 1.6;
 }
 .la .lwbs-facts dt {
-  padding: 8px 0;
+  padding: var(--space-2) 0;
   font-size: 0.6875rem;
   font-weight: 600;
   letter-spacing: normal;
@@ -505,7 +505,7 @@
   border-bottom: 1px solid var(--border-hair);
 }
 .la .lwbs-facts dd {
-  padding: 8px 0;
+  padding: var(--space-2) 0;
   margin: 0;
   color: var(--text-mid);
   border-bottom: 1px solid var(--border-hair);
@@ -541,8 +541,8 @@
 
 .la .la-strip-detail .lw-sel-head {
   position: static;
-  gap: 9px;
-  padding: 8px 10px;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2);
   background: var(--bg-elev);
   border: 1px solid var(--border-soft);
   border-bottom: 0;
@@ -582,9 +582,9 @@
   border-radius: 0 0 var(--r-sm) var(--r-sm);
 }
 .la .la-strip-detail .lw-sel-grid > .la-strip-physical-field {
-  gap: 7px;
+  gap: var(--space-2);
   min-width: 0;
-  padding: 5px 7px;
+  padding: var(--space-1) var(--space-2);
   border-left: 0;
   background: color-mix(in oklab, var(--bg-elev) 88%, var(--bg-panel));
 }
@@ -612,7 +612,7 @@
   flex: 1 1 auto;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
 }
 .la .lw-sel-pair .lw-sel-v { margin-left: 0; }
@@ -633,7 +633,7 @@
 }
 .la .la-strip-detail .la-strip-length-field {
   justify-content: space-between;
-  gap: 6px;
+  gap: var(--space-2);
 }
 .la .la-strip-detail .la-strip-length-label {
   color: var(--text-mid);
@@ -658,7 +658,7 @@
 .la .la-strip-detail .lw-sel-grid .la-size-ctrl .btn:hover:not(:disabled) {
   background: var(--bg-elev-2);
 }
-.la .la-strip-detail .lw-sel-grid .la-size-readout { flex: 0 0 auto; gap: 3px; }
+.la .la-strip-detail .lw-sel-grid .la-size-readout { flex: 0 0 auto; gap: var(--space-1); }
 .la .la-strip-detail .lw-sel-grid .la-size-readout input[type=number] {
   width: 58px;
   min-width: 0;
@@ -688,7 +688,7 @@
   flex: 1 1 auto;
   min-width: 0;
   flex-wrap: nowrap;
-  gap: 3px;
+  gap: var(--space-1);
 }
 .la .la-strip-detail .lw-sel-grid .la-strip-density .btn {
   flex: 1 1 0;
@@ -701,7 +701,7 @@
 /* The actions now close the module rather than open it, so they carry a whole
    border again instead of joining the block that used to sit beneath them. */
 .la .la-strip-detail .actions {
-  margin-top: 6px;
+  margin-top: var(--space-2);
   border-bottom: 1px solid var(--border-soft);
   border-radius: var(--r-sm);
 }
@@ -712,11 +712,11 @@
    page scroll sideways — at 8px the six headers measured 279px against a 280px
    column, which is not a margin, it is a coincidence. */
 .la .lwbs-table th,
-.la .lwbs-table td { padding-left: 6px; padding-right: 6px; }
+.la .lwbs-table td { padding-left: var(--space-2); padding-right: var(--space-2); }
 .la .lwbs-table th:first-child,
-.la .lwbs-table td:first-child { padding-left: 11px; }
+.la .lwbs-table td:first-child { padding-left: var(--space-3); }
 .la .lwbs-table th:last-child,
-.la .lwbs-table td:last-child { padding-right: 11px; }
+.la .lwbs-table td:last-child { padding-right: var(--space-3); }
 
 /* On a finger every key in the register is a target. Height only, and last in
    the file so it wins: the two columns are fixed by the panel width, so
@@ -747,7 +747,7 @@
   content: "";
   width: 7px;
   height: 7px;
-  margin-left: 10px;
+  margin-left: var(--space-2);
   flex: 0 0 auto;
   border-right: 1.5px solid var(--lw-text-lo, currentColor);
   border-bottom: 1.5px solid var(--lw-text-lo, currentColor);
@@ -767,7 +767,7 @@
 }
 
 /* Wire tools reads as a panel in its own right now. */
-.la .lww-tools-panel { margin-top: 12px; }
+.la .lww-tools-panel { margin-top: var(--space-3); }
 
 /* Keep the wiring disclosure arrow aligned at narrow column widths. */
 .la .lww-tools-panel > summary.panel-head { position: relative; padding-right: 26px; }
@@ -786,7 +786,7 @@
    now, in the same vocabulary as everything beside it: framed, one head, a
    single fold idiom, one vertical rhythm. */
 .la .lww-tools-panel {
-  margin: 0 16px 16px;
+  margin: 0 var(--space-4) var(--space-4);
   border: 1px solid var(--border-hair);
   border-radius: var(--r-sm);
   background-color: var(--bg-panel);
@@ -801,8 +801,8 @@
 .la .lww-tools-panel .lww-advanced-tools-body {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 12px 14px 14px;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4) var(--space-4);
 }
 
 /* Chipset: label above control. Side by side in a 227px column left the
@@ -811,7 +811,7 @@
 .la .lww-tools-panel .la-led-chipset-row { display: block; min-width: 0; }
 .la .lww-tools-panel .la-led-chipset {
   display: grid;
-  gap: 5px;
+  gap: var(--space-1);
   min-width: 0;
 }
 .la .lww-tools-panel .la-led-chipset .k {
@@ -835,7 +835,7 @@
   width: 100%;
   min-width: 0;
   min-height: var(--control-h);
-  padding: 0 9px;
+  padding: 0 var(--space-2);
   border: 1px solid var(--border-hair);
   border-radius: var(--r-sm);
   background: var(--bg-canvas);
@@ -853,7 +853,7 @@
    in Studio. Full-bleed slabs read as primary actions, and none of these are. */
 .la .lww-tools-panel .btn {
   min-height: var(--control-h);
-  padding: 0 12px;
+  padding: 0 var(--space-3);
   border-radius: var(--r-sm);
   font-size: var(--text-small);
   font-weight: 600;
@@ -861,7 +861,7 @@
 .la .lww-tools-panel .lww-specialist-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--space-2);
   grid-template-columns: none;
 }
 
@@ -873,7 +873,7 @@
   display: flex;
   align-items: center;
   min-height: 38px;
-  padding: 0 22px 0 0;
+  padding: 0 var(--space-6) 0 0;
   list-style: none;
   cursor: pointer;
   font-family: var(--font-ui);
@@ -904,15 +904,15 @@
 }
 .la .lww-tools-panel details > :not(summary) {
   display: grid;
-  gap: 8px;
-  padding: 2px 0 12px;
+  gap: var(--space-2);
+  padding: 2px 0 var(--space-3);
 }
 
 /* Field stacks inside the folds — label above control, never side by side in
    a 300px column where the control ends up 60px wide. */
 .la .lww-tools-panel details label {
   display: grid;
-  gap: 5px;
+  gap: var(--space-1);
   min-width: 0;
   font-family: var(--font-ui);
   font-size: 0.6875rem;
@@ -922,7 +922,7 @@
   color: var(--text-lo);
 }
 .la .lww-tools-panel .lww-power-fields,
-.la .lww-tools-panel .lww-wiring-fields { display: grid; gap: 8px; }
+.la .lww-tools-panel .lww-wiring-fields { display: grid; gap: var(--space-2); }
 
 .la .la-wire-panel > .lww-tools-panel { margin: 0; }
 
@@ -931,7 +931,7 @@
 }
 
 /* Wire order: two word buttons that make the drag handle's move with a thumb. */
-.la .la-wire-order { display: flex; gap: 6px; }
+.la .la-wire-order { display: flex; gap: var(--space-2); }
 .la .la-wire-order .btn { flex: 1; justify-content: center; }
 
 /* Keep the combined reference table and facts within this panel's column. */
@@ -943,9 +943,9 @@
 
 
 @media (max-width: 600px) {
-  .la .la-install-actions { justify-content: flex-end; gap: 3px; }
+  .la .la-install-actions { justify-content: flex-end; gap: var(--space-1); }
   .la .la-install-actions > .btn {
-    padding: 0 6px; min-height: var(--control-h); white-space: nowrap;
+    padding: 0 var(--space-2); min-height: var(--control-h); white-space: nowrap;
   }
   .la .la-install-actions > .la-specs-trigger { min-width: var(--lw-tap, 44px); }
   .la .la-change-help > summary { width: 26px; }

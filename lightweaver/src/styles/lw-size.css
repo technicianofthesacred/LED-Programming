@@ -10,7 +10,7 @@
 .lws-panel {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--space-4);
   min-width: 0;
   /* Collapse rules key off the panel width, not the viewport — the panel is
      a fixed ~320px column on desktop (redesign change 20). */
@@ -55,14 +55,14 @@
 .lws-scale {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   flex-wrap: wrap;
 }
 
 .lws-num {
   width: 82px;
   min-height: var(--lw-tap, 44px);
-  padding: 8px 10px;
+  padding: var(--space-2) var(--space-2);
   background: var(--bg-elev-2);
   border: 1px solid var(--border-hair);
   border-radius: var(--r-md);
@@ -75,7 +75,7 @@
 .lws-unit-toggle {
   min-height: var(--lw-tap, 44px);
   min-width: var(--lw-tap, 44px);
-  padding: 8px 12px;
+  padding: var(--space-2) var(--space-3);
   background: var(--bg-elev-2);
   border: 1px solid var(--border);
   border-radius: var(--r-md);
@@ -96,12 +96,12 @@
 .lws-density-block {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-2);
 }
 
 .lws-density {
   display: flex;
-  gap: 6px;
+  gap: var(--space-2);
   flex-wrap: wrap;
 }
 
@@ -111,7 +111,7 @@
   border: 1px solid var(--border-hair);
   border-radius: var(--r-md);
   background: var(--bg-elev);
-  padding: 8px 12px;
+  padding: var(--space-2) var(--space-3);
   text-align: center;
   cursor: pointer;
   color: var(--text-mid);
@@ -136,9 +136,9 @@
 .lws-strip-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2);
   flex-wrap: wrap;
-  padding: 10px 0;
+  padding: var(--space-2) 0;
   border-top: 1px solid var(--border-hair);
   font-size: var(--text-body);
 }
@@ -222,9 +222,9 @@
   flex-basis: 100%;
   display: flex;
   align-items: flex-end;
-  gap: 14px;
+  gap: var(--space-4);
   flex-wrap: wrap;
-  padding-left: 20px;
+  padding-left: var(--space-6);
 }
 
 .lws-fact {
@@ -241,7 +241,7 @@
 .lws-fact-ctl {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
 }
 
 .lws-len-input {
@@ -264,7 +264,7 @@
 
 .lws-reel {
   min-height: var(--lw-tap, 44px);
-  padding: 8px 10px;
+  padding: var(--space-2) var(--space-2);
   background: var(--bg-elev-2);
   border: 1px solid var(--border-hair);
   border-radius: var(--r-md);
@@ -303,7 +303,7 @@
   background: transparent;
   color: var(--text-mid);
   border-radius: var(--r-md);
-  padding: 6px 10px;
+  padding: var(--space-2) var(--space-2);
   min-height: 32px;
   font-family: inherit;
   font-weight: 500;
@@ -329,7 +329,7 @@
   border: 1px solid var(--border-hair);
   border-radius: var(--r-md);
   background: var(--bg-elev);
-  padding: 0 12px 4px;
+  padding: 0 var(--space-3) 4px;
 }
 
 .lws-fold > summary {
@@ -337,7 +337,7 @@
   list-style: none;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   min-height: var(--lw-tap, 44px);
   font-size: var(--text-small);
   font-weight: 600;
@@ -359,22 +359,22 @@
 }
 
 .lws-fold .lws-hint {
-  margin: 2px 0 8px;
+  margin: 2px 0 var(--space-2);
 }
 
 .lws-fold .lws-scale {
-  padding-bottom: 8px;
+  padding-bottom: var(--space-2);
 }
 
 .lws-cal-list {
   border-top: 1px solid var(--border-hair);
-  padding: 8px 0;
+  padding: var(--space-2) 0;
 }
 
 .lws-cal-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2);
   padding: 4px 0;
   font-size: var(--text-small);
 }
@@ -388,7 +388,7 @@
 }
 
 .lws-usbcap {
-  margin: 4px 0 10px;
+  margin: 4px 0 var(--space-2);
   font-size: var(--text-caption);
   color: var(--text-faint);
 }
@@ -402,7 +402,7 @@
 .lws-power {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .lws-advice {
@@ -410,8 +410,8 @@
   line-height: 1.5;
   color: var(--text-mid);
   border-left: 2px solid var(--ok);
-  padding-left: 10px;
-  margin: 12px 0 0;
+  padding-left: var(--space-2);
+  margin: var(--space-3) 0 0;
   max-width: 52ch;
 }
 
@@ -425,7 +425,7 @@
 
 /* quiet collapsed power-supply details card */
 .lws-psu {
-  margin-top: 12px;
+  margin-top: var(--space-3);
   border-top: 1px solid var(--border-hair);
   padding-top: 4px;
 }
@@ -435,7 +435,7 @@
   list-style: none;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   min-height: var(--lw-tap, 44px);
   font-size: var(--text-small);
   font-weight: 600;
@@ -458,9 +458,9 @@
 
 .lws-psu-fields {
   display: flex;
-  gap: 16px;
+  gap: var(--space-4);
   flex-wrap: wrap;
-  padding: 4px 0 8px;
+  padding: 4px 0 var(--space-2);
 }
 
 .lws-psu-field {
@@ -474,7 +474,7 @@
 .lws-psu-hint {
   font-size: var(--text-caption);
   color: var(--text-faint);
-  margin: 0 0 6px;
+  margin: 0 0 var(--space-2);
   max-width: 52ch;
 }
 

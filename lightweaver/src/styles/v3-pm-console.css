@@ -35,7 +35,7 @@
 
 @media (max-width: 640px) {
   .pm:is(.pm-workspace, .pl-workspace) { padding-inline: 0; }
-  .pm:is(.pm-workspace, .pl-workspace) .pm-hero { padding-inline: 6px; }
+  .pm:is(.pm-workspace, .pl-workspace) .pm-hero { padding-inline: var(--space-2); }
 }
 
 /* ── section heads: a mono label on a hairline rule ──────── */
@@ -154,7 +154,7 @@
 
 .pm .btn {
   min-height: var(--control-h);
-  padding: 0 12px;
+  padding: 0 var(--space-3);
   border-radius: var(--r-md);
   font-size: var(--text-small);
   border-color: var(--border-soft);
@@ -201,8 +201,8 @@
   .pm:is(.pm-workspace, .pl-workspace) .pm-actions > .btn.primary:not([data-testid="recover-lights"]),
   .pm.pm-workspace .pm-actions .pm-menu > .btn { min-height: var(--control-h); }
 }
-.pm .pm-pane { padding: 0 12px 12px; }
-.pm .pm-pane > .sec-h { margin: 0 -12px 10px; padding: 11px 12px; }
+.pm .pm-pane { padding: 0 var(--space-3) var(--space-3); }
+.pm .pm-pane > .sec-h { margin: 0 -12px var(--space-2); padding: var(--space-3) var(--space-3); }
 
 /* ── faders: the label explains, the bar sits beside it ───── */
 
@@ -210,17 +210,17 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(110px, 44%, 180px);
   align-items: center;
-  gap: 10px 12px;
-  margin-bottom: 10px;
+  gap: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-2);
 }
-.pm .pm-pane .slider-row .lab { flex-wrap: wrap; gap: 2px 8px; }
+.pm .pm-pane .slider-row .lab { flex-wrap: wrap; gap: 2px var(--space-2); }
 .pm .pm-pane .slider-row input[type=range] { grid-column: 2; width: 100%; }
 
 /* The masthead kicker the approved boards open with — the screen says where
    it sits before it says what it is. */
 .pm .pm-kicker {
   display: block;
-  margin-bottom: 5px;
+  margin-bottom: var(--space-1);
   font-family: var(--font-mono);
   font-size: var(--text-caption);
   font-weight: 500;
@@ -235,7 +235,7 @@
    a piece that has not been divided yet. */
 .pm .pm-section-row .chip {
   height: auto;
-  padding: 5px 12px;
+  padding: var(--space-1) var(--space-3);
   display: grid;
   gap: 1px;
   text-align: left;
@@ -249,7 +249,7 @@
 .pm .chip.on .chip-sub { color: inherit; opacity: 0.75; }
 .pm .pm-bank-scope {
   margin: 0;
-  padding: 8px 12px;
+  padding: var(--space-2) var(--space-3);
   font-size: var(--text-caption);
   line-height: 1.45;
   color: var(--text-mid);
@@ -261,8 +261,8 @@
   color: var(--text-mid);
   font-family: var(--font-mono);
 }
-.pm .pm-section-help { margin: 0 0 8px; font-size: var(--text-caption); color: var(--text-mid); }
-.pm .pm-cardholds { margin: 0 0 8px; font-size: var(--text-caption); color: var(--text-mid); }
+.pm .pm-section-help { margin: 0 0 var(--space-2); font-size: var(--text-caption); color: var(--text-mid); }
+.pm .pm-cardholds { margin: 0 0 var(--space-2); font-size: var(--text-caption); color: var(--text-mid); }
 .pm .wordlink {
   background: none;
   border: 0;
@@ -273,4 +273,4 @@
   cursor: pointer;
 }
 
-.set-room { margin: 8px 0 0; font-size: var(--text-caption); color: var(--text-mid); }
+.set-room { margin: var(--space-2) 0 0; font-size: var(--text-caption); color: var(--text-mid); }

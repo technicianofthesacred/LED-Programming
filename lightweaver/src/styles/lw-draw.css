@@ -4,15 +4,15 @@
    the live free-draw readout, and the LED fine-tune stepper. Tokens only. */
 
 /* "+ Add strip" chooser — icon tiles + one LEDs input */
-.lw-shape-chooser { display: flex; flex-direction: column; gap: 8px; }
+.lw-shape-chooser { display: flex; flex-direction: column; gap: var(--space-2); }
 .lw-shape-tiles {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 6px;
+  gap: var(--space-2);
 }
 .la-add-strip-chooser .btn.lw-shape-tile {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 3px; min-height: 48px; padding: 6px 2px;
+  gap: var(--space-1); min-height: 48px; padding: var(--space-2) 2px;
   color: var(--text-mid);
 }
 .la-add-strip-chooser .btn.lw-shape-tile:hover { color: var(--accent); border-color: var(--accent); }
@@ -24,12 +24,12 @@
 }
 .lw-shape-tile:hover .lw-shape-tile-label { color: inherit; }
 
-.lw-shape-count { display: flex; align-items: center; gap: 8px; font-size: var(--text-small); }
+.lw-shape-count { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-small); }
 .lw-shape-count-label { color: var(--text-mid); flex-shrink: 0; }
 .lw-shape-count input[type=number] {
   width: 66px; height: var(--control-h-sm); text-align: right; background: var(--bg-app);
   border: 1px solid var(--border-soft); border-radius: var(--r-sm);
-  color: var(--text-hi); font-family: var(--font-mono); font-size: var(--text-small); padding: 0 8px;
+  color: var(--text-hi); font-family: var(--font-mono); font-size: var(--text-small); padding: 0 var(--space-2);
 }
 .lw-shape-count-unit { color: var(--text-faint); font-family: var(--font-mono); font-size: var(--text-caption); margin-left: -5px; }
 .lw-shape-count-note {
@@ -49,7 +49,7 @@
 
 /* LED count fine-tune stepper (− count +) — count is derived from size ×
    density; this control exists for cut-strip / miscount calibration only. */
-.lw-led-nudge { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; }
+.lw-led-nudge { display: flex; align-items: center; gap: var(--space-2); flex: 1; min-width: 0; }
 .lw-led-nudge .btn {
   width: 30px; min-width: 30px; height: var(--control-h-sm); padding: 0;
   justify-content: center; flex-shrink: 0;
@@ -59,15 +59,15 @@
 
 /* Legacy-project GPIO confirmation banner */
 .lw-legacy-confirm {
-  display: flex; align-items: center; gap: 8px;
-  margin: 4px 0 6px; padding: 6px 8px;
+  display: flex; align-items: center; gap: var(--space-2);
+  margin: 4px 0 var(--space-2); padding: var(--space-2) var(--space-2);
   font-size: var(--text-caption); line-height: 1.4; color: var(--text-mid);
   background: color-mix(in oklab, var(--accent) 10%, transparent);
   border: 1px solid color-mix(in oklab, var(--accent) 35%, var(--border-soft));
   border-radius: var(--r-sm);
 }
 .lw-legacy-confirm span { flex: 1; min-width: 0; }
-.lw-legacy-confirm .btn { flex-shrink: 0; height: var(--control-h-sm); padding: 0 8px; font-size: var(--text-caption); }
+.lw-legacy-confirm .btn { flex-shrink: 0; height: var(--control-h-sm); padding: 0 var(--space-2); font-size: var(--text-caption); }
 
 /* Touch: everything tappable in these new controls meets 44px */
 @media (pointer: coarse) {
@@ -79,7 +79,7 @@
 }
 .la-total-leds {
   display: block;
-  margin: 10px 12px 4px;
+  margin: var(--space-2) var(--space-3) 4px;
   padding: 0;
 }
 
@@ -109,7 +109,7 @@
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
-  padding: 0 9px 0 4px;
+  padding: 0 var(--space-2) 0 4px;
   color: var(--text-faint);
   font-size: var(--text-micro);
   white-space: nowrap;

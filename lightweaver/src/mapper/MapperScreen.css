@@ -1,6 +1,6 @@
-.mapper-workspace { grid-column:2 / 4; grid-row:2 / 4; display:flex; flex-direction:column; min-height:0; min-width:0; overflow:auto; gap:8px; padding:12px; }
+.mapper-workspace { grid-column:2 / 4; grid-row:2 / 4; display:flex; flex-direction:column; min-height:0; min-width:0; overflow:auto; gap:var(--space-2); padding:var(--space-3); }
 .mapper-workspace iframe { width:100%; flex:1; min-height:380px; border:1px solid var(--border); border-radius:var(--r-lg); background:#080808; }
-.mapper-heading, .mapper-handoff { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.mapper-heading, .mapper-handoff { display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-2); }
 .mapper-heading p { flex:1; margin:0; font-size:var(--text-small); min-width:180px; }
 .mapper-handoff span { flex:1; min-width:180px; font-size:var(--text-small); }
-@media(max-width:700px) { .mapper-workspace { padding:8px; } .mapper-heading p { font-size:var(--text-caption); } }
+@media(max-width:700px) { .mapper-workspace { padding:var(--space-2); } .mapper-heading p { font-size:var(--text-caption); } }

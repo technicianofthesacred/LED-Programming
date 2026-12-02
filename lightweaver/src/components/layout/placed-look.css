@@ -6,12 +6,12 @@
    not a second .la-symmetry: there is one Symmetry control on the screen. */
 .la-placed {
   display: grid;
-  gap: 6px;
-  margin: 14px 10px 10px;
-  scroll-margin-block: 60px 16px;
+  gap: var(--space-2);
+  margin: var(--space-4) var(--space-2) var(--space-2);
+  scroll-margin-block: 60px var(--space-4);
 }
-.la-placed-body { display: grid; gap: 10px; margin-top: 4px; }
-.la-placed-field { display: grid; gap: 6px; min-width: 0; }
+.la-placed-body { display: grid; gap: var(--space-2); margin-top: 4px; }
+.la-placed-field { display: grid; gap: var(--space-2); min-width: 0; }
 .la-placed .la-symmetry-seg.is-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 
 /* Dials: a name and a slider on one line, the same on every placed look. */
@@ -19,7 +19,7 @@
   display: grid;
   grid-template-columns: 64px minmax(0, 1fr);
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2);
   min-height: 30px;
   color: var(--text-mid);
   font-size: var(--text-small);
@@ -34,7 +34,7 @@
 .la-placed-check {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   min-height: 30px;
   color: var(--text-mid);
   font-size: var(--text-small);
@@ -58,8 +58,8 @@
 .la .la-placed-quiet:hover { color: var(--text-hi); background: none; }
 .la-placed-record {
   display: grid;
-  gap: 8px;
-  padding-top: 10px;
+  gap: var(--space-2);
+  padding-top: var(--space-2);
   border-top: 1px solid var(--border-soft);
 }
 .la .la-placed-record .btn { justify-content: center; min-height: var(--control-h); }
@@ -69,7 +69,7 @@
   display: inline-block;
   width: 6px;
   height: 6px;
-  margin-right: 7px;
+  margin-right: var(--space-2);
   border-radius: 50%;
   background: var(--ok);
   vertical-align: middle;

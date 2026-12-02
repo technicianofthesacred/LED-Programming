@@ -52,7 +52,7 @@
 .set .set-col { container-type: inline-size; }
 
 /* v3-screens.css asks for `.set-embedded { padding: 0 }` and then, 887 lines
-   later, sets `.set { padding: 28px 32px 48px }`. Same specificity, later wins,
+   later, sets `.set { padding: var(--space-8) var(--space-8) var(--space-12) }`. Same specificity, later wins,
    so the embedded reset has never applied: the screen has been carrying 64px of
    side padding inside a fold that already has its own. On a phone that fold is
    ~250px wide, so a quarter of the screen was gone before a single control was
@@ -62,7 +62,7 @@
 /* ── modules ─────────────────────────────────────────────── */
 
 .set .card.set-card {
-  padding: 0 18px 14px;
+  padding: 0 var(--space-4) var(--space-4);
   border-radius: var(--r-lg);
   border-color: var(--border-soft);
   box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.05), 0 12px 26px oklch(0.05 0.005 60 / 0.32);
@@ -73,9 +73,9 @@
 .set .card.set-card > .sec-h {
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: var(--space-3);
   margin: 0 -18px 4px;
-  padding: 13px 18px;
+  padding: var(--space-3) var(--space-4);
   background: var(--bg-elev);
   border-bottom: 1px solid var(--border-soft);
 }
@@ -114,8 +114,8 @@
    list of stubs. Segmented groups stay right-aligned inside it. */
 .set .set-row {
   grid-template-columns: minmax(0, 1fr) clamp(150px, 42%, 300px);
-  padding: 14px 0;
-  gap: 12px 20px;
+  padding: var(--space-4) 0;
+  gap: var(--space-3) var(--space-6);
   border-bottom-color: var(--border-hair);
 }
 /* stacked rows own the full width — the fixed control column above must not
@@ -123,7 +123,7 @@
 .set .set-row.stack { grid-template-columns: minmax(0, 1fr); }
 .set .set-k .kk { font-size: var(--text-body); font-weight: 500; }
 .set .set-k .hh {
-  margin-top: 3px;
+  margin-top: var(--space-1);
   max-width: 46ch;
   font-size: var(--text-small);
   line-height: 1.5;
@@ -155,7 +155,7 @@
 .set .mini-seg button {
   min-height: var(--control-h);
   height: auto;
-  padding: 0 15px;
+  padding: 0 var(--space-4);
   border-radius: var(--r-lg);
   font-size: var(--text-small);
   font-weight: 600;
@@ -173,7 +173,7 @@
 
 /* ── faders ──────────────────────────────────────────────── */
 
-.set .set-range { gap: 14px; width: 100%; min-width: 0; flex-wrap: wrap; }
+.set .set-range { gap: var(--space-4); width: 100%; min-width: 0; flex-wrap: wrap; }
 .set .set-range input[type=range].lw {
   flex: 1;
   width: auto;
@@ -209,7 +209,7 @@
   justify-content: flex-end;
   min-width: 74px;
   height: 32px;
-  padding: 0 11px;
+  padding: 0 var(--space-3);
   border-radius: var(--r-lg);
   background: var(--lw-well);
   box-shadow: var(--lw-inset);
@@ -268,7 +268,7 @@
 
 .set .btn {
   min-height: var(--lw-tap, 44px);
-  padding: 0 20px;
+  padding: 0 var(--space-6);
   border-radius: var(--r-lg);
   font-size: var(--text-body);
   font-weight: 600;
@@ -288,7 +288,7 @@
    without competing with the primary action. */
 .set .btn.ghost-sm {
   min-height: var(--control-h);
-  padding: 0 14px;
+  padding: 0 var(--space-4);
   font-size: var(--text-small);
   background: transparent;
   border-color: var(--border-soft);
@@ -299,11 +299,11 @@
 .set .btn:disabled { opacity: 0.45; box-shadow: none; }
 /* the note under an action is a consequence of it, not a caption glued to it */
 .set .set-actions + .hh,
-.set .set-actions + p { margin-top: 11px; }
+.set .set-actions + p { margin-top: var(--space-3); }
 
 /* ── palette ─────────────────────────────────────────────── */
 
-.set .set-pal { gap: 10px; padding: 12px 0 16px; }
+.set .set-pal { gap: var(--space-2); padding: var(--space-3) 0 var(--space-4); }
 .set .set-palsw {
   width: 48px;
   height: 48px;
@@ -322,8 +322,8 @@
 /* ── status banners ──────────────────────────────────────── */
 
 .set .set-status {
-  margin: 10px 0 4px;
-  padding: 12px 14px;
+  margin: var(--space-2) 0 4px;
+  padding: var(--space-3) var(--space-4);
   border-radius: var(--r-lg);
   font-size: var(--text-small);
   line-height: 1.55;
@@ -331,8 +331,8 @@
 .set .set-status.is-ok { border-color: color-mix(in srgb, var(--ok) 45%, transparent); background: var(--ok-dim); }
 
 .set [data-testid="card-deployment-error"] {
-  margin: 12px 0 4px;
-  padding: 13px 15px;
+  margin: var(--space-3) 0 4px;
+  padding: var(--space-3) var(--space-4);
   border: 1px solid color-mix(in srgb, var(--danger) 45%, transparent);
   border-radius: var(--r-lg);
   background: color-mix(in srgb, var(--danger) 12%, transparent);
@@ -343,18 +343,18 @@
 
 /* ── layout & outputs: three stat tiles + inset routing rows ─ */
 
-.set .set-outputs { gap: 12px; }
-.set .set-outputs-toolbar { align-items: flex-start; gap: 14px; }
+.set .set-outputs { gap: var(--space-3); }
+.set .set-outputs-toolbar { align-items: flex-start; gap: var(--space-4); }
 .set .set-outputs-toolbar [data-testid="output-routing-summary"] {
   flex: 1;
   flex-direction: row;
-  gap: 10px;
+  gap: var(--space-2);
   min-width: 0;
 }
 .set .set-stat {
   flex: 1;
   min-width: 0;
-  padding: 12px 14px;
+  padding: var(--space-3) var(--space-4);
   border-radius: var(--r-lg);
   background: var(--lw-well);
   box-shadow: var(--lw-inset);
@@ -390,14 +390,14 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) 110px 110px;
   align-items: center;
-  gap: 14px;
-  padding: 12px 14px;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
   border: none;
   border-radius: var(--r-lg);
   background: var(--lw-well);
   box-shadow: var(--lw-inset);
 }
-.set .set-output-row .set-outfield { justify-content: flex-end; gap: 7px; }
+.set .set-output-row .set-outfield { justify-content: flex-end; gap: var(--space-2); }
 .set .set-output-row .set-outfield span { font-size: var(--text-micro); letter-spacing: 0.12em; text-transform: uppercase; }
 .set .set-output-row .set-output-ro.pm-input {
   height: auto;
@@ -421,8 +421,8 @@
 /* ── the colour-order check reads as a bench instrument ──── */
 
 .set .lw-color-order-check {
-  margin: 4px 0 6px;
-  padding: 15px 16px;
+  margin: 4px 0 var(--space-2);
+  padding: var(--space-4) var(--space-4);
   border-radius: var(--r-lg);
   background: var(--lw-well);
   box-shadow: var(--lw-inset);
@@ -434,13 +434,13 @@
 /* ── visual setup: the ring becomes the hero ─────────────── */
 
 .set .set-ring {
-  margin: 14px -18px 0;
-  padding: 0 18px 4px;
+  margin: var(--space-4) -18px 0;
+  padding: 0 var(--space-4) 4px;
   border-top: 1px solid var(--border-soft);
 }
 .set .set-ring > .sec-h {
-  margin: 0 -18px 14px;
-  padding: 13px 18px;
+  margin: 0 -18px var(--space-4);
+  padding: var(--space-3) var(--space-4);
   background: var(--bg-elev);
   border-bottom: 1px solid var(--border-soft);
 }
@@ -483,22 +483,22 @@
   display: flex;
   align-items: center;
   gap: 26px;
-  padding-bottom: 12px;
+  padding-bottom: var(--space-3);
 }
 .set .set-ring-copy { flex: 1; min-width: 0; gap: 0; }
 .set .set-ring-copy > div {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 14px;
-  padding: 11px 0;
+  gap: var(--space-4);
+  padding: var(--space-3) 0;
   border-bottom: 1px solid var(--border-hair);
 }
 .set .set-ring-copy > div:last-child { border-bottom: none; }
 .set .set-ring-copy strong {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: var(--space-2);
   font-size: var(--text-body);
   font-weight: 600;
   min-width: 0;
@@ -524,7 +524,7 @@
   box-shadow: var(--lw-inset-deep);
   font-size: var(--text-small);
   line-height: 1.65;
-  padding: 15px;
+  padding: var(--space-4);
 }
 .set .set-json:focus { box-shadow: var(--lw-inset-deep), 0 0 0 1px var(--accent); }
 
@@ -537,7 +537,7 @@
   text-transform: uppercase;
   color: var(--text-lo);
 }
-.set .set-v-inline { gap: 12px; }
+.set .set-v-inline { gap: var(--space-3); }
 
 /* When a row of modules has only one column left (the other held nothing to
    show in this mode), it kept the whole width and a single small button was
@@ -557,7 +557,7 @@
   .set .set-cols-1 > .set-col > .card.set-card {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: 30px;
+    column-gap: var(--space-8);
     align-items: start;
   }
   .set .set-cols-1 > .set-col > .card.set-card > .sec-h,
@@ -591,7 +591,7 @@
    label and control stop fitting on one line at all, so every row stacks and
    each control takes the full line. */
 @container (max-width: 430px) {
-  .set .set-row { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .set .set-row { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
   .set .set-v { justify-content: flex-start; width: 100%; }
   .set .set-v-inline { width: 100%; }
   .set .set-range { width: 100%; }
@@ -612,12 +612,12 @@
     white-space: normal;
     text-align: center;
     line-height: 1.3;
-    padding: 8px 14px;
+    padding: var(--space-2) var(--space-4);
     overflow-wrap: anywhere;
   }
 
-  .set .card.set-card { padding: 0 14px 12px; }
-  .set .card.set-card > .sec-h { margin: 0 -14px 4px; padding: 12px 14px; flex-wrap: wrap; }
+  .set .card.set-card { padding: 0 var(--space-4) var(--space-3); }
+  .set .card.set-card > .sec-h { margin: 0 -14px 4px; padding: var(--space-3) var(--space-4); flex-wrap: wrap; }
   .set .card.set-card > .sec-h .m { margin-left: 0; flex-basis: 100%; }
 
   .set .set-outputs-toolbar { flex-direction: column; align-items: stretch; }
@@ -626,9 +626,9 @@
   /* Three columns stop fitting: the output name takes its own line and the two
      readings sit side by side under it. (An earlier attempt hid `.set-outfield
      span`, which also hid the NUMBERS — they are spans too. Never hide these.) */
-  .set .set-output-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; padding: 10px 12px; }
+  .set .set-output-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2) var(--space-2); padding: var(--space-2) var(--space-3); }
   .set .set-output-row > .set-output-ro.pm-input { grid-column: 1 / -1; }
-  .set .set-output-row .set-outfield { justify-content: flex-start; gap: 6px; }
+  .set .set-output-row .set-outfield { justify-content: flex-start; gap: var(--space-2); }
   /* keep each value welded to its own unit — with the number free to grow, the
      row reads as "16   GPIO 44   PIXELS" and the label pairs with the wrong
      number */
@@ -639,7 +639,7 @@
   .set .set-output-row .num-input.set-output-ro { width: auto; min-width: 0; }
 
   /* the colour check stacks its question above its button */
-  .set .lw-color-order-check .lwb-quiz-head { flex-direction: column; align-items: flex-start; gap: 12px; }
+  .set .lw-color-order-check .lwb-quiz-head { flex-direction: column; align-items: flex-start; gap: var(--space-3); }
   .set .lw-color-order-check .lwb-quiz-open {
     width: auto;
     max-width: 100%;
@@ -650,9 +650,9 @@
     overflow-wrap: anywhere;
   }
 
-  .set .set-ring { margin-inline: -14px; padding-inline: 14px; }
-  .set .set-ring > .sec-h { margin-inline: -14px; padding-inline: 14px; }
-  .set .set-ring-body { flex-direction: column; align-items: stretch; gap: 16px; }
+  .set .set-ring { margin-inline: -14px; padding-inline: var(--space-4); }
+  .set .set-ring > .sec-h { margin-inline: -14px; padding-inline: var(--space-4); }
+  .set .set-ring-body { flex-direction: column; align-items: stretch; gap: var(--space-4); }
   .set .set-ring-stage { align-self: center; }
 }
 
@@ -665,7 +665,7 @@
   /* flex:1 sets a zero basis, so three keys squeeze below their own labels and
      "Sequence" gets cut in half. Hold each key to its text and let the group
      wrap onto a second line instead. */
-  .set .mini-seg button { flex: 1 1 auto; min-width: max-content; justify-content: center; padding: 0 10px; }
+  .set .mini-seg button { flex: 1 1 auto; min-width: max-content; justify-content: center; padding: 0 var(--space-2); }
   .set .set-stat { flex-basis: 100%; }
   .set .set-ring-stage { width: 150px; height: 150px; }
   .set .set-ring-orbit.outer { width: 134px; height: 134px; }
@@ -676,13 +676,13 @@
 
 /* ── power supply: two small numbers and the limit they produce ── */
 .set .set-power { flex-wrap: wrap; }
-.set .set-power-field { display: inline-flex; align-items: center; gap: 6px; }
+.set .set-power-field { display: inline-flex; align-items: center; gap: var(--space-2); }
 .set .set-power-field .num-input { width: 64px; }
 
 /* The Projects panel is a viewport sheet rather than a .set container. Keep
    its standalone actions compact when the form becomes one column. */
 @media (max-width: 430px) {
-  .projects-panel .topbar-project-secondary { flex-wrap: wrap; gap: 8px; }
+  .projects-panel .topbar-project-secondary { flex-wrap: wrap; gap: var(--space-2); }
   .projects-panel .cloud-create-row > .btn { justify-self: start; max-width: 100%; }
   .projects-panel .set-actions .btn,
   .cloud-library-dialog .set-actions .btn {
@@ -692,7 +692,7 @@
     min-height: var(--lw-tap, 44px);
     white-space: normal;
     line-height: 1.3;
-    padding-block: 8px;
+    padding-block: var(--space-2);
     overflow-wrap: anywhere;
   }
 }

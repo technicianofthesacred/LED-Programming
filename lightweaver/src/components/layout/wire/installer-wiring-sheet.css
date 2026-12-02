@@ -16,15 +16,15 @@
 /* The dialog uses native tooltips so a focused control cannot widen the sheet. */
 .lw-installer-sheet [data-tooltip]::after { content: none; }
 .lw-installer-sheet h2, .lw-installer-sheet p { margin: 0; }
-.lw-installer-sheet-header, .lw-installer-sheet-footer, .lw-installer-sheet-body { padding: 12px 16px; }
-.lw-installer-sheet-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; border-bottom: 1px solid var(--border); }
+.lw-installer-sheet-header, .lw-installer-sheet-footer, .lw-installer-sheet-body { padding: var(--space-3) var(--space-4); }
+.lw-installer-sheet-header { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-3); border-bottom: 1px solid var(--border); }
 .lw-installer-sheet-header h2 { font-size: 1.15rem; }
 .lw-installer-sheet-header p, .lw-installer-sheet-part { color: var(--text-mid); }
 .lw-installer-sheet-header p, .lw-installer-sheet-board, .lw-installer-sheet-rows li > div { min-width: 0; overflow-wrap: anywhere; }
 .lw-installer-sheet-body { overflow: auto; }
-.lw-installer-sheet .lw-installer-sheet-board { margin-bottom: 10px; }
+.lw-installer-sheet .lw-installer-sheet-board { margin-bottom: var(--space-2); }
 .lw-installer-sheet-rows { list-style: none; padding: 0; margin: 0; }
-.lw-installer-sheet-rows li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; padding-block: 8px; border-top: 1px solid var(--border); }
+.lw-installer-sheet-rows li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2) var(--space-3); padding-block: var(--space-2); border-top: 1px solid var(--border); }
 .lw-installer-sheet-rows li > div { display: grid; gap: 2px; }
 .lw-installer-sheet-rows li > div:last-child { text-align: right; }
 .lw-installer-sheet-checked { color: var(--success, currentColor); }

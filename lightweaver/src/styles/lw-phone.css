@@ -87,10 +87,10 @@
        (its full text stays in the title and the accessible name). */
     flex-wrap: nowrap;
     align-items: center;
-    gap: 0 10px;
+    gap: 0 var(--space-2);
     height: auto;
     min-height: 34px;
-    padding: 0 10px;
+    padding: 0 var(--space-2);
     border-top: 0;
     border-bottom: 1px solid var(--border-hair);
   }
@@ -163,7 +163,7 @@
      buttons with the reminder under it gives the step back ~70px. */
   .card-setup-overlay-foot {
     grid-template-columns: minmax(0, 1fr) auto;
-    gap: 2px 10px;
+    gap: 2px var(--space-2);
     padding: 8px 12px max(8px, env(safe-area-inset-bottom));
   }
   .card-setup-overlay-foot > p { grid-column: 1 / -1; grid-row: 2; font-size: var(--text-caption); }
@@ -199,51 +199,51 @@
 
   /* Buttons: same height, less padding and type */
   .app > .screen .btn,
-  .card-setup-overlay .btn { padding-inline: 12px; font-size: var(--text-body); }
-  .app > .screen .btn-lg { padding: 0 12px; font-size: var(--text-body); min-height: var(--lw-tap); }
+  .card-setup-overlay .btn { padding-inline: var(--space-3); font-size: var(--text-body); }
+  .app > .screen .btn-lg { padding: 0 var(--space-3); font-size: var(--text-body); min-height: var(--lw-tap); }
   .app > .screen .btn.primary { box-shadow: none; }
 
   /* Panels: Card workspace, install and update */
-  .app > .screen .card-workspace-body { padding: 10px 8px 24px; }
+  .app > .screen .card-workspace-body { padding: var(--space-2) var(--space-2) var(--space-6); }
   .app > .screen .card,
-  .app > .screen .install-action-card { padding: 10px 12px; }
-  .app > .screen .lw-mod { padding: 12px; }
-  .app > .screen .lw-mod-head { padding: 8px 12px; }
-  .app > .screen .lw-fact { padding: 8px 12px; }
-  .app > .screen details > summary { padding-inline: 12px; }
-  .app > .screen .lw-setup-identity-door { padding: 6px 10px; }
-  .app > .screen .lwb-quiz { padding: 10px 12px; }
+  .app > .screen .install-action-card { padding: var(--space-2) var(--space-3); }
+  .app > .screen .lw-mod { padding: var(--space-3); }
+  .app > .screen .lw-mod-head { padding: var(--space-2) var(--space-3); }
+  .app > .screen .lw-fact { padding: var(--space-2) var(--space-3); }
+  .app > .screen details > summary { padding-inline: var(--space-3); }
+  .app > .screen .lw-setup-identity-door { padding: var(--space-2) var(--space-2); }
+  .app > .screen .lwb-quiz { padding: var(--space-2) var(--space-3); }
   .app > .screen .lw-fact b,
   .app > .screen .lwb-quiz b { font-size: var(--text-title); line-height: 1.2; }
 
   /* Gaps: 18–20px between blocks became 8–10px */
-  .app > .screen .card-workspace-header { margin-bottom: 10px; }
-  .app > .screen .card-overview { gap: 10px; }
-  .app > .screen .lw-mod { gap: 8px; margin-top: 10px; }
+  .app > .screen .card-workspace-header { margin-bottom: var(--space-2); }
+  .app > .screen .card-overview { gap: var(--space-2); }
+  .app > .screen .lw-mod { gap: var(--space-2); margin-top: var(--space-2); }
   .app > .screen .lw-mod:first-child { margin-top: 0; }
-  .app > .screen .lw-fact { gap: 6px; }
-  .app > .screen .lw-fact-v { gap: 6px; }
-  .app > .screen .install-action-card { gap: 8px; }
+  .app > .screen .lw-fact { gap: var(--space-2); }
+  .app > .screen .lw-fact-v { gap: var(--space-2); }
+  .app > .screen .install-action-card { gap: var(--space-2); }
   .app > .screen .install-action-card dl,
-  .app > .screen .install-action-card dl > div { gap: 2px 10px; margin-block: 0; }
+  .app > .screen .install-action-card dl > div { gap: 2px var(--space-2); margin-block: 0; }
   .app > .screen .btn-lg { box-shadow: none; }
 
   /* Off-scale parts. Each component sheet set its own sizes, so nothing
      shared a scale: a 32px count box, 24px stat numbers, 80–109px door
      buttons, 69px output buttons. Measured by tests/ux/_scale.measure.spec.ts;
      guarded by tests/phone-shell.spec.ts ("one scale"). */
-  .strip-discovery .strip-discovery-counts label { display: inline-flex; align-items: center; gap: 10px; }
+  .strip-discovery .strip-discovery-counts label { display: inline-flex; align-items: center; gap: var(--space-2); }
   .strip-discovery .strip-discovery-counts input {
     width: 88px; min-height: var(--lw-tap); height: var(--lw-tap);
     font-size: var(--text-section); font-family: var(--font-mono);
   }
   .strip-discovery .strip-discovery-counts input::placeholder { font-size: var(--text-body); }
-  .strip-discovery .strip-discovery-grid .strip-discovery-port { min-height: var(--lw-tap); height: auto; padding: 6px; }
+  .strip-discovery .strip-discovery-grid .strip-discovery-port { min-height: var(--lw-tap); height: auto; padding: var(--space-2); }
   .app > .screen .set .set-stat b { font-size: var(--text-section); }
   .app > .screen .pm .pl-stat .v { font-size: var(--text-section); }
   .app > .screen .lw-setup-identity-door { min-height: 0; gap: 2px; }
 
   /* Card setup sheet */
   .card-setup-overlay h2 { font-size: 16px; }
-  .card-setup-overlay-head { padding: 8px 12px; }
+  .card-setup-overlay-head { padding: var(--space-2) var(--space-3); }
 }
