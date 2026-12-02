@@ -253,7 +253,7 @@ export function CardInstallAction({
         </>
       ) : differentProjectOnCard && !replaceProjectIntent ? (
         <>
-          {!compact && <p className="lww-flow-message" data-testid="card-different-project">{projectLink?.line || 'This card plays a different project'}. Saving the open Studio project replaces it on this exact card.</p>}
+          {!compact && <p className="lww-flow-message" data-testid="card-different-project">{(projectLink?.line || 'This card plays a different project').replace(/\.$/, '')}. Saving the open Studio project replaces it on this exact card.</p>}
           <button type="button" className={cta} data-testid="replace-card-project" onClick={openProjectReplacement}>
             Save to card
           </button>
