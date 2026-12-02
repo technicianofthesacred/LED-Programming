@@ -1,4 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { getCardLinkState, isCardLinkConnected, subscribeCardLink } from '../../lib/cardLink.js';
+import { projectSummaryLine, readProjectSummary } from '../../lib/projectSummary.js';
+import { ProjectPreview } from './ProjectPreview.jsx';
 
 import { isLibraryBackup } from '../../lib/libraryBackup.js';
 import { useCloudLibrary } from '../../state/CloudLibraryContext.jsx';
@@ -28,6 +31,9 @@ async function readJsonFile(file) {
 
 export function ProjectLibraryPanel({ googleOutcome, methods, methodsError, retryMethods, onProjectOpened }) {
   const library = useCloudLibrary();
+  // The card on the line now, so a row can say the project is the one it plays.
+  const cardLink = useSyncExternalStore(subscribeCardLink, getCardLinkState, getCardLinkState);
+  const connectedCardId = isCardLinkConnected(cardLink) ? String(cardLink?.card?.id || '') : '';
   const [view, setView] = useState('active');
   const [query, setQuery] = useState('');
   const [newTitle, setNewTitle] = useState('');
@@ -266,6 +272,7 @@ export function ProjectLibraryPanel({ googleOutcome, methods, methodsError, retr
                     : 'Projects you save online will appear here.'}</div>
             ) : shownProjects.map(project => (
               <article className={`cloud-project-row${library.activeRemoteProject?.id === project.id ? ' is-active' : ''}`} data-testid="cloud-project-row" key={project.id}>
+                <ProjectPreview summary={readProjectSummary(project.summary)} />
                 <div className="cloud-project-main">
                   {rename?.project.id === project.id ? (
                     <div className="cloud-rename">
@@ -275,7 +282,11 @@ export function ProjectLibraryPanel({ googleOutcome, methods, methodsError, retr
                     </div>
                   ) : <strong>{project.title}</strong>}
                   {library.session.role === 'customer' && <em className="cloud-draft-label">Editing your draft</em>}
-                  <span>{formatTime(project.updatedAt)} · revision {project.revision}</span>
+                  <span>
+                    {[projectSummaryLine(readProjectSummary(project.summary)), formatTime(project.updatedAt)].filter(Boolean).join(' · ')}
+                    <span className="sr-only"> · revision {project.revision}</span>
+                    {connectedCardId && project.boundCardId === connectedCardId && <em className="cloud-on-card">On this card</em>}
+                  </span>
                 </div>
                 <button type="button" className="btn cloud-project-open" aria-label={`Open ${project.title}`}
                     disabled={busy === `open-${project.id}`} onClick={() => openProject(project)}>

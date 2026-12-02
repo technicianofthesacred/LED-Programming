@@ -1727,13 +1727,6 @@ input[type=range].lw::-moz-range-thumb { width: 14px; height: 14px; border-radiu
 .projects-panel .cloud-project-main > strong { font-size: 12px; font-weight: 500; color: var(--text-hi); }
 .projects-panel .cloud-project-main > span { font-size: 10.5px; }
 .projects-panel .cloud-project-row.is-active .cloud-project-main > strong { color: var(--accent); }
-.projects-panel .projects-row-actions { display: contents; }
-.projects-panel .projects-row-actions > .btn:first-child,
-.projects-panel .cloud-project-open { grid-column: 2; grid-row: 1; }
-.projects-panel .topbar-project-row { grid-template-columns: auto auto auto minmax(0, 1fr) auto; }
-.projects-panel .topbar-project-row > span { grid-column: 1 / 5; grid-row: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.projects-panel .topbar-project-row .projects-row-actions > .btn:first-child { grid-column: 5; }
-.projects-panel .topbar-project-row .projects-row-actions > .btn:not(:first-child) { grid-row: 2; }
 .projects-panel .topbar-project-row > .cloud-rename { grid-column: 1 / -1; }
 .projects-panel .cloud-project-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0; margin-left: -6px; }
 .projects-panel .projects-row-actions .btn:not(:first-child),
@@ -1837,3 +1830,51 @@ input[type=range].lw::-moz-range-thumb { width: 14px; height: 14px; border-radiu
 .projects-panel .cloud-library > .cloud-account-session .cloud-identity { flex: 1 1 auto; }
 .projects-panel .cloud-library > .cloud-account-session .cloud-identity strong { flex: 0 1 auto; min-width: 48px; overflow: hidden; text-overflow: ellipsis; }
 .projects-panel .cloud-library > .cloud-account-session .cloud-identity span { flex: 0 2 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* Library rows with a preview (2026-12-02): the picture on the left spans
+   both lines; name and Open on the first, counts and actions below. Both
+   tabs share it. */
+.projects-panel .topbar-project-row,
+.projects-panel .cloud-project-row {
+  grid-template-columns: 56px minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
+  column-gap: 10px;
+  padding: 6px 0;
+}
+.projects-panel .project-preview {
+  grid-column: 1; grid-row: 1 / span 2;
+  display: block; width: 56px; height: 40px;
+  border-radius: 4px; background: color-mix(in srgb, var(--bg-app) 80%, black);
+  color: var(--text-faint);
+}
+.projects-panel .project-preview.is-empty { border: 1px dashed var(--border-hair); background: none; }
+.projects-panel .topbar-project-row > .topbar-project-name,
+.projects-panel .cloud-project-main { grid-column: 2; grid-row: 1; min-width: 0; display: grid; }
+.projects-panel .topbar-project-name > span {
+  overflow: hidden; color: var(--text-hi); font-size: 12px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap;
+}
+.projects-panel .topbar-project-name > small,
+.projects-panel .cloud-project-main > span { color: var(--text-faint); font-family: inherit; font-size: 10.5px; line-height: 1.4; }
+.projects-panel .projects-row-open,
+.projects-panel .cloud-project-open { grid-column: 3; grid-row: 1; align-self: start; }
+.projects-panel .topbar-project-row .projects-row-actions,
+.projects-panel .cloud-project-actions {
+  display: flex; grid-column: 2 / -1; grid-row: 2; gap: 2px 10px; margin-left: 0; flex-wrap: wrap; overflow: visible;
+}
+.projects-panel .topbar-project-row .projects-row-actions .btn,
+.projects-panel .cloud-project-row .cloud-project-actions .btn {
+  min-height: 20px; padding: 0; border: 0; background: none; color: var(--text-faint); font-size: 10.5px; white-space: nowrap;
+}
+.projects-panel .topbar-project-row .projects-row-actions .btn:hover,
+.projects-panel .cloud-project-row .cloud-project-actions .btn:hover { color: var(--text-hi); }
+.projects-panel .topbar-project-row > .cloud-rename { grid-column: 2 / -1; grid-row: 1 / span 2; }
+.projects-panel .cloud-project-row > .cloud-open-error { grid-column: 1 / -1; grid-row: 3; }
+.cloud-on-card {
+  margin-left: 6px; padding: 0 5px; border-radius: 999px;
+  background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok);
+  font-size: 10px; font-style: normal;
+}
+@media (max-width: 640px) {
+  .projects-panel .topbar-project-row .projects-row-actions .btn,
+  .projects-panel .cloud-project-row .cloud-project-actions .btn { min-height: var(--lw-tap, 44px); }
+}

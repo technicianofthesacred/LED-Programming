@@ -6,7 +6,7 @@ const PIN_HUES = {
   38: 190, 39: 346, 40: 101, 41: 279, 42: 34, 47: 213, 48: 124,
 };
 
-function pinTone(pin, lightness) {
+export function pinTone(pin, lightness) {
   const hue = PIN_HUES[pin] ?? Math.round((pin * 137.508) % 360);
   return `oklch(${lightness} 0.105 ${hue})`;
 }

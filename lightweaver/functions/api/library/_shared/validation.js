@@ -1,4 +1,5 @@
 import { PROJECT_VERSION, migrateProject } from '../../../../src/lib/projectModel.js';
+import { projectSummary } from '../../../../src/lib/projectSummary.js';
 import {
   LIBRARY_BACKUP_FORMAT,
   LIBRARY_BACKUP_VERSION,
@@ -71,6 +72,15 @@ export function boundCardRevisionOf(document) {
   if (!boundCardIdOf(document)) return null;
   const revision = Number(document.cardBinding.projectRevision);
   return Number.isSafeInteger(revision) && revision >= 0 ? revision : 0;
+}
+
+// The library list's summary of a project document, as stored JSON.
+export function projectSummaryJsonOf(document) {
+  try {
+    return JSON.stringify(projectSummary(document));
+  } catch {
+    return null;
+  }
 }
 
 export function validatePortableProject(value, { maxBytes = DEFAULT_MAX_BYTES } = {}) {
