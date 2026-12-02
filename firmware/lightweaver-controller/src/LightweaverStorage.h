@@ -455,6 +455,15 @@ WiringSafetyStatus getRuntimeWiringSafetyStatus();
 String runtimeWiringSafetyStatusJson();
 bool saveWifiConfigJson(const String& json, RuntimeConfig& config, String& message);
 bool markWifiCredentialsProven(RuntimeConfig& config, uint8_t channel = 0);
+// USB Wi-Fi change fallback: the proven network a change replaced, kept in its
+// own NVS key until the new network is proven (or restored if it never is).
+bool previousWifiCredentialsStashed();
+bool stashPreviousWifiCredentials(const RuntimeConfig& config, String& message);
+bool discardPreviousWifiCredentials();
+bool restorePreviousWifiCredentials(RuntimeConfig* config, String& message);
+// The card's own name (not the project name): "" when never set.
+String runtimeCardName();
+bool runtimeSetCardName(const String& requested, String& message);
 String runtimeStatusJson(const RuntimeConfig& config, ErrorCode errorCode, uint16_t totalPixels, uint8_t currentLookIndex);
 
 // Historical live-state NVS record. Normal startup plays the configured look.
