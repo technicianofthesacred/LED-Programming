@@ -133,7 +133,7 @@ export function LedTotal({ state, testId, wrapTestId, onError }) {
 }
 
 // The pixel count of one strip, typed straight into the row.
-function PixelField({ strip, locked, onCommit, onStep }) {
+function PixelField({ strip, locked, onCommit, onStep, onCounting = null }) {
   const [draft, setDraft] = useState(null);
   const pending = useRef(null);
   const change = value => { pending.current = value; setDraft(value); };
@@ -148,14 +148,23 @@ function PixelField({ strip, locked, onCommit, onStep }) {
   };
   return <input type="number" className="lyr-wire-px" data-testid={`wire-pixels-${strip.id}`} data-wire-pixels={strip.id}
                 aria-label={`${strip.name} pixels`} readOnly={locked}
-                title={locked ? 'Wiring is locked' : 'Pixels in this strip. Type a number, then Enter or Tab for the next strip.'}
+                title={locked ? 'Wiring is locked' : 'LEDs in this strip. While you are in this box the strip shows on the lights with its last LED red: press Up or Down to move it one LED at a time, or type a number and press Enter.'}
                 min={1} step={1} inputMode="numeric" value={draft ?? String(strip.pixelCount)}
-                onFocus={event => event.target.select()}
+                onFocus={event => { event.target.select(); onCounting?.(true); }}
                 onChange={event => change(event.target.value)}
-                onBlur={settle}
+                onBlur={() => { settle(); onCounting?.(false); }}
                 onKeyDown={event => {
                   event.stopPropagation();
                   if (event.key === 'Enter') { event.preventDefault(); settle(); onStep(event.currentTarget, event.shiftKey ? -1 : 1); }
+                  // One LED more or fewer, at once, so the red end LED on the real strip follows each press.
+                  else if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && !locked) {
+                    event.preventDefault();
+                    const base = pending.current !== null && Number.isSafeInteger(Number(pending.current)) ? Number(pending.current) : strip.pixelCount;
+                    const next = Math.max(1, base + (event.key === 'ArrowUp' ? 1 : -1) * (event.shiftKey ? 10 : 1));
+                    pending.current = null;
+                    setDraft(null);
+                    if (next !== strip.pixelCount) onCommit(next);
+                  }
                   else if (event.key === 'Escape') { event.preventDefault(); pending.current = null; setDraft(null); event.currentTarget.blur(); }
                 }}/>;
 }
@@ -425,6 +434,16 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
     if (!liveWanted && !liveReason) { claimLiveStream('wiring'); setLiveProblem(''); setLiveWanted(true); testLiveRef.current = true; }
     setPinTest({ pin, ids, step: walk ? 0 : null });
   };
+  const countOnLights = (stripId, pin, on) => {
+    if (on) {
+      if (!liveWanted && !liveReason) { claimLiveStream('wiring'); setLiveProblem(''); setLiveWanted(true); testLiveRef.current = true; }
+      setPinTest({ pin, ids: [stripId], step: null, counting: true });
+    } else setPinTest(current => (current?.counting && current.ids[0] === stripId ? null : current));
+  };
+  // LEDs the connected card drives on each pin right now (from its last status), or null with no card.
+  const cardPins = card.connected && Array.isArray(card.status?.outputs)
+    ? new Map(card.status.outputs.map(output => [Number(output.pin ?? output.gpio), Number(output.pixels ?? output.count) || 0]))
+    : null;
   const testOn = Boolean(pinTest);
   useEffect(() => {
     if (!testOn && testLiveRef.current) { testLiveRef.current = false; setLiveWanted(false); }
@@ -444,7 +463,7 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
   const selectionKey = [...new Set([...(selectedStripIds || []), selStripId].filter(Boolean))].join(',');
   const selectionAtTest = useRef('');
   useEffect(() => { if (testOn) selectionAtTest.current = selectionKey; }, [testOn]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (testOn && selectionKey !== selectionAtTest.current) setPinTest(null); }, [selectionKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (testOn && selectionKey !== selectionAtTest.current) setPinTest(current => (current?.counting ? current : null)); }, [selectionKey]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (guideOn) setPinTest(null); }, [guideOn]);
   useEffect(() => { setPinTest(null); }, [projectId]);
   useEffect(() => () => { onGuideStripRef.current?.(null); }, []);
@@ -591,8 +610,8 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
     const offArtwork = notOnArtwork.has(strip.id);
     const pick = event => {
       if (suppressClickRef.current) return;
-      // Picking a strip takes the lights over from a pin test.
-      setPinTest(null);
+      // Picking a strip takes the lights over from a pin test (the count box keeps its own).
+      setPinTest(current => (current?.counting ? current : null));
       if (event.shiftKey || event.metaKey || event.ctrlKey) toggleStripSel(strip.id); else selectStrip(strip.id);
     };
     return (
@@ -648,6 +667,7 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
                 title={flip.reason || (locked ? 'Wiring is locked' : flip.flipped ? 'Reversed: fed from the far end. Press to undo.' : 'Reverse the direction of this strip')}
                 onClick={event => { event.stopPropagation(); actions.flip?.(strip.id); refresh(); }}>{Icon.flip}</button>
         <PixelField strip={strip} locked={locked} onStep={stepFrom}
+                    onCounting={on => countOnLights(strip.id, pinOf.get(strip.id), on)}
                     onCommit={count => { showMessage(actions.setCount?.(strip.id, count) || ''); refresh(); }}/>
       </div>
     );
@@ -676,20 +696,23 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
             <span className="lyr-wire-dens" data-testid={`wire-pin-density-${pin}`} title="LEDs per meter">{densities[0]}/m</span>
           )}
           {(() => {
-            const testing = pinTest?.pin === pin;
+            const testing = pinTest?.pin === pin && !pinTest.counting;
             const stepping = testing && pinTest.step != null;
-            const lights = liveReason ? ` ${liveReason}` : '';
+            const onCard = cardPins ? cardPins.get(pin) || 0 : null;
+            // A pin the card does not drive yet stays dark whatever is sent to it.
+            const dark = onCard === 0;
+            const lights = dark ? ' The card does not drive this pin yet: press Save to card first.' : liveReason ? ` ${liveReason}` : '';
             return (
               <>
                 <button type="button" className="lyr-icon lyr-wire-test" data-no-drag tabIndex={-1} data-testid={`wire-pin-test-${pin}`}
-                        aria-pressed={testing && !stepping} aria-label={`Test ${pinName(pin)} on the lights`}
+                        aria-pressed={testing && !stepping} aria-label={`Test ${pinName(pin)} on the lights`} disabled={dark}
                         title={testing && !stepping ? 'Stop the test' : `Light only this pin's strips, white with red ends.${lights}`}
                         onClick={event => { event.stopPropagation(); if (testing && !stepping) setPinTest(null); else startPinTest(pin, ids, false); }}>
                   {Icon.test}
                 </button>
                 {ids.length > 1 && (
                   <button type="button" className="lyr-icon lyr-wire-test" data-no-drag tabIndex={-1} data-testid={`wire-pin-walk-${pin}`}
-                          aria-pressed={stepping} aria-label={`Walk the wire on ${pinName(pin)}`}
+                          aria-pressed={stepping} aria-label={`Walk the wire on ${pinName(pin)}`} disabled={dark}
                           title={stepping ? 'Stop walking' : `Light this pin's strips one after another, in wire order.${lights}`}
                           onClick={event => { event.stopPropagation(); if (stepping) setPinTest(null); else startPinTest(pin, ids, true); }}>
                     {Icon.walk}
@@ -698,6 +721,14 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
               </>
             );
           })()}
+          {cardPins && cardPins.get(pin) !== pixels && (
+            <span className="lyr-wire-cardnote" data-testid={`wire-pin-card-${pin}`}
+                  title={(cardPins.get(pin) || 0) === 0
+                    ? 'The card does not drive this pin yet, so it stays dark. Press Save to card, then test it.'
+                    : `The card is set for ${cardPins.get(pin)} LEDs on this pin and Studio has ${pixels}. LEDs past ${cardPins.get(pin)} stay dark until you press Save to card.`}>
+              {(cardPins.get(pin) || 0) === 0 ? 'not on card' : `card: ${cardPins.get(pin)}`}
+            </span>
+          )}
           <span className="lyr-wire-total" title="Pixels on this pin" data-testid={`wire-pin-total-${pin}`}>{pixels}</span>
         </div>
         {(() => {

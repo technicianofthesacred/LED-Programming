@@ -1008,3 +1008,34 @@ test('Walk the wire shows a pin\'s strips one after another in wire order, then 
   await group.locator('.lyr-wire-row').first().click();
   await expect(page.locator('.lyr-wire-row.is-testing')).toHaveCount(0);
 });
+
+test('counting on the lights: in a strip\'s LED box the strip is the one shown, and Up and Down move it one LED at a time', async ({ page }) => {
+  await arrangeFourLayers(page);
+  await page.getByTestId('mode-wiring').click();
+  const row = page.locator('[data-testid^="wire-strip-"]').first();
+  const id = String(await row.getAttribute('data-testid')).replace('wire-strip-', '');
+  const box = page.getByTestId(`wire-pixels-${id}`);
+  const range = page.getByTestId(`wire-range-${id}`);
+  const start = Number(await box.inputValue());
+  await expect(range).toHaveText(`1-${start}`);
+
+  await box.focus();
+  // Only this strip is the one being shown.
+  await expect(page.locator('.lyr-wire-row.is-testing')).toHaveCount(1);
+  await expect(row).toHaveClass(/is-testing/);
+
+  await page.keyboard.press('ArrowUp');
+  await expect(box).toHaveValue(String(start + 1));
+  await expect(range).toHaveText(`1-${start + 1}`);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await expect(box).toHaveValue(String(start - 1));
+  await expect(range).toHaveText(`1-${start - 1}`);
+  // Still in the box, still the strip on show.
+  await expect(box).toBeFocused();
+  await expect(row).toHaveClass(/is-testing/);
+
+  // Leaving the box ends it.
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.lyr-wire-row.is-testing')).toHaveCount(0);
+});
