@@ -1,6 +1,9 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
+  canOpenPickerCard,
+  directProbingBlocked,
   forgetPickerCard,
+  openPickerCard,
   mergeAccountCards,
   normalizePickerAddress,
   pickerCardName,
@@ -187,6 +190,40 @@ export function CardPicker({ activeCardId = '', defaultCard = null, activeProjec
     });
   }
 
+  // Direct probing cannot work in Safari or on a phone, and may fail anywhere
+  // else. The card's own page can still be opened, so the owner gets that door.
+  const probingBlocked = directProbingBlocked();
+  const searchFailed = searched && reachable.size === 0;
+
+  // The popup opens here, inside the click, before anything awaits.
+  function openCard(card) {
+    if (busy) return;
+    const name = cardName(card);
+    const started = openPickerCard(card);
+    if (!started.ok) {
+      setMessage('');
+      setFailure(started.reason === 'popup-blocked'
+        ? 'The browser blocked the card page. Allow pop-ups for this site, then try again.'
+        : 'This card has no address to open yet. Enter its address above.');
+      return;
+    }
+    setFailure('');
+    setVerified('');
+    setMessage(`Opening ${name}. Keep its page open.`);
+    started.verified.then(result => {
+      if (result.ok) {
+        setVerified(card.id);
+        setMessage(`${name} answered through its own page.`);
+      } else if (result.reason === 'wrong-card') {
+        setMessage('');
+        setFailure('A different card answered at this address. Open the card from its own page.');
+      } else {
+        setMessage('');
+        setFailure(`${name} did not answer through its page. Check that it is on this Wi-Fi.`);
+      }
+    });
+  }
+
   function finishEdit() {
     setEdit(null);
     requestAnimationFrame(() => renameTrigger.current?.focus());
@@ -315,6 +352,16 @@ export function CardPicker({ activeCardId = '', defaultCard = null, activeProjec
                       >
                         {pending === card.id ? (card.exactWrites || card.fromAccount ? 'Connecting…' : 'Verifying…') : actionLabel}
                       </button>
+                    )}
+                    {!connected && !card.incompatible && canOpenPickerCard(card, { blocked: probingBlocked, searchFailed }) && (
+                      <button
+                        type="button"
+                        className="btn"
+                        data-testid="card-picker-open"
+                        aria-label={`Open ${name} (${suffix})`}
+                        aria-disabled={busy || undefined}
+                        onClick={() => openCard(card)}
+                      >Open this card</button>
                     )}
                     <button
                       type="button"
