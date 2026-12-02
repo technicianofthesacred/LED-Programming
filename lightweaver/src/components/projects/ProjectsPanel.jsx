@@ -14,6 +14,8 @@ import {
 } from '../../lib/projectStorage.js';
 import { projectCopyKind, projectCopyLabel } from '../../lib/projectCopyLabel.js';
 import { useStudioSignInMethods } from './useStudioSignInMethods.js';
+import { projectSummary, projectSummaryLine } from '../../lib/projectSummary.js';
+import { ProjectPreview } from './ProjectPreview.jsx';
 import { ProjectLibraryPanel } from './ProjectLibraryPanel.jsx';
 
 // Preferences (and any other surface) asks the shell to open the panel by
@@ -141,8 +143,12 @@ export function ProjectsPanel({
 
   const shownRecords = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase();
-    if (!needle) return records;
-    return records.filter(record => record.name.toLocaleLowerCase().includes(needle));
+    const matching = needle ? records.filter(record => record.name.toLocaleLowerCase().includes(needle)) : records;
+    return matching.map(record => {
+      let summary = null;
+      try { summary = projectSummary(record.project); } catch { /* A row without counts still opens. */ }
+      return { ...record, summary };
+    });
   }, [records, query]);
 
   if (!open) return null;
@@ -318,12 +324,16 @@ export function ProjectsPanel({
                     </div>
                   ) : (
                     <>
-                      <span>{record.name}</span>
+                      <ProjectPreview summary={record.summary} />
+                      <span className="topbar-project-name">
+                        <span>{record.name}</span>
+                        {record.summary && <small>{projectSummaryLine(record.summary)}</small>}
+                      </span>
+                      <button type="button" className="btn ghost-sm projects-row-open" aria-label={`Open ${record.name}`}
+                        disabled={Boolean(openingRecord)} onClick={() => void openRecord(records.find(item => item.id === record.id) || record)}>
+                        {openingRecord === record.id ? 'Opening…' : 'Open'}
+                      </button>
                       <div className="projects-row-actions">
-                        <button type="button" className="btn ghost-sm" aria-label={`Open ${record.name}`}
-                          disabled={Boolean(openingRecord)} onClick={() => void openRecord(record)}>
-                          {openingRecord === record.id ? 'Opening…' : 'Open'}
-                        </button>
                         <button type="button" className="btn ghost-sm" aria-label={`Rename ${record.name}`} onClick={() => { setRowNotice(''); setRenaming({ id: record.id, name: record.name }); }}>Rename</button>
                         <button
                           type="button"

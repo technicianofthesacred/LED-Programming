@@ -1,7 +1,9 @@
 import { createLibraryBackup } from './backup.js';
+import { readProjectSummary } from '../../../../src/lib/projectSummary.js';
 import {
   boundCardIdOf,
   boundCardRevisionOf,
+  projectSummaryJsonOf,
   DEFAULT_MAX_BACKUP_BYTES,
   validateBaseRevision,
   validateMasterBackup,
@@ -56,6 +58,7 @@ function publicProject(row, { redactAudit = false } = {}) {
     updatedAt: row.updated_at,
     boundCardId: row.bound_card_id || null,
     boundCardRevision: row.bound_card_id ? (row.bound_card_revision ?? 0) : null,
+    summary: readProjectSummary(row.summary_json),
   };
   if (!redactAudit) {
     project.createdBy = row.created_by;
@@ -326,12 +329,12 @@ export function createD1R2LibraryStore(env, options = {}) {
         INSERT INTO projects (
           id, embedded_project_id, title, archived, current_revision, current_object_key,
           current_hash, current_bytes, created_at, updated_at, created_by, last_editor,
-          bound_card_id, bound_card_revision
-        ) VALUES (?, ?, ?, 0, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          bound_card_id, bound_card_revision, summary_json
+        ) VALUES (?, ?, ?, 0, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).bind(
         id, document.id, cleanTitle, objectKey, details.hash, details.bytes,
         createdAt, createdAt, actorEmail(actor), actorEmail(actor), boundCardIdOf(document),
-        boundCardRevisionOf(document),
+        boundCardRevisionOf(document), projectSummaryJsonOf(document),
       ),
       db.prepare(`
         INSERT INTO project_revisions (
@@ -416,11 +419,13 @@ export function createD1R2LibraryStore(env, options = {}) {
       db.prepare(`
         UPDATE projects SET
           title = ?, current_revision = ?, current_object_key = ?, current_hash = ?,
-          current_bytes = ?, updated_at = ?, last_editor = ?, bound_card_id = ?, bound_card_revision = ?
+          current_bytes = ?, updated_at = ?, last_editor = ?, bound_card_id = ?, bound_card_revision = ?,
+          summary_json = ?
         WHERE id = ? AND current_revision = ? AND deleted_at IS NULL ${reviewCondition}
       `).bind(
         cleanTitle, revision, objectKey, details.hash, details.bytes, updatedAt,
-        actorEmail(actor), boundCardIdOf(document), boundCardRevisionOf(document), id, baseRevision, ...reviewValues,
+        actorEmail(actor), boundCardIdOf(document), boundCardRevisionOf(document), projectSummaryJsonOf(document),
+        id, baseRevision, ...reviewValues,
       ),
       mutationStatement(db, {
         actor,
@@ -680,11 +685,13 @@ export function createD1R2LibraryStore(env, options = {}) {
       ),
       db.prepare(`
         UPDATE projects SET title = ?, current_revision = ?, current_object_key = ?, current_hash = ?,
-          current_bytes = ?, updated_at = ?, last_editor = ?, bound_card_id = ?, bound_card_revision = ?
+          current_bytes = ?, updated_at = ?, last_editor = ?, bound_card_id = ?, bound_card_revision = ?,
+          summary_json = ?
         WHERE id = ? AND current_revision = ? AND deleted_at IS NULL ${assignmentCondition}
       `).bind(
         title, nextRevision, objectKey, details.hash, details.bytes, updatedAt,
-        actorEmail(actor), boundCardIdOf(document), boundCardRevisionOf(document), id, baseRevision, ...assignmentValues,
+        actorEmail(actor), boundCardIdOf(document), boundCardRevisionOf(document), projectSummaryJsonOf(document),
+        id, baseRevision, ...assignmentValues,
       ),
       mutationStatement(db, {
         actor,
@@ -961,13 +968,13 @@ export function createD1R2LibraryStore(env, options = {}) {
         INSERT INTO projects (
           id, embedded_project_id, title, archived, current_revision, current_object_key,
           current_hash, current_bytes, created_at, updated_at, created_by, last_editor,
-          bound_card_id, bound_card_revision
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          bound_card_id, bound_card_revision, summary_json
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).bind(
         id, embeddedProjectId, title, source.archived ? 1 : 0, source.currentRevision,
         head.objectKey, head.details.hash, head.details.bytes, planned[0].createdAt,
         head.createdAt, actorEmail(actor), actorEmail(actor), boundCardIdOf(head.document),
-        boundCardRevisionOf(head.document),
+        boundCardRevisionOf(head.document), projectSummaryJsonOf(head.document),
       ));
       for (const revision of planned) {
         statements.push(db.prepare(`
@@ -1158,9 +1165,9 @@ export function createD1R2LibraryStore(env, options = {}) {
         INSERT INTO projects (
           id, embedded_project_id, title, archived, current_revision, current_object_key,
           current_hash, current_bytes, created_at, updated_at, created_by, last_editor,
-          draft_of_project_id, draft_owner_account_id, bound_card_id, bound_card_revision
+          draft_of_project_id, draft_owner_account_id, bound_card_id, bound_card_revision, summary_json
         )
-        SELECT ?, embedded_project_id, title, 0, 1, ?, ?, ?, ?, ?, ?, ?, id, ?, bound_card_id, bound_card_revision
+        SELECT ?, embedded_project_id, title, 0, 1, ?, ?, ?, ?, ?, ?, ?, id, ?, bound_card_id, bound_card_revision, summary_json
         FROM projects
         WHERE id = ? AND deleted_at IS NULL AND draft_of_project_id IS NULL
           AND NOT EXISTS (

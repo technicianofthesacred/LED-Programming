@@ -1,3 +1,4 @@
+import { projectSummary, readProjectSummary } from '../../../../src/lib/projectSummary.js';
 import { createLibraryBackup } from './backup.js';
 import {
   DEFAULT_MAX_BACKUP_BYTES,
@@ -60,6 +61,7 @@ function publicMetadata(record, { redactAudit = false } = {}) {
     updatedAt: record.updatedAt,
     boundCardId: boundCardIdOf(head),
     boundCardRevision: boundCardRevisionOf(head),
+    summary: head ? readProjectSummary(projectSummary(head)) : null,
   };
   if (!redactAudit) {
     metadata.createdBy = record.createdBy;
