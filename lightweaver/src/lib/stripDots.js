@@ -1,7 +1,10 @@
 // Where a strip's number dot sits: just before its first light (LED 1), on the
 // side away from the strip, so it never covers the strip it numbers. `pixels`
 // already follow the data direction, so Reverse data and Set first light move it.
-// `scale` is artwork units per screen pixel; the dot is 15px across on screen.
+// `scale` is artwork units per screen pixel; the dot is 18px across on screen and
+// sits far enough out to clear the halo around a marked first LED.
+export const DOT_REACH = 20;
+
 export function stripDotAt(strip, scale = 1) {
   const pixels = strip?.pixels || [];
   const first = pixels[0];
@@ -9,7 +12,7 @@ export function stripDotAt(strip, scale = 1) {
   const dx = first.x - next.x;
   const dy = first.y - next.y;
   const length = Math.hypot(dx, dy);
-  const reach = scale * 13;
+  const reach = scale * DOT_REACH;
   return {
     x: first.x + (length > 0 ? dx / length * reach : 0),
     y: first.y + (length > 0 ? dy / length * reach : -reach),

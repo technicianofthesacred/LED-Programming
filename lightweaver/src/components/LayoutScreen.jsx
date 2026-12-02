@@ -618,8 +618,8 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
     if (layersMode === 'wiring') return wiringTints(state.gpioColors);
     return arrangeTints(activeGrouping(groupings), strips, state.gpioColors).stripTints;
   }, [tintsActive, layersMode, state.gpioColors, groupings, strips]);
-  // While counting pixels in Wiring: the picked strips show white with red end
-  // pixels on the artwork (none picked: every strip), whatever the Light toggle says.
+  // While counting pixels in Wiring: the picked strips show white with a blue first
+  // and red last pixel on the artwork (none picked: every strip), whatever the Light toggle says.
   const wiringMarker = useMemo(() => {
     // Dividing at an LED shows the cut, in either mode: white up to it, red on the LED after it.
     if (tintsActive && cutPreview) {

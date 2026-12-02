@@ -29,7 +29,7 @@ import { PlacedOptions } from './PlacedOptions.jsx';
 import { SymmetryOptions } from './SymmetryOptions.jsx';
 import { LiveSwitch, liveStreamProblem, NameField, WiringPanel, useTimedMessage } from './WiringPanel.jsx';
 import { useCardStatus } from '../../../hooks/useCardStatus.js';
-import { isCardPlaceholderStrip } from '../../../lib/cardPlaceholderStrip.js';
+import { hasArtworkPaths, isCardPlaceholderStrip } from '../../../lib/cardPlaceholderStrip.js';
 import { layoutPhysicalFrame } from '../../../lib/layoutLiveFrame.js';
 import { claimLiveStream, releaseLiveStream, useLiveFrameStream, useLiveStreamOwner } from '../hooks/useLiveFrameStream.js';
 
@@ -1292,7 +1292,8 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     const flip = actions().flipInfo?.(strip.id) || { flipped: false, reason: '' };
     const pin = pinOf.get(strip.id);
     const isRenaming = renaming?.kind === 'strip' && renaming.id === strip.id;
-    const offArtwork = isCardPlaceholderStrip(strip);
+    // Only worth marking when there are artwork lines to put the strip on.
+    const offArtwork = isCardPlaceholderStrip(strip) && hasArtworkPaths(vectorLayers);
     const props = rowProps(ref, depth, strip.name, selected, isHidden);
     return (
       <div key={ref} {...props} className={`${props.className}${offArtwork ? ' is-unplaced' : ''}`}
