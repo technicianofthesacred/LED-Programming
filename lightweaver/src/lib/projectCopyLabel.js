@@ -58,6 +58,21 @@ export function cardPartialOrigin(cardId = '') {
   return { kind: 'card-partial', cardId: String(cardId || '').trim(), at: Date.now() };
 }
 
+// The origin of an owner's own copy of a card's project (another account's
+// card, or one whose library record is gone). It carries the card project's id
+// so Studio can tell the copy from a stranger once the copy has its own id.
+// `partial` is true when the copy was built from strips and wiring alone, so it
+// keeps reading "Card copy (partial)" until real artwork arrives.
+export function cardCopyOrigin({ sourceProjectId = '', cardId = '', partial = false } = {}) {
+  return {
+    kind: 'card-copy',
+    sourceProjectId: String(sourceProjectId || '').trim(),
+    cardId: String(cardId || '').trim(),
+    partial: partial === true,
+    at: Date.now(),
+  };
+}
+
 // Whether `project` currently carries real artwork — the SVG/path data a
 // card reconstruction never has (see `reconstructInstalledCardState` in
 // cardProjectAdoption.js, which builds strips from straight-line geometry
@@ -80,7 +95,8 @@ function hasRealArtwork(project) {
 // until real artwork exists. Once `hasRealArtwork` is true the marker simply
 // stops applying; nothing has to go back and edit `project.origin`.
 export function projectCopyKind(project, association = {}) {
-  if (project?.origin?.kind === 'card-partial' && !hasRealArtwork(project)) {
+  const origin = project?.origin;
+  if ((origin?.kind === 'card-partial' || (origin?.kind === 'card-copy' && origin.partial === true)) && !hasRealArtwork(project)) {
     return 'card-partial';
   }
   const { activeRemoteProject, browserRecord, persistedDestination } = association;

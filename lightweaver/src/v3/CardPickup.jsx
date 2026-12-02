@@ -11,11 +11,12 @@ import { useCallback, useEffect, useRef } from 'react';
 import { useProject } from '../state/ProjectContext.jsx';
 import { useCardActions } from './CardActionsProvider.jsx';
 import { getCardLinkState } from '../lib/cardLink.js';
-import { cardPickupKey, projectFromCardParts } from '../lib/cardPickup.js';
+import { cardPickupKey, projectFromCardParts, recoveredProjectFromCardParts } from '../lib/cardPickup.js';
 import { cardProjectFingerprint } from '../lib/cardProjectResolver.js';
 import { createProjectLibraryRecord, saveProjectLibraryRecord } from '../lib/projectStorage.js';
 import { createProjectId } from '../lib/projectModel.js';
-import { cardPartialOrigin } from '../lib/projectCopyLabel.js';
+import { cardCopyOrigin, cardPartialOrigin } from '../lib/projectCopyLabel.js';
+import { installedProjectIdFromCardStatus } from '../lib/cardReadiness.js';
 import { getActiveCardTransportAuthority } from '../lib/cardTransport.js';
 import { readCardLayoutBackup } from '../lib/cardLayoutBackup.js';
 
@@ -44,7 +45,7 @@ export function forgetCardBackupReads() { backupReads.clear(); }
 export function useOpenCardProject() {
   const { serializeProject, replaceProject, markProjectInstalled } = useProject();
   const cardActions = useCardActions();
-  return useCallback(async ({ report = () => {}, keepCopy = false, rebuild = false, cloudId = '', backup = null, useBackup = false } = {}) => {
+  return useCallback(async ({ report = () => {}, keepCopy = false, rebuild = false, cloudId = '', backup = null, useBackup = false, asCopy = false } = {}) => {
     if (!cardActions?.adoptCardProject) return { ok: false, reason: 'unavailable' };
     if (keepCopy) {
       // This window's work shares the card project's id, so the save barrier
@@ -62,8 +63,26 @@ export function useOpenCardProject() {
         return { ok: false, reason: 'copy-failed', error };
       }
     }
+    // "Make my own copy": the same strips and wiring under a NEW project id,
+    // marked as a copy of the card's project. It is not installed on the card,
+    // so nothing here marks it so; saving it to the card does that.
+    const copyIdentity = () => {
+      const link = getCardLinkState();
+      return {
+        sourceProjectId: installedProjectIdFromCardStatus(link?.readiness || {}),
+        cardId: String(link?.card?.id || link?.readiness?.cardId || '').trim(),
+      };
+    };
     const applyCardParts = async (parts, status = null) => {
       if (!Array.isArray(parts?.strips) || !parts.strips.length) return { ok: false, reason: 'no-strips' };
+      if (asCopy) {
+        const replacement = await replaceProject({
+          ...recoveredProjectFromCardParts(parts, status),
+          id: createProjectId(),
+          origin: cardCopyOrigin({ ...copyIdentity(), partial: true }),
+        }, { confirmDiscard: () => true });
+        return replacement?.ok ? { ok: true } : { ok: false, reason: replacement?.reason || 'replace-failed' };
+      }
       const readiness = getCardLinkState()?.readiness || {};
       const replacement = await replaceProject(projectFromCardParts(serializeProject(), parts, status), { confirmDiscard: () => true });
       if (!replacement?.ok) return { ok: false, reason: replacement?.reason || 'replace-failed' };
@@ -88,11 +107,17 @@ export function useOpenCardProject() {
         return { ok: false, reason: saved.reason || 'save-failed' };
       }
       const cardId = String(getCardLinkState()?.card?.id || '').trim();
-      const replacement = await replaceProject({
-        ...found.project,
-        ...(found.projectId ? { id: found.projectId } : {}),
-        origin: cardPartialOrigin(cardId),
-      }, { confirmDiscard: () => true });
+      const replacement = await replaceProject(asCopy
+        ? {
+          ...found.project,
+          id: createProjectId(),
+          origin: cardCopyOrigin({ sourceProjectId: found.projectId || copyIdentity().sourceProjectId, cardId, partial: true }),
+        }
+        : {
+          ...found.project,
+          ...(found.projectId ? { id: found.projectId } : {}),
+          origin: cardPartialOrigin(cardId),
+        }, { confirmDiscard: () => true });
       return replacement?.ok ? { ok: true, source: 'backup' } : { ok: false, reason: replacement?.reason || 'replace-failed' };
     };
     if (useBackup) return openBackup(backup || await readCardBackupOnce(getCardLinkState()));
