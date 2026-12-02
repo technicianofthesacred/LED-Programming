@@ -35,7 +35,7 @@ function makeDemoProject() {
   }));
   project.layout.wiring = wiring;
   Object.assign(project.devices.standaloneController.led, {
-    type: 'WS2812B', colorOrder: 'GRB', maxMilliamps: 2000,
+    type: 'WS2812B', colorOrder: 'GRB', maxMilliamps: 20000,
     colorOrderConfirmed: true, confirmedColorOrder: 'GRB',
   });
   return project;
