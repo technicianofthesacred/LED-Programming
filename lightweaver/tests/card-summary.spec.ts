@@ -132,6 +132,17 @@ test('an older build shows Update ready as the one primary, and the separate upd
   await expect(page.getByTestId('card-update-prompt')).toHaveCount(0);
 });
 
+test('on a phone an older build never opens it by itself; the dot shows and a tap opens it', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const card = await matchingCard(page, olderRelease);
+  await openAt(page, card, '#screen=card');
+  await expect(page.getByTestId('card-summary-dot')).toBeVisible({ timeout: 40000 });
+  await page.waitForTimeout(800);
+  await expect(summary(page)).toHaveCount(0);
+  await chip(page).click();
+  await expect(page.getByTestId('card-summary-update')).toHaveText('Update card');
+});
+
 test('with an older build and a differing project, the project gets the primary and Update card steps down', async ({ page }) => {
   const card = await differingCard(page, olderRelease);
   await openAt(page, card, '#screen=card');

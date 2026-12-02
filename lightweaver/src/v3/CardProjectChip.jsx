@@ -60,7 +60,11 @@ export function CardProjectChip({
   });
   const visible = Boolean(cardId) && (connected || tooOld);
 
-  const shouldAutoOpen = visible && summary.autoOpen && !suppressAutoOpen && !open;
+  // A narrow window has no spare room: the sheet would cover Card Home's own
+  // buttons, so there the chip's dot stands in (the old update box did the same).
+  const roomToOpen = typeof window === 'undefined' || !window.matchMedia
+    || window.matchMedia('(min-width: 1024px)').matches;
+  const shouldAutoOpen = visible && summary.autoOpen && roomToOpen && !suppressAutoOpen && !open;
   useEffect(() => {
     if (!shouldAutoOpen) return;
     // It appears on its own: focus stays where the owner was.
