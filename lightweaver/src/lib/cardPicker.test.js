@@ -4,6 +4,7 @@ import {
   accountPickerRecords,
   forgetPickerCard,
   mergeAccountCards,
+  pickerCardName,
   readCardPickerRecords,
   readPickerLabel,
   rememberPickerCard,
@@ -123,6 +124,32 @@ test('manual address verification sends only fresh reads and leaves the active c
   assert.equal(wrong.reason, 'wrong-card');
   assert.equal(readPersistedCardIdentity().address, hostA);
   assert.deepEqual(requests.map(({ init }) => init.method), ['GET', 'GET']);
+});
+
+test('a card with a name of its own shows it ahead of this browser label, and the project name stays the project name', async t => {
+  storageFixture(t);
+  const requests = [];
+  const fetchImpl = routeStatuses({
+    [hostA]: status(cardA, { capabilities: { cardName: 1 }, cardName: 'Hallway' }),
+    [hostB]: status(cardB, { cardName: 'Old project name' }),
+    [hostC]: status(cardC, { capabilities: { cardName: 1 }, cardName: '' }),
+  }, requests);
+  const result = await searchPickerCards({ hosts: [hostA, hostB, hostC], fetchImpl });
+  const byId = id => result.cards.find(card => card.id === id);
+  assert.equal(byId(cardA).cardName, 'Hallway');
+  assert.equal(byId(cardA).name, 'Device nickname');
+  assert.equal(pickerCardName({ ...byId(cardA), label: 'My label' }), 'Hallway');
+  // A card without the capability never has a card name, whatever it sends.
+  assert.equal(byId(cardB).cardName, '');
+  assert.equal(pickerCardName({ ...byId(cardB), label: 'My label' }), 'My label');
+  assert.equal(byId(cardC).cardName, '');
+  assert.equal(pickerCardName(byId(cardC)), 'Device nickname');
+  // It is remembered with the card, so the name still shows before the next probe.
+  assert.ok(rememberPickerCard(byId(cardA)));
+  assert.equal(readCardPickerRecords().find(card => card.id === cardA).cardName, 'Hallway');
+  // Account rows lend a label; the card's own name still wins over it.
+  const merged = mergeAccountCards(readCardPickerRecords(), [{ cardId: cardA, name: 'Account name' }]);
+  assert.equal(pickerCardName(merged.find(card => card.id === cardA)), 'Hallway');
 });
 
 test('failed, cancelled, or non-Lightweaver replies cannot create verified rows', async t => {

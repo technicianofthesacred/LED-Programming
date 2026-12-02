@@ -47,6 +47,40 @@ test('valid reply resolves a frozen identity and closes the port', async () => {
   assert.equal(port.closed, 1);
 });
 
+test('the hello returns the project and card name fields when the card sends them', async () => {
+  const extra = { projectId: 'hall-lotus', projectName: ' Hall lotus ', projectRevision: 4, projectFingerprint: 'f'.repeat(16),
+    hasProject: true, cardName: ' Hallway ', usbWifiChange: true };
+  const hello = await helloUsbCard({ port: fakePort(r => [ok(r, extra)]), timeoutMs: 1500 });
+  assert.equal(hello.projectId, 'hall-lotus');
+  assert.equal(hello.projectName, 'Hall lotus');
+  assert.equal(hello.projectRevision, 4);
+  assert.equal(hello.projectFingerprint, 'f'.repeat(16));
+  assert.equal(hello.hasProject, true);
+  assert.equal(hello.cardName, 'Hallway');
+  assert.equal(hello.usbWifiChange, true);
+});
+
+test('an older card sends none of them and nothing is guessed', async () => {
+  const hello = await helloUsbCard({ port: fakePort(r => [ok(r)]), timeoutMs: 1500 });
+  assert.equal(hello.hasProject, null);
+  assert.equal(hello.projectRevision, null);
+  assert.equal(hello.projectName, '');
+  assert.equal(hello.cardName, '');
+  assert.equal(hello.usbWifiChange, false);
+});
+
+test('malformed or oversize project and name fields are dropped or bounded', async () => {
+  const hello = await helloUsbCard({ port: fakePort(r => [ok(r, {
+    projectName: 'n'.repeat(500), cardName: 'c'.repeat(500), projectId: 42, projectRevision: -1, hasProject: 'yes', usbWifiChange: 'true',
+  })]), timeoutMs: 1500 });
+  assert.equal(hello.projectName.length, 48);
+  assert.equal(hello.cardName.length, 32);
+  assert.equal(hello.projectId, '');
+  assert.equal(hello.projectRevision, null);
+  assert.equal(hello.hasProject, null);
+  assert.equal(hello.usbWifiChange, false);
+});
+
 test('garbage before the reply line is ignored', async () => {
   const port = fakePort(r => ['boot noise {{', '{"protocol":"other"}', ok(r)]);
   const hello = await helloUsbCard({ port, timeoutMs: 1500 });

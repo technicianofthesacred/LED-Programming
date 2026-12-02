@@ -489,6 +489,9 @@ function statusBody(state: CardSimulator['state']) {
     // the newest crash record here (null = never crashed); fixtures that
     // predate it keep today's shape.
     ...((state as { lastCrash?: unknown }).lastCrash !== undefined ? { lastCrash: (state as { lastCrash?: unknown }).lastCrash } : {}),
+    // Firmware 1.2.21+: the card's own name, apart from the project's. Only a
+    // card that advertises capabilities.cardName reports it.
+    ...(state.cardNameSupported ? { cardName: state.cardName || '' } : {}),
     projectId: state.projectId,
     projectRevision: state.projectRevision,
     projectFingerprint: state.projectFingerprint,
@@ -505,7 +508,8 @@ function statusBody(state: CardSimulator['state']) {
       ...(state.ownerNoTouch ? { ownerNoTouch: 1 } : {}),
       ...(state.lookZoneSets ? { lookZoneSets: 1 } : {}),
       ...(state.frameReadback ? { frameReadback: 1 } : {}),
-      ...(state.outputTopology && !state.omitOutputTopology && {
+      ...(state.cardNameSupported ? { cardName: 1 } : {}),
+      ...(state.outputTopology &&!state.omitOutputTopology && {
         outputTopology: {
           version: 1,
           outputPins: [...state.outputTopology.outputPins],
@@ -1618,6 +1622,18 @@ export function createCardSimulator(
         }
         state.bootId = `${state.bootId}-r`;
         return ok({ ok: true, message: 'rebooting' });
+      case '/api/card-name': {
+        // Firmware 1.2.21 handleCardNamePost: a JSON {cardName}, at most 32
+        // bytes of printable text, no touch. Kept through project saves.
+        if (!state.cardNameSupported || method !== 'POST') return { body: { ok: false, error: 'not found' }, status: 404 };
+        const requested = (body as { cardName?: unknown } | null)?.cardName;
+        const name = typeof requested === 'string' ? requested.trim() : null;
+        if (name === null || Buffer.byteLength(name, 'utf8') > 32 || /[\u0000-\u001f\u007f-\u009f  ]/.test(name)) {
+          return { body: { ok: false, error: 'card name must be printable text of at most 32 bytes' }, status: 400 };
+        }
+        state.cardName = name;
+        return ok({ ok: true, cardName: name, cardId: state.cardId, bootId: state.bootId });
+      }
       case '/api/config': {
         // The firmware's actual rule (LightweaverStorage.cpp
         // runtimeConfigJsonChangesWiring, F14): a REWIRE — output identity/

@@ -21,7 +21,8 @@ const MESSAGES = Object.freeze({
   port_releasing: 'USB is finishing an earlier card operation. Wait a moment and retry. If it stays busy, close and reopen the Studio tab, then select the exact card again.',
   port_unreleased: 'USB could not release this card. Close and reopen the Studio tab, then select the exact card again.',
 });
-const JOIN_STAGES = new Set(['association', 'ip', 'station', 'link']);
+export const PREVIOUS_WIFI_RESTORED = 'The card went back to its previous Wi-Fi, and your project is unchanged.';
+const JOIN_STAGES =new Set(['association', 'ip', 'station', 'link']);
 const CARD_NOTES = new Set([
   'router did not assign an IP address',
   'station association timed out',
@@ -211,6 +212,10 @@ export async function openUsbWifiSession({ port, expected, openTimeoutMs = 12_00
     identity = Object.freeze({ cardId: reply.cardId, bootId: reply.bootId, firmwareVersion: reply.firmwareVersion,
       buildId: reply.buildId, buildNumber: reply.buildNumber,
       freshInstallEligible: reply.freshInstallEligible === true,
+      // Firmware 1.2.21+: Wi-Fi can be changed over this cable on a card that
+      // holds a project, keeping the project and falling back to the previous
+      // network if the new one does not join.
+      usbWifiChange: reply.usbWifiChange === true,
       stationIp, handoffStationIp });
   } catch (error) { await close(); throw error; }
   const correlate = reply => {
@@ -233,10 +238,21 @@ export async function openUsbWifiSession({ port, expected, openTimeoutMs = 12_00
     while (!closed) {
       const ip = normalizeWifiHandoffHost(reply.wifi?.stationIp);
       if (ip && ['handoff-ready', 'station'].includes(reply.wifi?.transition) && !reply.wifi?.joinFailed) return { state: 'station', stationIp: ip, identity };
-      if (reply.wifi?.joinFailed === true) return {
-        state: 'failed', message: usbWifiErrorMessage(reply.wifi.failureReason || 'connection_failed'),
-        diagnostics: safeJoinDiagnostics(reply.wifi),
-      };
+      if (reply.wifi?.joinFailed === true) {
+        // A card that can change Wi-Fi puts its previous network back a moment
+        // after the failure; ask once more so the owner hears that it did.
+        if (identity.usbWifiChange === true && reply.wifi.previousRestored !== true) {
+          await delay(1200);
+          if (!closed) reply = await status();
+        }
+        return {
+          state: 'failed',
+          message: usbWifiErrorMessage(reply.wifi?.failureReason || 'connection_failed')
+            + (reply.wifi?.previousRestored === true ? ` ${PREVIOUS_WIFI_RESTORED}` : ''),
+          previousRestored: reply.wifi?.previousRestored === true,
+          diagnostics: safeJoinDiagnostics(reply.wifi),
+        };
+      }
       if (Date.now() >= end) return { state: 'pending', message: 'The card has not finished joining. USB remains available; check the current attempt again, or use the card setup page.' };
       onProgress?.();
       await delay(pollMs);
