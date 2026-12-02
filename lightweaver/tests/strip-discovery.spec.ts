@@ -465,8 +465,8 @@ test.describe('a blank card whose firmware applies its first config', () => {
     await page.getByRole('button', { name: 'Layout', exact: true }).click();
     await expect(page).toHaveURL(/screen=layout/);
     await expect(setup).toBeVisible();
-    await page.getByRole('button', { name: 'Patterns', exact: true }).focus();
-    await expect(page.getByRole('button', { name: 'Patterns', exact: true })).toBeFocused();
+    await page.getByRole('button', { name: 'Looks', exact: true }).focus();
+    await expect(page.getByRole('button', { name: 'Looks', exact: true })).toBeFocused();
     await page.getByTestId('card-setup-restore').click();
     await expect(setup).toHaveAttribute('role', 'dialog');
     await expect(setup).toHaveAttribute('aria-modal', 'true');

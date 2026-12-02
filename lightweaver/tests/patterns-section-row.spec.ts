@@ -4,6 +4,7 @@ import { buildCardRuntimePackageFromProject } from '../src/lib/cardRuntimeProjec
 import { compileWiring } from '../src/lib/wiringCompiler.js';
 import { cardProjectFingerprint } from '../src/lib/cardProjectResolver.js';
 import { makeDefaultWiring } from '../src/lib/wiringModel.js';
+import { openStudioPlace } from './harness/rooms';
 
 
 // The section row on Patterns (sections-effortless plan, change 2): each chip
@@ -191,7 +192,7 @@ test('unequal GPIO sections keep their layout preview and same or separate patte
   await expect(gallery).toBeVisible();
   await expect(page).toHaveURL(/#screen=layout/);
   await gallery.getByRole('button', { name: 'Close pattern gallery' }).click();
-  await page.getByRole('button', { name: 'Patterns', exact: true }).click();
+  await openStudioPlace(page, 'Patterns');
   await expect(page).toHaveURL(/#screen=pattern/);
   await page.getByTestId('section-target-patch-default-outer-circle').click();
   await expect(page.getByTestId('section-target-patch-default-outer-circle')).toHaveClass(/\bon\b/);

@@ -9,6 +9,7 @@ import { compileWiring } from '../src/lib/wiringCompiler.js';
 import { cardProjectFingerprint } from '../src/lib/cardProjectResolver.js';
 import { MIN_TAP } from './harness/tapSize';
 import { projectAction } from './harness/projectActions';
+import { openStudioPlace } from './harness/rooms';
 
 // These specs assert on the EXACT mockup PatternScreen that now ships
 // (src/v3/lw-pattern.jsx). The DOM is the mockup's own: .pm wrapper, .pmcard
@@ -1499,7 +1500,7 @@ test('a duplicate encoder press is resolved before Patterns renders', async ({ p
     localStorage.setItem('lw_autosave_v3', JSON.stringify(savedProject));
   }, project);
   await page.goto('/#screen=layout', { waitUntil: 'domcontentloaded' });
-  await page.getByRole('button', { name: 'Patterns', exact: true }).click();
+  await openStudioPlace(page, 'Patterns');
 
   await expect(page.locator('.pm')).toBeVisible();
   await expect(page.getByTestId('hardware-configuration-warning')).toHaveCount(0);
@@ -1637,7 +1638,7 @@ test('direct Patterns navigation cannot consume a card edit intent without exact
   // Refusing a card edit keeps browsing available without consuming the intent
   // or silently selecting its pattern. Only the card command is gated.
   await expect(page.locator('.pm')).toBeVisible();
-  await expect(page.locator('.rail-item[aria-label="Patterns"]')).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('.rail-item[aria-label="Looks"]')).toHaveAttribute('aria-current', 'page');
   await expect.poll(() => new URLSearchParams(new URL(page.url()).hash.slice(1)).get('screen')).toBe('pattern');
   await expect(page.getByTestId('pattern-gate-notice')).toContainText('That tap was not sent to the card.');
   await expect(page.getByRole('button', { name: 'Verify project in Card status', exact: true })).toBeVisible();

@@ -2,6 +2,7 @@ import { test, expect, type Page, type Route } from '@playwright/test';
 import { prepareCardDeployment } from '../src/lib/cardDeployment.js';
 import { createDefaultProject } from '../src/lib/projectModel.js';
 import { createProjectEnvelope } from '../src/lib/projectRepository.js';
+import { openStudioPlace } from './harness/rooms';
 
 let cardMutations: string[];
 let requireNoCardMutations: boolean;
@@ -227,7 +228,7 @@ test('Show selects, edits, and reopens the exact shared scene source', async ({ 
   await expect(page.getByText('Project saved')).toBeVisible();
   const authored = await page.evaluate(() => JSON.parse(localStorage.getItem('lw_autosave_v3') || '{}').expressionScenes);
   await page.getByRole('button', { name: 'Back to Lab' }).click();
-  await page.getByRole('button', { name: 'Show', exact: true }).click();
+  await openStudioPlace(page, 'Show');
 
   const library = page.getByRole('region', { name: 'Saved scenes' });
   await expect(library).toContainText('Dawn room');
@@ -282,11 +283,11 @@ test('Show selects, edits, and reopens the exact shared scene source', async ({ 
   expect(saved.scenes[1].steps.map((step: any) => step.id)).toEqual(authored.scenes[1].steps.map((step: any) => step.id));
   expect(saved.scenes[1].steps[1].assignments[0].selection.areaIds).toEqual(['strip:default-inner-circle']);
 
-  await page.getByRole('button', { name: 'Lab', exact: true }).click();
+  await openStudioPlace(page, 'Lab');
   await page.getByTestId('pattern-lab-build-scene').click();
   await expect(page.getByLabel('Scene title')).toHaveValue('Tide room revised');
   await page.getByLabel('Scene title').fill('Tide room latest');
-  await page.getByRole('button', { name: 'Show', exact: true }).click();
+  await openStudioPlace(page, 'Show');
   await expect(page.getByRole('region', { name: 'Saved scenes' })).toContainText('Tide room latest');
 });
 

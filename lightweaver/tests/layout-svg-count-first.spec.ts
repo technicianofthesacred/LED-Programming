@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { buildCardRuntimePackageFromProject } from '../src/lib/cardRuntimeProject.js';
+import { openStudioPlace } from './harness/rooms';
 
 // Count-first SVG mapping acceptance:
 // - the artwork stays in its authored 1:2:3 proportions,
@@ -187,7 +188,7 @@ test('imported strips can be named, wired, and sequenced as individual section c
     await expect(page.getByTestId(`gpio-group-${gpio}`).locator('.la-strip-row').filter({ hasText: name })).toBeVisible();
   }
 
-  await page.getByRole('button', { name: 'Playlist', exact: true }).click();
+  await openStudioPlace(page, 'Playlist');
   const picker = page.getByLabel('Section', { exact: true });
   for (const { name } of sections.slice().reverse()) {
     await picker.selectOption({ label: name });

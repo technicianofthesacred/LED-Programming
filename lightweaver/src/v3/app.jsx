@@ -103,6 +103,9 @@ import {
   isCardSection,
   normalizeStudioView,
   studioViewFromHash,
+  roomForView,
+  STUDIO_ROOMS,
+  studioTabFromHash,
 } from '../lib/studioRoute.js';
 import { canonicalProjectFileName, PROJECT_IMPORT_ACCEPT } from '../lib/projectFiles.js';
 import { clearScreenFailure, rememberScreenFailure } from '../lib/screenRecoveryDiagnostics.js';
@@ -500,16 +503,21 @@ function TopBar({ projectName, lifecycleLabel, onlineStatus, hasUnsavedChanges, 
   );
 }
 
-/* ---------- Left rail ---------- */
+/* ---------- Left rail: four rooms ---------- */
+const ROOM_ICONS = { card: I.card, layout: I.layout, looks: I.pattern, play: I.playlist };
 function Rail({ view, navigate, openCard }) {
-  const item = ({ id, label }) => (
-    <button key={id} aria-label={label} aria-current={view === id ? 'page' : undefined} className={"rail-item" + (view === id ? " active" : "")} onClick={() => id === 'card' ? openCard(FIRST_RUN_CARD_SECTION) : navigate(id)}>
-      <span className="ico">{I[id]}</span><span className="lbl">{label}</span>
-    </button>
-  );
+  const currentRoom = roomForView(view)?.id;
+  const item = ({ id, label, home }) => {
+    const active = currentRoom === id;
+    return (
+      <button key={id} aria-label={label} aria-current={active ? 'page' : undefined} className={"rail-item" + (active ? " active" : "")} onClick={() => id === 'card' ? openCard(FIRST_RUN_CARD_SECTION) : navigate(home)}>
+        <span className="ico">{ROOM_ICONS[id]}</span><span className="lbl">{label}</span>
+      </button>
+    );
+  };
   return (
     <aside className="rail">
-      {STUDIO_SCREENS.map(item)}
+      {STUDIO_ROOMS.map(item)}
       <div className="spring" />
       {/* Workshop entry for manufacturing workers who type the bare domain.
           Kept at the bottom, visually secondary, and NOT part of the normal
@@ -523,6 +531,50 @@ function Rail({ view, navigate, openCard }) {
         <span className="ico">{I.production}</span><span className="lbl">Workshop</span>
       </button>
     </aside>
+  );
+}
+
+/* ---------- Room header: the tabs of a room that holds more than one job ---------- */
+// Each tab is a route (view + optional tab key), so switching tabs moves the
+// URL and the screen follows, exactly like the rail.
+const ROOM_TABS = {
+  looks: [
+    { id: 'choose', label: 'Choose', view: 'pattern', tab: '' },
+    { id: 'stacks', label: 'Stacks', view: 'pattern', tab: 'stacks' },
+    { id: 'lab', label: 'Lab', view: 'pattern-lab', tab: '' },
+  ],
+  play: [
+    { id: 'playlist', label: 'Playlist', view: 'playlist', tab: '' },
+    { id: 'scenes', label: 'Scenes', view: 'show', tab: 'scenes' },
+    { id: 'live-sound', label: 'Live sound', view: 'show', tab: '' },
+  ],
+};
+function RoomHeader({ room, view, tab, onSelect }) {
+  const tabs = ROOM_TABS[room.id] || [];
+  return (
+    <div className="room-header" data-testid={`room-header-${room.id}`}>
+      <div className="room-tabs" role="tablist" aria-label={`${room.label} tabs`}>
+        {tabs.map(item => {
+          const selected = item.view === view && item.tab === tab;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              data-testid={`room-tab-${item.id}`}
+              className={`room-tab${selected ? ' on' : ''}`}
+              onClick={() => { if (!selected) onSelect(item.view, item.tab); }}
+            >{item.label}</button>
+          );
+        })}
+      </div>
+      <div className="room-slots">
+        <div className="room-slot room-slot-status" data-room-slot="status" />
+        <div className="room-slot room-slot-secondary" data-room-slot="secondary" />
+        <div className="room-slot room-slot-primary" data-room-slot="primary" />
+      </div>
+    </div>
   );
 }
 
@@ -1181,6 +1233,23 @@ function Shell({ offlineUpdateController = null }) {
     flushProjectAutosave();
     navigateToView(requested);
   }, [flushProjectAutosave, navigateToView, openCardSection]);
+  // A room tab is a route: the same screen with a different `tab`, or the
+  // room's other screen. Same screen → replace (Back skips tab flips); another
+  // screen → push, like a rail move. Blocked while a card write holds the route.
+  const navigateRoomTab = useCallback((nextView, nextTab = '') => {
+    if (installActiveRef.current) return;
+    const target = normalizeStudioView(nextView, viewOptions());
+    const current = routeStore.read();
+    const sameView = studioViewFromHash(current, viewOptions()) === target;
+    const params = new URLSearchParams(sameView ? current.replace(/^#/, '') : '');
+    params.set('screen', target);
+    if (nextTab) params.set('tab', nextTab); else params.delete('tab');
+    const next = canonicalStudioHash(`#${params.toString()}`, target);
+    if (sameView) routeStore.replace(next);
+    else { flushProjectAutosave(); routeStore.push(next); }
+  }, [flushProjectAutosave, routeStore]);
+  const roomTab = studioTabFromHash(routeHash, view);
+  const onRoomTabChange = useCallback(nextTab => navigateRoomTab(view, nextTab), [navigateRoomTab, view]);
 
   const closeCardSetup = useCallback(() => {
     setCardSetupPersistent(false);
@@ -2629,6 +2698,16 @@ function Shell({ offlineUpdateController = null }) {
     ? cardRouteFromHash(cardSetupReturnHashRef.current)
     : cardRoute;
   const Screen = SCREEN_BY_ID[underlyingView];
+  // Looks and Play hold more than one job, so they get a tab row above the
+  // screen. Card and Layout keep their own full-height screens.
+  const currentRoom = roomForView(underlyingView);
+  const roomHasTabs = Boolean(currentRoom && ROOM_TABS[currentRoom.id]);
+  const wrapRoom = content => (roomHasTabs ? (
+    <div className="room-shell" data-room={currentRoom.id}>
+      <RoomHeader room={currentRoom} view={underlyingView} tab={underlyingView === view ? roomTab : ''} onSelect={navigateRoomTab} />
+      <div className="room-body">{content}</div>
+    </div>
+  ) : content);
   let persistentNotice = null;
   if (cloudLibrary.activeRemoteProject && cloudLibrary.syncState.conflict) {
     persistentNotice = {
@@ -2775,7 +2854,7 @@ function Shell({ offlineUpdateController = null }) {
       <Rail view={underlyingView} navigate={navigateStudio} openCard={openCardSection} />
       <CardPickup cardLink={cardLink} active={underlyingView !== 'card'} />
 
-      <ScreenErrorBoundary key={underlyingView} onBeforeReload={flushProjectAutosave} onRecover={() => navigateStudio('layout')}>
+      {wrapRoom(<ScreenErrorBoundary key={underlyingView} onBeforeReload={flushProjectAutosave} onRecover={() => navigateStudio('layout')}>
         <Suspense fallback={<div className="screen route-loading"><StudioLoader label="Loading Studio screen…" /></div>}>
           {Screen ? <>
             <Screen
@@ -2825,11 +2904,13 @@ function Shell({ offlineUpdateController = null }) {
               onExpressionSceneEditorOpenChange={setShowSceneEditorOpen}
               expressionPreviewContextKey={expressionPreviewContextKey}
               route={underlyingCardRoute}
+              roomTab={underlyingView === view ? roomTab : ''}
+              onRoomTabChange={underlyingView === view ? onRoomTabChange : undefined}
             />
             <ScreenReady />
           </> : null}
         </Suspense>
-      </ScreenErrorBoundary>
+      </ScreenErrorBoundary>)}
 
       <FirstInstallCheckSheet cardHost={cardLink.host || cardStatus.host} />
       {cardSetupOpen && (

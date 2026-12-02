@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { projectAction } from './harness/projectActions';
 import { DESKTOP_TAP } from './harness/tapSize';
+import { openStudioPlace } from './harness/rooms';
 
 const WORKER_ARTWORK = `
   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 180">
@@ -116,7 +117,7 @@ test('a worker can import artwork, count and split it, choose a pattern, save, a
   await page.getByLabel('Project name').fill('Worker sample');
   await page.getByLabel('Project name').press('Enter');
 
-  await page.getByRole('button', { name: 'Patterns', exact: true }).click();
+  await openStudioPlace(page, 'Patterns');
   await page.getByRole('button', { name: '+ New look' }).click();
   await page.getByRole('tab', { name: 'Patterns', exact: true }).click();
   await page.locator('.pm-cards .pmcard[data-pattern-id="ocean"]').click();

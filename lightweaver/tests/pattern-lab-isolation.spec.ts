@@ -43,8 +43,8 @@ test('Pattern Lab is a lazy Studio route reachable from the rail and from Patter
   // carries the pattern you were looking at.
   await page.goto('/#screen=pattern', { waitUntil: 'domcontentloaded' });
 
-  const patterns = page.getByRole('button', { name: 'Patterns', exact: true });
-  const lab = page.getByRole('button', { name: 'Lab', exact: true });
+  const patterns = page.getByRole('button', { name: 'Looks', exact: true });
+  const lab = page.getByTestId('room-tab-lab');
   await expect(patterns).toBeVisible();
   await expect(lab).toBeVisible();
   await expect(patterns).toHaveAttribute('aria-current', 'page');
@@ -57,9 +57,9 @@ test('Pattern Lab is a lazy Studio route reachable from the rail and from Patter
   const title = page.getByRole('heading', { name: 'Pattern Lab', includeHidden: true });
   if (await isMobileDrawerViewport(page)) await expect(title).toBeHidden();
   else await expect(title).toBeVisible();
-  // The rail follows the screen: Lab owns the current page, Patterns lets go.
-  await expect(lab).toHaveAttribute('aria-current', 'page');
-  await expect(patterns).not.toHaveAttribute('aria-current', 'page');
+  // Lab is a tab of the Looks room: the tab follows the screen, the room stays.
+  await expect(lab).toHaveAttribute('aria-selected', 'true');
+  await expect(patterns).toHaveAttribute('aria-current', 'page');
   await expect(page.locator('.rail-item[aria-current="page"]')).toHaveCount(1);
 });
 

@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { openStudioPlace } from './harness/rooms';
 
 // Only disposable browser contexts, fake canaries and intercepted external URLs.
 test.beforeEach(async ({ page }) => {
@@ -13,7 +14,7 @@ test.beforeEach(async ({ page }) => {
   await expect(page.locator('.la-strip-row')).toHaveCount(1);
 });
 async function replaceMountedSource(page: any, code: string) {
-  await page.getByRole('button', { name: 'Patterns', exact: true }).click();
+  await openStudioPlace(page, 'Patterns');
   await page.evaluate(async (source: string) => {
     const { getPatternById } = await import('/src/lib/patternRegistry.js');
     getPatternById('aurora').code = source;

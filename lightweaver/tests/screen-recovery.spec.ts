@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { openStudioPlace } from './harness/rooms';
 
 const PATTERN_MODULE = '**/src/v3/lw-pattern.jsx*';
 const PLAYLIST_MODULE = '**/src/v3/lw-playlist.jsx*';
@@ -15,7 +16,7 @@ test('a transient screen load failure recovers automatically', async ({ page }) 
   });
 
   await page.goto('/#screen=layout');
-  await page.getByRole('button', { name: 'Patterns' }).click();
+  await openStudioPlace(page, 'Patterns');
 
   await expect(page.getByRole('heading', { name: 'Patterns & Looks' })).toBeVisible();
   await expect(page.getByTestId('screen-error-fallback')).toHaveCount(0);
@@ -30,7 +31,7 @@ test('a repeated screen load failure guides the user without a reload loop', asy
   });
 
   await page.goto('/#screen=layout');
-  await page.getByRole('button', { name: 'Patterns' }).click();
+  await openStudioPlace(page, 'Patterns');
 
   const recovery = page.getByTestId('screen-error-fallback');
   await expect(recovery).toBeVisible();
@@ -67,7 +68,7 @@ test('automatic recovery preserves an edit made immediately before the failure',
   await page.goto('/#screen=pattern');
   const aurora = page.locator('[data-pattern-id="aurora"]');
   await aurora.click();
-  await page.getByRole('button', { name: 'Playlist', exact: true }).click();
+  await openStudioPlace(page, 'Playlist');
 
   await expect(page.getByRole('heading', { name: 'Playlist', exact: true })).toBeVisible();
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('lw_autosave_v3') || 'null')?.pattern?.activePatternId)).toBe('aurora');

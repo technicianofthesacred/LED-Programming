@@ -489,7 +489,7 @@ function writeSectionDisplayOrder(projectId, ids) {
     return { needsBridge: !connected, directProbeReady: connected };
   }
 
-  function PatternScreen({ connected, cardLink, cardLifecycle, currentProject, go }) {
+  function PatternScreen({ connected, cardLink, cardLifecycle, currentProject, go, roomTab = '', onRoomTabChange }) {
     const { workspaceAssets } = useCloudLibrary();
     // F16: the shared journey is the one place that knows whether the card's
     // zones report a blackout — read here so the hero status line can say so
@@ -544,7 +544,16 @@ function writeSectionDisplayOrder(projectId, ids) {
     // ── browse / ui state ───────────────────────────────────────────────
     const [q, setQ] = useState("");
     const [cat, setCat] = useState("all");
-    const [libraryTab, setLibraryTab] = useState('patterns');
+    // Looks › Choose / Stacks is part of the URL (&tab=stacks), so reload, Back and
+    // bookmarks land on the same list. Without a room shell (tests that mount
+    // the screen alone) it falls back to local state.
+    const [localLibraryTab, setLocalLibraryTab] = useState('patterns');
+    const libraryTab = onRoomTabChange ? (roomTab === 'stacks' ? 'stacks' : 'patterns') : localLibraryTab;
+    const setLibraryTab = useCallback(next => {
+      const value = typeof next === 'function' ? next(libraryTab) : next;
+      if (onRoomTabChange) onRoomTabChange(value === 'stacks' ? 'stacks' : '');
+      else setLocalLibraryTab(value === 'stacks' ? 'stacks' : 'patterns');
+    }, [libraryTab, onRoomTabChange]);
     const [expandedStackId, setExpandedStackId] = useState(null);
     const [newStackResumeMessage, setNewStackResumeMessage] = useState('');
     const workspaceScrollRef = useRef(null);

@@ -1878,3 +1878,48 @@ input[type=range].lw::-moz-range-thumb { width: 14px; height: 14px; border-radiu
   .projects-panel .topbar-project-row .projects-row-actions .btn,
   .projects-panel .cloud-project-row .cloud-project-actions .btn { min-height: var(--lw-tap, 44px); }
 }
+
+/* ── Four rooms: a room with tabs (Looks, Play) ─────────────────
+   The shell takes the place a screen takes in the app grid; the screen
+   inside fills what the tab row leaves. */
+.room-shell {
+  grid-column: 2 / 4;
+  grid-row: 2 / 4;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg-app);
+}
+.room-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.room-body > .screen, .room-body > .screen-recovery { flex: 1 1 auto; min-height: 0; }
+.room-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: var(--control-h);
+  padding: var(--space-2) var(--space-6) 0;
+  border-bottom: 1px solid var(--border-soft);
+}
+.room-tabs { display: flex; gap: var(--space-1); align-self: flex-end; }
+.room-tab {
+  height: var(--control-h);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--text-lo);
+  font-size: var(--text-body);
+  font-weight: 500;
+}
+.room-tab:hover { color: var(--text-hi); }
+.room-tab.on { color: var(--text-hi); font-weight: 600; border-bottom-color: var(--accent); }
+.room-tab:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.room-slots { margin-left: auto; display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.room-slot:empty { display: none; }
+.room-slot-status { color: var(--text-lo); font-size: var(--text-small); min-width: 0; }
+@media (max-width: 640px) {
+  .room-shell { grid-column: 1 / -1; grid-row: 3 / 4; margin-bottom: var(--lw-notice-stack-h, 0px); }
+  .room-header { padding: var(--space-1) var(--space-2) 0; gap: var(--space-2); overflow-x: auto; }
+  .room-tab { padding: 0 var(--space-2); white-space: nowrap; }
+}

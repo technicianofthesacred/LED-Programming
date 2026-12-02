@@ -4,6 +4,7 @@ import { prepareCardDeployment } from '../src/lib/cardDeployment.js';
 import { normalizeWiring } from '../src/lib/wiringModel.js';
 import { createPracticeCard } from './harness/practiceTiming';
 import { cardState } from './harness/cardStates';
+import { openStudioPlace } from './harness/rooms';
 import {
   cueId,
   lookId,
@@ -204,7 +205,7 @@ test('Playlist links to the exact blocked look, and repair preserves its playlis
 
   // Same project and wiring; a normal Save has no extra click, but one that
   // would remove the card's other look must stop before sending configuration.
-  await page.getByRole('button', { name: 'Patterns', exact: true }).click();
+  await openStudioPlace(page, 'Patterns');
   await page.getByTestId('pattern-install-on-card').click();
   const guard = page.getByTestId('look-loss-guard');
   await expect(guard).toBeVisible();
