@@ -69,7 +69,7 @@ export function LookKeep({ model, fold, centre = null }) {
   };
   return (
     <div className="ld-field ld-keep" data-testid="look-designer-keep">
-      <label className="la-symmetry-k" htmlFor="look-designer-keep-name">Keep</label>
+      <label className="la-symmetry-k" htmlFor="look-designer-keep-name">Save</label>
       <input id="look-designer-keep-name" data-testid="look-designer-keep-name" className="ld-name ld-keep-name" type="text"
              value={draft} maxLength={DESIGNED_NAME_MAX} placeholder={open ? open.name : 'Name this look'} spellCheck={false}
              onChange={event => setDraft(event.target.value)}

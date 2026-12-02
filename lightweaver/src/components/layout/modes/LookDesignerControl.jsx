@@ -264,15 +264,15 @@ export function LookDesignerControl({ strips, hidden = {}, symmetry = null, artw
                 onClick={() => setLookDesigner(null)}>None</button>
         <button type="button" className="btn" aria-pressed={on} data-testid="look-designer-on" onClick={turnOn}>Design a look</button>
       </div>
-      {!on && <p className="la-symmetry-note">Six living versions of your own piece to pick from, then bend, then touch. A try-out for now.</p>}
+      {!on && <p className="la-symmetry-note">Six living versions of your own piece to pick from, then bend, then touch. Save one as a look to play it on the card.</p>}
       <KeptLooks onOpen={openKept}/>
       {on && model && (
         <div className="ld-body">
           <p className="la-symmetry-note" data-testid="look-designer-session-note">
-            Changes here are a try-out until you keep the look.
+            Changes here are a try-out until you save the look.
           </p>
           <p className="la-symmetry-note" data-testid="look-designer-card-note">
-            It plays in Studio only until a card update: the card cannot play it yet.
+            Saving records it as a loop the card plays: add it to the Playlist to send it.
           </p>
 
           <div className="ld-field">
