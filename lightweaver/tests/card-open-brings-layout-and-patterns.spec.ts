@@ -199,14 +199,12 @@ test('signed out: the card has only its own copy, so everything but the artwork 
   for (const label of PLAYLIST_LABELS) await expect(page.getByText(label).first()).toBeVisible();
 });
 
-// KNOWN GAP, left red on purpose. A browser holding only the untouched starter
-// project picks the card's project up by itself the moment the card connects
-// (CardPickup, no click). It does so before the owner's online library has
-// listed, so a signed-in owner whose library holds this very project gets a
-// rebuild from the card (one straight strip, no artwork, no arrangements)
-// instead of the library project. The link row then says nothing more, because
-// the open project already has the card's id.
-test('GAP: a new computer picks the card up by itself, and a signed-in owner should get the library project', async ({ page }) => {
+// A browser holding only the untouched starter project picks the card's
+// project up by itself the moment the card connects (CardPickup, no click).
+// That can happen before the owner's online library has listed its projects.
+// The pick-up asks the library first, so a signed-in owner gets the library
+// project with its artwork, never a bare rebuild from the card.
+test('a new computer picks the card up by itself, and a signed-in owner gets the library project', async ({ page }) => {
   const project = lotusProject();
   const card = cardHolding(project);
   const library = ownerLibrary(project);
