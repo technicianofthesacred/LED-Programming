@@ -18,7 +18,7 @@ function projectFixture(expressionScenes: any) {
   return project;
 }
 
-async function boot(page: Page, expressionScenes: any = null, screen = 'show') {
+async function boot(page: Page, expressionScenes: any = null, screen = 'show&tab=scenes') {
   const project = expressionScenes ? projectFixture(expressionScenes) : null;
   await page.addInitScript((seed) => {
     localStorage.clear();
@@ -228,7 +228,7 @@ test('Show selects, edits, and reopens the exact shared scene source', async ({ 
   await expect(page.getByText('Project saved')).toBeVisible();
   const authored = await page.evaluate(() => JSON.parse(localStorage.getItem('lw_autosave_v3') || '{}').expressionScenes);
   await page.getByRole('button', { name: 'Back to Lab' }).click();
-  await openStudioPlace(page, 'Show');
+  await openStudioPlace(page, 'Scenes');
 
   const library = page.getByRole('region', { name: 'Saved scenes' });
   await expect(library).toContainText('Dawn room');
@@ -250,8 +250,11 @@ test('Show selects, edits, and reopens the exact shared scene source', async ({ 
     return `${source?.activeSceneId}:${source?.playbackSceneId}`;
   })).toBe(`${tideId}:${String(authored.playbackSceneId)}`);
 
+  // The microphone lives on the Live sound tab; scenes on the Scenes tab.
+  await page.getByTestId('room-tab-live-sound').click();
   await page.getByRole('button', { name: 'Microphone' }).click();
   await expect(page.getByText(/hearing the room/i)).toBeVisible();
+  await page.getByTestId('room-tab-scenes').click();
   await library.locator(`[data-scene-id="${tideId}"]`).getByRole('button', { name: 'Edit scene' }).click();
   await expect(page.getByTestId('scene-expression-editor')).toBeVisible();
   await expect(page.getByText('Studio · Show · Scene')).toBeVisible();
@@ -287,13 +290,13 @@ test('Show selects, edits, and reopens the exact shared scene source', async ({ 
   await page.getByTestId('pattern-lab-build-scene').click();
   await expect(page.getByLabel('Scene title')).toHaveValue('Tide room revised');
   await page.getByLabel('Scene title').fill('Tide room latest');
-  await openStudioPlace(page, 'Show');
+  await openStudioPlace(page, 'Scenes');
   await expect(page.getByRole('region', { name: 'Saved scenes' })).toContainText('Tide room latest');
 });
 
 test('Show closes only after active rehearsal restoration and retains the editor when restoration fails', async ({ page }) => {
   const card = await mockShowRehearsalCard(page);
-  await page.goto('/#screen=show', { waitUntil: 'domcontentloaded' });
+  await page.goto('/#screen=show&tab=scenes', { waitUntil: 'domcontentloaded' });
   const library = page.getByRole('region', { name: 'Saved scenes' });
   await expect(library).toContainText('Show rehearsal');
 

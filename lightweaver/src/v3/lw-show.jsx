@@ -46,6 +46,7 @@ import SceneExpressionEditor from '../scene-expression/SceneExpressionEditor.jsx
 import { verifySceneExpressionFlowBake } from '../lib/sceneExpressionRecording.js';
 import { createRecordedSequenceAsset, applyRecordedSequenceAsset } from '../lib/recordedSequenceAsset.js';
 import ShowSceneLibrary from './ShowSceneLibrary.jsx';
+import { claimCardOutput, releaseCardOutput } from '../lib/cardOutputOwner.js';
 
 const SLOW_MODES = MODE_LIBRARY.filter((m) => m.tier === 'slow');
 const LIVELY_MODES = MODE_LIBRARY.filter((m) => m.tier === 'lively');
@@ -240,8 +241,16 @@ function ShowScreen({
   onSaveProject, onInstallExpressionScene, expressionInstallationReceipt,
   onStartExpressionScenePreview, onStopExpressionScenePreview,
   onExpressionSceneEditorOpenChange, expressionPreviewContextKey,
+  active = true, roomTab = '',
 }) {
   const project = useProject();
+  // Play keeps Show loaded behind its Playlist tab. Hidden and not streaming,
+  // the animation loop idles; the sound itself keeps playing.
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  // A hidden stage measures 0x0; measure it again the moment it shows.
+  const resizeStageRef = useRef(null);
+  useEffect(() => { if (active) resizeStageRef.current?.(); }, [active]);
   const { strips, hidden, patchBoard, layerGroups, expressionScenes, setExpressionScenes } = project;
   const recordFlowInProject = useCallback(async ({ scene, bakeResult, sourceSnapshot }) => {
     const currentSource = {
@@ -619,6 +628,7 @@ function ShowScreen({
     let resizeTimer = 0;
     const onResize = () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(size, 150); };
     window.addEventListener('resize', onResize);
+    resizeStageRef.current = size;
 
     let raf = 0;
     let prev = performance.now();
@@ -664,7 +674,7 @@ function ShowScreen({
         prev = now;
         resetTimingRef.current = false;
       }
-      if (pausedRef.current) {
+      if (pausedRef.current || (!activeRef.current && !streamRef.current)) {
         raf = requestAnimationFrame(step);
         return;
       }
@@ -982,6 +992,7 @@ function ShowScreen({
     const stream = streamRef.current;
     if (!stream) return;
     streamRef.current = null;
+    releaseCardOutput('show-live-sound');
     healthNoticeShownRef.current = false;
     setOnLights(false);
     if (stopNotice) setNotice(stopNotice);
@@ -1079,6 +1090,9 @@ function ShowScreen({
         }
       }
       healthNoticeShownRef.current = false;
+      // The Play room keeps Playlist loaded beside Live sound. Whoever drives the
+      // lights next makes this stream let go first, and the owner is told.
+      await claimCardOutput('show-live-sound', () => stopLights({ kind: 'info', text: 'Live sound stopped: the playlist took over the lights.' }));
       const stream = createCardFrameStream({
         host: readStoredCardHost(),
         onHealth: handleStreamHealth,
@@ -1141,7 +1155,9 @@ function ShowScreen({
 
   useEffect(() => () => sceneEditorOpenChangeRef.current?.(false), []);
 
-  if (sceneEditorOpen) return <div className="show-scene-editor-host">
+  // The scene editor opens inside the Scenes tab. The Live sound stage below
+  // stays mounted (only hidden), so its animation loop keeps the same canvas.
+  const sceneEditor = sceneEditorOpen ? <div className="show-scene-editor-host">
     {sceneEditorCloseError && <div className="show-scene-close-error" role="alert">{sceneEditorCloseError}</div>}
     <p className="show-scene-execution">
       Compatible scenes run on the card after installation. Flow recordings play fixed motion from Playlist.
@@ -1158,10 +1174,25 @@ function ShowScreen({
       physicalPreviewContextKey={expressionPreviewContextKey}
       onClose={closeSceneEditor}
     />
-  </div>;
+  </div> : null;
+  const scenesTab = roomTab === 'scenes';
 
   return (
-    <div className="screen">
+    <>
+    {sceneEditor}
+    {scenesTab && !sceneEditor && (
+      <div className="screen show-scenes-screen" data-testid="show-scenes-tab">
+        <div className="show-scenes-body">
+          <ShowSceneLibrary
+            expressionScenes={expressionScenes}
+            onSelectScene={selectScene}
+            onOpenScene={openSceneEditor}
+            busy={sceneEditorBusy}
+          />
+        </div>
+      </div>
+    )}
+    <div className="screen" hidden={Boolean(sceneEditor) || scenesTab}>
       <div className="sh">
         {/* top bar */}
         <div className="transport">
@@ -1333,12 +1364,6 @@ function ShowScreen({
           {/* controls */}
           <aside className="sh-insp">
             <div className="sh-insp-body">
-              <ShowSceneLibrary
-                expressionScenes={expressionScenes}
-                onSelectScene={selectScene}
-                onOpenScene={openSceneEditor}
-                busy={sceneEditorBusy}
-              />
               {/*
                 Each inspector section is its own element, so it can be drawn
                 as a bordered module instead of a CSS band. Two of them are the
@@ -1567,6 +1592,7 @@ function ShowScreen({
       {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
       <audio ref={playerRef} style={{ display: 'none' }} />
     </div>
+    </>
   );
 }
 

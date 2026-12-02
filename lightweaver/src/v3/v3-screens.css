@@ -1926,3 +1926,9 @@ input[type=range].lw::-moz-range-thumb { width: 14px; height: 14px; border-radiu
 /* A room pane adds no box: the screen inside lays out as if it were the
    pane's parent's child. A hidden pane (another tab of the room) is gone. */
 .room-pane:not([hidden]) { display: contents; }
+/* A screen kept mounted but not shown (Play › Scenes over the Live sound stage). */
+.screen[hidden] { display: none; }
+.room-pane > .show-scene-editor-host { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.show-scenes-screen { overflow-y: auto; }
+.show-scenes-body { width: min(720px, 100%); padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-4); }
+@media (max-width: 640px) { .show-scenes-body { padding: var(--space-3) var(--space-2); } }

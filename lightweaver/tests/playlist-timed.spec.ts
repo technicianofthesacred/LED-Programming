@@ -213,7 +213,7 @@ for (const viewport of VIEWPORTS) {
       await expect(transportStatus).toContainText('Paused on Aurora');
       await expect.poll(() => card.state.playlistPlaying).toBe(false);
 
-      await page.getByRole('button', { name: 'Play', exact: true }).click();
+      await page.locator('.room-body').getByRole('button', { name: 'Play', exact: true }).click();
       await expect(transportStatus).toContainText('Playing entry 1 of 2, Aurora');
       await expect.poll(() => card.state.playlistPlaying).toBe(true);
 
@@ -234,7 +234,7 @@ for (const viewport of VIEWPORTS) {
         // Re-arm playing state for the screenshot, so the required capture
         // genuinely shows "a card linked and playing", not the paused state
         // the pause assertion just left behind.
-        await page.getByRole('button', { name: 'Play', exact: true }).click();
+        await page.locator('.room-body').getByRole('button', { name: 'Play', exact: true }).click();
         await expect(transportStatus).toContainText('Playing');
         await page.screenshot({ path: 'test-results/playlist-390.png', fullPage: true });
       }
