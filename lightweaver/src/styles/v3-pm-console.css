@@ -27,7 +27,7 @@
 /* ── masthead ────────────────────────────────────────────── */
 
 .pm .pm-title h1 {
-  font-size: 21px;
+  font-size: var(--text-page-title);
   font-weight: 600;
   letter-spacing: -0.018em;
 }
@@ -45,13 +45,13 @@
 
 .pm .sec-h .t {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--text-caption);
   font-weight: 500;
   letter-spacing: 0.2em;
   color: var(--text-lo);
 }
 .pm .sec-h .m {
-  font-size: 11px;
+  font-size: var(--text-caption);
   letter-spacing: 0.06em;
   color: var(--text-faint);
 }
@@ -63,7 +63,7 @@
 .pm .pm-target,
 .pm .pm-livebar,
 .pm .pl-hostrow {
-  border-radius: 2px;
+  border-radius: var(--r-sm);
   border-color: var(--border-hair);
   box-shadow: none;
   background-color: var(--bg-panel);
@@ -93,7 +93,7 @@
   place-items: center;
   overflow: hidden;
   border: 0;
-  border-radius: 2px;
+  border-radius: var(--r-sm);
   background: radial-gradient(110% 130% at 50% 135%, oklch(0.2 0.018 50), oklch(0.095 0.006 45));
   box-shadow: inset 0 1px 4px oklch(0.03 0 0 / 0.7);
 }
@@ -104,14 +104,14 @@
    toy; the flat blade is what a value control looks like on a desk. */
 .pm input[type=range].lw {
   height: 6px;
-  border-radius: 2px;
+  border-radius: var(--r-sm);
   background: var(--lw-well);
   box-shadow: var(--lw-inset-deep);
 }
 .pm input[type=range].lw::-webkit-slider-thumb {
   width: 11px;
   height: 20px;
-  border-radius: 2px;
+  border-radius: var(--r-sm);
   background: linear-gradient(var(--bg-elev-2), var(--bg-elev));
   border: 1px solid var(--border);
   box-shadow: var(--lw-raise), var(--lw-lift);
@@ -119,17 +119,17 @@
 .pm input[type=range].lw::-moz-range-thumb {
   width: 11px;
   height: 20px;
-  border-radius: 2px;
+  border-radius: var(--r-sm);
   background: linear-gradient(var(--bg-elev-2), var(--bg-elev));
   border: 1px solid var(--border);
   box-shadow: var(--lw-raise), var(--lw-lift);
 }
-.pm .slider-row .lab .k { font-size: 12px; }
-.pm .slider-row .lab .v { font-size: 11.5px; color: var(--text-mid); }
+.pm .slider-row .lab .k { font-size: var(--text-small); }
+.pm .slider-row .lab .v { font-size: var(--text-caption); color: var(--text-mid); }
 .pm .chip {
-  border-radius: 2px;
+  border-radius: var(--r-sm);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--text-caption);
 }
 .pm .chip.on {
   background: transparent;
@@ -139,12 +139,12 @@
 
 /* fields */
 .pm .pm-input {
-  border-radius: 2px;
+  border-radius: var(--r-sm);
   background: var(--lw-well);
   border-color: var(--border-hair);
   box-shadow: var(--lw-inset);
   font-family: var(--font-mono);
-  font-size: 12.5px;
+  font-size: var(--text-small);
 }
 
 /* ── buttons ─────────────────────────────────────────────── */
@@ -153,10 +153,10 @@
    phone. Restore both without making the row taller than the hero. */
 
 .pm .btn {
-  min-height: 32px;
+  min-height: var(--control-h);
   padding: 0 12px;
-  border-radius: 3px;
-  font-size: 12px;
+  border-radius: var(--r-md);
+  font-size: var(--text-small);
   border-color: var(--border-soft);
 }
 @media (pointer: coarse) {
@@ -171,7 +171,7 @@
 }
 .pm:is(.pm-workspace, .pl-workspace) .pm-actions > .btn.primary:not([data-testid="recover-lights"]),
 .pm.pm-workspace .project-stack-save-controls > .btn.primary {
-  min-height: 34px;
+  min-height: var(--control-h);
   padding-block: 0;
   color: var(--accent-hi);
   background: transparent;
@@ -179,7 +179,7 @@
   box-shadow: none;
 }
 .pm.pm-workspace .pm-actions .pm-menu > .btn {
-  min-height: 34px;
+  min-height: var(--control-h);
   background: transparent;
   border-color: var(--border);
   box-shadow: none;
@@ -194,12 +194,12 @@
   border-color: var(--control-disabled-edge, var(--border-soft));
 }
 .pm.pm-workspace .project-stack-save-controls > .pm-input {
-  min-height: 34px;
+  min-height: var(--control-h);
   padding-block: 0;
 }
 @media (min-width: 641px) and (pointer: fine) {
   .pm:is(.pm-workspace, .pl-workspace) .pm-actions > .btn.primary:not([data-testid="recover-lights"]),
-  .pm.pm-workspace .pm-actions .pm-menu > .btn { min-height: 32px; }
+  .pm.pm-workspace .pm-actions .pm-menu > .btn { min-height: var(--control-h); }
 }
 .pm .pm-pane { padding: 0 12px 12px; }
 .pm .pm-pane > .sec-h { margin: 0 -12px 10px; padding: 11px 12px; }
@@ -222,7 +222,7 @@
   display: block;
   margin-bottom: 5px;
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: var(--text-caption);
   font-weight: 500;
   letter-spacing: 0.2em;
   text-transform: uppercase;
@@ -242,7 +242,7 @@
   line-height: 1.15;
 }
 .pm .chip-sub {
-  font-size: 10px;
+  font-size: var(--text-micro);
   color: var(--text-faint);
   font-family: var(--font-mono);
 }
@@ -250,19 +250,19 @@
 .pm .pm-bank-scope {
   margin: 0;
   padding: 8px 12px;
-  font-size: 11.5px;
+  font-size: var(--text-caption);
   line-height: 1.45;
   color: var(--text-mid);
   border-bottom: 1px solid var(--border-hair);
 }
 .pm .pm-bank-scope strong { color: var(--text-hi); font-weight: 600; }
 .pm .chip-route {
-  font-size: 10px;
+  font-size: var(--text-micro);
   color: var(--text-mid);
   font-family: var(--font-mono);
 }
-.pm .pm-section-help { margin: 0 0 8px; font-size: 11.5px; color: var(--text-mid); }
-.pm .pm-cardholds { margin: 0 0 8px; font-size: 11.5px; color: var(--text-mid); }
+.pm .pm-section-help { margin: 0 0 8px; font-size: var(--text-caption); color: var(--text-mid); }
+.pm .pm-cardholds { margin: 0 0 8px; font-size: var(--text-caption); color: var(--text-mid); }
 .pm .wordlink {
   background: none;
   border: 0;
@@ -273,4 +273,4 @@
   cursor: pointer;
 }
 
-.set-room { margin: 8px 0 0; font-size: 11.5px; color: var(--text-mid); }
+.set-room { margin: 8px 0 0; font-size: var(--text-caption); color: var(--text-mid); }

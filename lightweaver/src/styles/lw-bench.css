@@ -19,7 +19,7 @@
   margin: 0 0 6px;
   text-align: center;
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: var(--text-caption);
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--text-faint);
@@ -29,7 +29,7 @@
   margin: 0;
   text-align: center;
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: var(--text-caption);
   color: var(--text-mid);
   white-space: nowrap;
   overflow: hidden;
@@ -39,7 +39,7 @@
 .lwb-question {
   margin: 8px 0 4px;
   text-align: center;
-  font-size: 19px;
+  font-size: var(--text-title);
   font-weight: 700;
   line-height: 1.25;
   color: var(--text-hi);
@@ -50,7 +50,7 @@
 .lwb-quiz-hint {
   margin: 0 0 14px;
   text-align: center;
-  font-size: 12.5px;
+  font-size: var(--text-small);
   line-height: 1.5;
   color: var(--text-mid);
 }
@@ -58,7 +58,7 @@
 .lwb-note {
   margin: 0 0 10px;
   text-align: center;
-  font-size: 12px;
+  font-size: var(--text-small);
   line-height: 1.4;
   color: var(--warn);
 }
@@ -66,21 +66,21 @@
 .lwb-sending {
   margin: 0 0 10px;
   text-align: center;
-  font-size: 12px;
+  font-size: var(--text-small);
   color: var(--text-faint);
 }
 
 .lwb-complete {
   margin: 0 0 10px;
   text-align: center;
-  font-size: 12.5px;
+  font-size: var(--text-small);
   color: var(--ok);
 }
 
 .lwb-detail {
   margin: 0;
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: var(--text-caption);
   color: var(--text-faint);
 }
 
@@ -97,7 +97,7 @@
   display: block;
   width: 9px;
   height: 20px;
-  border-radius: 2px;
+  border-radius: var(--r-sm);
   background: var(--bg-elev-2);
 }
 
@@ -122,8 +122,8 @@
   min-height: 48px;
   align-items: center;
   justify-content: center;
-  border-radius: 10px;
-  font-size: 14px;
+  border-radius: var(--r-lg);
+  font-size: var(--text-section);
   font-weight: 600;
 }
 
@@ -157,12 +157,12 @@
   padding: 14px;
   background: var(--bg-elev);
   border: 1px solid var(--border-hair);
-  border-radius: 12px;
+  border-radius: var(--r-lg);
 }
 
 .lwb-trouble-title {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--text-body);
   font-weight: 600;
   color: var(--text-hi);
 }
@@ -173,14 +173,14 @@
 }
 
 .lwb-trouble-item > span {
-  font-size: 12px;
+  font-size: var(--text-small);
   line-height: 1.4;
   color: var(--text-mid);
 }
 
 .lwb-trouble-note {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--text-small);
   line-height: 1.4;
   color: var(--text-mid);
 }
@@ -227,7 +227,7 @@
 
 .lwb-quiz-head-text strong {
   display: block;
-  font-size: 13px;
+  font-size: var(--text-body);
   color: var(--text-hi);
 }
 
@@ -253,7 +253,7 @@
 .lwb-quiz-step {
   margin: 0 0 2px;
   text-align: center;
-  font: 600 11px var(--font-mono);
+  font: 600 var(--text-caption) var(--font-mono);
   letter-spacing: 0.06em;
   color: var(--text-faint);
   text-transform: uppercase;
@@ -262,7 +262,7 @@
 .lwb-quiz-q {
   margin: 0 0 4px;
   text-align: center;
-  font-size: 17px;
+  font-size: var(--text-title);
   font-weight: 700;
   color: var(--text-hi);
   text-wrap: balance;
@@ -315,11 +315,11 @@
   gap: 8px;
   min-height: var(--lw-tap, 44px);
   padding: 0 12px;
-  border-radius: 9px;
+  border-radius: var(--r-lg);
   background: var(--bg-elev);
   border: 1px solid var(--border);
   color: var(--text-hi);
-  font-size: 13.5px;
+  font-size: var(--text-body);
   font-weight: 600;
   letter-spacing: 0.01em;
   cursor: pointer;
@@ -360,7 +360,7 @@
 .lwb-quiz-status {
   margin: 10px 0 0;
   text-align: center;
-  font-size: 11.5px;
+  font-size: var(--text-caption);
   color: var(--text-faint);
 }
 

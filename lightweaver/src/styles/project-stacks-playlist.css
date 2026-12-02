@@ -1,12 +1,12 @@
 .pm.pl-workspace .stack-library-tabs { margin-bottom: calc(var(--stack-space) * 2); }
 .pm.pl-workspace .stack-library-tabs > .btn { flex: 1 1 auto; }
 
-.pl-stack-order-help { margin: 4px 0 6px; color: var(--text-mid); font-size: 12px; line-height: 1.45; }
-.pl-order-jump { flex: none; min-height: var(--lw-tap, 44px); border: 0; background: transparent; color: var(--accent); font: inherit; font-size: 12px; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.pl-stack-order-help { margin: 4px 0 6px; color: var(--text-mid); font-size: var(--text-small); line-height: 1.45; }
+.pl-order-jump { flex: none; min-height: var(--lw-tap, 44px); border: 0; background: transparent; color: var(--accent); font: inherit; font-size: var(--text-small); font-weight: 700; text-decoration: underline; cursor: pointer; }
 .pl-back-to-order { display: none; margin: -6px 0 4px; }
-.pl-stack-selection-preview { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 8px 0; padding: 8px 10px; list-style: none; border: 1px solid var(--accent-line); border-radius: 7px; background: var(--accent-soft); font-size: 12px; }
+.pl-stack-selection-preview { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 8px 0; padding: 8px 10px; list-style: none; border: 1px solid var(--accent-line); border-radius: var(--r-lg); background: var(--accent-soft); font-size: var(--text-small); }
 .pl-stack-selection-preview li { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
-.pl-repeat-feedback { margin: 8px 0; color: var(--danger); font-size: 12px; }
+.pl-repeat-feedback { margin: 8px 0; color: var(--danger); font-size: var(--text-small); }
 .pl-stack-list { display: grid; gap: var(--stack-space); }
 .pl-stack-card {
   padding: var(--stack-space);
@@ -96,12 +96,12 @@
   padding: 2px 0;
 }
 .pl-stack-assignment-list { margin: 8px 0 0; padding: 8px 0 0; border-top: 1px solid var(--border-soft); list-style: none; display: grid; gap: 5px; }
-.pl-stack-assignment-list li { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; }
+.pl-stack-assignment-list li { display: flex; justify-content: space-between; gap: 12px; font-size: var(--text-small); }
 .pl-stack-assignment-list li span:first-child { color: var(--text-mid); }
 .pl-stack-assignment-list li span:last-child { text-align: right; }
 .pl-stack-add-selected { width: 100%; min-height: var(--lw-tap, 44px); margin: 8px 0 12px; }
-.pl-stack-feedback { margin: 9px 0 0; color: var(--danger, #c85a50); font-size: 12px; }
-.pl-project-save-status { margin: -2px 0 12px; color: var(--text-mid); font-size: 12px; }
+.pl-stack-feedback { margin: 9px 0 0; color: var(--danger, #c85a50); font-size: var(--text-small); }
+.pl-project-save-status { margin: -2px 0 12px; color: var(--text-mid); font-size: var(--text-small); }
 .pm .pl-art.pl-art-combo { display: flex; align-items: stretch; justify-content: stretch; gap: 1px; }
 .pm .pl-art.pl-art-combo .pl-art-slice { display: block; flex: 1 1 0; min-width: 5px; height: 100%; }
 .pl-row-stack-details { grid-column: 3 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 14px; }
@@ -135,7 +135,7 @@
   }
   .pm .pl-timing .pl-timing-input {
     width: 52px;
-    min-height: 30px;
+    min-height: var(--control-h);
     padding-block: 0;
   }
   .pm .pl-timing .pl-timing-switch,
@@ -144,11 +144,11 @@
   }
   .pm.pl-workspace .pm-actions > .btn,
   .pm.pl-workspace .pm-hero .pm-actions > .btn.primary:not([data-testid="recover-lights"]) {
-    min-height: 30px;
-    height: 30px;
+    min-height: var(--control-h);
+    height: var(--control-h);
     padding: 0 8px;
     gap: 4px;
-    font-size: 12px;
+    font-size: var(--text-small);
   }
   .pm .pl-list > .sec-h {
     margin-inline: -4px;
@@ -261,7 +261,7 @@
     grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
   }
   .pm .pl-card-tools-actions > .btn {
-    min-height: 30px;
+    min-height: var(--control-h);
     padding: 0 4px;
     justify-content: center;
     gap: 4px;
@@ -321,11 +321,11 @@
   max-width: 100%;
 }
 .pm.pl-workspace .pl-transport-actions > .btn {
-  min-height: 30px;
-  height: 30px;
+  min-height: var(--control-h);
+  height: var(--control-h);
   padding: 0 4px;
   gap: 4px;
-  font-size: 12px;
+  font-size: var(--text-small);
 }
 @media (max-width: 640px) {
   .pm.pl-workspace .pm-main > .pl-timing {

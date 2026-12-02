@@ -57,7 +57,7 @@ textarea:focus-visible { outline-color: var(--focus-ring); }
 .la-chipset-hint {
   grid-column: 1 / -1;
   color: var(--text-lo);
-  font-size: 11px;
+  font-size: var(--text-caption);
   line-height: 1.4;
 }
 

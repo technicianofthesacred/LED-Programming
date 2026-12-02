@@ -17,7 +17,7 @@
   background: var(--bg-panel);
   border: 1px solid var(--border-soft);
   border-radius: var(--r-md);
-  font-size: 12.5px;
+  font-size: var(--text-small);
   color: var(--text-mid);
 }
 .pl-status > span { flex: 1; min-width: 0; line-height: 1.45; }
@@ -84,7 +84,7 @@
   min-width: 36px;
   height: 36px;
   padding: 0;
-  font-size: 18px;
+  font-size: var(--text-title);
   line-height: 1;
 }
 .pl-row-menu {
@@ -121,7 +121,7 @@
   padding: 0 10px;
   border-radius: var(--r-sm);
   color: var(--text-mid);
-  font-size: 12px;
+  font-size: var(--text-small);
   text-align: left;
   white-space: nowrap;
 }

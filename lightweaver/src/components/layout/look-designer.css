@@ -12,7 +12,7 @@
 .ld-tiles button {
   padding: 0;
   border: 2px solid transparent;
-  border-radius: 8px;
+  border-radius: var(--r-lg);
   background: var(--bg-canvas);
   cursor: pointer;
   overflow: hidden;
@@ -30,18 +30,18 @@
   gap: 10px;
   min-height: 32px;
   color: var(--text-mid);
-  font-size: 12px;
+  font-size: var(--text-small);
 }
 .ld-dial span:last-child { text-align: right; }
 .ld-dial span:first-child { max-width: 11em; }
 .ld-dial input[type="range"] { width: 100%; min-width: 0; margin: 0; padding: 0; accent-color: var(--accent-hi); }
 
 .ld-journeys { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-top: 4px; }
-.ld-journeys button { height: 32px; border: 2px solid transparent; border-radius: 8px; cursor: pointer; min-width: 0; }
+.ld-journeys button { height: var(--control-h); border: 2px solid transparent; border-radius: var(--r-lg); cursor: pointer; min-width: 0; }
 .ld-journeys button[aria-pressed="true"] { border-color: var(--text-hi); }
 
 .ld-tune { border-top: 1px solid var(--border-soft); padding-top: 10px; }
-.ld-tune summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; gap: 8px; color: var(--text-hi); font-size: 13px; list-style: none; }
+.ld-tune summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; gap: 8px; color: var(--text-hi); font-size: var(--text-body); list-style: none; }
 .ld-tune summary::-webkit-details-marker { display: none; }
 .ld-tune summary::before { content: "+"; display: inline-block; width: 14px; color: var(--text-lo); }
 .ld-tune[open] summary::before { content: "\2212"; }
@@ -67,15 +67,15 @@
   padding: 0 6px;
   margin: 0 -6px;
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: var(--r-lg);
   background: none;
   color: var(--text-hi);
   font: inherit;
-  font-size: 14px;
+  font-size: var(--text-section);
 }
 .ld .ld-name:hover { border-color: var(--border-soft); }
 .ld .ld-name:focus { border-color: var(--accent-hi); background: var(--bg-canvas); }
-.ld-count { margin-left: 6px; color: var(--text-lo); font-size: 11px; }
+.ld-count { margin-left: 6px; color: var(--text-lo); font-size: var(--text-caption); }
 @media (pointer: coarse), (max-width: 600px) { .ld .ld-name { min-height: 44px; } }
 
 /* The chosen option must show. The app's shared .btn rule is as specific as a
@@ -107,14 +107,14 @@
 .la .ld .ld-select {
   width: 100%;
   min-width: 0;
-  min-height: 34px;
+  min-height: var(--control-h);
   padding: 0 8px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--r-lg);
   background: var(--bg-elev);
   color: var(--text-hi);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--text-body);
 }
 .la .ld .ld-select:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
 @media (pointer: coarse), (max-width: 600px) { .la .ld .ld-select { min-height: 44px; } }
@@ -123,18 +123,18 @@
    The chosen tile is outlined and its name is set in full text (no filled accent). */
 .ld-grid { display: grid; gap: 8px; min-width: 0; }
 .ld-grid-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; min-width: 0; }
-.ld-chosen { color: var(--text-hi); font-size: 12.5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ld-chosen { color: var(--text-hi); font-size: var(--text-small); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ld-tiles-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; min-width: 0; }
 .la .ld .ld-ptile {
   display: grid;
   gap: 4px;
   padding: 4px;
   border: 1px solid var(--border-soft);
-  border-radius: 8px;
+  border-radius: var(--r-lg);
   background: var(--bg-canvas);
   color: var(--text-mid);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--text-small);
   text-align: left;
   cursor: pointer;
   min-width: 0;
@@ -147,7 +147,7 @@
   color: var(--text-hi);
   font-weight: 500;
 }
-.ld-swatch { display: block; height: 34px; border-radius: 5px; border: 1px solid var(--border-soft); }
+.ld-swatch { display: block; height: 34px; border-radius: var(--r-lg); border: 1px solid var(--border-soft); }
 .ld-swatch-plain { background: linear-gradient(90deg, rgb(255,176,80), rgb(240,110,150), rgb(150,130,255), rgb(90,215,200)); }
 .ld-pname { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .la .ld .ld-more { justify-self: start; min-height: 32px; }
@@ -179,11 +179,11 @@
   text-align: left;
   cursor: pointer;
 }
-.ld-pin canvas { flex: none; width: 40px; height: 40px; border-radius: 6px; background: var(--bg-canvas); }
+.ld-pin canvas { flex: none; width: 40px; height: 40px; border-radius: var(--r-lg); background: var(--bg-canvas); }
 .ld-pin-text { display: grid; gap: 2px; min-width: 0; }
 .ld-pin-area, .ld-pin-pattern { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ld-pin-area { font-size: 13px; font-weight: 500; }
-.ld-pin-pattern { color: var(--text-mid); font-size: 12px; }
+.ld-pin-area { font-size: var(--text-body); font-weight: 500; }
+.ld-pin-pattern { color: var(--text-mid); font-size: var(--text-small); }
 .ld-pin:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: -2px; }
 
 /* Keep: a name, two plain buttons, and the list of looks kept in this project. */
@@ -200,23 +200,23 @@
   min-height: 34px;
   padding: 0 10px;
   border: 1px solid var(--border-soft);
-  border-radius: 8px;
+  border-radius: var(--r-lg);
   background: var(--bg-canvas);
   color: var(--text-mid);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--text-body);
   text-align: left;
   cursor: pointer;
 }
 .la .ld .ld-kept-open[aria-pressed="true"] { border-color: var(--text-hi); box-shadow: inset 0 0 0 1px var(--text-lo); background: var(--bg-elev-2); color: var(--text-hi); }
 .ld-kept-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ld-kept-tag { flex: none; color: var(--text-lo); font-size: 11px; }
+.ld-kept-tag { flex: none; color: var(--text-lo); font-size: var(--text-caption); }
 .la .ld .ld-kept-remove { min-height: 34px; }
 @media (pointer: coarse), (max-width: 600px) { .la .ld .ld-kept-open, .la .ld .ld-kept-remove, .la .ld .ld-keep-name { min-height: 44px; } }
 
 /* Keep: one full-width button per row, so a long target name wraps instead of being cut by the panel edge. */
 .ld-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
-.la .ld .ld-stack .btn { height: auto; min-height: 34px; padding-block: 6px; white-space: normal; overflow-wrap: anywhere; line-height: 1.25; text-align: center; justify-content: center; }
+.la .ld .ld-stack .btn { height: auto; min-height: var(--control-h); padding-block: 6px; white-space: normal; overflow-wrap: anywhere; line-height: 1.25; text-align: center; justify-content: center; }
 /* What Keep has just said reads at normal strength. */
-.la .ld .ld-keep-say.is-said { color: var(--text-hi); font-size: 12.5px; overflow-wrap: anywhere; }
+.la .ld .ld-keep-say.is-said { color: var(--text-hi); font-size: var(--text-small); overflow-wrap: anywhere; }
 .ld-journeys button:disabled { opacity: 0.4; cursor: default; }

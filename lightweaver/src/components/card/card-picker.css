@@ -36,7 +36,7 @@
 .card-picker__facts {
   display: grid;
   gap: 2px;
-  font-size: 11.5px;
+  font-size: var(--text-caption);
 }
 
 .card-picker__facts > strong, .card-picker__facts > span:nth-child(2) {
@@ -46,7 +46,7 @@
 }
 
 .card-picker__facts > strong { color: var(--text-hi); }
-.card-picker__message { margin: 8px 0 0; font-size: 12.5px; }
+.card-picker__message { margin: 8px 0 0; font-size: var(--text-small); }
 .card-picker__local-name { color: var(--text-lo); }
 
 .card-control-head-actions {

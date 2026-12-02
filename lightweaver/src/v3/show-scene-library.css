@@ -9,13 +9,13 @@
 .sh-scene-library-unsupported > p {
   margin: 0;
   color: var(--text-faint);
-  font-size: 11px;
+  font-size: var(--text-caption);
   line-height: 1.5;
 }
 
 .sh-scene-library > strong {
   color: var(--text-hi);
-  font-size: 13px;
+  font-size: var(--text-body);
 }
 
 .sh-scene-list {
@@ -59,14 +59,14 @@
 
 .sh-scene-choice strong {
   color: var(--text-hi);
-  font-size: 12px;
+  font-size: var(--text-small);
 }
 
 .sh-scene-choice span {
   margin-top: 3px;
   color: var(--text-faint);
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: var(--text-micro);
   line-height: 1.4;
   white-space: normal;
 }
@@ -83,5 +83,5 @@
   border-radius: var(--r-md);
   background: var(--bg-panel);
   color: var(--text-hi);
-  font-size: 12px;
+  font-size: var(--text-small);
 }

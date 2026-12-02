@@ -8,7 +8,7 @@ body[data-studio-mapper] [data-mode="flash"], body[data-studio-mapper] [data-tab
   body[data-studio-mapper] .side-panel { width: 100%; flex: 1; min-height: 240px; }
   body[data-studio-mapper] .toolbar { padding: 5px; gap: 4px; }
   body[data-studio-mapper] .toolbar-label input[type=range] { width: 48px; }
-  body[data-studio-mapper] button { min-height: 28px; }
+  body[data-studio-mapper] button { min-height: var(--control-h-sm); }
 }
 
 body[data-studio-mapper] .wled-push-row, body[data-studio-mapper] .wled-note { display: none; }

@@ -1,7 +1,7 @@
 /* Project stacks share the Studio's warm, measured console surfaces. */
-.pm .project-stack-save { margin: 0 10px 9px; padding: 8px 10px; border: 1px solid var(--border-hair); border-radius: 8px; background: var(--bg-panel); }
+.pm .project-stack-save { margin: 0 10px 9px; padding: 8px 10px; border: 1px solid var(--border-hair); border-radius: var(--r-lg); background: var(--bg-panel); }
 .pm.pm-workspace .project-stack-save-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--stack-space); }
-.pm .project-stack-save-controls .pm-input { box-sizing: border-box; width: 100%; min-width: 0; min-height: var(--lw-tap, 44px); padding: 6px 9px; font-family: inherit; font-size: 13px; font-weight: 500; color: var(--text-hi); background: var(--bg-elev); border: 1px solid var(--border-hair); box-shadow: none; }
+.pm .project-stack-save-controls .pm-input { box-sizing: border-box; width: 100%; min-width: 0; min-height: var(--lw-tap, 44px); padding: 6px 9px; font-family: inherit; font-size: var(--text-body); font-weight: 500; color: var(--text-hi); background: var(--bg-elev); border: 1px solid var(--border-hair); box-shadow: none; }
 .pm .project-stack-save-controls .btn { min-height: var(--lw-tap, 44px); padding: 6px 10px; white-space: nowrap; }
 .pm .project-stack-save-status { color: var(--text-mid); overflow-wrap: anywhere; }
 .pm .project-stack-save-status.is-error { color: var(--danger, #d45a55); }
@@ -68,7 +68,7 @@
 }
 .pm .project-stack-library-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--stack-space); margin-block: var(--stack-space); }
 .pm .project-stack-new { min-height: var(--stack-control-height); white-space: nowrap; }
-.pm .project-stack-howto { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 9px; padding: 0 10px 8px; color: var(--text-mid); font-size: 11px; }
+.pm .project-stack-howto { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 9px; padding: 0 10px 8px; color: var(--text-mid); font-size: var(--text-caption); }
 .pm .project-stack-library > .search { margin: 3px 0 7px; }
 .pm .project-stack-shelf { display: flex; flex-wrap: wrap; gap: 6px; align-items: stretch; padding: 0 0 8px; max-height: none; overflow: visible; }
 .pm .project-stack-card {
@@ -110,13 +110,13 @@
 .pm .project-stack-card :is(.btn, .project-stack-name-button):focus-visible { outline-color: var(--stack-action-ink); }
 .pm .project-stack-card-actions > .project-stack-in-playlist { display: flex; align-items: center; justify-content: center; min-width: 0; min-height: var(--stack-control-height); color: var(--text-mid); font-size: var(--stack-text); white-space: nowrap; }
 .pm .project-stack-card-actions > button:disabled { cursor: default; opacity: .55; }
-.pm .project-stack-card-warning { padding: 0 0 7px; color: var(--warn); font-size: 11px; }
+.pm .project-stack-card-warning { padding: 0 0 7px; color: var(--warn); font-size: var(--text-caption); }
 .pm .project-stack-rename { display: flex; flex-wrap: wrap; gap: 6px; padding: 5px 0 8px; }
 .pm .project-stack-rename .pm-input { flex: 1 1 150px; min-width: 0; }
 .pm .project-stack-rename .btn { min-height: var(--lw-tap, 44px); }
 .pm .project-stack-empty { padding: 18px 10px; color: var(--text-mid); }
-.pm .project-stack-inline-editor { margin: 10px 0 4px; padding: 0; border: 1px solid var(--border-hair); border-radius: 8px; background: var(--bg-panel); }
-.pm .project-stack-inline-editor .project-stack-save { margin: 0; padding: 12px; border: 0; border-radius: 8px; background: transparent; }
+.pm .project-stack-inline-editor { margin: 10px 0 4px; padding: 0; border: 1px solid var(--border-hair); border-radius: var(--r-lg); background: var(--bg-panel); }
+.pm .project-stack-inline-editor .project-stack-save { margin: 0; padding: 12px; border: 0; border-radius: var(--r-lg); background: transparent; }
 .pm .project-stack-install-fixes,
 .pm .project-stack-review,
 .pm .project-stack-fix-result { font-size: var(--stack-text); }

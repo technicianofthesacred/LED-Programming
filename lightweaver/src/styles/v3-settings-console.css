@@ -88,14 +88,14 @@
   background: var(--idle);
 }
 .set .card.set-card > .sec-h .t {
-  font-size: 11px;
+  font-size: var(--text-caption);
   font-weight: 700;
   letter-spacing: 0.14em;
   color: var(--text-hi);
 }
 .set .card.set-card > .sec-h .m {
   margin-left: auto;
-  font-size: 10.5px;
+  font-size: var(--text-caption);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-lo);
@@ -121,11 +121,11 @@
 /* stacked rows own the full width — the fixed control column above must not
    reach them, or the outputs summary and the save action get crushed into it */
 .set .set-row.stack { grid-template-columns: minmax(0, 1fr); }
-.set .set-k .kk { font-size: 13.5px; font-weight: 500; }
+.set .set-k .kk { font-size: var(--text-body); font-weight: 500; }
 .set .set-k .hh {
   margin-top: 3px;
   max-width: 46ch;
-  font-size: 12.5px;
+  font-size: var(--text-small);
   line-height: 1.5;
   color: var(--text-lo);
 }
@@ -145,16 +145,16 @@
   gap: 4px;
   padding: 4px;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--r-lg);
   background: var(--lw-well);
   box-shadow: var(--lw-inset);
 }
 .set .mini-seg button {
-  min-height: 34px;
+  min-height: var(--control-h);
   height: auto;
   padding: 0 15px;
-  border-radius: 5px;
-  font-size: 12.5px;
+  border-radius: var(--r-lg);
+  font-size: var(--text-small);
   font-weight: 600;
   letter-spacing: 0.02em;
   color: var(--text-mid);
@@ -176,7 +176,7 @@
   width: auto;
   min-width: 90px;
   height: 8px;
-  border-radius: 4px;
+  border-radius: var(--r-md);
   background:
     linear-gradient(90deg, var(--accent), var(--lw-live-ink)) left / var(--lw-fill, 0%) 100% no-repeat,
     var(--lw-well);
@@ -185,7 +185,7 @@
 .set .set-range input[type=range].lw::-webkit-slider-thumb {
   width: 16px;
   height: 28px;
-  border-radius: 4px;
+  border-radius: var(--r-md);
   background: var(--bg-elev-2);
   border: 1px solid var(--border);
   box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.2), 0 3px 8px oklch(0.03 0 0 / 0.5);
@@ -193,7 +193,7 @@
 .set .set-range input[type=range].lw::-moz-range-thumb {
   width: 16px;
   height: 28px;
-  border-radius: 4px;
+  border-radius: var(--r-md);
   background: var(--bg-elev-2);
   border: 1px solid var(--border);
   box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.2), 0 3px 8px oklch(0.03 0 0 / 0.5);
@@ -207,10 +207,10 @@
   min-width: 74px;
   height: 32px;
   padding: 0 11px;
-  border-radius: 6px;
+  border-radius: var(--r-lg);
   background: var(--lw-well);
   box-shadow: var(--lw-inset);
-  font-size: 14px;
+  font-size: var(--text-section);
   font-weight: 600;
   letter-spacing: 0.02em;
   color: var(--lw-live-ink);
@@ -220,7 +220,7 @@
 
 .set .ex-toggle {
   width: 56px;
-  height: 32px;
+  height: var(--control-h);
   border-radius: 16px;
   background: var(--lw-well);
   box-shadow: var(--lw-inset);
@@ -244,10 +244,10 @@
 .set .num-input {
   height: var(--lw-tap, 44px);
   border: none;
-  border-radius: 7px;
+  border-radius: var(--r-lg);
   background: var(--lw-well);
   box-shadow: var(--lw-inset);
-  font-size: 13.5px;
+  font-size: var(--text-body);
 }
 /* Machine values are set in the mono face; a project name is a name, so it
    stays in the UI face. */
@@ -266,8 +266,8 @@
 .set .btn {
   min-height: var(--lw-tap, 44px);
   padding: 0 20px;
-  border-radius: 8px;
-  font-size: 13.5px;
+  border-radius: var(--r-lg);
+  font-size: var(--text-body);
   font-weight: 600;
   background: var(--bg-elev-2);
   border-color: var(--border);
@@ -284,9 +284,9 @@
    as plain text on the module surface. A hairline is enough to say pressable
    without competing with the primary action. */
 .set .btn.ghost-sm {
-  min-height: 38px;
+  min-height: var(--control-h);
   padding: 0 14px;
-  font-size: 12.5px;
+  font-size: var(--text-small);
   background: transparent;
   border-color: var(--border-soft);
   color: var(--text-mid);
@@ -304,13 +304,13 @@
 .set .set-palsw {
   width: 48px;
   height: 48px;
-  border-radius: 8px;
+  border-radius: var(--r-lg);
   box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.22), 0 0 18px oklch(0 0 0 / 0);
 }
 .set .set-paladd {
   width: 48px;
   height: 48px;
-  border-radius: 8px;
+  border-radius: var(--r-lg);
   background: var(--lw-well);
   box-shadow: var(--lw-inset);
 }
@@ -321,8 +321,8 @@
 .set .set-status {
   margin: 10px 0 4px;
   padding: 12px 14px;
-  border-radius: 8px;
-  font-size: 12.5px;
+  border-radius: var(--r-lg);
+  font-size: var(--text-small);
   line-height: 1.55;
 }
 .set .set-status.is-ok { border-color: color-mix(in srgb, var(--ok) 45%, transparent); background: var(--ok-dim); }
@@ -331,9 +331,9 @@
   margin: 12px 0 4px;
   padding: 13px 15px;
   border: 1px solid color-mix(in srgb, var(--danger) 45%, transparent);
-  border-radius: 8px;
+  border-radius: var(--r-lg);
   background: color-mix(in srgb, var(--danger) 12%, transparent);
-  font-size: 12.5px;
+  font-size: var(--text-small);
   line-height: 1.55;
   color: var(--text-mid);
 }
@@ -352,14 +352,14 @@
   flex: 1;
   min-width: 0;
   padding: 12px 14px;
-  border-radius: 8px;
+  border-radius: var(--r-lg);
   background: var(--lw-well);
   box-shadow: var(--lw-inset);
 }
 .set .set-stat b {
   display: block;
   font-family: var(--font-mono);
-  font-size: 24px;
+  font-size: var(--text-page-title);
   font-weight: 600;
   letter-spacing: -0.01em;
   color: var(--text-hi);
@@ -370,14 +370,14 @@
   margin-top: 2px;
   font-family: var(--font-mono);
   font-style: normal;
-  font-size: 10px;
+  font-size: var(--text-micro);
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--text-lo);
 }
 /* the unavailable-wiring fallback keeps the plain sentence */
 .set .set-outputs-toolbar [data-testid="output-routing-summary"] > strong {
-  font-size: 12.5px;
+  font-size: var(--text-small);
   color: var(--text-mid);
 }
 
@@ -390,19 +390,19 @@
   gap: 14px;
   padding: 12px 14px;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--r-lg);
   background: var(--lw-well);
   box-shadow: var(--lw-inset);
 }
 .set .set-output-row .set-outfield { justify-content: flex-end; gap: 7px; }
-.set .set-output-row .set-outfield span { font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; }
+.set .set-output-row .set-outfield span { font-size: var(--text-micro); letter-spacing: 0.12em; text-transform: uppercase; }
 .set .set-output-row .set-output-ro.pm-input {
   height: auto;
   padding: 0;
   background: none;
   box-shadow: none;
   font-family: var(--font-ui);
-  font-size: 13px;
+  font-size: var(--text-body);
   font-weight: 500;
   color: var(--text-hi);
 }
@@ -411,7 +411,7 @@
   padding: 0;
   background: none;
   box-shadow: none;
-  font-size: 12.5px;
+  font-size: var(--text-small);
   color: var(--text-mid);
 }
 
@@ -420,12 +420,12 @@
 .set .lw-color-order-check {
   margin: 4px 0 6px;
   padding: 15px 16px;
-  border-radius: 9px;
+  border-radius: var(--r-lg);
   background: var(--lw-well);
   box-shadow: var(--lw-inset);
 }
-.set .lw-color-order-check .lwb-quiz-head-text strong { font-size: 13.5px; font-weight: 600; }
-.set .lw-color-order-check .lwb-quiz-head-text .lwb-detail { font-size: 12px; color: var(--text-lo); }
+.set .lw-color-order-check .lwb-quiz-head-text strong { font-size: var(--text-body); font-weight: 600; }
+.set .lw-color-order-check .lwb-quiz-head-text .lwb-detail { font-size: var(--text-small); color: var(--text-lo); }
 .set .lw-color-order-check .btn { box-shadow: var(--lw-raise), var(--lw-lift); }
 
 /* ── visual setup: the ring becomes the hero ─────────────── */
@@ -441,7 +441,7 @@
   background: var(--bg-elev);
   border-bottom: 1px solid var(--border-soft);
 }
-.set .set-ring > .sec-h .t { font-size: 11px; font-weight: 700; letter-spacing: 0.14em; color: var(--text-hi); }
+.set .set-ring > .sec-h .t { font-size: var(--text-caption); font-weight: 700; letter-spacing: 0.14em; color: var(--text-hi); }
 .set .set-ring > .sec-h .m { margin-left: auto; }
 
 .set .set-ring-stage {
@@ -471,7 +471,7 @@
   height: 58px;
   border-width: 1.5px;
   border-color: var(--border);
-  font-size: 20px;
+  font-size: var(--text-title);
   font-weight: 600;
   color: var(--lw-live-ink);
 }
@@ -496,7 +496,7 @@
   display: flex;
   align-items: center;
   gap: 9px;
-  font-size: 13.5px;
+  font-size: var(--text-body);
   font-weight: 600;
   min-width: 0;
 }
@@ -505,21 +505,21 @@
   flex: 0 0 auto;
   width: 8px;
   height: 8px;
-  border-radius: 2px;
+  border-radius: var(--r-sm);
   background: var(--bg-elev-2);
 }
 .set .set-ring-copy > div:nth-child(1) strong::before { background: var(--lw-live-ink); }
 .set .set-ring-copy > div:nth-child(2) strong::before { background: var(--accent); }
-.set .set-ring-copy span { font-size: 11.5px; color: var(--text-mid); }
+.set .set-ring-copy span { font-size: var(--text-caption); color: var(--text-mid); }
 
 /* ── advanced ────────────────────────────────────────────── */
 
 .set .set-json {
   border: none;
-  border-radius: 8px;
+  border-radius: var(--r-lg);
   background: var(--lw-well);
   box-shadow: var(--lw-inset-deep);
-  font-size: 12px;
+  font-size: var(--text-small);
   line-height: 1.65;
   padding: 15px;
 }
@@ -529,7 +529,7 @@
    invisible — "600" with no readable "sec" beside it is a number without a
    meaning. */
 .set .set-u {
-  font-size: 10.5px;
+  font-size: var(--text-caption);
   letter-spacing: 0.11em;
   text-transform: uppercase;
   color: var(--text-lo);
@@ -667,7 +667,7 @@
   .set .set-ring-stage { width: 150px; height: 150px; }
   .set .set-ring-orbit.outer { width: 134px; height: 134px; }
   .set .set-ring-orbit.inner { width: 90px; height: 90px; }
-  .set .set-ring-orbit.center { width: 48px; height: 48px; font-size: 17px; }
+  .set .set-ring-orbit.center { width: 48px; height: 48px; font-size: var(--text-title); }
   .set .set-ring-copy > div { grid-template-columns: minmax(0, 1fr); gap: 2px; }
 }
 

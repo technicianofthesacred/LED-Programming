@@ -31,7 +31,7 @@
 .pm .pm-cards { gap: 8px; }
 .pm .pmcard {
   gap: 7px;
-  border-radius: 2px;
+  border-radius: var(--r-sm);
   border-color: var(--border-hair);
   background: var(--lw-well);
   transition: border-color .12s, background .12s;
@@ -41,14 +41,14 @@
 .pm .pmcard-index {
   flex: none;
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: var(--text-micro);
   letter-spacing: 0.1em;
   color: var(--text-faint);
 }
 .pm .pmcard.on .pmcard-index { color: var(--lw-live-ink); }
 .pm .pmcard-nm {
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--text-small);
   font-weight: 400;
   letter-spacing: -0.005em;
 }
@@ -71,17 +71,17 @@
 /* segmented keys: outlined, not filled. The chosen key is named by an
    amber stroke, which leaves the clay fill free to mean "writes". */
 .pm .geo-seg {
-  border-radius: 2px;
+  border-radius: var(--r-sm);
   background: var(--lw-well);
   border-color: var(--border-hair);
   box-shadow: var(--lw-inset-deep);
 }
 .pm .geo-seg button {
-  height: 28px;
-  border-radius: 1px;
+  height: var(--control-h-sm);
+  border-radius: var(--r-sm);
   border: 1px solid transparent;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--text-caption);
   font-weight: 400;
 }
 .pm .geo-seg button.on {
@@ -95,14 +95,14 @@
    hardware write is "Install on card", and the two sat 400px apart doing
    very different things in the same colour. Neutral raised key. */
 .pm .pm-save {
-  border-radius: 3px;
+  border-radius: var(--r-md);
   color: var(--text-hi);
   background: var(--bg-elev-2);
   border: 1px solid var(--border-soft);
   box-shadow: var(--lw-raise);
 }
 .pm .pm-save:hover { background: var(--bg-sel); border-color: var(--border); }
-.pm .pm-reset { border-radius: 3px; border-color: var(--border-hair); }
+.pm .pm-reset { border-radius: var(--r-md); border-color: var(--border-hair); }
 
 /* the "previewing in Studio" strip reports what is happening now */
 .pm .pm-saved { color: var(--lw-live-ink); }
@@ -115,7 +115,7 @@
    live selection named in amber like every other current state. */
 
 .pm .pm-targetcard {
-  border-radius: 2px;
+  border-radius: var(--r-sm);
   border-color: var(--border-hair);
 }
 .pm .tc-total strong,
@@ -154,7 +154,7 @@
 .pm .pm-targetcard .tc-stat:first-child { border-left: 0; }
 .pm .pm-targetcard .tc-stat-k {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--text-caption);
   font-weight: 500;
   letter-spacing: 0.16em;
   text-transform: uppercase;
@@ -167,7 +167,7 @@
   display: block;
   min-width: 0;
   font-family: var(--font-mono);
-  font-size: 15px;
+  font-size: var(--text-section);
   font-weight: 400;
   line-height: 1.2;
   color: var(--text-hi);
@@ -185,14 +185,14 @@
 .pm .pm-targetcard .tc-total strong {
   order: 1;
   font-family: var(--font-mono);
-  font-size: 15px;
+  font-size: var(--text-section);
   font-weight: 400;
   color: var(--text-hi);
 }
 .pm .pm-targetcard .tc-total .lab {
   order: 2;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--text-caption);
   font-weight: 400;
   letter-spacing: 0.12em;
   color: var(--text-faint);
@@ -250,7 +250,7 @@
 .pm .pm-target,
 .pm .pm-pane {
   border: 1px solid var(--border-hair);
-  border-radius: 2px;
+  border-radius: var(--r-sm);
   background-color: var(--bg-panel);
   box-shadow: none;
   overflow: hidden;
@@ -305,7 +305,7 @@
   display: flex;
   gap: 8px;
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: var(--text-micro);
   letter-spacing: 0.1em;
   color: var(--text-faint);
 }
@@ -316,7 +316,7 @@
    so it sits under the tiles rather than above them */
 
 .pm .pm-target .pm-mixbar { margin: 12px 0 0; }
-.pm .pm-targetcard { border-radius: 2px; }
+.pm .pm-targetcard { border-radius: var(--r-sm); }
 
 /* ── faders: name and hint left, bar and value right ─────── */
 /* v3-pm-console.css already splits the row into a label column and a bar
@@ -340,12 +340,12 @@
   min-width: 0;
 }
 .pm .pm-pane .slider-row .lab .k {
-  font-size: 12px;
+  font-size: var(--text-small);
   color: var(--text-mid);
   line-height: 1.25;
 }
 .pm .pm-pane .slider-row .lab .hint {
-  font-size: 11px;
+  font-size: var(--text-caption);
   line-height: 1.3;
   letter-spacing: 0.005em;
   color: var(--text-faint);
@@ -365,7 +365,7 @@
 .pm .pm-pane .slider-row .sl-bar .v {
   flex: 0 0 auto;
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--text-small);
   font-variant-numeric: tabular-nums;
   text-align: right;
   color: var(--text-hi);
@@ -383,13 +383,13 @@
   }
   .pm .pm-pane .slider-row .sl-bar input[type=range].lw::-webkit-slider-runnable-track {
     height: 6px;
-    border-radius: 2px;
+    border-radius: var(--r-sm);
     background: var(--lw-well);
     box-shadow: var(--lw-inset-deep);
   }
   .pm .pm-pane .slider-row .sl-bar input[type=range].lw::-moz-range-track {
     height: 6px;
-    border-radius: 2px;
+    border-radius: var(--r-sm);
     background: var(--lw-well);
     box-shadow: var(--lw-inset-deep);
   }
@@ -468,7 +468,7 @@
    corners — the same dark rectangle any app would draw, and the one panel
    on this screen that is supposed to look like a schematic. */
 .pm .pm-piece-stage {
-  border-radius: 2px;
+  border-radius: var(--r-sm);
   border-color: var(--lw-border-hair, var(--border-hair));
   background-color: var(--lw-bg-canvas, var(--bg-canvas));
   background-image:
@@ -513,18 +513,18 @@
   margin-left: 10px;
   padding: 2px;
   border: 1px solid var(--lw-border-hair, var(--border-hair));
-  border-radius: 2px;
+  border-radius: var(--r-sm);
   background: var(--lw-bg-canvas, var(--bg-canvas));
 }
 .pm .pm-ledmode button {
   min-height: 22px;
   padding: 0 8px;
   border: 1px solid transparent;
-  border-radius: 1px;
+  border-radius: var(--r-sm);
   background: transparent;
   color: var(--text-lo);
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: var(--text-micro);
   letter-spacing: .12em;
   text-transform: uppercase;
   cursor: pointer;
@@ -545,7 +545,7 @@
   width: 100%;
   height: 100%;
   min-height: 34px;
-  border-radius: 2px;
+  border-radius: var(--r-sm);
   box-shadow: inset 0 0 0 1px oklch(1 0 0 / 0.14);
 }
 

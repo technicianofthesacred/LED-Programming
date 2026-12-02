@@ -36,7 +36,7 @@
 /* ── page masthead ───────────────────────────────────────── */
 
 .card-workspace-screen .card-workspace-kicker {
-  font-size: 10.5px;
+  font-size: var(--text-caption);
   letter-spacing: 0.16em;
   color: var(--text-lo);
 }
@@ -57,12 +57,12 @@
 }
 .card-workspace-screen .lw-setup-identity > div { padding: 14px 18px; border-right-color: var(--border-soft); }
 .card-workspace-screen .lw-setup-identity span {
-  font-size: 10px;
+  font-size: var(--text-micro);
   letter-spacing: 0.14em;
   color: var(--text-lo);
 }
 .card-workspace-screen .lw-setup-identity strong {
-  font-size: 14.5px;
+  font-size: var(--text-section);
   font-weight: 600;
   letter-spacing: -0.01em;
 }
@@ -70,7 +70,7 @@
 /* ── the phase ladder as a module ────────────────────────── */
 
 .card-workspace-screen .lw-setup-progress {
-  font-size: 10.5px;
+  font-size: var(--text-caption);
   letter-spacing: 0.16em;
   color: var(--text-lo);
 }
@@ -106,7 +106,7 @@
   border-color: color-mix(in srgb, var(--ok) 45%, transparent);
 }
 .card-workspace-screen .lw-setup-phase-head h2 { letter-spacing: -0.012em; }
-.card-workspace-screen .lw-setup-phase-head p { font-size: 12.5px; color: var(--text-lo); }
+.card-workspace-screen .lw-setup-phase-head p { font-size: var(--text-small); color: var(--text-lo); }
 
 /* ── check & install: its own module, not loose text ─────── */
 /* .lww-flow is shared with the Wire screen, so this stays scoped to the Card
@@ -130,7 +130,7 @@
   padding: 13px 18px;
   background: var(--bg-elev);
   border-bottom: 1px solid var(--border-soft);
-  font-size: 11px;
+  font-size: var(--text-caption);
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -143,7 +143,7 @@
   border-radius: 50%;
   background: var(--idle);
 }
-.card-workspace-screen .lww-flow-message { font-size: 12.5px; color: var(--text-lo); }
+.card-workspace-screen .lww-flow-message { font-size: var(--text-small); color: var(--text-lo); }
 
 .card-workspace-screen .card-workspace-body.lw-setup-body > .lw-setup-journey,
 .card-workspace-screen .card-workspace-body.lw-setup-body > .card-workspace-header,
@@ -169,8 +169,8 @@
 .card-workspace-screen .btn {
   min-height: var(--lw-tap, 44px);
   padding: 0 20px;
-  border-radius: 8px;
-  font-size: 13.5px;
+  border-radius: var(--r-lg);
+  font-size: var(--text-body);
   font-weight: 600;
   background: var(--bg-elev-2);
   border-color: var(--border);
@@ -184,7 +184,7 @@
   border: 1px solid var(--accent-hi);
   box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.25), 0 4px 14px color-mix(in srgb, var(--accent) 38%, transparent);
 }
-.card-workspace-screen .btn-lg { min-height: var(--lw-tap, 44px); height: auto; border-radius: 8px; }
+.card-workspace-screen .btn-lg { min-height: var(--lw-tap, 44px); height: auto; border-radius: var(--r-lg); }
 .card-workspace-screen .btn-lg.ghost {
   color: var(--text-hi);
   background: var(--bg-elev-2);
@@ -192,7 +192,7 @@
   box-shadow: var(--lw-raise), var(--lw-lift);
 }
 .card-workspace-screen .btn.ghost-sm {
-  min-height: 38px;
+  min-height: var(--control-h);
   background: transparent;
   border-color: var(--border-soft);
   color: var(--text-mid);
@@ -231,7 +231,7 @@
 }
 .card-workspace-screen .lw-mod-head .t {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--text-caption);
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -240,7 +240,7 @@
 .card-workspace-screen .lw-mod-head .m {
   margin-left: auto;
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: var(--text-caption);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-lo);
@@ -252,7 +252,7 @@
   background: none;
   color: var(--accent);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--text-caption);
   font-weight: 600;
   letter-spacing: 0.04em;
   cursor: pointer;
@@ -338,7 +338,7 @@
   border-radius: 0;
   background: transparent;
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--text-small);
   font-weight: 700;
   color: var(--text-lo);
 }
@@ -352,9 +352,9 @@
   color: var(--layer-1);
 }
 .card-workspace-screen .lw-mod-todo .lw-setup-phase-body { min-width: 0; }
-.card-workspace-screen .lw-mod-todo .lw-setup-phase-body h2 { margin: 0; font-size: 13.5px; font-weight: 500; letter-spacing: -0.005em; }
+.card-workspace-screen .lw-mod-todo .lw-setup-phase-body h2 { margin: 0; font-size: var(--text-body); font-weight: 500; letter-spacing: -0.005em; }
 .card-workspace-screen .lw-mod-todo .lw-setup-phase.is-upcoming .lw-setup-phase-body h2 { color: var(--text-mid); }
-.card-workspace-screen .lw-mod-todo .lw-setup-phase-body > p { margin: 3px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--text-lo); max-width: 62ch; }
+.card-workspace-screen .lw-mod-todo .lw-setup-phase-body > p { margin: 3px 0 0; font-size: var(--text-small); line-height: 1.5; color: var(--text-lo); max-width: 62ch; }
 .card-workspace-screen .lw-mod-todo .lw-setup-task { padding-left: 0; }
 
 @media (max-width: 600px) {
@@ -399,10 +399,10 @@
 }
 .card-workspace-screen .lw-fact:last-child { border-bottom: 0; }
 .card-workspace-screen .lw-fact-k { min-width: 0; }
-.card-workspace-screen .lw-fact-k .kk { display: block; font-size: 13.5px; font-weight: 500; }
-.card-workspace-screen .lw-fact-k .hh { display: block; margin-top: 3px; max-width: 46ch; font-size: 12.5px; line-height: 1.5; color: var(--text-lo); }
+.card-workspace-screen .lw-fact-k .kk { display: block; font-size: var(--text-body); font-weight: 500; }
+.card-workspace-screen .lw-fact-k .hh { display: block; margin-top: 3px; max-width: 46ch; font-size: var(--text-small); line-height: 1.5; color: var(--text-lo); }
 .card-workspace-screen .lw-fact-v { display: flex; align-items: center; justify-content: flex-end; gap: 10px; min-width: 0; }
-.card-workspace-screen .lw-fact-v .btn { min-height: 36px; padding: 0 14px; border-radius: 6px; font-weight: 600; white-space: nowrap; }
+.card-workspace-screen .lw-fact-v .btn { min-height: var(--control-h); padding: 0 14px; border-radius: var(--r-lg); font-weight: 600; white-space: nowrap; }
 .card-workspace-screen .lw-rv {
   display: inline-flex;
   align-items: center;
@@ -410,11 +410,11 @@
   min-width: 74px;
   height: 32px;
   padding: 0 11px;
-  border-radius: 6px;
+  border-radius: var(--r-lg);
   background: var(--bg-canvas);
   box-shadow: var(--lw-inset);
   font-family: var(--font-mono);
-  font-size: 14px;
+  font-size: var(--text-section);
   font-weight: 600;
   letter-spacing: 0.02em;
   color: var(--layer-1);
@@ -423,7 +423,7 @@
 .card-workspace-screen .lw-rv.is-dim { color: var(--text-lo); font-weight: 500; }
 
 /* the heading: one line, the size of a section title, not a poster */
-.card-workspace-screen .card-workspace-header h1 { font-size: 20px; letter-spacing: -0.015em; }
+.card-workspace-screen .card-workspace-header h1 { font-size: var(--text-title); letter-spacing: -0.015em; }
 
 .card-workspace-screen .lw-mod-status .lw-worker-start {
   display: grid;
@@ -462,14 +462,14 @@
 .card-workspace-screen .lw-worker-start-path span {
   color: var(--accent);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--text-micro);
   font-weight: 600;
   letter-spacing: 0.13em;
   text-transform: uppercase;
 }
 .card-workspace-screen .lw-worker-start-path strong {
   color: var(--text-hi);
-  font-size: 15px;
+  font-size: var(--text-section);
   font-weight: 560;
   line-height: 1.3;
 }
@@ -499,7 +499,7 @@
   border-bottom: 1px solid transparent;
   border-radius: 0;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--text-caption);
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -544,7 +544,7 @@
 .card-workspace-screen .lw-mod-status .lw-setup-identity > div small,
 .card-workspace-screen .lw-mod-status .lw-setup-identity > button small {
   display: block;
-  font-size: 11.5px;
+  font-size: var(--text-caption);
   line-height: 1.4;
   color: var(--text-lo);
   letter-spacing: 0;
@@ -569,20 +569,20 @@
 .card-workspace-screen .lw-identity-name strong {
   border-bottom: 1px dashed var(--text-faint);
   padding-bottom: 1px;
-  font-size: 14.5px;
+  font-size: var(--text-section);
   font-weight: 600;
   letter-spacing: -0.01em;
 }
 .card-workspace-screen .lw-identity-name em {
   font-family: var(--font-mono);
   font-style: normal;
-  font-size: 9.5px;
+  font-size: var(--text-micro);
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--text-lo);
 }
 .card-workspace-screen .lw-identity-name:hover strong { border-bottom-color: var(--accent); }
-.card-workspace-screen .lw-identity-name:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+.card-workspace-screen .lw-identity-name:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-md); }
 .card-workspace-screen .lw-identity-name:disabled { cursor: default; }
 .card-workspace-screen .lw-identity-name:disabled em { display: none; }
 @media (max-width: 640px) {
@@ -595,11 +595,11 @@
   margin: 0;
   padding: 2px 6px;
   border: 1px solid var(--accent);
-  border-radius: 4px;
+  border-radius: var(--r-md);
   background: var(--bg-canvas);
   color: var(--text-hi);
   font: inherit;
-  font-size: 14.5px;
+  font-size: var(--text-section);
   font-weight: 600;
 }
 .card-workspace-screen .lw-setup-doors:empty { display: none; }
@@ -616,9 +616,9 @@
 .card-workspace-screen .lw-setup-doors > .btn {
   width: 100%;
   min-width: 0;
-  min-height: 36px;
+  min-height: var(--control-h);
   padding: 0 10px;
-  border-radius: 6px;
+  border-radius: var(--r-lg);
   font-weight: 600;
   justify-content: center;
   white-space: nowrap;
@@ -626,7 +626,7 @@
 .card-workspace-screen .lw-setup-doors .lw-door-tag {
   margin-left: 8px;
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: var(--text-micro);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--text-lo);
@@ -647,9 +647,9 @@
 .card-workspace-screen .lw-setup-doors .lww-flow.is-compact .la-card-push-btn {
   width: 100%;
   min-width: 0;
-  min-height: 36px;
+  min-height: var(--control-h);
   padding: 0 10px;
-  border-radius: 6px;
+  border-radius: var(--r-lg);
   justify-content: center;
   gap: 8px;
 }
@@ -687,14 +687,14 @@
   min-height: 40px;
   cursor: pointer;
   color: var(--text-mid);
-  font-size: 12px;
+  font-size: var(--text-small);
   font-weight: 600;
 }
 .card-workspace-screen .lw-fact-checks > p {
   margin: 4px 0 10px;
   max-width: 62ch;
   color: var(--text-lo);
-  font-size: 12px;
+  font-size: var(--text-small);
   line-height: 1.5;
 }
 .card-workspace-screen .lw-fact-checks > .lw-fact-v { justify-content: flex-start; flex-wrap: wrap; }
@@ -717,15 +717,15 @@
 .card-workspace-screen .lw-stepper-input,
 .card-workspace-screen .lw-inline-field .lw-stepper-input {
   width: 68px;
-  height: 36px;
+  height: var(--control-h);
   padding: 0 10px;
   border: 1px solid var(--border-soft);
-  border-radius: 6px;
+  border-radius: var(--r-lg);
   background: var(--bg-canvas);
   box-shadow: var(--lw-inset);
   color: var(--layer-1);
   font-family: var(--font-mono);
-  font-size: 14px;
+  font-size: var(--text-section);
   font-weight: 600;
   text-align: right;
   -moz-appearance: textfield;
@@ -734,12 +734,12 @@
 .card-workspace-screen .lw-stepper-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .card-workspace-screen .lw-stepper-input:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
 .card-workspace-screen .lw-inline-field { display: inline-flex; align-items: center; gap: 6px; }
-.card-workspace-screen .lw-unit { font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-lo); }
+.card-workspace-screen .lw-unit { font-family: var(--font-mono); font-size: var(--text-caption); letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-lo); }
 .card-workspace-screen .lw-keys {
   display: inline-flex;
   gap: 4px;
   padding: 4px;
-  border-radius: 8px;
+  border-radius: var(--r-lg);
   background: var(--bg-canvas);
   box-shadow: var(--lw-inset);
 }
@@ -747,9 +747,9 @@
   min-height: 30px;
   padding: 0 13px;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--r-lg);
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--text-small);
   font-weight: 600;
   letter-spacing: 0.02em;
   color: var(--text-mid);
@@ -785,7 +785,7 @@
   border: 1px solid var(--border-soft);
   box-shadow: none;
 }
-.card-workspace-screen .card-overview-state.is-strip p { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--text-mid); }
+.card-workspace-screen .card-overview-state.is-strip p { margin: 0; font-size: var(--text-small); line-height: 1.5; color: var(--text-mid); }
 
 /* phone: the doors span the status module as one full-width row of equal
    buttons (a fixed bar was tried and covered the app's own status bar, whose
@@ -809,8 +809,8 @@
   .card-workspace-screen .lw-mod-status .lw-setup-identity { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .card-workspace-screen .lw-mod-status .lw-setup-identity > :nth-child(2) { border-right: 0; }
   .card-workspace-screen .lw-mod-status .lw-setup-identity > :nth-child(-n + 2) { border-bottom: 1px solid var(--border-soft); }
-  .card-workspace-screen .lw-mod-status .lw-setup-identity strong { font-size: 13.5px; }
-  .card-workspace-screen .lw-identity-name strong { font-size: 13.5px; }
+  .card-workspace-screen .lw-mod-status .lw-setup-identity strong { font-size: var(--text-body); }
+  .card-workspace-screen .lw-identity-name strong { font-size: var(--text-body); }
 }
 
 /* How the open project relates to the project the card plays: one line, one
@@ -850,7 +850,7 @@
 .card-workspace-screen .card-workspace-header.is-home h1 {
   margin: 0;
   min-width: 0;
-  font-size: 20px;
+  font-size: var(--text-title);
   line-height: 1.2;
   letter-spacing: -0.015em;
   overflow-wrap: anywhere;
@@ -861,18 +861,18 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  min-height: 28px;
+  min-height: var(--control-h-sm);
   padding: 0 11px;
   border: 1px solid var(--border-soft);
   border-radius: 999px;
   background: var(--bg-panel);
   color: var(--text-mid);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--text-small);
   cursor: pointer;
 }
 .card-workspace-screen .lw-setup-chip.is-static { cursor: default; }
-.card-workspace-screen .lw-setup-chip strong { font-size: 12px; font-weight: 600; color: var(--text-hi); }
+.card-workspace-screen .lw-setup-chip strong { font-size: var(--text-small); font-weight: 600; color: var(--text-hi); }
 .card-workspace-screen button.lw-setup-chip:hover { background: var(--bg-elev); border-color: var(--accent-line); }
 .card-workspace-screen .lw-setup-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .card-workspace-screen .lw-chip-dot {
@@ -903,7 +903,7 @@
   min-height: 36px;
   padding: 0;
   border: 1px solid var(--border-soft);
-  border-radius: 8px;
+  border-radius: var(--r-lg);
   background: transparent;
   color: var(--text-mid);
   cursor: pointer;
@@ -921,14 +921,14 @@
   background: none;
   color: var(--accent);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--text-small);
   font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;
 }
 .card-workspace-screen .lw-link:hover { color: var(--accent-hi); }
-.card-workspace-screen .lw-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 2px; }
+.card-workspace-screen .lw-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: var(--r-sm); }
 .card-workspace-screen .lw-link:disabled { color: var(--text-lo); cursor: default; text-decoration: none; }
 .card-workspace-screen .lw-mod-head .lw-link { margin-left: auto; }
 .card-workspace-screen .lw-mod-head .lw-link + .m { margin-left: 12px; }
@@ -986,7 +986,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--text-lo);
-  font-size: 11px;
+  font-size: var(--text-caption);
 }
 .card-workspace-screen .lw-setup-doors {
   display: flex;
@@ -1010,7 +1010,7 @@
   padding: 7px 16px 9px;
   border-top: 1px solid var(--border-hair);
   color: var(--text-lo);
-  font-size: 12px;
+  font-size: var(--text-small);
   line-height: 1.5;
 }
 .card-workspace-screen .lw-status-links { display: inline-flex; flex-wrap: wrap; gap: 2px 14px; }
@@ -1051,11 +1051,11 @@
   border-color: color-mix(in oklch, var(--accent) 40%, var(--border-soft));
   background: color-mix(in oklch, var(--accent) 7%, transparent);
 }
-.card-workspace-screen .lw-mod-todo .lw-setup-phase-marker { margin: 0; font-size: 11px; }
+.card-workspace-screen .lw-mod-todo .lw-setup-phase-marker { margin: 0; font-size: var(--text-caption); }
 .card-workspace-screen .lw-mod-todo .lw-setup-phase-body { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; min-width: 0; }
-.card-workspace-screen .lw-mod-todo .lw-setup-phase-body h2 { font-size: 12.5px; }
+.card-workspace-screen .lw-mod-todo .lw-setup-phase-body h2 { font-size: var(--text-small); }
 .card-workspace-screen .lw-mod-todo .lw-setup-phase.is-active .lw-setup-phase-body h2,
-.card-workspace-screen .lw-mod-todo .lw-setup-phase.is-current .lw-setup-phase-body h2 { font-size: 13.5px; font-weight: 600; color: var(--text-hi); }
+.card-workspace-screen .lw-mod-todo .lw-setup-phase.is-current .lw-setup-phase-body h2 { font-size: var(--text-body); font-weight: 600; color: var(--text-hi); }
 .card-workspace-screen .lw-mod-todo .lw-setup-phase-body > .lw-setup-task,
 .card-workspace-screen .lw-mod-todo .lw-setup-phase-body > [data-testid="setup-install-slot"] { flex: 1 1 100%; min-width: 0; }
 .card-workspace-screen .lw-todo-count {
@@ -1063,7 +1063,7 @@
   padding: 0 16px 8px;
   text-align: right;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--text-micro);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   white-space: nowrap;
@@ -1118,7 +1118,7 @@
   .card-workspace-screen .card-workspace-header.is-home { flex-wrap: nowrap; }
   .card-workspace-screen .card-workspace-header.is-home h1 {
     flex: 1 1 auto;
-    font-size: 17px;
+    font-size: var(--text-title);
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;

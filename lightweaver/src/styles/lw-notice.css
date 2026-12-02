@@ -72,7 +72,7 @@
   overflow: hidden;
   background: var(--bg-elev);
   color: var(--text-mid);
-  font-size: 12px;
+  font-size: var(--text-small);
   line-height: 1.45;
   box-shadow: 0 14px 34px rgba(0, 0, 0, .34);
   animation: lw-notice-in .24s cubic-bezier(.22, .75, .3, 1) both;
@@ -125,7 +125,7 @@
 .lw-notice-copy { flex: 1 1 190px; min-width: 0; display: grid; gap: 1px; }
 .lw-notice-copy strong {
   color: var(--text-hi);
-  font-size: 12.5px;
+  font-size: var(--text-small);
   font-weight: 600;
 }
 .lw-notice-copy span { color: var(--text-mid); }
@@ -147,7 +147,7 @@
   background: transparent;
   color: var(--text-hi);
   font-family: var(--font-ui);
-  font-size: 11.5px;
+  font-size: var(--text-caption);
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
@@ -166,7 +166,7 @@
   border-radius: var(--r-sm);
   background: transparent;
   color: var(--text-faint);
-  font-size: 15px;
+  font-size: var(--text-section);
   line-height: 1;
   cursor: pointer;
   transition: background .12s, color .12s;
@@ -204,7 +204,7 @@
   margin: 0;
   padding: 0 4px;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--text-micro);
   letter-spacing: 0.06em;
   color: var(--text-faint);
 }
@@ -261,7 +261,7 @@
   right: 0;
   bottom: 0;
   margin: 0;
-  font-size: 11px;
+  font-size: var(--text-caption);
   line-height: 1.35;
   color: var(--text-lo);
   /* Two lines of message in a one-line slot would clip; ellipsis keeps

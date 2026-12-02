@@ -29,7 +29,7 @@ const ROLE_TOKENS = [
   // shared scales
   '--space-1: 4px', '--space-2: 8px', '--space-3: 12px', '--space-4: 16px', '--space-6: 24px', '--space-8: 32px', '--space-12: 48px',
   '--control-h-sm: 28px', '--control-h: 32px', '--control-h-touch: 44px',
-  '--text-page-title:', '--text-section:', '--text-body:', '--text-control:', '--text-caption:',
+  '--text-page-title:', '--text-title:', '--text-section:', '--text-body:', '--text-control:', '--text-small:', '--text-caption:', '--text-micro:',
   '--font-ui:', '--font-mono:', '--r-sm:', '--r-md:', '--r-lg:',
 ];
 

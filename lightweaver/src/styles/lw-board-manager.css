@@ -19,7 +19,7 @@
 .lw-board-toolbar,
 .lw-board-title-row { justify-content: space-between; }
 .lw-board-page-header h1 { margin: 0; }
-.lw-board-page-header .btn { min-height: 36px; }
+.lw-board-page-header .btn { min-height: var(--control-h); }
 .lw-board-entry {
   padding: 10px 14px;
   border: 1px solid var(--border-soft);
@@ -30,7 +30,7 @@
 .lw-board-entry-copy { display: grid; gap: 2px; flex: 1 1 190px; min-width: 0; overflow-wrap: anywhere; }
 .lw-board-entry-copy span { color: var(--text-lo); font-size: 0.8125rem; }
 .lw-board-manager .btn,
-.lw-board-entry .btn { white-space: normal; height: auto; min-height: 36px; max-width: 100%; }
+.lw-board-entry .btn { white-space: normal; height: auto; min-height: var(--control-h); max-width: 100%; }
 .lw-board-toolbar { align-items: end; }
 .lw-board-toolbar-editing {
   position: sticky;

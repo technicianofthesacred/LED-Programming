@@ -43,12 +43,12 @@
   box-shadow: none;
 }
 .la .toolbar .tb-btn {
-  height: 28px;
+  height: var(--control-h-sm);
   border-radius: var(--r-sm);
   background: var(--control-fill);
   border-color: var(--control-edge);
   box-shadow: none;
-  font-size: 12px;
+  font-size: var(--text-small);
 }
 .la .toolbar .tb-btn:hover:not(:disabled) { background: var(--control-hover); border-color: var(--control-edge); }
 .la .toolbar .tb-btn:disabled {
@@ -81,7 +81,7 @@
   box-shadow: none;
 }
 .la .la-zoom button {
-  height: 26px;
+  height: var(--control-h-sm);
   border-radius: var(--r-sm);
   background: var(--control-fill);
   border: 1px solid var(--control-edge);
@@ -181,9 +181,9 @@
 }
 .la .la-strip-row.sel .layer-name,
 .la .la-strip-row.sel .la-wire-n { color: var(--lw-live-ink); }
-.la .layer-swatch { border-radius: 2px; }
+.la .layer-swatch { border-radius: var(--r-sm); }
 .la .la-strip-rev {
-  border-radius: 2px;
+  border-radius: var(--r-sm);
   color: var(--lw-live-ink);
   border-color: color-mix(in srgb, var(--lw-live-ink) 45%, transparent);
 }
@@ -217,7 +217,7 @@
   color: var(--text-lo);
 }
 .la .la-size-readout input[type=number] {
-  border-radius: 2px;
+  border-radius: var(--r-sm);
   background: var(--bg-panel);
   border-color: var(--border-hair);
   box-shadow: var(--lw-inset);
@@ -226,7 +226,7 @@
 }
 .la .la-strip-physical-field .la-size-ctrl .btn,
 .la .la-strip-physical-field .lw-led-nudge .btn {
-  border-radius: 2px;
+  border-radius: var(--r-sm);
   background: var(--bg-elev-2);
   border: 1px solid var(--border-soft);
   box-shadow: var(--lw-raise);
@@ -234,13 +234,13 @@
 
 /* ── read-out fields ─────────────────────────────────────── */
 
-.la .field > .k { font-size: 12px; }
+.la .field > .k { font-size: var(--text-small); }
 .la .inspector-value { font-weight: 400; }
 
 /* ── the one control that writes to the card ─────────────── */
 
 .la .la-mode-nav .btn.primary {
-  border-radius: 3px;
+  border-radius: var(--r-md);
   color: var(--accent-hi);
   background: transparent;
   border-color: var(--accent-line);
@@ -367,8 +367,8 @@
 .la .la-selected-specs dl > div:last-child,
 .la .la-specs-body .wiring-pin-facts > div:last-child { border-bottom: 0; }
 .la .la-selected-specs dt,
-.la .la-specs-body .wiring-pin-facts dt { color: var(--text-mid); font-size: 11px; }
-.la .la-selected-specs dl > div:first-child dt { color: var(--text-hi); font-weight: 600; font-size: 12px; }
+.la .la-specs-body .wiring-pin-facts dt { color: var(--text-mid); font-size: var(--text-caption); }
+.la .la-selected-specs dl > div:first-child dt { color: var(--text-hi); font-weight: 600; font-size: var(--text-small); }
 .la .la-selected-specs dd,
 .la .la-specs-body .wiring-pin-facts dd {
   display: flex;
@@ -377,7 +377,7 @@
   margin: 0;
   color: var(--text-hi);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--text-caption);
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
@@ -393,9 +393,9 @@
 .la .la-specs-inline-action:hover { text-decoration: underline; }
 .la .la-specs-body .wiring-pin-evidence { gap: 0; }
 .la .la-specs-body .wiring-pin-evidence > .wire-capacity-line,
-.la .la-specs-body .wiring-pin-evidence > .wiring-pin-mismatches { padding: 6px 0; font-size: 11px; }
+.la .la-specs-body .wiring-pin-evidence > .wiring-pin-mismatches { padding: 6px 0; font-size: var(--text-caption); }
 .la .la-specs-body .wiring-pin-actions { padding: 4px 0 8px; }
-.la .la-specs-body .wiring-pin-actions > .btn { min-height: 28px; padding-inline: 9px; font-size: 11px; }
+.la .la-specs-body .wiring-pin-actions > .btn { min-height: var(--control-h-sm); padding-inline: 9px; font-size: var(--text-caption); }
 .la .la-specs-body .lw-wire-path.is-embedded > .lww-tools-panel,
 .la .la-specs-body > .lwbs { margin-top: 8px; }
 
@@ -409,7 +409,7 @@
 .la .lwbs {
   margin: 0 16px 16px;
   border: 1px solid var(--border-hair);
-  border-radius: 2px;
+  border-radius: var(--r-sm);
   background-color: var(--bg-panel);
   background-image:
     linear-gradient(var(--lw-graph) 1px, transparent 1px),
@@ -429,7 +429,7 @@
   width: 100%;
   border-collapse: collapse;
   font-family: var(--font-ui);
-  font-size: 11.5px;
+  font-size: var(--text-caption);
 }
 .la .lwbs-table th {
   padding: 8px 8px 7px;
@@ -473,12 +473,12 @@
   width: 4px;
   height: 11px;
   margin-right: 7px;
-  border-radius: 1px;
+  border-radius: var(--r-sm);
   vertical-align: -1px;
 }
 .la .lwbs-note {
   padding: 10px 13px 12px;
-  font-size: 11.5px;
+  font-size: var(--text-caption);
   line-height: 1.5;
   color: var(--text-faint);
 }
@@ -492,7 +492,7 @@
   gap: 0;
   padding: 4px 13px 12px;
   font-family: var(--font-ui);
-  font-size: 11.5px;
+  font-size: var(--text-caption);
   line-height: 1.6;
 }
 .la .lwbs-facts dt {
@@ -603,7 +603,7 @@
   margin-left: auto;
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 12px;
+  font-size: var(--text-small);
   color: var(--text-hi);
   white-space: nowrap;
 }
@@ -637,7 +637,7 @@
 }
 .la .la-strip-detail .la-strip-length-label {
   color: var(--text-mid);
-  font-size: 11px;
+  font-size: var(--text-caption);
 }
 .la .la-strip-detail .lw-sel-grid .la-size-ctrl {
   flex: 0 0 auto;
@@ -647,8 +647,8 @@
 .la .la-strip-detail .lw-sel-grid .la-size-ctrl .btn {
   width: 30px;
   min-width: 30px;
-  height: 32px;
-  min-height: 32px;
+  height: var(--control-h);
+  min-height: var(--control-h);
   padding: 0;
   border: 0;
   background: transparent;
@@ -662,8 +662,8 @@
 .la .la-strip-detail .lw-sel-grid .la-size-readout input[type=number] {
   width: 58px;
   min-width: 0;
-  height: 32px;
-  min-height: 32px;
+  height: var(--control-h);
+  min-height: var(--control-h);
   padding: 0 2px;
   text-align: center;
   border: 0;
@@ -693,10 +693,10 @@
 .la .la-strip-detail .lw-sel-grid .la-strip-density .btn {
   flex: 1 1 0;
   min-width: 0;
-  height: 26px;
+  height: var(--control-h-sm);
   padding: 0;
 }
-.la .la-strip-detail .lw-sel-grid .la-gpio-select { height: 26px; }
+.la .la-strip-detail .lw-sel-grid .la-gpio-select { height: var(--control-h-sm); }
 
 /* The actions now close the module rather than open it, so they carry a whole
    border again instead of joining the block that used to sit beneath them. */
@@ -788,7 +788,7 @@
 .la .lww-tools-panel {
   margin: 0 16px 16px;
   border: 1px solid var(--border-hair);
-  border-radius: 2px;
+  border-radius: var(--r-sm);
   background-color: var(--bg-panel);
   background-image:
     linear-gradient(var(--lw-graph) 1px, transparent 1px),
@@ -834,14 +834,14 @@
 .la .lww-tools-panel input[type="text"] {
   width: 100%;
   min-width: 0;
-  min-height: 34px;
+  min-height: var(--control-h);
   padding: 0 9px;
   border: 1px solid var(--border-hair);
-  border-radius: 2px;
+  border-radius: var(--r-sm);
   background: var(--bg-canvas);
   color: var(--text-hi);
   font-family: var(--font-ui);
-  font-size: 12px;
+  font-size: var(--text-small);
   text-overflow: ellipsis;
 }
 .la .lww-tools-panel input[type="number"] {
@@ -852,10 +852,10 @@
 /* Buttons sit on a row and take their own width, as they do everywhere else
    in Studio. Full-bleed slabs read as primary actions, and none of these are. */
 .la .lww-tools-panel .btn {
-  min-height: 34px;
+  min-height: var(--control-h);
   padding: 0 12px;
-  border-radius: 2px;
-  font-size: 12px;
+  border-radius: var(--r-sm);
+  font-size: var(--text-small);
   font-weight: 600;
 }
 .la .lww-tools-panel .lww-specialist-actions {
@@ -945,7 +945,7 @@
 @media (max-width: 600px) {
   .la .la-install-actions { justify-content: flex-end; gap: 3px; }
   .la .la-install-actions > .btn {
-    padding: 0 6px; min-height: 32px; white-space: nowrap;
+    padding: 0 6px; min-height: var(--control-h); white-space: nowrap;
   }
   .la .la-install-actions > .la-specs-trigger { min-width: var(--lw-tap, 44px); }
   .la .la-change-help > summary { width: 26px; }
