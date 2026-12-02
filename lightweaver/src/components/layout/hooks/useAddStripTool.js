@@ -71,8 +71,9 @@ export function useAddStripTool({
   latest.current = { tool, density, pin, pxPerMm, stripCount: strips.length, strips, waypoints, addPrimitiveStrip, selectStrips };
 
   const dragRef = useRef(null);
-  // When a pen drag last ended, so the click that follows it is not a second point.
-  const penDragEndedAtRef = useRef(-Infinity);
+  // Where the last pen drag was released, until the click that follows it has
+  // been seen, so that click is not taken for a second point.
+  const penDragEndRef = useRef(null);
 
   // A point after snapping (Option or Alt skips it). The pen snaps to strip ends
   // and the start of its own path; the line to strip ends.
@@ -299,7 +300,9 @@ export function useAddStripTool({
     const startClient = { x: event.clientX, y: event.clientY };
     const anchor = snapped(svg, startClient, svgPt(svg, event.clientX, event.clientY), { bypass: event.altKey }).point;
     let placed = false;
+    let lastClient = startClient;
     const onMove = ev => {
+      lastClient = { x: ev.clientX, y: ev.clientY };
       if (!placed && dragIsClick(startClient, { x: ev.clientX, y: ev.clientY })) return;
       const handle = svgPt(svg, ev.clientX, ev.clientY);
       const next = { x: anchor.x, y: anchor.y, hx: handle.x, hy: handle.y };
@@ -317,7 +320,11 @@ export function useAddStripTool({
     };
     function onUp() {
       cleanup();
-      if (placed) penDragEndedAtRef.current = performance.now();
+      if (placed) {
+        penDragEndRef.current = lastClient;
+        // The browser sends that click in the same task as the release.
+        setTimeout(() => { penDragEndRef.current = null; }, 0);
+      }
     }
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
@@ -344,7 +351,9 @@ export function useAddStripTool({
     event.stopPropagation();
     if (isPanning || spaceRef.current || event.detail > 1 || !svgRef.current) return;
     // The click that ends a curve drag is not another point.
-    if (performance.now() - penDragEndedAtRef.current < 150) return;
+    const dragEnd = penDragEndRef.current;
+    penDragEndRef.current = null;
+    if (dragEnd && Math.hypot(event.clientX - dragEnd.x, event.clientY - dragEnd.y) <= 3) return;
     const svg = svgRef.current;
     const raw = svgPt(svg, event.clientX, event.clientY);
     const { point } = snapped(svg, { x: event.clientX, y: event.clientY }, raw, { bypass: event.altKey });
