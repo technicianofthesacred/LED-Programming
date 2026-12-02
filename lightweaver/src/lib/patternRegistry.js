@@ -1,5 +1,9 @@
-import { PATTERNS as BUILT_IN_PATTERNS } from './patterns-library.js';
+import { PATTERNS as LIBRARY_PATTERNS } from './patterns-library.js';
+import { PATTERN_PACK } from './patternPack.js';
 import { loadCustomPatterns } from './customPatterns.js';
+
+// The library first, then the shape pack. Ids never collide (patternPack.test.js).
+const BUILT_IN_PATTERNS = [...LIBRARY_PATTERNS, ...PATTERN_PACK];
 
 export function listBuiltInPatterns() {
   return BUILT_IN_PATTERNS;
