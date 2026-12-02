@@ -440,6 +440,7 @@ async function localBindings() {
     '0006_project_bound_card.sql',
     '0007_project_summary.sql',
     '0008_account_cards.sql',
+    '0009_project_shares.sql',
   ]) {
     const migration = await readFile(new URL(`../migrations/${migrationName}`, import.meta.url), 'utf8');
     for (const statement of migration.split(';').map(value => value.trim()).filter(Boolean)) {

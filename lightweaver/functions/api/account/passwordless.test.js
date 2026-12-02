@@ -32,7 +32,7 @@ async function fixture(t) {
   });
   t.after(() => miniflare.dispose());
   const db = await miniflare.getD1Database('PROJECTS_DB');
-  for (const name of ['0001_cloud_project_library', '0002_account_access', '0003_account_session_generation', '0006_project_bound_card', '0007_project_summary']) {
+  for (const name of ['0001_cloud_project_library', '0002_account_access', '0003_account_session_generation', '0006_project_bound_card', '0007_project_summary', '0009_project_shares']) {
     const migration = await readFile(new URL(`../../../migrations/${name}.sql`, import.meta.url), 'utf8');
     for (const statement of migration.split(';').map(value => value.trim()).filter(Boolean)) {
       await db.prepare(statement).run();
@@ -363,4 +363,184 @@ test('Mandala returns a Studio session for the same approved identity and role',
   const expired = await start();
   f.advance(10 * 60_000 + 1);
   assert.equal((await expired.callback()).headers.get('location'), '/?lwSignIn=error');
+});
+
+async function shareFixture(t, { mandala = false } = {}) {
+  const f = await fixture(t);
+  if (mandala) {
+    f.env.STUDIO_MANDALA_SIGN_IN_ENABLED = 'true';
+    delete f.env.STUDIO_GOOGLE_CLIENT_SECRET;
+  }
+  await f.migrateAndLink('founder@gmail.com');
+  if (mandala) {
+    const migration = await readFile(new URL('../../../migrations/0005_mandala_account_link.sql', import.meta.url), 'utf8');
+    for (const statement of migration.split(';').map(value => value.trim()).filter(Boolean)) {
+      await f.db.prepare(statement).run();
+    }
+  }
+  await f.request('email/start', { body: { email: 'founder@gmail.com' } });
+  const verified = await f.request('email/verify', {
+    body: { email: 'founder@gmail.com', code: codeFrom(f.mail.at(-1)) },
+  });
+  const owner = cookieFrom(verified);
+  const created = await f.library('projects', owner, {
+    title: 'Shared artwork',
+    project: {
+      version: 3, id: 'lwproj-shared-artwork', name: 'Shared artwork',
+      layout: { strips: [] }, pattern: {}, show: {}, live: {}, devices: {},
+      cardBinding: { cardId: 'lw-b0fe81f61b44', projectRevision: 2, at: 1 },
+    },
+  });
+  assert.equal(created.status, 201);
+  const official = (await created.json()).project;
+  const shared = await f.library(`projects/${official.id}/share`, owner, {});
+  assert.equal(shared.status, 201);
+  const { share, url } = await shared.json();
+  assert.match(url, /^https:\/\/studio\.example\.test\/\?share=[A-Za-z0-9_-]{43}$/);
+  const token = new URL(url).searchParams.get('share');
+  assert.equal(JSON.stringify(await f.db.prepare('SELECT * FROM project_shares').all()).includes(token), false);
+  return { f, owner, official, share, token };
+}
+
+async function googleVisitor(f, { email, subject, share }) {
+  const keys = await generateKeyPair('RS256', { extractable: true });
+  const jwk = { ...await exportJWK(keys.publicKey), kid: 'tests' };
+  const googleJwks = createLocalJWKSet({ keys: [jwk] });
+  const started = await f.request(`google/start${share ? `?share=${share}` : ''}`);
+  assert.equal(started.status, 302);
+  const authorization = new URL(started.headers.get('location'));
+  assert.equal(authorization.searchParams.has('share'), false, 'the share token never goes to Google');
+  const state = authorization.searchParams.get('state');
+  const nonce = authorization.searchParams.get('nonce');
+  const cookie = started.headers.getSetCookie()[0].split(';')[0];
+  f.setExchange(async () => Response.json({
+    id_token: await new SignJWT({ nonce, email, email_verified: true })
+      .setProtectedHeader({ alg: 'RS256', kid: 'tests' })
+      .setSubject(subject).setIssuer('https://accounts.google.com').setAudience(credentials.STUDIO_GOOGLE_CLIENT_ID)
+      .setIssuedAt(clockStart / 1000).setExpirationTime(clockStart / 1000 + 60).sign(keys.privateKey),
+  }));
+  return f.request(`google/callback?state=${state}&code=google-code`, { headers: { cookie }, options: { googleJwks } });
+}
+
+async function accountCount(f) {
+  return (await f.db.prepare('SELECT COUNT(*) AS count FROM accounts').first()).count;
+}
+
+test('a Google sign-in that begins from a valid share link creates a customer account and a private copy', async t => {
+  const { f, owner, official, token } = await shareFixture(t);
+  assert.equal(await accountCount(f), 1);
+
+  // Without a share token an unknown Google account is still not approved.
+  const plain = await googleVisitor(f, { email: 'guest@gmail.com', subject: 'guest-sub' });
+  assert.equal(plain.headers.get('location'), '/?lwSignIn=not-approved');
+  assert.equal(await accountCount(f), 1);
+
+  // A malformed share parameter is ignored.
+  const malformed = await googleVisitor(f, { email: 'guest@gmail.com', subject: 'guest-sub', share: 'x'.repeat(43).replace(/x/g, '*') });
+  assert.equal(malformed.headers.get('location'), '/?lwSignIn=not-approved');
+  const unknown = await googleVisitor(f, { email: 'guest@gmail.com', subject: 'guest-sub', share: 'C'.repeat(43) });
+  assert.equal(unknown.headers.get('location'), '/?lwSignIn=not-approved');
+  assert.equal(await accountCount(f), 1);
+
+  const signedIn = await googleVisitor(f, { email: 'Guest@gmail.com', subject: 'guest-sub', share: token });
+  assert.equal(signedIn.headers.get('location'), '/?lwSignIn=success');
+  assert.equal(await accountCount(f), 2);
+  const guest = cookieFrom(signedIn);
+  const session = await (await f.request('session', { headers: { cookie: guest } })).json();
+  assert.equal(session.session.role, 'customer');
+  assert.equal(session.session.mustChangePassword, false);
+  const row = await f.db.prepare("SELECT email, google_subject FROM account_sign_in_emails WHERE email = 'guest@gmail.com'").first();
+  assert.deepEqual(row, { email: 'guest@gmail.com', google_subject: 'guest-sub' });
+  assert.equal((await f.db.prepare('SELECT COUNT(*) AS count FROM project_share_sign_ins').first()).count, 0);
+
+  // Before redeeming, the guest sees nothing, and cannot read the original.
+  assert.deepEqual((await (await f.library('projects', guest)).json()).projects, []);
+  assert.equal((await f.library(`projects/${official.id}`, guest)).status, 404);
+
+  const redeemed = await f.library(`shares/${token}/redeem`, guest, {});
+  assert.equal(redeemed.status, 201);
+  const { project: copy } = await redeemed.json();
+  assert.notEqual(copy.id, official.id);
+  assert.equal(copy.boundCardId, null);
+  assert.equal(JSON.stringify(copy).includes(official.id), false);
+  const again = await f.library(`shares/${token}/redeem`, guest, {});
+  assert.equal(again.status, 200);
+  assert.equal((await again.json()).project.id, copy.id);
+
+  const opened = await (await f.library(`projects/${copy.id}`, guest)).json();
+  assert.equal('cardBinding' in opened.project.document, false);
+  assert.notEqual(opened.project.document.id, 'lwproj-shared-artwork');
+  assert.equal(opened.project.document.id, copy.embeddedProjectId);
+  assert.equal((await f.library(`projects/${official.id}`, guest)).status, 404);
+  assert.equal((await f.library(`projects/${official.id}/revisions`, guest)).status, 404);
+  assert.equal((await f.library(`projects/${official.id}/share`, guest, {})).status, 403);
+
+  // The original is untouched and the owner sees the redemption count.
+  const original = await (await f.library(`projects/${official.id}`, owner)).json();
+  assert.equal(original.project.revision, 1);
+  assert.equal(original.project.document.cardBinding.cardId, 'lw-b0fe81f61b44');
+  const shares = await (await f.library(`projects/${official.id}/shares`, owner)).json();
+  assert.equal(shares.shares[0].redeemCount, 1);
+
+  // The guest can sign in again later with no share token.
+  const later = await googleVisitor(f, { email: 'guest@gmail.com', subject: 'guest-sub' });
+  assert.equal(later.headers.get('location'), '/?lwSignIn=success');
+  assert.equal(await accountCount(f), 2);
+});
+
+test('a revoked or expired share link, or a mismatched identity, never creates an account', async t => {
+  const { f, official, share, token } = await shareFixture(t);
+  await f.db.prepare('UPDATE project_shares SET expires_at = ? WHERE id = ?')
+    .bind('2020-01-01T00:00:00.000Z', share.id).run();
+  const expired = await googleVisitor(f, { email: 'late@gmail.com', subject: 'late-sub', share: token });
+  assert.equal(expired.headers.get('location'), '/?lwSignIn=not-approved');
+
+  await f.db.prepare('UPDATE project_shares SET expires_at = ?, revoked_at = ? WHERE id = ?')
+    .bind('2099-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z', share.id).run();
+  const revoked = await googleVisitor(f, { email: 'late@gmail.com', subject: 'late-sub', share: token });
+  assert.equal(revoked.headers.get('location'), '/?lwSignIn=not-approved');
+  assert.equal(await accountCount(f), 1);
+
+  await f.db.prepare('UPDATE project_shares SET revoked_at = NULL WHERE id = ?').bind(share.id).run();
+  // The existing owner email cannot be taken over by a different Google identity.
+  assert.equal((await googleVisitor(f, { email: 'founder@gmail.com', subject: 'founder-sub' })).headers.get('location'), '/?lwSignIn=success');
+  const takeover = await googleVisitor(f, { email: 'founder@gmail.com', subject: 'impostor-sub', share: token });
+  assert.equal(takeover.headers.get('location'), '/?lwSignIn=not-approved');
+  // An address that is neither Gmail nor a managed Google domain still fails verification.
+  const unmanaged = await googleVisitor(f, { email: 'someone@example.net', subject: 'net-sub', share: token });
+  assert.equal(unmanaged.headers.get('location'), '/?lwSignIn=error');
+  assert.equal(await accountCount(f), 1);
+
+  // Once the project is gone the link no longer creates accounts either.
+  await f.db.prepare('UPDATE projects SET deleted_at = ? WHERE id = ?').bind('2026-01-01T00:00:00.000Z', official.id).run();
+  const gone = await googleVisitor(f, { email: 'late@gmail.com', subject: 'late-sub', share: token });
+  assert.equal(gone.headers.get('location'), '/?lwSignIn=not-approved');
+  assert.equal(await accountCount(f), 1);
+});
+
+test('Mandala sign-in carries a share link and creates an account only for a Google-verified identity', async t => {
+  const { f, token } = await shareFixture(t, { mandala: true });
+  async function visit(claims, share = token) {
+    const started = await f.request(`google/start${share ? `?share=${share}` : ''}`);
+    const authorize = new URL(started.headers.get('location'));
+    assert.equal(authorize.searchParams.has('share'), false);
+    const state = authorize.searchParams.get('state');
+    const cookie = started.headers.getSetCookie()[0].split(';')[0];
+    return f.request(`mandala/callback?code=grant&state=${state}`, {
+      headers: { cookie },
+      options: { providerFetch: async () => Response.json(claims) },
+    });
+  }
+  const claims = { email: 'viewer@gmail.com', email_verified: true, subject: 'mandala-viewer', google_subject: 'google-viewer' };
+  assert.equal((await visit(claims, null)).headers.get('location'), '/?lwSignIn=not-approved');
+  assert.equal((await visit({ ...claims, google_subject: null })).headers.get('location'), '/?lwSignIn=not-approved');
+  assert.equal((await visit({ ...claims, email_verified: false })).headers.get('location'), '/?lwSignIn=error');
+  assert.equal(await accountCount(f), 1);
+  const signedIn = await visit(claims);
+  assert.equal(signedIn.headers.get('location'), '/?lwSignIn=success');
+  const session = await (await f.request('session', { headers: { cookie: cookieFrom(signedIn) } })).json();
+  assert.equal(session.session.role, 'customer');
+  assert.equal((await f.library(`shares/${token}/redeem`, cookieFrom(signedIn), {})).status, 201);
+  assert.equal((await visit(claims, null)).headers.get('location'), '/?lwSignIn=success');
+  assert.equal(await accountCount(f), 2);
 });
