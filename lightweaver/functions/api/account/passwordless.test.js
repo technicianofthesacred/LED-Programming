@@ -32,7 +32,7 @@ async function fixture(t) {
   });
   t.after(() => miniflare.dispose());
   const db = await miniflare.getD1Database('PROJECTS_DB');
-  for (const name of ['0001_cloud_project_library', '0002_account_access', '0003_account_session_generation', '0006_project_bound_card']) {
+  for (const name of ['0001_cloud_project_library', '0002_account_access', '0003_account_session_generation', '0006_project_bound_card', '0007_project_summary']) {
     const migration = await readFile(new URL(`../../../migrations/${name}.sql`, import.meta.url), 'utf8');
     for (const statement of migration.split(';').map(value => value.trim()).filter(Boolean)) {
       await db.prepare(statement).run();
