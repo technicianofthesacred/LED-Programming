@@ -24,6 +24,7 @@ import { CUSTOMER_CONTROL_WIRE_FIELDS } from '../../src/lib/cardCustomerControlC
 import { CARD_HARDWARE_CONTRACT } from '../../src/lib/cardHardwareContract.js';
 import { DEFAULT_CARD_CONTROLS } from '../../src/lib/cardRuntimeContract.js';
 import type { CardStateSpec, PatternEntry } from './cardStates.js';
+import { BENCH_PROJECT_ID } from '../../src/lib/benchConfig.js';
 import { createDefaultProject } from '../../src/lib/projectModel.js';
 import { canonicalProjectJson, createProjectEnvelope, sha256Canonical } from '../../src/lib/projectRepository.js';
 import { layoutBackupFromProject } from '../../src/lib/cardLayoutBackup.js';
@@ -314,6 +315,18 @@ function reportedOutputs(state: CardSimulator['state']): SimulatedOutput[] {
   }];
 }
 
+// The current ceiling the card reports. An installed project carries the
+// no-power-limit ceiling Studio sends (power is advice, not a limit); a bench
+// or provisional card keeps Setup's 2000 mA cap. A save records what it sent.
+function reportedMaxMilliamps(state: object): number {
+  const saved = (state as { maxMilliamps?: number }).maxMilliamps;
+  if (Number.isSafeInteger(saved)) return saved as number;
+  const card = state as { provisionalSetup?: boolean; projectId?: string };
+  const installed = hasProject(state as Parameters<typeof hasProject>[0])
+    && card.projectId !== BENCH_PROJECT_ID && card.provisionalSetup !== true;
+  return installed ? 20000 : 2000;
+}
+
 function hasProject(state: CardStateSpec) {
   return String(state.projectId || '').trim() !== '';
 }
@@ -565,9 +578,9 @@ function statusBody(state: CardSimulator['state']) {
       // A scale factor, not a byte. The real card reports 1, and a simulator
       // reporting 255 would let a unit-confusion bug pass unseen.
       calibration: { red: 1, green: 1, blue: 1 },
-      maxMilliamps: 2000,
+      maxMilliamps: reportedMaxMilliamps(state),
       estimatedFullWhiteMilliamps: state.pixels * 60,
-      limitedFullWhiteMilliamps: 2000,
+      limitedFullWhiteMilliamps: Math.min(state.pixels * 60, reportedMaxMilliamps(state)),
     },
     wiringRevision: Number(activeCandidate?.wiringRevision ?? state.installedWiringRevision ?? (state.pixels ? 1 : 0)),
     wiringDigest: String(activeCandidate?.wiringDigest ?? state.installedWiringDigest ?? (state.pixels ? 'd'.repeat(64) : '')),
@@ -600,7 +613,7 @@ function statusBody(state: CardSimulator['state']) {
     },
     streaming: false,
     frameSource: 'internal',
-    maxMilliamps: 2000,
+    maxMilliamps: reportedMaxMilliamps(state),
     maxMilliampsSource: 'default',
     // Timed playlist (F2/F26 contract) — field-for-field with
     // normalizeCardReadiness's playlist block in src/lib/cardReadiness.js.
@@ -694,7 +707,7 @@ function wiringStatusBody(state: CardSimulator['state']) {
     currentWiringDigest: state.installedWiringDigest ?? (state.pixels ? 'd'.repeat(64) : ''),
     colorOrder: String(candidateLed.colorOrder || 'GRB'),
     maxMilliamps: Number(candidateLed.maxMilliamps ?? 2000),
-    currentMaxMilliamps: 2000,
+    currentMaxMilliamps: reportedMaxMilliamps(state),
     estimatedFullWhiteMilliamps: state.pixels * 60,
     limitedFullWhiteMilliamps: 2000,
     currentOutputs: reportedOutputs(state),
@@ -1155,6 +1168,7 @@ export function createCardSimulator(
     state.projectRevision = Number(payload.projectRevision ?? state.projectRevision);
     state.projectFingerprint = String(payload.projectFingerprint ?? state.projectFingerprint);
     state.provisionalSetup = payload.provisional === true;
+    if (Number.isSafeInteger(Number(led.maxMilliamps))) (state as { maxMilliamps?: number }).maxMilliamps = Number(led.maxMilliamps);
     // What a card that holds zone sets reports back: the sets it was given.
     (state as { installedZoneSets?: unknown }).installedZoneSets = state.lookZoneSets && Array.isArray(payload.zoneSets) ? payload.zoneSets : null;
     if (state.outputTopology) {

@@ -27,7 +27,7 @@ function readyStatus(pixels: number, extra = {}) {
     projectFingerprint: FINGERPRINT,
     piece: { id: PROJECT_ID, name: 'LED count piece' },
     requestedPixels: pixels,
-    led: { pixels, type: 'WS2812B', colorOrder: 'RGB', maxMilliamps: 1500 },
+    led: { pixels, type: 'WS2812B', colorOrder: 'RGB', maxMilliamps: 20000 },
     outputs: [{
       id: 'out1', pin: 16, gpio: 16, pixels, count: pixels,
       segments: [{ id: 'run-count-strip', count: pixels, direction: 'forward' }],

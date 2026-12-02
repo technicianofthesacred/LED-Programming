@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { useProject } from '../../../state/ProjectContext.jsx';
 import { buildRunSheet, formatAmps, formatMillimetres } from '../../../lib/wireBuildSheet.js';
+import { formatSupplyRange } from '../../../lib/powerRecommendation.js';
 
 // The two read-outs somebody actually wires from: the order the data line
 // reaches each strip with the pixel addresses it answers to, and the totals
@@ -78,16 +79,10 @@ export function WireBuildSheet({ state }) {
         </dd>
 
         <dt>Supply</dt>
-        <dd data-testid="sheet-supply" className={power.status === 'over' ? 'is-over' : undefined}>
-          {!power.declared && (
-            <>Add your supply rating in Wiring &amp; hardware → Hardware &amp; power to estimate spare capacity.</>
-          )}
-          {power.declared && power.status === 'ok' && (
-            <>{formatAmps(power.psuAmps)} supply · {formatAmps(power.safeAmps)} usable · {formatAmps(power.headroomAmps)} spare</>
-          )}
-          {power.declared && power.status === 'over' && (
-            <>{formatAmps(power.psuAmps)} supply · {formatAmps(power.safeAmps)} usable · short by {formatAmps(Math.abs(power.headroomAmps))} at full white</>
-          )}
+        <dd data-testid="sheet-supply">
+          {power.range
+            ? <>Recommended {formatSupplyRange(power.range)}. Most looks draw about {formatAmps(power.range.typicalAmps)}.</>
+            : <>Add lights to see a recommended supply.</>}
         </dd>
       </dl>
       <div className="lwbs-schedule" data-testid="strip-schedule">

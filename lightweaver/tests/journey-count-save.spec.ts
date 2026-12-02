@@ -77,8 +77,11 @@ test('[F14] a length-only Layout save survives the card losing its own reboot re
   const spec = cardState('installed-match'); // pin 18, 41 pixels — matches the project Studio adopts on first sight.
   const card = await boot(page, spec, '/', seedKnownCard);
   await waitConnectedUnaided(page, 'F14 connect');
-  // The owner explicitly opens the card copy; discovery never replaces a draft.
-  await page.getByTestId('installed-project-open').click();
+  // The draft already matches the installed project (both carry the same
+  // power ceiling now), so there is no card copy to open: Card Home offers
+  // control of the installed project instead.
+  await expect(page.getByTestId('installed-control-open')).toBeVisible();
+  await expect(page.getByTestId('installed-project-open')).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => {
     try { return JSON.parse(localStorage.getItem('lw_autosave_v3') || 'null')?.id; }
     catch { return null; }

@@ -1,8 +1,6 @@
 // Card Home's facts: always on screen, each with one door to its editor.
-// The power limit is the one fact whose row used to read a path nothing
-// writes (power.maxMilliamps) and whose only editor lived in Layout → Wire;
-// this proves the row reads led.maxMilliamps and that the Hardware settings now
-// carries the editor that writes it.
+// Power is a recommendation, not a limit (Adrian, 2026-12-02): the row shows
+// the supply range the light count needs and never a card current limit.
 import { test, expect, type Page } from '@playwright/test';
 import { createCardSimulator } from './harness/cardSimulator';
 import { cardState, MATRIX_CARD_ID, MATRIX_BUILD_ID, MATRIX_FIRMWARE_VERSION, type CardStateSpec } from './harness/cardStates';
@@ -55,7 +53,7 @@ async function seedCardAndDraft(page: Page, spec: CardStateSpec, led: Record<str
   return card;
 }
 
-test('Card Home distinguishes the editable project limit from the current card limit', async ({ page }, testInfo) => {
+test('Card Home recommends a power supply range instead of a limit', async ({ page }, testInfo) => {
   const spec = cardState('installed-match');
   await seedCardAndDraft(page, spec, { maxMilliamps: 3200, psuAmps: 4, milliampsPerPixel: 50, brightnessLimit: 0.45 });
   await page.goto('/#screen=card&section=overview', { waitUntil: 'domcontentloaded' });
@@ -68,10 +66,11 @@ test('Card Home distinguishes the editable project limit from the current card l
   await expect(facts.getByTestId('fact-color-order')).toContainText('GRB');
   await expect(facts.getByTestId('fact-artwork')).toContainText('1 strip');
   const power = facts.getByTestId('fact-power');
-  await expect(power).toContainText('Project limit');
-  await expect(power).toContainText('Applies when saved to card');
-  await expect(power.getByTestId('fact-power-limit')).toHaveText('3200 mA');
-  await expect(power.getByTestId('fact-card-power-limit')).toHaveText('On card: 2000 mA');
+  // 41 lights at 50 mA: all white 2.05 A, most looks about a third of that.
+  await expect(power.getByTestId('fact-power-range')).toHaveText('1 A to 3 A supply');
+  await expect(power).toContainText('all white 2.05 A');
+  await expect(power).toContainText('the card never dims for power');
+  await expect(power).not.toContainText('mA');
   await expect(facts.getByTestId('fact-brightness')).toContainText('115');
   await expect(page.getByTestId('setup-todo')).toHaveCount(0);
 
@@ -83,24 +82,6 @@ test('Card Home distinguishes the editable project limit from the current card l
     }
   }
 
-  await page.context().setOffline(true);
-  await page.evaluate(async () => {
-    const { getSharedCardLink } = await import('/src/lib/cardLink.js');
-    const link = getSharedCardLink();
-    const snapshot = link.getState();
-    link.dispatch({
-      type: 'direct-status', connected: true, host: snapshot.host,
-      card: snapshot.card, expectedCard: snapshot.expectedCard,
-      readiness: { ...snapshot.readiness, bootId: 'unvalidated-power-boot' },
-    });
-  });
-  await expect(power.getByTestId('fact-card-power-limit')).toHaveCount(0);
-  await page.evaluate(async () => {
-    const { getSharedCardLink } = await import('/src/lib/cardLink.js');
-    getSharedCardLink().dispatch({ type: 'direct-status', connected: false, reason: 'card-unreachable' });
-  });
-  await expect(power.getByTestId('fact-card-power-limit')).toHaveCount(0);
-  await expect(power.getByTestId('fact-power-limit')).toHaveText('3200 mA');
 });
 
 for (const { buildId, expectedLabel } of [
@@ -235,27 +216,21 @@ test('a counted revision-one install is not described as temporary Find-my-strip
   expect(card.unhandled).toEqual([]);
 });
 
-test('editing supply size saves the project limit without changing the current card limit', async ({ page }) => {
+test('typing a supply size is reference only and leaves the card with no power limit', async ({ page }) => {
   const spec = cardState('installed-match');
   const card = await seedCardAndDraft(page, spec, {});
   await page.goto('/#screen=card&section=overview', { waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('setup-progress')).toHaveText('Installed project', { timeout: 20000 });
 
   const power = page.getByTestId('card-facts').getByTestId('fact-power');
-  await expect(power.getByTestId('fact-power-limit')).toHaveText('Not set');
-  await expect(power.getByTestId('fact-card-power-limit')).toHaveText('On card: 2000 mA');
-
-  // Setting the supply writes led.maxMilliamps (80% of the supply); the
-  // readout beside the field says so at once.
+  await expect(power.getByTestId('fact-power-range')).toContainText('supply');
   await power.getByLabel('Power supply amps').fill('3');
-  await expect(power.getByTestId('fact-power-limit')).toHaveText('2400 mA');
   // Autosave is debounced; poll the stored project rather than read it once.
   await expect.poll(async () => {
     const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('lw_autosave_v3') || '{}'));
     const led = stored.devices?.standaloneController?.led || {};
     return [led.maxMilliamps, led.psuAmps];
-  }, { timeout: 10000 }).toEqual([2400, 3]);
-  await expect(power.getByTestId('fact-card-power-limit')).toHaveText('On card: 2000 mA');
+  }, { timeout: 10000 }).toEqual([20000, 3]);
   expect(card.requests.filter(request => request.method !== 'GET' && request.method !== 'OPTIONS')).toEqual([]);
 
   // The Hardware settings no longer carries a second copy of these editors.

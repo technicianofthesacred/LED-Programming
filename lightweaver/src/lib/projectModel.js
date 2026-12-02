@@ -1,4 +1,5 @@
 import { PALETTE_DEFAULT } from '../data.js';
+import { NO_POWER_LIMIT_MILLIAMPS } from './powerRecommendation.js';
 import { normalizeMotionSmoothing } from './motionSmoothing.js';
 import {
   DEFAULT_WLED_PHYSICAL_CONTROLS,
@@ -203,6 +204,12 @@ export function defaultStandaloneController(overrides = {}) {
       // keep the type they were saved with. Normalising here stops an edited
       // or corrupt file persisting a chipset the card would reject.
       type: normalizeCardLedType(overrides.led?.type, DEFAULT_STANDALONE_LED.type),
+      // Power is a recommendation, never a limit (Adrian, 2026-12-02): every
+      // project sends the firmware's own ceiling so the card never dims for
+      // power. An older project's 80%-of-supply or bench value is replaced
+      // here; the card takes it on the next save (one light check, because
+      // firmware treats a ceiling change as a rewire).
+      maxMilliamps: NO_POWER_LIMIT_MILLIAMPS,
     },
     defaultLook,
     activeLookId: String(overrides.activeLookId || ''),

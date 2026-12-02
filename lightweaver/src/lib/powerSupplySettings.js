@@ -22,18 +22,17 @@ export function readPowerSupplySettings(controller) {
   };
 }
 
+// The supply size and per-LED draw are information for the power
+// recommendation (powerRecommendation.js). They no longer set a current
+// limit on the card: every project sends NO_POWER_LIMIT_MILLIAMPS
+// (defaultStandaloneController; Adrian, 2026-12-02).
 export function withPowerSupplySettings(controller, { psuAmps, milliampsPerPixel }) {
-  const maxMilliamps = Math.max(100, Math.min(20000, Math.round(positiveOrDefault(
-    psuAmps,
-    DEFAULT_CONTROLLER_POWER.psuAmps,
-  ) * 1000 * 0.8)));
   return {
     ...controller,
     led: {
       ...(controller?.led || {}),
       psuAmps,
       milliampsPerPixel,
-      maxMilliamps,
     },
   };
 }

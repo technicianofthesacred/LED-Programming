@@ -14,6 +14,7 @@ import { activeBoardGpios, assignWiringRunToPin, BOARD_CONTROL_FIELDS, planBoard
 import { designPixelTotal } from '../../../lib/designCapacity.js';
 import { WIRING_DISCOVERY_LINK, WiringPinEvidence, WiringReplacementLinks, wiringPinEvidence } from '../../card/WiringPinEvidence.jsx';
 import { estimatePowerBudget } from '../../../lib/controllerProfiles.js';
+import { describePowerDraw, formatSupplyRange, recommendPowerRange } from '../../../lib/powerRecommendation.js';
 import { readPowerSupplySettings, withPowerSupplySettings } from '../../../lib/powerSupplySettings.js';
 import { estimateWiringFrameTiming } from '../../../lib/wiringFrameTiming.js';
 import { useWiringCard } from './useWiringCard.js';
@@ -246,9 +247,9 @@ export function WirePlanTools({ state, cardHost, onAttentionChange, openOnEntry 
     ...next,
   }));
   const designPixels = designPixelTotal(strips);
+  const powerRange = recommendPowerRange({ ledCount: compiledWiring.totalPixels, milliampsPerPixel: powerSettings.milliampsPerPixel });
   const showCountComparison = pinEvidence.lastCount > 0 && pinEvidence.lastCount !== designPixels;
   const needsAttention = pinEvidence.hasMismatch
-    || powerEstimate.status === 'over'
     || tooManyOutputs
     || Boolean(mutationError || pinError);
   useEffect(() => {
@@ -293,11 +294,6 @@ export function WirePlanTools({ state, cardHost, onAttentionChange, openOnEntry 
           )}
         </WiringPinEvidence>
       </section>
-      {powerEstimate.status === 'over' && (
-        <p className="lww-power-warning" role="alert">
-          Needs {powerEstimate.maxAmps.toFixed(1)} A at full white — your supply is {powerSettings.psuAmps} A.
-        </p>
-      )}
 
       {mutationError && <p className="lw-wiring-error" role="alert">{mutationError}</p>}
       {pinError && <p className="lw-wiring-error" role="alert">{pinError}</p>}
@@ -451,10 +447,10 @@ export function WirePlanTools({ state, cardHost, onAttentionChange, openOnEntry 
                        onBlur={() => setMilliampsDraft(String(milliampsPerPixel))}/>
               </label>
             </div>
-            <p className={`lww-power-headroom${powerEstimate.status === 'over' ? ' is-over' : ''}`}>
-              {powerEstimate.status === 'over'
-                ? `Over by ${Math.abs(powerEstimate.headroomAmps).toFixed(1)} A`
-                : `Headroom ${powerEstimate.headroomAmps.toFixed(1)} A`}
+            <p className="lww-power-headroom" data-testid="wire-power-recommendation">
+              {powerRange
+                ? `Recommended: ${formatSupplyRange(powerRange)}. ${describePowerDraw(powerRange)}`
+                : 'Add lights to see a recommended supply.'}
             </p>
           </details>
         </div>
