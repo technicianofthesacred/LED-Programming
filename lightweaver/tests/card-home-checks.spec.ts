@@ -164,6 +164,18 @@ for (const stateId of ['installed-match', 'installed-different']) {
     const panel = await openChecksPanel(page);
 
     const before = card.requests.length;
+    const btn = panel.getByRole('button', { name: 'Verify hardware' });
+    await btn.scrollIntoViewIfNeeded();
+    const box = await btn.boundingBox();
+    console.log('DBG pre', JSON.stringify(box), JSON.stringify(page.viewportSize()), await page.evaluate(([x, y]) => {
+      const hit = document.elementFromPoint(x, y);
+      return JSON.stringify({
+        hit: hit ? `${hit.tagName}.${hit.className}#${hit.getAttribute('data-testid') || ''}:${(hit.textContent || '').slice(0, 40)}` : null,
+        inert: [...document.querySelectorAll('[inert]')].map(e => e.tagName + '.' + e.className).slice(0, 5),
+        dialogs: [...document.querySelectorAll('dialog[open],[role=dialog]')].map(e => e.getAttribute('aria-label') || e.className).slice(0, 5),
+        active: document.activeElement?.tagName + '.' + document.activeElement?.className,
+      });
+    }, [box!.x + box!.width / 2, box!.y + box!.height / 2]));
     await panel.getByRole('button', { name: 'Verify hardware' }).click();
 
     const note = panel.getByTestId('card-checks-message');
