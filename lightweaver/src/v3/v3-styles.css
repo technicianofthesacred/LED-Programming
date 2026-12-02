@@ -1,48 +1,90 @@
 /* ============================================================
-   Light Weaver v3 — cleaned up
-   Warm-neutral base (stone/charcoal, hue ~70) + single amber accent.
-   All color via OKLCH tokens; no hard-coded hex.
+   MASTER STYLE FILE — Lightweaver Studio
+   Every colour, control state and accent in Studio reads from this block.
+   Change a value here and every screen follows; the style guard
+   (scripts/style-guard.mjs) stops new colours being typed into screens.
+
+   Direction: Olive & Ochre (approved 2026-12-02). Warm near-black grounds,
+   low-saturation earth accents, the LED preview on the darkest step.
+   Each colour has one job:
+     action   — what you can press (deep olive fill, thin olive edge)
+     accent   — olive text, lines and small marks
+     selected — the chosen option in a set (control-selected-*)
+     focus    — keyboard focus ring
+     live     — what is playing on the piece (ochre, --layer-1)
+     warn / ok / danger — state only
    ============================================================ */
 
 :root {
-  /* --- warm neutral surfaces (hue ~70, very low chroma) --- */
-  --bg-app:     oklch(0.165 0.006 75);   /* app frame / behind panels */
-  --bg-canvas:  oklch(0.142 0.006 70);   /* the drawing canvas, darkest */
-  --bg-panel:   oklch(0.205 0.007 75);   /* side panels, bars */
-  --bg-elev:    oklch(0.242 0.008 75);   /* inputs, hover wells */
-  --bg-elev-2:  oklch(0.285 0.010 75);   /* raised chips, pressed */
-  --bg-sel:     oklch(0.255 0.012 72);   /* selected row well */
+  /* --- warm neutral surfaces (olive-leaning, very low chroma) --- */
+  --bg-app:     oklch(0.148 0.008 85);   /* app frame / behind panels */
+  --bg-canvas:  oklch(0.115 0.005 85);   /* LED preview and drawing canvas, darkest */
+  --bg-panel:   oklch(0.182 0.010 88);   /* side panels, bars */
+  --bg-elev:    oklch(0.216 0.012 90);   /* inputs, hover wells */
+  --bg-elev-2:  oklch(0.254 0.014 90);   /* raised chips, pressed */
+  --bg-sel:     oklch(0.236 0.020 110);  /* selected row well */
 
-  --border:       oklch(0.305 0.008 75);
-  --border-soft:  oklch(0.255 0.007 75);
-  --border-hair:  oklch(0.225 0.006 75);
+  --border:       oklch(0.288 0.012 90);
+  --border-soft:  oklch(0.240 0.011 90);
+  --border-hair:  oklch(0.206 0.010 90);
 
   /* --- text --- */
-  --text-hi:    oklch(0.945 0.006 80);
-  --text-mid:   oklch(0.715 0.009 78);
-  --text-lo:    oklch(0.560 0.009 75);
-  --text-faint: oklch(0.450 0.008 75);
+  --text-hi:    oklch(0.925 0.014 90);
+  --text-mid:   oklch(0.755 0.014 88);
+  --text-lo:    oklch(0.620 0.014 85);
+  --text-faint: oklch(0.545 0.013 82);
 
-  /* --- single accent: clay (#a2612c) --- */
-  --accent:      oklch(0.553 0.109 56);
-  --accent-hi:   oklch(0.615 0.112 57);
-  --accent-soft: oklch(0.553 0.109 56 / 0.18);
-  --accent-line: oklch(0.553 0.109 56 / 0.45);
-  --on-accent:   oklch(0.190 0.018 52);
+  /* --- accent: olive, for text, lines and small marks --- */
+  --accent:      oklch(0.720 0.055 115);
+  --accent-hi:   oklch(0.775 0.058 115);
+  --accent-soft: oklch(0.720 0.055 115 / 0.18);
+  --accent-line: oklch(0.720 0.055 115 / 0.45);
+  --on-accent:   oklch(0.185 0.018 110);
+
+  /* --- action: the main button (deep olive fill, edge, pale ink) --- */
+  --action-fill:       oklch(0.330 0.040 115);
+  --action-fill-hover: oklch(0.370 0.045 115);
+  --action-edge:       oklch(0.560 0.055 115);
+  --action-ink:        oklch(0.880 0.045 112);
+
+  /* --- controls: resting, hover, selected, disabled, focus --- */
+  --control-fill: oklch(0.254 0.014 90);
+  --control-hover: oklch(0.290 0.015 90);
+  --control-edge: oklch(0.300 0.012 90);
+  --control-selected: oklch(0.300 0.035 115);
+  --control-selected-edge: oklch(0.560 0.055 115);
+  --control-selected-ink: oklch(0.880 0.045 112);
+  --control-disabled-fill: oklch(0.200 0.009 88);
+  --control-disabled-edge: oklch(0.250 0.010 88);
+  --control-disabled-ink: oklch(0.560 0.012 85);
+  --focus-ring: oklch(0.820 0.060 100);
 
   /* --- functional --- */
-  --ok:     oklch(0.745 0.095 150);
-  --ok-dim: oklch(0.745 0.095 150 / 0.18);
-  --danger: oklch(0.640 0.150 32);
-  --warn:   oklch(0.730 0.095 58);
-  --idle:   oklch(0.560 0.020 75);
+  --ok:     oklch(0.730 0.055 150);
+  --ok-dim: oklch(0.730 0.055 150 / 0.18);
+  --danger: oklch(0.620 0.105 30);
+  --warn:   oklch(0.745 0.075 70);
+  --idle:   oklch(0.545 0.013 88);
   --physical-start-marker: oklch(0.690 0.170 255);
   --physical-end-marker: oklch(0.665 0.190 28);
 
-  /* --- layer identity colors (earthy, distinct) --- */
-  --layer-1: oklch(0.800 0.130 72);   /* amber  */
-  --layer-2: oklch(0.685 0.140 28);   /* terracotta */
-  --layer-3: oklch(0.730 0.075 168);  /* sage    */
+  /* --- layer identity colours (earth tones, distinct). layer-1 is "live". --- */
+  --layer-1: oklch(0.765 0.075 80);   /* ochre  */
+  --layer-2: oklch(0.720 0.055 115);  /* olive  */
+  --layer-3: oklch(0.640 0.055 40);   /* clay   */
+
+  /* --- shared scales (the next pass moves screens onto these) --- */
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-6: 24px; --space-8: 32px; --space-12: 48px;
+  --control-h-sm: 28px;
+  --control-h: 32px;
+  --control-h-touch: 44px;
+  --text-page-title: 22px;
+  --text-section: 15px;
+  --text-card-title: 13px;
+  --text-body: 13px;
+  --text-control: 13px;
+  --text-caption: 11px;
+  --text-micro: 10px;
 
   /* --- type --- */
   --font-ui: 'General Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -63,6 +105,10 @@
   --stack-target-width: 8rem;
 }
 
+/* Touch screens get 44px controls; desktop stays slim (28/32). */
+@media (pointer: coarse) { :root { --control-h: var(--control-h-touch); } }
+
+
 :root[data-theme="daylight"] {
   --bg-app: oklch(0.965 0.010 82);
   --bg-canvas: oklch(0.925 0.012 78);
@@ -79,6 +125,25 @@
   --text-faint: oklch(0.600 0.012 78);
   --on-accent: oklch(0.985 0.007 82);
   --idle: oklch(0.500 0.020 75);
+  /* Daylight keeps its existing look; only the accent family moves to olive. */
+  --accent: oklch(0.500 0.060 115);
+  --accent-hi: oklch(0.450 0.062 115);
+  --accent-soft: oklch(0.500 0.060 115 / 0.16);
+  --accent-line: oklch(0.500 0.060 115 / 0.45);
+  --action-fill: oklch(0.450 0.055 115);
+  --action-fill-hover: oklch(0.400 0.055 115);
+  --action-edge: oklch(0.380 0.055 115);
+  --action-ink: oklch(0.975 0.010 95);
+  --control-fill: oklch(0.935 0.012 78);
+  --control-hover: oklch(0.875 0.018 75);
+  --control-edge: oklch(0.800 0.012 75);
+  --control-selected: oklch(0.880 0.035 112);
+  --control-selected-edge: oklch(0.450 0.055 115);
+  --control-selected-ink: oklch(0.250 0.035 110);
+  --control-disabled-fill: oklch(0.955 0.008 80);
+  --control-disabled-edge: oklch(0.865 0.010 80);
+  --control-disabled-ink: oklch(0.490 0.010 75);
+  --focus-ring: oklch(0.450 0.055 115);
   color-scheme: light;
 }
 
@@ -103,7 +168,7 @@ body {
 input, .tnum, .mono, .status-bar, .inspector-value { font-variant-numeric: tabular-nums; }
 .mono { font-family: var(--font-mono); }
 
-button { font-family: inherit; color: inherit; cursor: pointer; border: none; background: none; }
+button { font-family: inherit; font-size: var(--text-control); color: inherit; cursor: pointer; border: none; background: none; }
 button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: var(--r-sm); }
 [role="button"]:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
@@ -470,9 +535,9 @@ input[type=number]::-webkit-outer-spin-button {
 }
 .btn:hover { background: var(--bg-elev-2); border-color: var(--border); }
 .btn.primary {
-  background: var(--accent); color: var(--on-accent); border-color: transparent; font-weight: 600;
+  background: var(--action-fill); color: var(--action-ink); border-color: var(--action-edge); font-weight: 600;
 }
-.btn.primary:hover { background: var(--accent-hi); }
+.btn.primary:hover { background: var(--action-fill-hover); }
 
 /* ============================================================
    Left rail
@@ -544,7 +609,7 @@ input[type=number]::-webkit-outer-spin-button {
   transition: background .12s, color .12s;
 }
 .seg button:hover { color: var(--text-hi); }
-.seg button.on { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.seg button.on { background: var(--control-selected); color: var(--control-selected-ink); font-weight: 600; box-shadow: inset 0 0 0 1px var(--control-selected-edge); }
 
 .tb-spring { flex: 1; }
 
@@ -553,7 +618,7 @@ input[type=number]::-webkit-outer-spin-button {
 .viewtoggle button { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 11px; border-radius: 4px; font-size: 12px; font-weight: 500; color: var(--text-lo); }
 .viewtoggle button svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.6; }
 .viewtoggle button:hover { color: var(--text-hi); }
-.viewtoggle button.on { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.viewtoggle button.on { background: var(--control-selected); color: var(--control-selected-ink); font-weight: 600; box-shadow: inset 0 0 0 1px var(--control-selected-edge); }
 
 /* ============================================================
    Canvas / body
@@ -679,7 +744,7 @@ input[type=number]::-webkit-outer-spin-button {
 .mini-seg { display: inline-flex; background: var(--bg-elev); border: 1px solid var(--border-soft); border-radius: var(--r-sm); padding: 2px; gap: 2px; }
 .mini-seg button { height: 24px; padding: 0 9px; border-radius: 4px; font-size: 11.5px; font-weight: 500; color: var(--text-lo); font-variant-numeric: tabular-nums; transition: background .12s, color .12s; }
 .mini-seg button:hover { color: var(--text-hi); }
-.mini-seg button.on { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.mini-seg button.on { background: var(--control-selected); color: var(--control-selected-ink); font-weight: 600; box-shadow: inset 0 0 0 1px var(--control-selected-edge); }
 
 .field-sep { height: 1px; background: var(--border-hair); margin: 8px 0; }
 
@@ -725,9 +790,8 @@ input[type=number]::-webkit-outer-spin-button {
 .sb-connect {
   height: 22px; padding: 0 12px; border-radius: var(--r-sm);
   font-size: 11.5px; font-weight: 600;
-  background: var(--accent); color: var(--on-accent);
-  transition: background .12s;
-}
+  background: var(--action-fill); color: var(--action-ink);
+  transition: background .12s; box-shadow: inset 0 0 0 1px var(--action-edge); }
 .sb-connect:hover { background: var(--accent-hi); }
 .sb-connect.is-on { background: var(--bg-elev); color: var(--text-mid); border: 1px solid var(--border-soft); font-weight: 500; }
 .sb-connect.is-on:hover { background: var(--bg-elev-2); color: var(--text-hi); }
@@ -918,7 +982,7 @@ button.sb-firmware:hover { background: var(--bg-elev-2); color: var(--text-hi); 
 .card-palette-presets button { min-height: 36px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--bg-elev); color: var(--text-hi); }
 .card-palette-presets button:disabled { opacity: .55; cursor: wait; }
 .card-control-actions { display: flex; gap: 8px; justify-content: space-between; border-top: 1px solid var(--border-hair); padding-top: 17px; }
-.card-control-actions .primary { background: var(--accent); border-color: var(--accent-hi); color: var(--on-accent); }
+.card-control-actions .primary { background: var(--action-fill); border-color: var(--action-edge); color: var(--action-ink); }
 .card-loading-status:empty { position: absolute; }
 .card-loading-status:not(:empty) { display: flex; align-items: center; gap: 8px; }
 .card-loading-status .lw-notice-spinner, .card-status-control .lw-notice-spinner { margin-top: 0; }

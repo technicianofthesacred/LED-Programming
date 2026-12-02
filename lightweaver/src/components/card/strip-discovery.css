@@ -11,7 +11,7 @@
   white-space: nowrap;
 }
 
-.strip-discovery-pick input { width: 18px; height: 18px; accent-color: #C8813F; }
+.strip-discovery-pick input { width: 18px; height: 18px; accent-color: var(--accent); }
 
 /* The port grid: every output the card has, as something you press. */
 .strip-discovery-grid {
@@ -37,11 +37,11 @@
 
 .strip-discovery-port:disabled { opacity: 0.35; cursor: default; }
 .strip-discovery-port:not(:disabled):hover { border-color: rgba(255, 255, 255, 0.28); }
-.strip-discovery-port.is-lit { border-color: #C8813F; background: rgba(200, 129, 63, 0.16); }
-.strip-discovery-port.is-picked .strip-discovery-port-note { color: #6BE39A; }
+.strip-discovery-port.is-lit { border-color: var(--layer-1); background: color-mix(in oklab, var(--layer-1) 16%, transparent); }
+.strip-discovery-port.is-picked .strip-discovery-port-note { color: var(--ok); }
 .strip-discovery-port-pin { font-weight: 600; letter-spacing: 0.02em; }
 .strip-discovery-port-note { font-size: 0.75rem; opacity: 0.7; }
-.strip-discovery-port.is-selected { outline: 2px solid rgba(200, 129, 63, 0.55); outline-offset: 1px; }
+.strip-discovery-port.is-selected { outline: 2px solid var(--control-selected-edge); outline-offset: 1px; }
 
 /* The port picker had the tick, the caption and the start button all colliding
    on one line. Give each its own row and let the choice breathe. */
@@ -52,8 +52,8 @@
   margin: 16px 0;
   padding: 12px 14px;
   border-radius: 10px;
-  border: 1px solid rgba(200, 129, 63, 0.35);
-  background: rgba(200, 129, 63, 0.08);
+  border: 1px solid var(--accent-line);
+  background: color-mix(in oklab, var(--accent) 8%, transparent);
   font-size: 1rem;
 }
 
@@ -135,8 +135,8 @@
   border: 1px solid var(--border-soft, rgba(255, 255, 255, 0.16));
   background: var(--bg-elev, rgba(255, 255, 255, 0.04)); color: inherit; font: inherit;
 }
-.strip-discovery-colour-row:not(:disabled):hover { border-color: var(--control-selected-edge, #C8813F); }
-.strip-discovery-colour-row:focus-visible { outline: 2px solid var(--control-selected-edge, #C8813F); outline-offset: 2px; }
+.strip-discovery-colour-row:not(:disabled):hover { border-color: var(--control-selected-edge); }
+.strip-discovery-colour-row:focus-visible { outline: 2px solid var(--control-selected-edge); outline-offset: 2px; }
 .strip-discovery-colour-row:disabled { opacity: 0.4; cursor: default; }
 .strip-discovery-colour-row i { width: 24px; height: 24px; border-radius: 50%; display: block; }
 .strip-discovery-colour-row i.is-red { background: oklch(0.62 0.21 28); }

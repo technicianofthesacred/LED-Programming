@@ -1,0 +1,475 @@
+{
+  "master": "src/v3/v3-styles.css",
+  "totals": {
+    "colors": 722,
+    "sizes": 2187,
+    "fonts": 1145
+  },
+  "files": {
+    "card.html": {
+      "colors": 1,
+      "sizes": 0,
+      "fonts": 0
+    },
+    "index.html": {
+      "colors": 15,
+      "sizes": 7,
+      "fonts": 2
+    },
+    "src/client/client.css": {
+      "colors": 75,
+      "sizes": 34,
+      "fonts": 28
+    },
+    "src/components/RecordedSequenceChoice.css": {
+      "colors": 0,
+      "sizes": 3,
+      "fonts": 1
+    },
+    "src/components/Tweaks.jsx": {
+      "colors": 0,
+      "sizes": 1,
+      "fonts": 0
+    },
+    "src/components/card/card-picker.css": {
+      "colors": 0,
+      "sizes": 1,
+      "fonts": 2
+    },
+    "src/components/card/connected-board-setup.css": {
+      "colors": 0,
+      "sizes": 8,
+      "fonts": 3
+    },
+    "src/components/card/installer-setup-progress.css": {
+      "colors": 0,
+      "sizes": 2,
+      "fonts": 1
+    },
+    "src/components/card/strip-discovery.css": {
+      "colors": 19,
+      "sizes": 29,
+      "fonts": 20
+    },
+    "src/components/layout/board/layout-section-board.css": {
+      "colors": 1,
+      "sizes": 26,
+      "fonts": 14
+    },
+    "src/components/layout/canvas/LayoutCanvas.jsx": {
+      "colors": 23,
+      "sizes": 2,
+      "fonts": 0
+    },
+    "src/components/layout/canvas/LedStyles.jsx": {
+      "colors": 4,
+      "sizes": 0,
+      "fonts": 0
+    },
+    "src/components/layout/canvas/add-strip.css": {
+      "colors": 0,
+      "sizes": 8,
+      "fonts": 4
+    },
+    "src/components/layout/canvas/svg-layer-wiring.css": {
+      "colors": 0,
+      "sizes": 2,
+      "fonts": 1
+    },
+    "src/components/layout/canvas/symmetry-offer.css": {
+      "colors": 1,
+      "sizes": 7,
+      "fonts": 6
+    },
+    "src/components/layout/divide-strip.css": {
+      "colors": 6,
+      "sizes": 79,
+      "fonts": 41
+    },
+    "src/components/layout/layers/SymmetryOptions.jsx": {
+      "colors": 2,
+      "sizes": 0,
+      "fonts": 0
+    },
+    "src/components/layout/layers/layerTints.js": {
+      "colors": 2,
+      "sizes": 0,
+      "fonts": 0
+    },
+    "src/components/layout/layers/layers-panel.css": {
+      "colors": 7,
+      "sizes": 199,
+      "fonts": 52
+    },
+    "src/components/layout/layout-workspace.css": {
+      "colors": 1,
+      "sizes": 54,
+      "fonts": 8
+    },
+    "src/components/layout/look-designer.css": {
+      "colors": 4,
+      "sizes": 30,
+      "fonts": 12
+    },
+    "src/components/layout/modes/DrawModePanel.jsx": {
+      "colors": 0,
+      "sizes": 8,
+      "fonts": 12
+    },
+    "src/components/layout/placed-look.css": {
+      "colors": 0,
+      "sizes": 8,
+      "fonts": 3
+    },
+    "src/components/layout/shared/InspectorPrimitives.jsx": {
+      "colors": 0,
+      "sizes": 8,
+      "fonts": 0
+    },
+    "src/components/layout/shared/sideTints.js": {
+      "colors": 4,
+      "sizes": 0,
+      "fonts": 0
+    },
+    "src/components/layout/symmetry-by-eye.css": {
+      "colors": 0,
+      "sizes": 6,
+      "fonts": 1
+    },
+    "src/components/layout/wire/installer-wiring-sheet.css": {
+      "colors": 2,
+      "sizes": 3,
+      "fonts": 1
+    },
+    "src/components/projects/PasswordlessSignIn.jsx": {
+      "colors": 4,
+      "sizes": 0,
+      "fonts": 0
+    },
+    "src/data.js": {
+      "colors": 6,
+      "sizes": 0,
+      "fonts": 0
+    },
+    "src/lib/cardBridge.js": {
+      "colors": 1,
+      "sizes": 0,
+      "fonts": 0
+    },
+    "src/lib/cardCrashReport.js": {
+      "colors": 1,
+      "sizes": 0,
+      "fonts": 0
+    },
+    "src/lib/colorJourney.js": {
+      "colors": 3,
+      "sizes": 0,
+      "fonts": 0
+    },
+    "src/lib/customPatterns.js": {
+      "colors": 2,
+      "sizes": 0,
+      "fonts": 0
+    },
+    "src/lib/defaultCircleLayout.js": {
+      "colors": 10,
+      "sizes": 0,
+      "fonts": 0
+    },
+    "src/lib/discoveryCommit.js": {
+      "colors": 2,
+      "sizes": 0,
+      "fonts": 0
+    },
+    "src/lib/frameEngine.js": {
+      "colors": 3,
+      "sizes": 0,
+      "fonts": 0
+    },
+    "src/lib/layoutGeometry.js": {
+      "colors": 8,
+      "sizes": 0,
+      "fonts": 0
+    },
+    "src/lib/layoutPrimitives.js": {
+      "colors": 2,
+      "sizes": 0,
+      "fonts": 0
+    },
+    "src/lib/patternLabRecipe.js": {
+      "colors": 4,
+      "sizes": 0,
+      "fonts": 0
+    },
+    "src/lib/previewVisuals.js": {
+      "colors": 2,
+      "sizes": 0,
+      "fonts": 0
+    },
+    "src/mapper/MapperScreen.css": {
+      "colors": 1,
+      "sizes": 3,
+      "fonts": 3
+    },
+    "src/mapper/embeddedMapper.css": {
+      "colors": 0,
+      "sizes": 9,
+      "fonts": 0
+    },
+    "src/pattern-lab/ColorJourneyComposer.jsx": {
+      "colors": 14,
+      "sizes": 0,
+      "fonts": 0
+    },
+    "src/pattern-lab/PatternLabExport.css": {
+      "colors": 0,
+      "sizes": 1,
+      "fonts": 0
+    },
+    "src/pattern-lab/PatternLabPreview.jsx": {
+      "colors": 2,
+      "sizes": 2,
+      "fonts": 1
+    },
+    "src/pattern-lab/PatternLabScreen.jsx": {
+      "colors": 8,
+      "sizes": 0,
+      "fonts": 0
+    },
+    "src/pattern-lab/PatternTileBrowser.jsx": {
+      "colors": 24,
+      "sizes": 0,
+      "fonts": 0
+    },
+    "src/pattern-lab/pattern-lab-layers.css": {
+      "colors": 0,
+      "sizes": 10,
+      "fonts": 4
+    },
+    "src/pattern-lab/pattern-lab.css": {
+      "colors": 12,
+      "sizes": 207,
+      "fonts": 91
+    },
+    "src/scene-expression/scene-expression.css": {
+      "colors": 0,
+      "sizes": 47,
+      "fonts": 19
+    },
+    "src/styles/approved-ui-refinements.css": {
+      "colors": 0,
+      "sizes": 1,
+      "fonts": 1
+    },
+    "src/styles/lw-bench.css": {
+      "colors": 0,
+      "sizes": 13,
+      "fonts": 16
+    },
+    "src/styles/lw-board-drawing.css": {
+      "colors": 0,
+      "sizes": 8,
+      "fonts": 1
+    },
+    "src/styles/lw-board-manager.css": {
+      "colors": 1,
+      "sizes": 25,
+      "fonts": 10
+    },
+    "src/styles/lw-card-difference.css": {
+      "colors": 0,
+      "sizes": 7,
+      "fonts": 6
+    },
+    "src/styles/lw-card-facts.css": {
+      "colors": 0,
+      "sizes": 28,
+      "fonts": 11
+    },
+    "src/styles/lw-draw.css": {
+      "colors": 1,
+      "sizes": 16,
+      "fonts": 14
+    },
+    "src/styles/lw-loader.css": {
+      "colors": 0,
+      "sizes": 2,
+      "fonts": 0
+    },
+    "src/styles/lw-notice.css": {
+      "colors": 1,
+      "sizes": 11,
+      "fonts": 6
+    },
+    "src/styles/lw-phone.css": {
+      "colors": 0,
+      "sizes": 26,
+      "fonts": 13
+    },
+    "src/styles/lw-pinmap.css": {
+      "colors": 0,
+      "sizes": 8,
+      "fonts": 6
+    },
+    "src/styles/lw-pinpicker.css": {
+      "colors": 3,
+      "sizes": 0,
+      "fonts": 2
+    },
+    "src/styles/lw-size.css": {
+      "colors": 0,
+      "sizes": 27,
+      "fonts": 28
+    },
+    "src/styles/lw-ui.css": {
+      "colors": 0,
+      "sizes": 14,
+      "fonts": 14
+    },
+    "src/styles/lw-wire.css": {
+      "colors": 0,
+      "sizes": 22,
+      "fonts": 15
+    },
+    "src/styles/project-stacks-playlist.css": {
+      "colors": 2,
+      "sizes": 31,
+      "fonts": 10
+    },
+    "src/styles/project-stacks.css": {
+      "colors": 2,
+      "sizes": 13,
+      "fonts": 3
+    },
+    "src/styles/v3-card-console.css": {
+      "colors": 14,
+      "sizes": 80,
+      "fonts": 47
+    },
+    "src/styles/v3-console-shared.css": {
+      "colors": 16,
+      "sizes": 0,
+      "fonts": 0
+    },
+    "src/styles/v3-layout-console.css": {
+      "colors": 1,
+      "sizes": 63,
+      "fonts": 27
+    },
+    "src/styles/v3-layout-extra.css": {
+      "colors": 8,
+      "sizes": 104,
+      "fonts": 53
+    },
+    "src/styles/v3-layout-modes.css": {
+      "colors": 5,
+      "sizes": 143,
+      "fonts": 88
+    },
+    "src/styles/v3-patterns-console.css": {
+      "colors": 2,
+      "sizes": 25,
+      "fonts": 12
+    },
+    "src/styles/v3-patterns-extra.css": {
+      "colors": 0,
+      "sizes": 20,
+      "fonts": 15
+    },
+    "src/styles/v3-playlist-console.css": {
+      "colors": 0,
+      "sizes": 37,
+      "fonts": 18
+    },
+    "src/styles/v3-playlist-extra.css": {
+      "colors": 1,
+      "sizes": 10,
+      "fonts": 3
+    },
+    "src/styles/v3-pm-console.css": {
+      "colors": 4,
+      "sizes": 16,
+      "fonts": 15
+    },
+    "src/styles/v3-settings-console.css": {
+      "colors": 19,
+      "sizes": 54,
+      "fonts": 26
+    },
+    "src/styles/v3-settings-extra.css": {
+      "colors": 4,
+      "sizes": 18,
+      "fonts": 18
+    },
+    "src/styles/v3-show-console.css": {
+      "colors": 2,
+      "sizes": 13,
+      "fonts": 4
+    },
+    "src/v3/PatternPreview.jsx": {
+      "colors": 14,
+      "sizes": 1,
+      "fonts": 0
+    },
+    "src/v3/ShowVoices.jsx": {
+      "colors": 1,
+      "sizes": 10,
+      "fonts": 12
+    },
+    "src/v3/lw-flash.jsx": {
+      "colors": 0,
+      "sizes": 2,
+      "fonts": 0
+    },
+    "src/v3/lw-pattern.jsx": {
+      "colors": 7,
+      "sizes": 2,
+      "fonts": 1
+    },
+    "src/v3/lw-playlist.jsx": {
+      "colors": 1,
+      "sizes": 0,
+      "fonts": 0
+    },
+    "src/v3/lw-setup.css": {
+      "colors": 0,
+      "sizes": 19,
+      "fonts": 9
+    },
+    "src/v3/lw-shared.jsx": {
+      "colors": 263,
+      "sizes": 0,
+      "fonts": 0
+    },
+    "src/v3/lw-show.jsx": {
+      "colors": 11,
+      "sizes": 5,
+      "fonts": 21
+    },
+    "src/v3/patterns-studio.css": {
+      "colors": 9,
+      "sizes": 52,
+      "fonts": 9
+    },
+    "src/v3/patterns-workspace.css": {
+      "colors": 0,
+      "sizes": 55,
+      "fonts": 11
+    },
+    "src/v3/show-scene-library.css": {
+      "colors": 0,
+      "sizes": 4,
+      "fonts": 5
+    },
+    "src/v3/v3-data.js": {
+      "colors": 3,
+      "sizes": 0,
+      "fonts": 0
+    },
+    "src/v3/v3-screens.css": {
+      "colors": 51,
+      "sizes": 398,
+      "fonts": 265
+    }
+  }
+}

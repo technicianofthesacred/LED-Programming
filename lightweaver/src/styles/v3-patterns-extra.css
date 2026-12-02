@@ -52,7 +52,7 @@
   background: var(--bg-elev); border: 1px solid var(--border-soft);
 }
 .pmx-counts button:hover { color: var(--text-hi); }
-.pmx-counts button.on { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+.pmx-counts button.on { background: var(--control-selected); color: var(--control-selected-ink); border-color: transparent; box-shadow: inset 0 0 0 1px var(--control-selected-edge); }
 
 /* reset / randomize ghost buttons near the sliders */
 .pmx-tune-actions { display: flex; gap: 8px; margin-top: 2px; }

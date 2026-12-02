@@ -1,32 +1,8 @@
 /* Public Studio refinements approved on 2026-09-27. This file is imported
    only by main.jsx; card-main.jsx keeps the signed card stylesheet graph. */
 
-:root {
-  /* Quiet neutral edges at rest; clay-orange states carry emphasis. */
-  --control-fill: oklch(0.285 0.010 75);
-  --control-hover: oklch(0.345 0.012 75);
-  --control-edge: oklch(0.360 0.010 75);
-  --control-selected: oklch(0.365 0.045 65);
-  --control-selected-edge: oklch(0.755 0.105 70);
-  --control-selected-ink: oklch(0.965 0.010 78);
-  --control-disabled-fill: oklch(0.215 0.007 75);
-  --control-disabled-edge: oklch(0.270 0.007 75);
-  --control-disabled-ink: oklch(0.610 0.010 75);
-  --focus-ring: oklch(0.800 0.130 72);
-}
-
-:root[data-theme="daylight"] {
-  --control-fill: oklch(0.935 0.012 78);
-  --control-hover: oklch(0.875 0.018 75);
-  --control-edge: oklch(0.800 0.012 75);
-  --control-selected: oklch(0.875 0.040 68);
-  --control-selected-edge: oklch(0.450 0.100 56);
-  --control-selected-ink: oklch(0.250 0.035 60);
-  --control-disabled-fill: oklch(0.955 0.008 80);
-  --control-disabled-edge: oklch(0.865 0.010 80);
-  --control-disabled-ink: oklch(0.490 0.010 75);
-  --focus-ring: oklch(0.450 0.100 56);
-}
+/* Control colours (fill, hover, selected, disabled, focus) now live in the
+   master style file, src/v3/v3-styles.css. This file only applies them. */
 
 button:focus-visible { outline-color: var(--focus-ring); }
 [role="button"]:focus-visible,
@@ -39,7 +15,7 @@ textarea:focus-visible { outline-color: var(--focus-ring); }
   border-color: var(--control-edge);
 }
 .btn:hover:not(:disabled) { background: var(--control-hover); }
-.btn.primary:hover:not(:disabled) { background: var(--accent-hi); border-color: transparent; }
+.btn.primary:hover:not(:disabled) { background: var(--action-fill-hover); border-color: var(--action-edge); }
 .btn:disabled {
   background: var(--control-disabled-fill);
   border-color: var(--control-disabled-edge);

@@ -26,7 +26,7 @@
 }
 
 :root[data-theme="daylight"] .card-workspace-screen {
-  --lw-live-ink: oklch(0.520 0.120 62);
+  --lw-live-ink: oklch(0.480 0.070 80);
   --lw-inset: inset 0 1px 3px oklch(0.30 0.010 75 / 0.20);
   --lw-raise: inset 0 1px 0 oklch(1 0 0 / 0.55);
   --lw-lift: 0 2px 5px oklch(0.40 0.010 75 / 0.14);
@@ -179,8 +179,8 @@
 .card-workspace-screen .btn:hover { background: var(--bg-sel); border-color: var(--accent-line); }
 .card-workspace-screen .btn.primary,
 .card-workspace-screen .btn-lg {
-  color: var(--on-accent);
-  background: linear-gradient(var(--accent-hi), var(--accent));
+  color: var(--action-ink);
+  background: var(--action-fill);
   border: 1px solid var(--accent-hi);
   box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.25), 0 4px 14px color-mix(in srgb, var(--accent) 38%, transparent);
 }
@@ -759,9 +759,9 @@
 }
 .card-workspace-screen .lw-key:hover { color: var(--text-hi); background: var(--bg-sel); }
 .card-workspace-screen .lw-key.on {
-  color: var(--lw-on-live);
-  background: var(--lw-live);
-  box-shadow: 0 0 14px color-mix(in srgb, var(--lw-live) 34%, transparent), inset 0 1px 0 oklch(1 0 0 / 0.3);
+  color: var(--control-selected-ink);
+  background: var(--control-selected);
+  box-shadow: inset 0 0 0 1px var(--control-selected-edge);
 }
 .card-workspace-screen .lw-key:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .card-workspace-screen .lw-fader {
