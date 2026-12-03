@@ -2118,9 +2118,16 @@ export function CloudLibraryProvider({ children, client: suppliedClient }) {
       : { ok: false, reason: opened.reason || 'open-failed', error: opened.error, project: result.value.project };
   }, [accountAction, client, openProject, refreshProjects]);
 
-  // /api/library/login only bounces an already signed-in owner back to Studio;
-  // a signed-out owner got a bare 401. Google is the sign-in that starts a session.
-  const signIn = useCallback(() => beginStudioGoogleSignIn(flushProjectAutosave, ''), [flushProjectAutosave]);
+  // /api/library/login only finishes the secure-library step for an owner who is
+  // already signed in (status 'access-required'); a signed-out owner got a bare
+  // 401 there. Anyone else starts at Google sign-in, which creates the session.
+  const signIn = useCallback(() => {
+    if (session.status !== 'access-required') return beginStudioGoogleSignIn(flushProjectAutosave, '');
+    flushProjectAutosave();
+    const returnTo = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    window.location.assign(`/api/library/login?returnTo=${encodeURIComponent(returnTo)}`);
+    return true;
+  }, [flushProjectAutosave, session.status]);
   const syncState = useMemo(() => ({
     status: syncStatus,
     label: syncLabel(syncStatus),
