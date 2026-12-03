@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   applyLookColorModifiers,
+  tintPaletteForLook,
   LW_DEFAULT_CUSTOM_HUE,
   LW_DEFAULT_CUSTOM_SATURATION,
 } from './previewColorModifiers.js';
@@ -102,4 +103,15 @@ test('turning saturation down keeps moving all the way to gray', () => {
       previous = moved;
     }
   }
+});
+
+test('tintPaletteForLook recolours swatches with the look hue and is a no-op at defaults', () => {
+  const pal = ['#ff0000', '#00ff00'];
+  assert.deepEqual(tintPaletteForLook(pal, {}), pal);
+  assert.deepEqual(tintPaletteForLook(pal, { customHue: LW_DEFAULT_CUSTOM_HUE, customSaturation: LW_DEFAULT_CUSTOM_SATURATION }), pal);
+  const shifted = tintPaletteForLook(pal, { customHue: LW_DEFAULT_CUSTOM_HUE + 80 });
+  assert.notDeepEqual(shifted, pal);
+  assert.equal(shifted.length, 2);
+  assert.match(shifted[0], /^#[0-9a-f]{6}$/);
+  assert.deepEqual(tintPaletteForLook(['not-a-colour'], { customHue: 100 }), ['not-a-colour']);
 });
