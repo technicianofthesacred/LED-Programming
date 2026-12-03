@@ -848,10 +848,10 @@ button.lopt-pin:hover, button.lopt-pin:focus-visible { border-color: var(--accen
 .lopt-pin.is-current { outline: 1px solid var(--text-mid); color: var(--text-hi); }
 
 /* Strip rows carry only a sliver of their pin colour: the GPIO row says the pin. */
-.lyr-tab.is-swatch { width: 4px; margin-right: 6px; }
+.lyr-tab.is-swatch { width: var(--space-1); margin-right: 6px; }
 /* The pin total is typed in its GPIO row, so it reads like the strip counts below it. */
-.lyr-wire-head input.lyr-wire-total { padding: 0 4px; border: 1px solid transparent; border-radius: 3px; background: transparent; color: var(--text-hi); line-height: normal; cursor: text; }
+.lyr-wire-head input.lyr-wire-total { padding: 0 var(--space-1); border: 1px solid transparent; border-radius: 3px; background: transparent; color: var(--text-hi); line-height: normal; cursor: text; }
 .lyr-wire-head input.lyr-wire-total:hover:not(:read-only) { border-color: var(--border); }
 .lyr-wire-head input.lyr-wire-total:read-only { cursor: default; }
 /* New GPIO sits in the footer, below every pin. */
-.lyr-foot .lyr-wire-add { width: auto; height: 24px; padding: 0 8px; border-radius: 3px; white-space: nowrap; }
+.lyr-foot .lyr-wire-add { width: auto; height: calc(var(--control-h-sm) - var(--space-1)); padding: 0 var(--space-2); border-radius: var(--r-sm); white-space: nowrap; }
