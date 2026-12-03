@@ -159,6 +159,22 @@ export function useLayoutSize(ctx) {
     return applyExactCounts(new Map(strips.map((strip, index) => [strip.id, allocation.counts[index]])));
   }, [strips, applyExactCounts]);
 
+  // The same as setTotalLedCount, for the strips on one pin only: the total is
+  // shared out among them by length, and every other strip keeps its count.
+  const setPinLedCount = useCallback((stripIds, requestedTotal) => {
+    const wanted = new Set(stripIds);
+    const pinStrips = strips.filter(strip => wanted.has(strip.id)).map(strip => ({
+      ...strip,
+      svgLength: Number.isFinite(strip.svgLength) && strip.svgLength > 0
+        ? strip.svgLength
+        : svgPathLength(strip.pathData),
+    }));
+    if (!pinStrips.length) return { ok: false, error: 'There are no strips on this pin.' };
+    const allocation = allocateLedCountsByLength(pinStrips, Number(requestedTotal));
+    if (!allocation.ok) return allocation;
+    return applyExactCounts(new Map(pinStrips.map((strip, index) => [strip.id, allocation.counts[index]])));
+  }, [strips, applyExactCounts]);
+
   const setStripCountAndCalibrate = useCallback((id, requestedCount) => {
     const count = Number(requestedCount);
     if (!Number.isSafeInteger(count) || count < 1) return { ok: false, error: 'Enter a whole LED count of at least 1.' };
@@ -269,6 +285,7 @@ export function useLayoutSize(ctx) {
     setStripCount,
     setStripCounts,
     setTotalLedCount,
+    setPinLedCount,
     setStripCountAndCalibrate,
     resetStripCount,
     stripCountOverrides,
