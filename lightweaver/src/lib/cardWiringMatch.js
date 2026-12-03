@@ -12,6 +12,7 @@
 // wire. A card that reports no `segments` (an older shape) is one full
 // forward segment per output.
 import { sanitizeProjectId } from './projectIdentity.js';
+import { formatGpio } from './cardPinout.js';
 
 // Which kinds of difference can move lights, by the order a stream is sent in.
 // Physical-order frames (lwPhysical) are already laid out per wire, so only
@@ -32,7 +33,7 @@ const pinNumber = output => {
   return value === null || value === undefined || value === '' || !Number.isFinite(Number(value)) ? null : Number(value);
 };
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
-const pinName = pin => `GPIO ${pin}`;
+const pinName = formatGpio;
 
 function normalise(outputs) {
   if (!Array.isArray(outputs)) return [];

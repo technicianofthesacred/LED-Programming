@@ -229,7 +229,7 @@
 .lyr-foot-leds:hover { border-color: var(--text-lo); }
 .lyr-foot-leds:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
 /* The card still holds earlier wiring: one line, held-back lights, a way to fix it. */
-.lyr-wire-differs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--space-2); margin: 0; padding: 4px var(--space-2); border-top: 1px solid var(--border-hair); background: var(--bg-panel); color: var(--text-hi); font-size: var(--text-caption); }
+.lyr-wire-differs { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); margin: 0; padding: var(--space-1) var(--space-2); border-top: 1px solid var(--border-hair); background: var(--bg-panel); color: var(--text-hi); font-size: var(--text-caption); }
 .lyr-wire-differs > span { flex: 1 1 12em; min-width: 0; }
 .lyr-link-quiet { background: none; border: 0; padding: 0; color: var(--text-lo); font: inherit; text-decoration: underline; cursor: pointer; }
 .lyr-foot-error { margin: 0; padding: 4px var(--space-2); border-top: 1px solid var(--border-hair); background: var(--bg-panel); color: color-mix(in oklch, var(--danger) 70%, var(--text-hi)); font-size: var(--text-caption); }
