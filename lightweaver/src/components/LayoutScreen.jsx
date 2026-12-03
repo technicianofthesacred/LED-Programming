@@ -652,6 +652,14 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
       wiring, compiledWiring,
       firstLedPicker,
       onFirstLedPick: pickFirstLed,
+      // Wiring with one strip picked: Reverse sits beside its LED 1 on the artwork.
+      countChipStripId: (() => {
+        if (!tintsActive || layersMode !== 'wiring' || wiringLocked) return null;
+        const picked = [...new Set([...(selectedStripIds || []), selStripId].filter(Boolean))];
+        return picked.length === 1 ? picked[0] : null;
+      })(),
+      reverseInfo: stripId => wiringActionsRef.current?.flipInfo?.(stripId) || { flipped: false, reason: '' },
+      onStripReverse: stripId => wiringActionsRef.current?.flip?.(stripId),
       kaleidoscopeEditor: reflectionEditorPoints(strips.find(strip => strip.id === kaleidoscopeEditor?.stripId)).length
         ? kaleidoscopeEditor : null,
       onKaleidoscopeLedPick: pickKaleidoscopeLed,

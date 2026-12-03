@@ -12,7 +12,9 @@ export default async function proof(page, { out }) {
   await page.keyboard.press('Escape');
   await page.waitForTimeout(250);
   steps.counts = await fields.evaluateAll(nodes => nodes.slice(0, 4).map(node => node.value));
-  await page.locator('[data-testid^="wire-reverse-"]').nth(2).click();
+  // Reverse lives on the artwork beside the picked strip's LED 1.
+  await page.locator('[data-testid^="wire-strip-"] .lyr-name').nth(2).click();
+  await page.getByTestId('reverse-chip').click();
   // Drag the last strip onto free pin 17.
   const row = page.locator('[data-testid^="wire-strip-"]').last();
   const a = await row.boundingBox();

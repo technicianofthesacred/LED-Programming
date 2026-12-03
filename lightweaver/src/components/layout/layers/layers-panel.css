@@ -144,7 +144,8 @@
   width: 26px;
   margin: 0 var(--space-1) 0 2px;
   background: var(--border);
-  color: var(--lw-on-live, var(--bg-app));
+  /* Pin colours are deep tones now (gpioColors.js), so the number is light. */
+  color: var(--text-hi);
   font: 600 var(--text-caption) var(--font-mono);
   font-variant-numeric: tabular-nums;
   line-height: 1;
@@ -436,7 +437,8 @@
 .lyr-wiring { min-height: 0; }
 .pnl-bar-plain { padding-left: var(--space-2); border-top: 0; }
 .lyr-wire-group { display: block; }
-.lyr-wire-head { cursor: default; }
+/* The GPIO row: a very dark shade of its pin colour, no number chip. */
+.lyr-wire-head { cursor: default; background: var(--pin-ground, var(--bg-elev)); color: var(--text-hi); }
 .lyr-wire-row.is-locked { cursor: default; }
 .lyr-wire-n { flex: none; min-width: 12px; color: var(--text-lo); font: var(--text-caption) var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; }
 .lyr-wire-n + .lyr-name, .lyr-wire-n + .lyr-name-field { margin-left: var(--space-1); }
@@ -826,3 +828,21 @@ button.lopt-pin:hover, button.lopt-pin:focus-visible { border-color: var(--accen
 /* Where Studio and the connected card disagree about a pin: a quiet note on its header. */
 .lyr-wire-cardnote { flex: none; margin-right: var(--space-2); padding: 0 var(--space-1); border: 1px solid color-mix(in oklab, var(--warn) 55%, transparent); border-radius: var(--r-md); color: var(--warn); font: var(--text-caption) var(--font-mono); white-space: nowrap; }
 .lyr-wire-test:disabled { opacity: 0.35; cursor: default; }
+
+/* Minus, count, plus on every Wiring strip: one joined control, same place on
+   every row, so nothing moves when a row is picked or dragged. */
+.lyr-wire-stepper { display: inline-grid; grid-template-columns: 24px 38px 24px; align-items: stretch; height: calc(var(--control-h-sm) - var(--space-1)); margin-left: auto; margin-right: 6px; flex: none;
+  border: 1px solid var(--border); border-radius: 3px; overflow: hidden; background: var(--bg-app); }
+.lyr-wire-step { display: grid; place-items: center; padding: 0; border: 0; background: transparent; color: var(--text-hi); font: 600 13px var(--font-mono); cursor: pointer; }
+.lyr-wire-step:hover:not(:disabled) { background: var(--bg-elev-2); }
+.lyr-wire-step:disabled { color: var(--text-lo); opacity: 0.4; cursor: default; }
+.lyr-wire-stepper .lyr-wire-px { width: 38px; block-size: 100%; margin: 0; border: 0; border-inline: 1px solid var(--border); border-radius: 0; text-align: center; background: transparent; color: var(--text-hi); }
+.lyr-wire-lock[aria-pressed="true"] { color: var(--text-hi); }
+@media (pointer: coarse) { .lyr-wire-stepper { grid-template-columns: 34px 40px 34px; height: var(--control-h); } }
+
+/* The GPIO name on its row is a button: it moves the whole pin to another one. */
+.lyr-wire-pinbtn { display: inline-flex; align-items: center; gap: var(--space-1); min-width: 0; padding: 0 var(--space-1); border: 1px solid transparent; border-radius: var(--r-sm); background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.lyr-wire-pinbtn:hover:not(:disabled) { border-color: var(--border); background: color-mix(in oklab, var(--text-hi) 8%, transparent); }
+.lyr-wire-pinbtn:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
+.lyr-wire-pinbtn:disabled { cursor: default; }
+.lopt-pin.is-current { outline: 1px solid var(--text-mid); color: var(--text-hi); }

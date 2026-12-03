@@ -1015,9 +1015,7 @@ test('counting on the lights: in a strip\'s LED box the strip is the one shown, 
   const row = page.locator('[data-testid^="wire-strip-"]').first();
   const id = String(await row.getAttribute('data-testid')).replace('wire-strip-', '');
   const box = page.getByTestId(`wire-pixels-${id}`);
-  const range = page.getByTestId(`wire-range-${id}`);
   const start = Number(await box.inputValue());
-  await expect(range).toHaveText(`1-${start}`);
 
   await box.focus();
   // Only this strip is the one being shown.
@@ -1026,11 +1024,9 @@ test('counting on the lights: in a strip\'s LED box the strip is the one shown, 
 
   await page.keyboard.press('ArrowUp');
   await expect(box).toHaveValue(String(start + 1));
-  await expect(range).toHaveText(`1-${start + 1}`);
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await expect(box).toHaveValue(String(start - 1));
-  await expect(range).toHaveText(`1-${start - 1}`);
   // Still in the box, still the strip on show.
   await expect(box).toBeFocused();
   await expect(row).toHaveClass(/is-testing/);
@@ -1038,4 +1034,67 @@ test('counting on the lights: in a strip\'s LED box the strip is the one shown, 
   // Leaving the box ends it.
   await page.keyboard.press('Escape');
   await expect(page.locator('.lyr-wire-row.is-testing')).toHaveCount(0);
+});
+
+test('every strip has minus and plus; with the total locked an LED moves to or from the next strip; Reverse sits by LED 1', async ({ page }) => {
+  await arrangeFourLayers(page);
+  await page.getByTestId('mode-wiring').click();
+  const rows = page.locator('[data-testid^="wire-strip-"]');
+  const idOf = async (n: number) => String(await rows.nth(n).getAttribute('data-testid')).replace('wire-strip-', '');
+  const first = await idOf(0);
+  const pin = await rows.nth(0).getAttribute('data-wire-pin');
+  const second = await idOf(1);
+  test.skip((await rows.nth(1).getAttribute('data-wire-pin')) !== pin, 'needs two strips on one pin');
+  const box = (id: string) => page.getByTestId(`wire-pixels-${id}`);
+  const total = page.getByTestId(`wire-pin-total-${pin}`);
+  // No ranges or order numbers; a stepper on every row, in the same place.
+  await expect(page.locator('[data-testid^="wire-range-"]')).toHaveCount(0);
+  await expect(page.locator('[data-testid^="wire-step-up-"]')).toHaveCount(await rows.count());
+  const a0 = Number(await box(first).inputValue());
+  const b0 = Number(await box(second).inputValue());
+  const t0 = Number(await total.textContent());
+  // Open total: plus changes only that strip.
+  await page.getByTestId(`wire-step-up-${first}`).click();
+  await expect(box(first)).toHaveValue(String(a0 + 1));
+  await expect(box(second)).toHaveValue(String(b0));
+  await expect(total).toHaveText(String(t0 + 1));
+  await expect(rows.nth(0)).toHaveClass(/is-testing/);
+  // Locked total: plus takes one from the next strip; the total holds.
+  await page.getByTestId(`wire-pin-lock-${pin}`).click();
+  await expect(page.getByTestId(`wire-pin-lock-${pin}`)).toHaveAttribute('aria-pressed', 'true');
+  await page.getByTestId(`wire-step-up-${first}`).click();
+  await expect(box(first)).toHaveValue(String(a0 + 2));
+  await expect(box(second)).toHaveValue(String(b0 - 1));
+  await expect(total).toHaveText(String(t0 + 1));
+  await page.getByTestId(`wire-step-down-${first}`).click();
+  await expect(box(second)).toHaveValue(String(b0));
+  // Reverse is on the artwork beside the picked strip's LED 1.
+  await rows.nth(0).locator('.lyr-name').click();
+  await expect(page.locator('[data-testid^="wire-reverse-"]')).toHaveCount(0);
+  await expect(page.getByTestId('reverse-chip')).toBeVisible();
+});
+
+test('clicking a GPIO name moves every strip on it to another free pin, in the same order, lock and all', async ({ page }) => {
+  await arrangeFourLayers(page);
+  await page.getByTestId('mode-wiring').click();
+  const onPin = (p: string) => page.locator(`[data-testid^="wire-strip-"][data-wire-pin="${p}"] .lyr-name`).allTextContents();
+  // The GPIO with the most strips, so the order really has to survive the move.
+  const pins = await page.locator('[data-testid^="wire-strip-"]').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-wire-pin') || ''));
+  const pin = [...new Set(pins)].sort((x, y) => pins.filter(p => p === y).length - pins.filter(p => p === x).length)[0];
+  const names = await onPin(pin);
+  expect(names.length).toBeGreaterThan(1);
+  await page.getByTestId(`wire-pin-lock-${pin}`).click();
+  await page.getByTestId(`wire-pin-change-${pin}`).click();
+  const dialog = page.getByTestId('wire-new-gpio-dialog');
+  await expect(dialog).toContainText(`Move GPIO ${pin}`);
+  // The pin it is on now is marked, not offered.
+  await expect(dialog.getByLabel(`GPIO ${pin}, now`)).toBeVisible();
+  const target = dialog.locator('[data-testid^="wire-new-gpio-pin-"]').first();
+  const to = String(await target.textContent()).trim();
+  await target.click();
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(() => onPin(to)).toEqual(names);
+  await expect(page.locator(`[data-testid="wire-pin-${pin}"]`)).toHaveCount(0);
+  // The locked total went with it.
+  await expect(page.getByTestId(`wire-pin-lock-${to}`)).toHaveAttribute('aria-pressed', 'true');
 });

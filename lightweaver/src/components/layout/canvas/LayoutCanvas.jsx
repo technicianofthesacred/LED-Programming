@@ -180,7 +180,7 @@ export function LayoutCanvas({
     wireOverlayMode, visibleWirePathCanvasSegments, wireRouteJumps, wireCutMarkers,
     svgWireGeometry, svgWireSource, svgWireMessage, activateSvgWirePort, cancelSvgWire,
     wiring, compiledWiring, selectedWiringRunId, onSeamMove,
-    firstLedPicker, onFirstLedPick,
+    firstLedPicker, onFirstLedPick, countChipStripId = null, reverseInfo = null, onStripReverse = null,
     kaleidoscopeEditor, onKaleidoscopeLedPick, onKaleidoscopeSelectPoint,
   } = wire;
   // A trial switch between three ways of drawing the pixels (LedStyles.jsx).
@@ -1265,6 +1265,37 @@ export function LayoutCanvas({
                       </g>}
                     </g>
                   </g>
+                </g>
+              );
+            })()}
+
+            {/* ── Reverse, beside the picked strip's LED 1 (Wiring): off the row, where a
+                   drag or a count tap cannot bump it. ── */}
+            {countChipStripId && onStripReverse && !isEditingGesture && !hidden[countChipStripId] && (() => {
+              const strip = strips.find(item => item.id === countChipStripId);
+              const marks = wiringMarker?.get(countChipStripId) || [];
+              const startIndex = marks.indexOf('blue');
+              const points = strip?.pixels || [];
+              const at = points[startIndex >= 0 ? startIndex : 0];
+              if (!at) return null;
+              const info = reverseInfo?.(strip.id) || { flipped: false, reason: '' };
+              const off = Boolean(info.reason);
+              let cx = at.x; let cy = at.y + 30 * annotationScale;
+              if (renderedBounds && cy > renderedBounds.y + renderedBounds.h - 16 * annotationScale) cy = at.y - 30 * annotationScale;
+              if (renderedBounds) cx = Math.max(renderedBounds.x + 40 * annotationScale, Math.min(renderedBounds.x + renderedBounds.w - 40 * annotationScale, cx));
+              const stop = event => event.stopPropagation();
+              const press = event => { event.stopPropagation(); event.preventDefault(); if (!off) onStripReverse(strip.id); };
+              return (
+                <g data-testid="reverse-chip" role="button" tabIndex={0} aria-pressed={info.flipped} aria-disabled={off || undefined}
+                   aria-label={`Reverse ${strip.name}`} transform={`translate(${cx} ${cy}) scale(${annotationScale})`}
+                   style={{ cursor: off ? 'default' : 'pointer' }} opacity={off ? 0.4 : 1}
+                   onPointerDown={stop} onDoubleClick={stop} onClick={press}
+                   onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') press(event); }}>
+                  <title>{info.reason || 'Swap which end is LED 1'}</title>
+                  <rect x="-36" y="-11" width="72" height="22" rx="4" fill="var(--bg-elev-2)" stroke={FIRST_LED_MARK} strokeOpacity="0.7"/>
+                  <path d="M -26 -3 h 10 m -3 -3 3 3 -3 3 M -16 3 h -10 m 3 -3 -3 3 3 3" fill="none" stroke={FIRST_LED_MARK} strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"/>
+                  <text x="7" textAnchor="middle" dominantBaseline="central" fill="var(--text-hi)" fontSize="11" fontWeight="600"
+                        fontFamily="var(--font-ui, sans-serif)" style={{ pointerEvents: 'none' }}>Reverse</text>
                 </g>
               );
             })()}
