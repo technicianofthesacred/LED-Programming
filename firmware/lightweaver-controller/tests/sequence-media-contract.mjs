@@ -41,7 +41,7 @@ assert.match(owner, /bool LightweaverOwnerCapability::issue[\s\S]*?leaseEpoch_\+
   'every fresh owner issue must supersede a stranded batch, even with the same binding');
 assert.match(owner, /revoke\(false\)/, 'ordinary token expiry must preserve the bounded media lease epoch');
 assert.match(media, /received != g_transfer\.bytes/, 'partial transfer cannot commit');
-assert.match(media, /actualHash != g_transfer\.hash \|\| !validSequenceHeader/, 'commit verifies full staged bytes');
+assert.match(media, /actualHash != g_transfer\.hash \|\| !validMediaHeader/, 'commit verifies full staged bytes');
 // Promotion and staging cleanup go through the shared store steps, so a
 // microSD and the card's built-in memory follow one upload protocol.
 assert.match(media, /lwMediaPromote\(fs, g_transfer\.temp\.c_str\(\), g_transfer\.file\.c_str\(\)\)/);

@@ -27,6 +27,7 @@ import { dismissNoticeKey, publishNotice } from '../../lib/noticeLayer.js';
 import { isTransientCardFailure, retryWhileTransient } from '../../lib/cardTransientFailure.js';
 import { clearDanglingWiringTransaction } from '../../lib/cardSetupDeploy.js';
 import { getCardBridgeState, sendCardBridgeRequest } from '../../lib/cardBridge.js';
+import { stopCardPlayback } from '../../lib/cardPlayback.js';
 import { connectCardTransport, fetchCardMutation } from '../../lib/cardTransport.js';
 import { cardConnectionOptionsFor, cardHostToUrl, normalizeCardHost, readStoredCardHost } from '../../lib/cardConnection.js';
 import { prepareCardDeployment } from '../../lib/cardDeployment.js';
@@ -210,20 +211,6 @@ function installFailureText(error) {
   return 'Studio could not put this setup on the card.';
 }
 
-
-// Stop whatever the card is playing so a probe frame is actually visible. A card
-// running its own pattern redraws continuously and paints straight over anything
-// sent to it, which reads as a dead button.
-async function stopCardPlayback(host) {
-  try {
-    await fetchCardMutation(`${cardHostToUrl(host)}/api/control`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      cache: 'no-store',
-      body: JSON.stringify({ cancelStream: false, blackout: false, patternId: '' }),
-    });
-  } catch { /* a card that will not take the request will show the probe or not on its own */ }
-}
 
 async function benchAuditionRequest(host, cardLink) {
   const expectedCardId = String(cardLink?.card?.id || readPersistedCardIdentity()?.id || '');

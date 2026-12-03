@@ -508,7 +508,10 @@ function statusBody(state: CardSimulator['state']) {
       ...(state.ownerNoTouch ? { ownerNoTouch: 1 } : {}),
       ...(state.lookZoneSets ? { lookZoneSets: 1 } : {}),
       ...(state.frameReadback ? { frameReadback: 1 } : {}),
+      ...(state.shapePatterns ? { shapePatterns: 1 } : {}),
+      ...(state.soundLevels ? { soundLevels: 1 } : {}),
       ...(state.cardNameSupported ? { cardName: 1 } : {}),
+      ...(state.cardNameSupported && state.cardNameBridgeSupported ? { cardNameBridge: 1 } : {}),
       ...(state.outputTopology &&!state.omitOutputTopology && {
         outputTopology: {
           version: 1,
@@ -1390,6 +1393,14 @@ export function createCardSimulator(
             patternId: previewPlayback?.zones.find(item => item.id === zone.id)?.patternId ?? zone.patternId,
           })),
         });
+      case '/api/sound/levels': {
+        // Firmware 1.3.0: {"l":[bass,mid,hi]}, whole numbers 0..255. Kept in RAM
+        // only on the real card; here it is recorded in the request log.
+        const levels = (body as { l?: unknown } | null)?.l;
+        const valid = state.soundLevels && Array.isArray(levels) && levels.length === 3
+          && levels.every(value => Number.isInteger(value) && value >= 0 && value <= 255);
+        return valid ? ok({ ok: true }) : { body: { ok: false, error: 'levels must be {"l":[bass,mid,hi]} with whole numbers 0 to 255' }, status: state.soundLevels ? 400 : 404 };
+      }
       case '/api/control':
         if (state.commandReady === false) {
           return {
@@ -2022,6 +2033,20 @@ export function createCardSimulator(
     handleBridge(type: string, payload: unknown) {
       if (type === 'release-bridge') return { ok: true, response: { released: true } };
       if (type === 'frame') return { ok: true, response: { ok: true, relayed: true, wsOpen: true } };
+      if (type === 'card-name' && state.cardNameSupported && state.cardNameBridgeSupported) {
+        // The card page checks the exact identity on the card (the exact-write
+        // route), then forwards only the name to POST /api/card-name.
+        const asked = (payload || {}) as { cardName?: unknown; expectedCardId?: unknown; expectedBootId?: unknown };
+        if (typeof asked.cardName !== 'string' || !asked.expectedCardId || !asked.expectedBootId) {
+          return { ok: false, reason: 'invalid-payload', error: 'card name and exact card identity required' };
+        }
+        if (asked.expectedCardId !== state.cardId) return { ok: false, reason: 'wrong-card', error: 'wrong-card' };
+        if (asked.expectedBootId !== state.bootId) return { ok: false, reason: 'card-restarted', error: 'card-restarted' };
+        requests.push({ method: 'POST', path: '/api/card-name', body: { cardName: asked.cardName }, at: Date.now() });
+        const named = respond('POST', '/api/card-name', { cardName: asked.cardName });
+        if (named.status >= 400) return { ok: false, reason: 'http', error: (named.body as { error?: string }).error || `HTTP ${named.status}` };
+        return { ok: true, response: named.body };
+      }
       const route = BRIDGE_PATHS[type];
       if (!route) {
         if (!unhandled.includes(`bridge:${type}`)) unhandled.push(`bridge:${type}`);

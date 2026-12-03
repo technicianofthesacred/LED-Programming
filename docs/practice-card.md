@@ -143,3 +143,35 @@ npm run practice:contract -- --card lightweaver.local --json report.json
 A drift line is either the practice card being wrong (fix the simulator or the
 profile, citing a trace) or the real card having changed (record a new trace,
 then update the profile).
+
+## Bench rig: a spare card on USB before a release
+
+`npm run bench:rig` (`scripts/bench-rig.mjs`) is for a spare card plugged into
+the Mac, never the gallery card. It proves a firmware change survives the
+operations that matter before it becomes a signed release. It is not part of CI.
+
+```
+npm run bench:rig -- --card lw-xxxxxxxxxxxx --host 192.168.18.80 --dry-run
+npm run bench:rig -- --card lw-xxxxxxxxxxxx --host 192.168.18.80 --flash
+npm run bench:rig -- --card lw-xxxxxxxxxxxx --host 192.168.18.80 --wifi-rollback
+```
+
+What it does: USB hello (card id must be on the allowlist: `--card`, plus
+`LW_BENCH_CARDS`); back up every readable endpoint to JSON; optionally flash a
+dev build with `scripts/firmware-dev.sh` and require `buildId "dev"`; post the
+card's own project back and compare the read-back; `POST /api/reboot` and wait
+up to 30 s for a new `bootId`; optionally provision a wrong password over USB
+and expect the card back on its old network (see `docs/usb-wifi-setup.md` and
+the 2026-12-02 entry in `THINKING.md`); restore and compare. A markdown report
+and the backup land in `docs/bench-sessions/`.
+
+Guards: it refuses a card that is not on the allowlist, refuses the shared
+physical test card unless you pass `--i-hold-the-test-card`, and refuses to send
+any body whose brightness or power cap exceeds what the backup held. `--dry-run`
+prints the plan, opens no port and writes nothing.
+
+The card has no `GET /api/config`, so the project body is rebuilt from the
+readable endpoints. When that is not possible the save test says so; pass
+`--config-body <file>` with the exact body Studio sends for this card. A wiring
+change is never confirmed by the rig.
+

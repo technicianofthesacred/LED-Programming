@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -25,3 +26,7 @@ template <typename T> constexpr T constrain(T value, T low, T high) {
   return value < low ? low : value > high ? high : value;
 }
 inline uint32_t millis() { return 123456U; }
+inline uint32_t micros() {
+  return static_cast<uint32_t>(std::chrono::duration_cast<std::chrono::microseconds>(
+      std::chrono::steady_clock::now().time_since_epoch()).count());
+}

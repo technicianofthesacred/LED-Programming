@@ -144,6 +144,14 @@ function isAssignment(value) {
     && value.project.draftOwnerAccountId === value.customerId;
 }
 
+function isShare(value) {
+  return isRecord(value)
+    && typeof value.id === 'string'
+    && Boolean(value.id)
+    && typeof value.expiresAt === 'string'
+    && (value.status === 'active' || value.status === 'revoked' || value.status === 'expired');
+}
+
 function isRevision(value) {
   return isRecord(value)
     && Number.isInteger(value.revision)
@@ -493,6 +501,32 @@ export function createCloudLibraryClient({
         throw invalidResponse(result.status);
       }
       return result.payload;
+    },
+
+    async createProjectShare(id) {
+      const result = await send(`projects/${encodeURIComponent(id)}/share`, { method: 'POST', body: {} });
+      const share = resultField(result.payload, 'share', isShare, result.status);
+      const url = resultField(result.payload, 'url', value => typeof value === 'string' && /^https?:\/\//.test(value), result.status);
+      return { share, url };
+    },
+
+    async listProjectShares(id) {
+      const result = await send(`projects/${encodeURIComponent(id)}/shares`);
+      return resultField(result.payload, 'shares', value => Array.isArray(value) && value.every(isShare), result.status);
+    },
+
+    async revokeProjectShare(id, shareId) {
+      const result = await send(`projects/${encodeURIComponent(id)}/shares/${encodeURIComponent(shareId)}`, {
+        method: 'DELETE',
+        body: {},
+      });
+      return resultField(result.payload, 'share', isShare, result.status);
+    },
+
+    async redeemShare(token) {
+      const result = await send(`shares/${encodeURIComponent(token)}/redeem`, { method: 'POST', body: {} });
+      const project = resultField(result.payload, 'project', isProjectMetadata, result.status);
+      return { project, created: result.status === 201 };
     },
 
     async listRevisions(id) {

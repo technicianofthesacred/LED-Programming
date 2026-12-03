@@ -78,6 +78,7 @@ export function normalizeCardPlaylist(playlist = [], {
       dwellSeconds: clampDwellSeconds(item.dwellSeconds),
       createdAt: Number.isFinite(Number(item.createdAt)) ? Number(item.createdAt) : index,
       ...groupingIdField(item.groupingId),
+      ...tuningField(item.tuning),
     });
   };
 
@@ -96,6 +97,7 @@ export function normalizeCardPlaylist(playlist = [], {
       dwellSeconds: clampDwellSeconds(item.dwellSeconds),
       createdAt: Number.isFinite(Number(item.createdAt)) ? Number(item.createdAt) : index,
       ...groupingIdField(item.groupingId),
+      ...tuningField(item.tuning),
     });
   };
 
@@ -111,6 +113,7 @@ export function normalizeCardPlaylist(playlist = [], {
       dwellSeconds: clampDwellSeconds(item.dwellSeconds),
       createdAt: Number.isFinite(Number(item.createdAt)) ? Number(item.createdAt) : index,
       ...groupingIdField(item.groupingId),
+      ...tuningField(item.tuning),
     });
   };
 
@@ -299,6 +302,37 @@ export function isValidPlaylistGroupingId(value) {
 }
 function groupingIdField(value) {
   return isValidPlaylistGroupingId(value) ? { groupingId: value } : {};
+}
+
+// Per-entry tuning, applied on top of the look the entry plays. Absent unless
+// the owner changed something, so an untuned playlist serialises exactly as it
+// always did. `speed` multiplies the look's speed, `hueShift` (degrees) turns
+// its colours, and `brightness` multiplies its brightness and can only lower it.
+export const PLAYLIST_TUNING_LIMITS = Object.freeze({
+  speedMin: 0.25, speedMax: 4, hueMin: -180, hueMax: 180, brightnessMin: 0.05, brightnessMax: 1,
+});
+
+function clampNumber(value, min, max, fallback) {
+  const n = Number(value);
+  if (value === null || value === undefined || value === '' || !Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, n));
+}
+
+// Returns a complete { speed, hueShift, brightness }, or null when it changes
+// nothing (so callers drop the field).
+export function normalizePlaylistTuning(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const limits = PLAYLIST_TUNING_LIMITS;
+  const speed = Math.round(clampNumber(raw.speed, limits.speedMin, limits.speedMax, 1) * 100) / 100;
+  const hueShift = Math.round(clampNumber(raw.hueShift, limits.hueMin, limits.hueMax, 0));
+  const brightness = Math.round(clampNumber(raw.brightness, limits.brightnessMin, limits.brightnessMax, 1) * 100) / 100;
+  if (speed === 1 && hueShift === 0 && brightness === 1) return null;
+  return { speed, hueShift, brightness };
+}
+
+function tuningField(value) {
+  const tuning = normalizePlaylistTuning(value);
+  return tuning ? { tuning } : {};
 }
 
 function sanitizeId(value = '') {

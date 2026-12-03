@@ -62,6 +62,9 @@
 }
 .la .add-strip-done:hover { background: var(--bg-sel); }
 
+/* One line of help under the tools. */
+.la .add-strip-hint { flex-basis: 100%; margin: 0; padding: 0 2px 2px; color: var(--text-lo); font-size: 11px; }
+
 /* The count and length that follow the pointer while dragging or drawing. */
 .la .add-strip-readout {
   position: absolute;

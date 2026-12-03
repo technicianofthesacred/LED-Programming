@@ -10,7 +10,13 @@
     "firmware:waiting": "node scripts/firmware-queue.mjs",
     "firmware:park": "node scripts/firmware-queue.mjs add",
     "firmware:release": "node scripts/firmware-queue.mjs release",
-    "bench": "node scripts/bench-check.mjs"
+    "bench": "node scripts/bench-check.mjs",
+    "bench:rig": "node scripts/bench-rig.mjs",
+    "station:check": "node scripts/test-station/station-check.mjs",
+    "station:look": "node scripts/test-station/look.mjs",
+    "station:signin": "node scripts/test-station/signin.mjs",
+    "station:setup": "bash scripts/test-station/setup-mac.sh",
+    "firmware:check": "node scripts/firmware-queue.mjs check"
   },
   "devDependencies": {
     "@playwright/test": "^1.52.0"

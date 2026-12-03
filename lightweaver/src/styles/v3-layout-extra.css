@@ -913,3 +913,9 @@
 .la .side { position: relative; }
 .la-side-resize { position: absolute; top: 0; bottom: 0; left: -3px; z-index: 5; width: 7px; cursor: col-resize; touch-action: none; }
 .la-side-resize:hover, .la-side-resize:active { background: var(--accent-line); }
+
+.la-pin-test { display: grid; gap: 4px; margin-top: 6px; }
+.la-pin-test-actions { display: inline-flex; gap: 6px; margin-left: 8px; }
+.la-pin-test-note, .la-pin-test-status, .la-pin-test-result { margin: 0; font-size: 12px; opacity: 0.8; }
+.la-pin-test-result[data-ok='true'] { opacity: 1; }
+.lyr-wire-group > .la-pin-test { padding: 4px 10px 6px; }

@@ -384,6 +384,28 @@ export function quantizePatternLabWorkerTime(value, mode = 'preview') {
     / PATTERN_LAB_WORKER_BUDGETS.previewFps;
 }
 
+const AUDIO_BAND_NAMES = Object.freeze(['bass', 'mid', 'hi', 'energy']);
+
+// Live sound for one frame request: null (none) or { bass, mid, hi, energy? }
+// with every present value a finite number from 0 to 1. Returned as a fresh
+// plain object so nothing the caller keeps mutating can reach the render.
+export function validatePatternLabWorkerAudioBands(value) {
+  if (value == null) return null;
+  if (typeof value !== 'object' || Array.isArray(value)) {
+    throw new RangeError('Pattern Lab worker audio bands must be an object');
+  }
+  const bands = {};
+  for (const name of AUDIO_BAND_NAMES) {
+    const level = value[name];
+    if (level === undefined && name === 'energy') continue;
+    if (typeof level !== 'number' || !Number.isFinite(level) || level < 0 || level > 1) {
+      throw new RangeError(`Pattern Lab worker audio band ${name} must be a number from 0 to 1`);
+    }
+    bands[name] = level;
+  }
+  return bands;
+}
+
 export function validatePatternLabWorkerRenderRequest(input = {}) {
   const mode = input.mode || 'preview';
   const requestedSamples = Number(input.sampleCount);
@@ -433,7 +455,8 @@ export function validatePatternLabWorkerRenderRequest(input = {}) {
   if (allocationBytes > PATTERN_LAB_WORKER_BUDGETS.maxAllocationBytes) {
     throw new RangeError(`Pattern Lab worker allocation exceeds ${PATTERN_LAB_WORKER_BUDGETS.maxAllocationBytes} bytes`);
   }
-  return { mode, sampleCount, layerCount, allocationBytes };
+  const audioBands = validatePatternLabWorkerAudioBands(input.audioBands);
+  return { mode, sampleCount, layerCount, allocationBytes, audioBands };
 }
 
 export function validatePatternLabWorkerFrameReply(reply, pending) {

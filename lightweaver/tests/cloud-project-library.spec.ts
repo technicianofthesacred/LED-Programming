@@ -2921,3 +2921,93 @@ test('a browser with its own unsaved edits still gets a conflict when another br
   expect(stored().document.name).toBe('Shared wall, west');
   await expect(page.locator('.la-strip-row')).toHaveCount(1);
 });
+
+test('a worker shares a copy of a project, sees what the guest gets, and can turn the link off', async ({ page }) => {
+  const fixture = new LibraryFixture('worker');
+  const official = fixture.seed('Shared Canopy');
+  fixture.seed('Archived Study', { archived: true });
+  await fixture.install(page);
+  await page.goto('/#screen=layout', { waitUntil: 'domcontentloaded' });
+  const dialog = await openTopBarOnlineLibrary(page);
+
+  await expect(dialog.getByRole('button', { name: 'Share a copy' })).toHaveCount(1);
+  await dialog.getByRole('button', { name: 'Share a copy' }).click();
+  const result = dialog.getByTestId('share-link-result');
+  await expect(result).toContainText('Anyone who signs in with Google through it gets their own copy');
+  await expect(result).toContainText('Your original is never changed');
+  await expect(result).toContainText('30 days');
+  await expect(result.getByLabel('Share link')).toHaveValue(/\/\?share=S+\d$/);
+  expect(fixture.shareCreates).toEqual([official.id]);
+  expect(await result.textContent()).not.toContain('\u2014');
+
+  await result.getByRole('button', { name: 'Turn off this link' }).click();
+  await expect(dialog.getByTestId('share-link-result')).toHaveCount(0);
+  await expect(dialog.getByText('That link is turned off.')).toBeVisible();
+  expect(fixture.revokedShares.size).toBe(1);
+});
+
+test('customers are not offered the share action', async ({ page }) => {
+  const fixture = new LibraryFixture(null);
+  fixture.addAccount('share-guest', 'customer', { displayName: 'Guest', password: 'guest-password-123', mustChangePassword: false });
+  fixture.assignCustomer('share-guest', fixture.seed('Assigned Canopy'));
+  fixture.username = 'share-guest';
+  fixture.role = 'customer';
+  await fixture.install(page);
+  await page.goto('/#screen=layout', { waitUntil: 'domcontentloaded' });
+  const dialog = await openTopBarOnlineLibrary(page);
+  await expect(dialog.getByRole('button', { name: 'Open Assigned Canopy' })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Share a copy' })).toHaveCount(0);
+});
+
+test('a share link asks for Google sign-in, then opens the visitor\'s own copy and clears the link', async ({ page }) => {
+  const fixture = new LibraryFixture(null);
+  const official = fixture.seed('Shared Canopy');
+  (official.document as { cardBinding?: unknown }).cardBinding = { cardId: 'lw-b0fe81f61b44', projectRevision: 2, at: 1 };
+  fixture.addAccount('share-guest', 'customer', { displayName: 'Guest', password: 'guest-password-123', mustChangePassword: false });
+  fixture.googleSignInAs = 'share-guest';
+  const token = 'T'.repeat(43);
+  fixture.shareTokens.set(token, official.id);
+  await fixture.install(page);
+
+  await page.goto(`/?share=${token}#screen=layout`, { waitUntil: 'domcontentloaded' });
+  const landing = page.getByRole('dialog', { name: 'Open a shared Lightweaver project' });
+  await expect(landing).toContainText('Sign in with Google to get your own copy');
+  await expect(landing).toContainText('The original is never changed');
+  expect(fixture.redeemRequests).toEqual([]);
+  await landing.getByRole('button', { name: 'Continue with Google' }).click();
+
+  await expect(page.locator('.crumb .proj')).toHaveText('Shared Canopy');
+  await expect(page.getByRole('dialog', { name: 'Open a shared Lightweaver project' })).toHaveCount(0);
+  expect(fixture.googleStarts).toEqual([`?share=${token}`]);
+  expect(fixture.redeemRequests).toEqual([token]);
+  await expect.poll(() => new URL(page.url()).searchParams.has('share')).toBe(false);
+  expect(await page.evaluate(() => sessionStorage.getItem('lw_share_pending_v1'))).toBeNull();
+
+  const copy = [...fixture.projects.values()].find(project => project.draftOwnerAccountId === 'account-share-guest')!;
+  expect(copy.id).not.toBe(official.id);
+  expect(copy.document.id).not.toBe(official.document.id);
+  expect((copy.document as { cardBinding?: unknown }).cardBinding).toBeUndefined();
+  expect(official.revision).toBe(1);
+  expect((official.document as { cardBinding?: { cardId: string } }).cardBinding?.cardId).toBe('lw-b0fe81f61b44');
+});
+
+test('an expired or turned-off share link says so and leaves nothing behind', async ({ page }) => {
+  const fixture = new LibraryFixture(null);
+  const official = fixture.seed('Shared Canopy');
+  fixture.addAccount('share-guest', 'customer', { displayName: 'Guest', password: 'guest-password-123', mustChangePassword: false });
+  fixture.username = 'share-guest';
+  fixture.role = 'customer';
+  const token = 'U'.repeat(43);
+  fixture.shareTokens.set(token, official.id);
+  fixture.revokedShares.add(token);
+  await fixture.install(page);
+
+  await page.goto(`/?share=${token}#screen=layout`, { waitUntil: 'domcontentloaded' });
+  const landing = page.getByRole('dialog', { name: 'Open a shared Lightweaver project' });
+  await expect(landing.getByRole('alert')).toContainText('This link has expired or was turned off');
+  await expect(landing.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+  await landing.getByRole('button', { name: 'Close' }).click();
+  await expect(landing).toHaveCount(0);
+  await expect.poll(() => new URL(page.url()).searchParams.has('share')).toBe(false);
+  expect([...fixture.projects.values()].filter(project => project.draftOfProjectId)).toHaveLength(0);
+});

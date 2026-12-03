@@ -42,6 +42,7 @@ const PRIVILEGED_BRIDGE_TYPES = new Set([
   'recover-lights',
   'clear-project',
   'frame',
+  'levels',
   'wiring-candidate',
   'wiring-activate',
   'wiring-confirm',
@@ -51,6 +52,9 @@ const PRIVILEGED_BRIDGE_TYPES = new Set([
   'beacon-ports',
   'beacon-port',
   'owner-capability',
+  // The owner-level card name write, relayed by the card page on the Studio
+  // opener's footing; never part of the limited client path.
+  'card-name',
   'media-begin',
   'media-chunk',
   'media-commit',
@@ -83,7 +87,7 @@ const BEACON_PROBE_BRIDGE_TYPES = new Set(['beacon-ports', 'beacon-port']);
 // LightweaverWledRealtime, LightweaverWledWebSocket all gate on
 // runtimePlaybackReady()). Studio matches that split so a WiFi transition
 // stops installs and wiring changes without also stopping pattern control.
-const PLAYBACK_BRIDGE_TYPES = new Set(['control', 'frame', 'recover-lights']);
+const PLAYBACK_BRIDGE_TYPES = new Set(['control', 'frame', 'levels', 'recover-lights']);
 const IDENTITY_FREE_BRIDGE_TYPES = new Set(['ping', 'status', 'firmware-info']);
 // Retry quickly while the operator switches networks, then settle into a
 // 30-second cadence for the firmware's complete bounded handoff window.

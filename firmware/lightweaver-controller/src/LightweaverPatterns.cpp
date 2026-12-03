@@ -1,5 +1,8 @@
 #include "LightweaverPatterns.h"
 #include "LightweaverColorJourney.h"
+#include "LightweaverShapeMap.h"
+#include "LightweaverShapePatterns.h"
+#include "LightweaverSoundLevels.h"
 
 #include <cmath>
 #include "LightweaverBreathe.h"
@@ -294,6 +297,77 @@ static void compositeRecipeLayer(CRGB& destination, CRGB source, float alpha,
   destination = blend(destination, blended, amount);
 }
 
+// Shape patterns: each light's colour depends on where it sits in the piece
+// (the position table, logical order, indexed by globalStart + pixel), not on
+// its place along a strip. The pattern clock is the same per-zone clock every
+// native recipe runs on, so Speed and tuning keep working. Sound levels only
+// scale what the pattern draws; they never reach the clock.
+//
+// With no ready position table the zone plays a slow, dim palette drift along
+// its own length instead: never black, never a surprise, and the Studio
+// report (/api/status shapeMap "missing") says why.
+static bool renderShapeRecipe(const lightweaver::NativeRecipe& recipe, CRGB* leds,
+                              uint16_t totalPixels, uint32_t now,
+                              const PatternModifiers& mods,
+                              const PatternCoordinateContext* context) {
+  if (recipe.paletteCount < lightweaver::LW_RECIPE_MIN_PALETTE_COLORS ||
+      recipe.shape.shapeId >= lightweaver::kShapePatternCount) return false;
+  const uint32_t clockMs = patternClock(now, mods);
+  const uint16_t globalStart = context ? context->globalStart : 0;
+  uint16_t mapCount = 0;
+  const lightweaver::ShapePixel* map = lightweaver::shapeMapPixels(mapCount);
+  if (map && static_cast<uint32_t>(globalStart) + totalPixels <= mapCount) {
+    const uint32_t startedUs = micros();
+    uint8_t rgb8[lightweaver::kShapePaletteMax * 3] = {};
+    for (uint8_t index = 0; index < recipe.paletteCount; index++) {
+      rgb8[index * 3] = recipe.palette[index].red;
+      rgb8[index * 3 + 1] = recipe.palette[index].green;
+      rgb8[index * 3 + 2] = recipe.palette[index].blue;
+    }
+    lightweaver::ShapePalette palette;
+    lightweaver::shapePaletteFromRgb8(palette, rgb8, recipe.paletteCount);
+    float params[lightweaver::kShapeParamCount];
+    lightweaver::shapeResolveParams(recipe.shape.shapeId, recipe.shape.params,
+                                    lightweaver::LW_SHAPE_RECIPE_PARAMS, params);
+    lightweaver::ShapeFrame frame;
+    lightweaver::shapePrepare(recipe.shape.shapeId, static_cast<double>(clockMs) / 1000.0, params,
+                              lightweaver::kShapeParamCount, frame);
+    const lightweaver::ShapeBands bands = lightweaver::soundLevels().current();
+    for (uint16_t pixel = 0; pixel < totalPixels; pixel++) {
+      const lightweaver::ShapePixel& position = map[globalStart + pixel];
+      if (!lightweaver::shapePixelActive(position)) {
+        leds[pixel] = CRGB::Black;
+        continue;
+      }
+      const lightweaver::ShapeRgb rgb = lightweaver::shapeRender(
+          recipe.shape.shapeId, position, frame, params, palette, bands);
+      leds[pixel] = CRGB(rgb.r, rgb.g, rgb.b);
+    }
+    lightweaver::shapeRenderStatsRecord(micros() - startedUs);
+  } else {
+    // 1200 s is an exact number of 50 s drift periods, so the wrap is seamless.
+    const float seconds = static_cast<float>(clockMs % 1200000U) / 1000.0f;
+    const uint16_t denominator = totalPixels > 1 ? totalPixels - 1U : 1U;
+    for (uint16_t pixel = 0; pixel < totalPixels; pixel++) {
+      const float position = 0.5f * static_cast<float>(pixel) / denominator + seconds * 0.02f;
+      const float fold = 1.0f - fabsf(2.0f * recipeFract(position) - 1.0f);
+      CRGB color = sampleRecipePalette(recipe, fold);
+      color.nscale8(110);
+      leds[pixel] = color;
+    }
+  }
+  if (mods.hueShift != 0) {
+    for (uint16_t pixel = 0; pixel < totalPixels; pixel++) {
+      if (!(leds[pixel].r || leds[pixel].g || leds[pixel].b)) continue;
+      LwExactHsv hsv = rgbToExactHsv(leds[pixel]);
+      hsv.hue = shiftHue(hsv.hue, mods.hueShift);
+      leds[pixel] = exactHsvToRgb(hsv);
+    }
+  }
+  applyGlobalColorModifiers(leds, totalPixels, now, mods);
+  return true;
+}
+
 bool renderNativeRecipe(const lightweaver::NativeRecipe& recipe, CRGB* leds,
                         uint16_t totalPixels, uint32_t now,
                         const PatternModifiers& mods,
@@ -357,6 +431,9 @@ bool renderNativeRecipe(const lightweaver::NativeRecipe& recipe, CRGB* leds,
       leds[pixel] = CRGB(sampled.red, sampled.green, sampled.blue);
     }
     return true;
+  }
+  if (recipe.kind == lightweaver::NativeRecipeKind::Shape) {
+    return renderShapeRecipe(recipe, leds, totalPixels, now, mods, context);
   }
   if (recipe.paletteCount < lightweaver::LW_RECIPE_MIN_PALETTE_COLORS ||
       recipe.layerCount > lightweaver::LW_RECIPE_MAX_LAYERS) return false;
