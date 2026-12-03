@@ -129,10 +129,14 @@ int main() {
   assert(!changesWiring(longer, installed, ok));
   assert(ok);
 
-  // Topology still stages: GPIO, direction, added outputs, chipset, current,
-  // and splitting a run into more segments.
+  // A flipped run saves directly (directionSavesDirectly): it moves which end
+  // a pattern starts from on LEDs that are already proven, nothing else.
+  assert(!changesWiring(singleOutput(60, 16, true), installed, ok));  // direction
+  assert(ok);
+
+  // Topology still stages: GPIO, added outputs, chipset, and splitting a run
+  // into more segments.
   assert(changesWiring(singleOutput(60, 17), installed, ok));    // GPIO
-  assert(changesWiring(singleOutput(60, 16, true), installed, ok));  // direction
 
   RuntimeConfig added = singleOutput(60, 16);
   added.outputCount = 2;

@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { WIRING_MARKER_MAX_LEVEL, cutPreviewColours, wiringMarkerColours, wiringMarkerPhysicalFrame, wiringMarkerWithCut } from './wiringMarker.js';
+import { WIRING_MARKER_MAX_LEVEL, cutPreviewColours, wiringMarkerColours, wiringMarkerOnArtwork, wiringMarkerPhysicalFrame, wiringMarkerWithCut } from './wiringMarker.js';
+import { compileWiring } from './wiringCompiler.js';
+import { makeDefaultWiring } from './wiringModel.js';
 
 const strip = (id, count) => ({ id, pixels: Array.from({ length: count }, (_, x) => ({ x, y: 0 })) });
 const A = strip('a', 5);
@@ -101,4 +103,22 @@ test('the cut marker shows the cut on its strip and dims every other strip', () 
   assert.equal(wiringMarkerWithCut([A, B], { stripId: 'zzz', afterLed: 1 }), null);
   assert.equal(wiringMarkerWithCut([A, B], { stripId: 'a', afterLed: 5 }), null);
   assert.equal(wiringMarkerWithCut([A, B], null), null);
+});
+
+test('on the artwork a flipped strip shows blue and red where the real strip does', () => {
+  const strips = [{ ...A, name: 'A', pixelCount: 5 }, { ...B, name: 'B', pixelCount: 3 }];
+  const wiring = makeDefaultWiring(strips);
+  const marks = wiringMarkerColours(strips);
+  const plain = compileWiring({ strips, wiring });
+  assert.equal(wiringMarkerOnArtwork(marks, plain), marks, 'nothing flipped, nothing moves');
+  wiring.runs.find(run => run.source.stripId === 'b').physicalDirection = 'source-reverse';
+  const flipped = compileWiring({ strips, wiring });
+  const shown = wiringMarkerOnArtwork(marks, flipped);
+  assert.deepEqual(shown.get('a'), ['blue', 'white', 'white', 'white', 'red']);
+  assert.deepEqual(shown.get('b'), ['red', 'white', 'blue']);
+  // The card's frame agrees: drawn LED i of b is physical LED i of b.
+  const frame = wiringMarkerPhysicalFrame(strips, flipped);
+  const colour = { '404040': 'white', '400000': 'red', '000040': 'blue' };
+  assert.deepEqual(frame.slice(5).map(hex => colour[hex]), shown.get('b'));
+  assert.equal(wiringMarkerOnArtwork(marks, null), marks);
 });

@@ -173,6 +173,16 @@ export function classifyCardChanges(previousConfig, nextConfig, capabilities = n
   if (groups.length === 1 && groups[0] === 'Power' && Number(capabilities?.powerSavesDirectly) >= 1) {
     return { kind: 'visual', requiresPhysicalTest: false, groups: ['Power'] };
   }
+  // A card that reports directionSavesDirectly saves a flipped run without
+  // staging it, exactly as the firmware decides: same outputs, pins and run
+  // boundaries, only which way a run plays. Flipping changes no pin or count,
+  // and a staged flip that nobody confirmed was quietly restored.
+  const groupsLeft = groups.filter(group => group !== 'Wiring' || !directionOnlyChange(previousConfig, nextConfig, capabilities));
+  if (groupsLeft.length < groups.length) {
+    if (!groupsLeft.length || (groupsLeft.length === 1 && groupsLeft[0] === 'Power' && Number(capabilities?.powerSavesDirectly) >= 1)) {
+      return { kind: 'visual', requiresPhysicalTest: false, groups: ['Direction', ...groupsLeft] };
+    }
+  }
   return groups.length
     ? { kind: 'hardware', requiresPhysicalTest: true, groups }
     : { kind: 'visual', requiresPhysicalTest: false, groups: ['Playback'] };
@@ -488,6 +498,18 @@ function optionalWiringIdentityMatches(config, status) {
   const rightDigest = String(status.wiringDigest || '').trim().toLowerCase();
   if (!leftRevision && !rightRevision && !leftDigest && !rightDigest) return true;
   return leftRevision > 0 && leftRevision === rightRevision && Boolean(leftDigest) && leftDigest === rightDigest;
+}
+
+function directionOnlyChange(previousConfig, nextConfig, capabilities) {
+  if (!(Number(capabilities?.directionSavesDirectly) >= 1)) return false;
+  const layout = config => (config?.led?.outputs || []).map(output => ({
+    id: output.id ?? null,
+    pin: output.pin,
+    pixels: output.pixels,
+    segments: (Array.isArray(output.segments) ? output.segments : []).map(segment => ({ id: segment.id ?? null, count: segment.count })),
+  }));
+  return stableJson(layout(previousConfig)) === stableJson(layout(nextConfig))
+    && (previousConfig?.led?.type ?? null) === (nextConfig?.led?.type ?? null);
 }
 
 function hardwareFacts(config = {}) {
