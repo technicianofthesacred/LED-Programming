@@ -218,6 +218,12 @@ function normalizeEvidenceCapabilities(value) {
     ...(Object.hasOwn(value, 'frameReadback')
       ? { frameReadback: Number.isFinite(Number(value.frameReadback)) && Number(value.frameReadback) >= 1 ? 1 : 0 }
       : {}),
+    ...(Object.hasOwn(value, 'shapePatterns')
+      ? { shapePatterns: Number.isFinite(Number(value.shapePatterns)) && Number(value.shapePatterns) >= 1 ? 1 : 0 }
+      : {}),
+    ...(Object.hasOwn(value, 'soundLevels')
+      ? { soundLevels: Number.isFinite(Number(value.soundLevels)) && Number(value.soundLevels) >= 1 ? 1 : 0 }
+      : {}),
     ...(Object.hasOwn(value, 'warmFade')
       ? { warmFade: Number.isFinite(Number(value.warmFade)) && Number(value.warmFade) >= 1 ? 1 : 0 }
       : {}),

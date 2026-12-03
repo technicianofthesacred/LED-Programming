@@ -33,6 +33,7 @@ import { runtimeConfigUsesKaleidoscope } from './cardKaleidoscope.js';
 import { runtimeConfigUsesArrangementLines, runtimeConfigUsesSymmetry, runtimeConfigUsesWarmFade, runtimeConfigUsesZoneSets } from './cardRuntimeContract.js';
 import { BENCH_DEFAULT_PORT_PIXELS, BENCH_PROJECT_ID } from './benchConfig.js';
 import { hasColorJourneyRecipeCapability, runtimeConfigUsesColorJourney } from './colorJourneyNative.js';
+import { runtimeConfigUsesShape, SHAPE_NEEDS_LAYOUT_MESSAGE, SHAPE_UNSUPPORTED_MESSAGE } from './shapePatternNative.js';
 import { assignProductionWiringIdentity, productionWiringDigest } from './productionWiringIdentity.js';
 import { WARM_FADE_UPDATE_MESSAGE } from './cardAction.js';
 
@@ -136,6 +137,26 @@ export function assertCardColorJourneySupport(runtimePackage, evidence) {
       'color-journey-unsupported',
       'This card firmware cannot install standalone Color Journeys. Update the card firmware, then retry.',
     );
+  }
+  return true;
+}
+
+// A shape look plays natively from a recipe and an LED position table. A card
+// without `shapePatterns` would not read the recipe, and a config with no
+// position table (no layout to read positions from) would play the calm
+// fallback, so both stop the save with a sentence before anything is sent.
+export function assertCardShapeSupport(runtimePackage, evidence) {
+  const config = runtimePackage?.config || runtimePackage;
+  if (!runtimeConfigUsesShape(config)) return true;
+  if (!(Number(evidence?.capabilities?.shapePatterns) >= 1)) {
+    const error = new CardPushError('shape-unsupported', SHAPE_UNSUPPORTED_MESSAGE);
+    error.delivery = 'not-sent';
+    throw error;
+  }
+  if (!config.shapeMap?.sha) {
+    const error = new CardPushError('shape-layout-missing', SHAPE_NEEDS_LAYOUT_MESSAGE);
+    error.delivery = 'not-sent';
+    throw error;
   }
   return true;
 }
@@ -699,6 +720,7 @@ export async function pushConfigToCard(runtimePackage, options = {}) {
     assertCardOutputCapacity(runtimePackage, options.cardEvidence);
     assertCardKaleidoscopeSupport(runtimePackage, options.cardEvidence);
     assertCardColorJourneySupport(runtimePackage, options.cardEvidence);
+    assertCardShapeSupport(runtimePackage, options.cardEvidence);
     assertCardSymmetrySupport(runtimePackage, options.cardEvidence);
     assertCardWarmFadeSupport(runtimePackage, options.cardEvidence);
     try {
@@ -753,6 +775,7 @@ export async function pushConfigToCard(runtimePackage, options = {}) {
         }
         assertCardKaleidoscopeSupport(runtimePackage, capabilityEvidence);
         assertCardColorJourneySupport(runtimePackage, capabilityEvidence);
+        assertCardShapeSupport(runtimePackage, capabilityEvidence);
         assertCardSymmetrySupport(runtimePackage, capabilityEvidence);
         assertCardWarmFadeSupport(runtimePackage, capabilityEvidence);
       }
@@ -786,6 +809,7 @@ export async function pushConfigToCard(runtimePackage, options = {}) {
   assertCardPixelAllocationCanBeTested(rebootPlan.current, runtimePackage);
   assertFreshKaleidoscopeEvidence(runtimePackage, rebootPlan.current, exactIdentity);
   assertCardColorJourneySupport(runtimePackage, rebootPlan.current);
+  assertCardShapeSupport(runtimePackage, rebootPlan.current);
   assertCardSymmetrySupport(runtimePackage, rebootPlan.current);
   assertCardWarmFadeSupport(runtimePackage, rebootPlan.current);
   if (rebootPlan.projectChanged && options.allowProjectChange !== true
@@ -870,6 +894,7 @@ export async function pushConfigToCard(runtimePackage, options = {}) {
           assertCardPixelAllocationCanBeTested(retryRebootPlan.current, runtimePackage);
           assertFreshKaleidoscopeEvidence(runtimePackage, retryRebootPlan.current);
           assertCardColorJourneySupport(runtimePackage, retryRebootPlan.current);
+          assertCardShapeSupport(runtimePackage, retryRebootPlan.current);
           assertCardSymmetrySupport(runtimePackage, retryRebootPlan.current);
           assertCardWarmFadeSupport(runtimePackage, retryRebootPlan.current);
           if (retryRebootPlan.projectChanged && options.allowProjectChange !== true
