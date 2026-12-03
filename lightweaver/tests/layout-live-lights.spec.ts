@@ -88,7 +88,8 @@ test('Wiring: Test on a pin lights that pin on the card and stopping hands the c
 
   await test.click();
   await expect(test).toHaveAttribute('aria-pressed', 'false');
-  await expect.poll(async () => (await status()).streaming).toBe(false);
+  // Live lingers a few seconds after an automatic test, so the next one is instant.
+  await expect.poll(async () => (await status()).streaming, { timeout: 20_000 }).toBe(false);
   expect(await status()).toMatchObject({ currentLookId: 'installed-evening' });
 });
 
@@ -148,6 +149,18 @@ test('Wiring: Check wiring lights every strip blue to red on the card, follows a
 
   await check.click();
   await expect(check).toHaveAttribute('aria-pressed', 'false');
-  await expect.poll(async () => (await status()).streaming).toBe(false);
+  // A pin test straight after the check needs no new start: the stream is still up.
+  const pinTest = page.locator('[data-testid^="wire-pin-test-"]').first();
+  const framesBefore = card.frames.length;
+  const clicked = Date.now();
+  await pinTest.click();
+  await expect(pinTest).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => card.frames.length).toBeGreaterThan(framesBefore + 2);
+  expect(Date.now() - clicked).toBeLessThan(1500);
+  expect(await status()).toMatchObject({ streaming: true });
+  await pinTest.click();
+  await expect(pinTest).toHaveAttribute('aria-pressed', 'false');
+  // Live lingers a few seconds after an automatic test, so the next one is instant.
+  await expect.poll(async () => (await status()).streaming, { timeout: 20_000 }).toBe(false);
   expect(await status()).toMatchObject({ currentLookId: 'installed-evening' });
 });

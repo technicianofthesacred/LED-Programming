@@ -82,6 +82,8 @@ const LIVE_ICON = <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy
 const PIN_WORD = 'GPIO';
 const pinName = pin => `${PIN_WORD} ${pin}`;
 
+// How long Live stays on after a test or check that turned it on ends, so the next one shows at once.
+const AUTO_LIVE_GRACE_MS = 8000;
 // How long each strip stays lit while walking a pin's wire.
 export const WALK_STEP_MS = 900;
 
@@ -356,7 +358,36 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
   // ── Place with the lights ────────────────────────────────────────────────
   // Lights one strip at a time; the owner clicks its line on the artwork. Only
   // the live marker frames above ever reach the card.
-  const guideLiveRef = useRef(false); // the guide turned Live on, so it turns it off
+  // Live that the guide, a pin test or Check wiring turned on by itself. It
+  // goes off again a few seconds after the last of them ends, not at once, so
+  // the next test or check lights the strip straight away instead of waiting
+  // for the card to hand its patterns back and take the stream again.
+  const autoLiveRef = useRef(false);
+  const autoOffTimer = useRef(null);
+  const activeRef = useRef(false);
+  activeRef.current = Boolean(guide) || Boolean(pinTest) || checkAll;
+  const autoLiveOn = () => {
+    window.clearTimeout(autoOffTimer.current);
+    autoOffTimer.current = null;
+    if (!liveWanted && !liveReason) { claimLiveStream('wiring'); setLiveProblem(''); setLiveWanted(true); autoLiveRef.current = true; }
+  };
+  const autoLiveOff = () => {
+    if (!autoLiveRef.current) return;
+    window.clearTimeout(autoOffTimer.current);
+    autoOffTimer.current = window.setTimeout(() => {
+      autoOffTimer.current = null;
+      if (activeRef.current || !autoLiveRef.current) return;
+      autoLiveRef.current = false;
+      setLiveWanted(false);
+    }, AUTO_LIVE_GRACE_MS);
+  };
+  useEffect(() => {
+    if (liveWanted) return;
+    autoLiveRef.current = false;
+    window.clearTimeout(autoOffTimer.current);
+    autoOffTimer.current = null;
+  }, [liveWanted]);
+  useEffect(() => () => window.clearTimeout(autoOffTimer.current), []);
   const guideStrip = guide ? (strips || []).find(strip => strip.id === guide.current) : null;
   const pathSelList = pathSel || [];
   const pathSelKey = pathSelList.map(entry => `${entry.layerId}/${entry.pathId ?? ''}`).join('|');
@@ -376,7 +407,7 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
     if (!queue.length) return;
     clearLayoutSelection?.();
     shiftStartedRef.current = false;
-    if (!liveWanted && !liveReason) { claimLiveStream('wiring'); setLiveProblem(''); setLiveWanted(true); guideLiveRef.current = true; }
+    autoLiveOn();
     setGuide({ queue, current: queue[0] });
   };
   // Moves on from the current strip, which is placed or skipped, or ends.
@@ -429,7 +460,7 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
   // Live comes back off if the guide turned it on.
   const guideOn = Boolean(guide);
   useEffect(() => {
-    if (!guideOn && guideLiveRef.current) { guideLiveRef.current = false; setLiveWanted(false); }
+    if (!guideOn) autoLiveOff();
   }, [guideOn]);
   // The canvas draws the marker for the same strips: the guide's, or the pin under test.
   const guideId = guide?.current ?? null;
@@ -451,24 +482,19 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
     try { localStorage.setItem(lockKey, JSON.stringify([...next])); } catch { /* the lock still works for this visit */ }
     return next;
   });
-  const testLiveRef = useRef(false);
-  const checkLiveRef = useRef(false); // Check wiring turned Live on, so it turns it off
   const toggleCheck = () => {
     if (checkAll) {
       setCheckAll(false);
-      if (checkLiveRef.current) { checkLiveRef.current = false; setLiveWanted(false); }
       return;
     }
-    if (!liveWanted && !liveReason) { claimLiveStream('wiring'); setLiveProblem(''); setLiveWanted(true); checkLiveRef.current = true; }
+    autoLiveOn();
     setCheckAll(true);
   };
-  useEffect(() => { setCheckAll(false); checkLiveRef.current = false; }, [projectId]);
-  // Live stopping on its own (another screen took the lights, or the card went away) ends nothing here:
-  // the artwork keeps the check, and turning it off and on again reaches the lights again.
-  useEffect(() => { if (!liveWanted) checkLiveRef.current = false; }, [liveWanted]);
+  useEffect(() => { setCheckAll(false); }, [projectId]);
+  useEffect(() => { if (!checkAll) autoLiveOff(); }, [checkAll]); // eslint-disable-line react-hooks/exhaustive-deps
   const startPinTest = (pin, ids, walk) => {
     if (!ids.length) return;
-    if (!liveWanted && !liveReason) { claimLiveStream('wiring'); setLiveProblem(''); setLiveWanted(true); testLiveRef.current = true; }
+    autoLiveOn();
     setPinTest({ pin, ids, step: walk ? 0 : null });
   };
   // Minus or plus on the picked strip: one LED fewer or more, with that strip alone on the lights.
@@ -504,7 +530,7 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
   };
   const countOnLights = (stripId, pin, on) => {
     if (on) {
-      if (!liveWanted && !liveReason) { claimLiveStream('wiring'); setLiveProblem(''); setLiveWanted(true); testLiveRef.current = true; }
+      autoLiveOn();
       setPinTest({ pin, ids: [stripId], step: null, counting: true });
     } else setPinTest(current => (current?.counting && current.ids[0] === stripId ? null : current));
   };
@@ -514,7 +540,7 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
     : null;
   const testOn = Boolean(pinTest);
   useEffect(() => {
-    if (!testOn && testLiveRef.current) { testLiveRef.current = false; setLiveWanted(false); }
+    if (!testOn) autoLiveOff();
   }, [testOn]);
   const walking = pinTest && pinTest.step != null;
   useEffect(() => {
