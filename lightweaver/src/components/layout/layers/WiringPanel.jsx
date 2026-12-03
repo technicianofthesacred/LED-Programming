@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { schematicStripColor } from '../shared/gpioColors.js';
+import { pinGround, schematicStripColor } from '../shared/gpioColors.js';
 import { usePointerDrag, useRowShift } from './usePointerDrag.js';
 import { wiringTints } from './layerTints.js';
 import { hasArtworkPaths, pathEntryForId, unplacedStripIds } from '../../../lib/cardPlaceholderStrip.js';
@@ -726,14 +726,13 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
     return (
       <div key={`pin-${pin}`} className="lyr-wire-group" role="group" aria-label={`GPIO ${pin}`}>
         <div className="lyr-row lyr-wire-head" data-testid={`wire-pin-${pin}`} data-wire-pin-head={pin} data-drop={headMark(pin)}
-             tabIndex={-1} title={`GPIO ${pin}. Double-click for options.`}
+             tabIndex={-1} title={`GPIO ${pin}. Double-click for options.`} style={{ '--pin-ground': pinGround(pin) }}
              onDoubleClick={event => { if (!event.target.closest('button, input, select')) setPinOptions(pin); }}>
           <button type="button" className="lyr-eye" data-no-drag tabIndex={-1} data-testid={`wire-pin-eye-${pin}`}
                   aria-label={`${allHidden ? 'Show' : 'Hide'} everything on GPIO ${pin}`} title={allHidden ? 'Show these strips on the artwork again' : 'Hide these strips on the artwork so you can see what is under them. The lights are not changed.'}
                   onClick={() => setHidden(current => { const next = { ...current }; for (const id of ids) next[id] = !allHidden; return next; })}>
             {allHidden ? Icon.eyeOff : Icon.eye}
           </button>
-          <span className="lyr-tab" style={{ background: schematicStripColor(group.strips[0], gpioColors) }} title={pinName(pin)} aria-hidden="true">{pin}</span>
           <span className="lyr-wire-out" title={`Plugs into pin ${pin}`}>{Icon.output}<span className="lyr-name lyr-layer-name">GPIO {pin}</span></span>
           {sameDensity && densities[0] > 0 && (
             <span className="lyr-wire-dens" data-testid={`wire-pin-density-${pin}`} title="LEDs per meter">{densities[0]}/m</span>

@@ -437,7 +437,8 @@
 .lyr-wiring { min-height: 0; }
 .pnl-bar-plain { padding-left: 10px; border-top: 0; }
 .lyr-wire-group { display: block; }
-.lyr-wire-head { cursor: default; }
+/* The GPIO row: a very dark shade of its pin colour, no number chip. */
+.lyr-wire-head { cursor: default; background: var(--pin-ground, var(--bg-elev)); color: var(--text-hi); }
 .lyr-wire-row.is-locked { cursor: default; }
 .lyr-wire-n { flex: none; min-width: 12px; color: var(--text-lo); font: 11px var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; }
 .lyr-wire-n + .lyr-name, .lyr-wire-n + .lyr-name-field { margin-left: 3px; }
