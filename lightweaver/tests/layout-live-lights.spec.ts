@@ -164,3 +164,34 @@ test('Wiring: Check wiring lights every strip blue to red on the card, follows a
   await expect.poll(async () => (await status()).streaming, { timeout: 20_000 }).toBe(false);
   expect(await status()).toMatchObject({ currentLookId: 'installed-evening' });
 });
+
+test('Wiring: when the card still holds earlier wiring, Check wiring holds the lights back, says why, and Test anyway goes ahead', async ({ page }) => {
+  const { card } = await openLayoutWithCard(page);
+  await page.getByTestId('mode-wiring').click();
+  await expect(page.getByTestId('wire-live')).toBeEnabled({ timeout: 15_000 });
+  await page.getByRole('button', { name: 'Specs', exact: true }).click();
+  await page.getByTestId('unlock-wiring').click();
+  await page.getByRole('button', { name: 'Specs', exact: true }).click();
+  await expect(page.getByTestId('wiring-panel')).toBeVisible();
+  // Matching wiring shows no warning.
+  await expect(page.getByTestId('wiring-card-differs')).toHaveCount(0);
+
+  // Add LEDs to the first pin without saving: the card now holds fewer than the project.
+  const total = page.locator('[data-testid^="wire-pin-total-"]').first();
+  const before = Number(await total.inputValue());
+  await total.fill(String(before + 5));
+  await total.press('Enter');
+  expect(card.frames.length).toBe(0);
+  await page.getByTestId('wire-check').click();
+  const line = page.getByTestId('wiring-card-differs');
+  await expect(line).toBeVisible();
+  await expect(line).toContainText(`${before} LEDs on the card and ${before + 5} here`);
+  await expect(page.getByTestId('wiring-card-save')).toBeVisible();
+  await page.waitForTimeout(800);
+  expect(card.frames.length).toBe(0);
+
+  await page.getByTestId('wiring-card-anyway').click();
+  await expect(line).toHaveCount(0);
+  await page.getByTestId('wire-check').click();
+  await expect.poll(() => card.frames.length).toBeGreaterThan(0);
+});

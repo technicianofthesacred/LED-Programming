@@ -7,6 +7,7 @@ import {
   placedLookOnCentre,
   placedLookPhysicalFrame,
 } from '../../../lib/placedLook.js';
+import { CardWiringDiffersLine, useCardWiringGuard } from '../layers/CardWiringGuard.jsx';
 import { claimLiveStream, releaseLiveStream, useLiveFrameStream, useLiveStreamOwner } from '../hooks/useLiveFrameStream.js';
 import { useCardStatus } from '../../../hooks/useCardStatus.js';
 import { stripsBoundsCentre } from '../../../lib/mirrorPartners.js';
@@ -103,9 +104,10 @@ export function PlacedLookControl({ strips, hidden = {}, symmetry = null, compil
   const { standaloneController, setStandaloneController, projectId } = useProject();
   const card = useCardStatus({ enabled: Boolean(look) });
   const cardId = card.status?.cardId;
+  const wiringGuard = useCardWiringGuard(card);
   const [liveWanted, setLiveWanted] = useState(false);
   const live = usePlacedLookLive({
-    enabled: liveWanted && card.connected, look, strips, compiledWiring, symmetry, host: card.host || '', cardId, projectId,
+    enabled: liveWanted && card.connected && !wiringGuard.blocked, look, strips, compiledWiring, symmetry, host: card.host || '', cardId, projectId,
   });
   // One card shows one stream: the wiring marker's "On the lights" stands this one down.
   const streamOwner = useLiveStreamOwner();
@@ -180,6 +182,7 @@ export function PlacedLookControl({ strips, hidden = {}, symmetry = null, compil
           <p className="la-symmetry-note" data-testid="placed-look-session-note">
             Drag the frame on the artwork to move it, or a corner to size it. It is a try-out until you save it as a look.
           </p>
+          {wiringGuard.showLine(liveWanted) && <CardWiringDiffersLine guard={wiringGuard}/>}
           <div className="la-placed-field">
             <span className="la-symmetry-k" id={`${uid}-mode-label`}>This look moves as</span>
             <div className="la-symmetry-seg is-pair" role="group" aria-labelledby={`${uid}-mode-label`}>
