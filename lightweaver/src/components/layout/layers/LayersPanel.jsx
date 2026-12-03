@@ -29,7 +29,7 @@ import { SelectionSection } from './SelectionSection.jsx';
 import { SwatchOptions } from './SwatchOptions.jsx';
 import { PlacedOptions } from './PlacedOptions.jsx';
 import { SymmetryOptions } from './SymmetryOptions.jsx';
-import { LiveSwitch, liveStreamProblem, NameField, WiringPanel, useTimedMessage } from './WiringPanel.jsx';
+import { LiveSwitch, liveStreamProblem, NameField, WiringPanel, pinName, useTimedMessage } from './WiringPanel.jsx';
 import { useCardStatus } from '../../../hooks/useCardStatus.js';
 import { hasArtworkPaths, isCardPlaceholderStrip } from '../../../lib/cardPlaceholderStrip.js';
 import { layoutPhysicalFrame } from '../../../lib/layoutLiveFrame.js';
@@ -1355,8 +1355,8 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
         {pin == null
           ? <span className="lyr-tab is-mix" title="Not on an output yet" aria-hidden="true">-</span>
           : <button type="button" className="lyr-tab lyr-pin" data-no-drag tabIndex={-1} data-testid={`layer-pin-${strip.id}`}
-                    style={{ background: schematicStripColor(strip, gpioColors) }} aria-label={`GPIO ${pin}. Show ${strip.name} in Wiring`}
-                    title={`GPIO ${pin}. Click to see it in Wiring.`}
+                    style={{ background: schematicStripColor(strip, gpioColors) }} aria-label={`${pinName(pin)}. Show ${strip.name} in Wiring`}
+                    title={`${pinName(pin)}. Click to see it in Wiring.`}
                     onClick={event => { event.stopPropagation(); showInWiring(strip.id); }}>{pin}</button>}
         <span className="lyr-indent" aria-hidden="true"/>
         <span className="lyr-arrow-gap" aria-hidden="true"/>

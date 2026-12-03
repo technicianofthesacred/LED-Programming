@@ -80,8 +80,8 @@ const LIVE_ICON = <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy
 // The Live switch lives in the Layout toolbar, beside Light and LEDs. Each panel
 // keeps its own stream state and renders this into the slot LayoutScreen offers.
 // What a pin is called on screen, in one place.
-const PIN_WORD = 'GPIO';
-const pinName = pin => `${PIN_WORD} ${pin}`;
+export const PIN_WORD = 'GPIO';
+export const pinName = pin => `${PIN_WORD} ${pin}`;
 
 // How long Live stays on after a test or check that turned it on ends, so the next one shows at once.
 const AUTO_LIVE_GRACE_MS = 8000;

@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { DensitySelect } from './LayerOptions.jsx';
+import { PIN_WORD, pinName } from './WiringPanel.jsx';
 import './strip-advanced.css';
 
 // Advanced for a selected GPIO: what the old GPIO options box offered (LEDs per
@@ -52,25 +53,25 @@ export function PinAdvanced({ pin, strips, actionsRef, locked = false, totalLock
                 aria-label={collapsed ? 'Open Advanced' : 'Fold Advanced away'} title={collapsed ? 'Open Advanced' : 'Fold Advanced away'}
                 onClick={() => setCollapsed(!collapsed)} onDoubleClick={event => event.stopPropagation()}>{CHEVRON}</button>
         <span className="pnl-title">Advanced</span>
-        <span className="pnl-sub">GPIO {pin}</span>
+        <span className="pnl-sub">{pinName(pin)}</span>
       </div>
       {!collapsed && (
         <div id="padv-content">
           <div className="sadv-body" data-testid="pin-advanced-body">
             <div className="sadv-row">
-              <span className="sadv-label">On this GPIO</span>
+              <span className="sadv-label">On this {PIN_WORD}</span>
               <span data-testid="pin-advanced-summary">{strips.length === 1 ? '1 strip' : `${strips.length} strips`}, {pixels} LEDs</span>
             </div>
             <div className="sadv-row">
               <label className="sadv-label" htmlFor="pin-density">LEDs/m</label>
-              <DensitySelect id="pin-density" testId="pin-density" label={`LEDs per meter for GPIO ${pin}`} actions={actions}
+              <DensitySelect id="pin-density" testId="pin-density" label={`LEDs per meter for ${pinName(pin)}`} actions={actions}
                              value={densities[0]} mixed={mixed} disabled={locked} onChange={apply}/>
             </div>
-            <p className="sadv-note">Sets every strip on this GPIO. Select one strip to give it a different density.</p>
+            <p className="sadv-note">Sets every strip on this {PIN_WORD}. Select one strip to give it a different density.</p>
             <div className="sadv-row">
               <span className="sadv-label">Total</span>
               <button type="button" className="lyr-icon sadv-icon" data-testid={`wire-pin-lock-${pin}`} aria-pressed={totalLocked} disabled={locked}
-                      aria-label={totalLocked ? `Unlock the total on GPIO ${pin}` : `Lock the total on GPIO ${pin}`}
+                      aria-label={totalLocked ? `Unlock the total on ${pinName(pin)}` : `Lock the total on ${pinName(pin)}`}
                       title={totalLocked ? 'Total locked: plus and minus move LEDs between neighbouring strips' : 'Lock this total'}
                       onClick={onToggleTotalLock}>{totalLocked ? LOCK_SHUT : LOCK_OPEN}</button>
             </div>
