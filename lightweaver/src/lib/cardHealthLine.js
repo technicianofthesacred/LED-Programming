@@ -16,7 +16,7 @@ export function deriveCardHealthLine({ link = null, firmwareStatus = null, sessi
   // These are facts about a card that is answering.
   if (!link) return facts;
 
-  if (link.state === 'matches' && link.editsPending) facts.push({ id: 'project', text: 'Changes not on card', tone: 'attention' });
+  if (link.state === 'matches' && link.changesNotOnCard) facts.push({ id: 'project', text: 'Changes not on card', tone: 'attention' });
   else if (link.state === 'matches') facts.push({ id: 'project', text: 'Project matches', tone: 'ok' });
   else if (link.state === 'blank' || link.state === 'wiped-remembered' || link.state === 'bench-starter') {
     facts.push({ id: 'project', text: 'No project', tone: 'attention' });
@@ -35,7 +35,7 @@ export function deriveCardHealthLine({ link = null, firmwareStatus = null, sessi
     facts.push({ id: 'online', text: 'Signed out', tone: 'attention' });
   } else if (sessionStatus === 'authenticated') {
     if (link.notInLibrary) facts.push({ id: 'online', text: 'Not saved online', tone: 'attention' });
-    else if (link.state === 'matches' && !link.editsPending) facts.push({ id: 'online', text: 'Saved online', tone: 'ok' });
+    else if (link.state === 'matches' && !link.changesNotOnCard) facts.push({ id: 'online', text: 'Saved online', tone: 'ok' });
   }
 
   return facts;

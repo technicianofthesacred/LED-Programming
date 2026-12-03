@@ -20,7 +20,16 @@ test('same id with a different well-formed fingerprint still matches but has edi
   const link = deriveCardProjectLink({ card: { projectId: 'strip-proj', projectFingerprint: FP_B }, openProject: testStrip });
   assert.equal(link.state, 'matches');
   assert.equal(link.editsPending, true);
-  // Changes the card does not play yet are said, with the save as the action.
+  // A fingerprint difference alone claims nothing: an adopted project can
+  // never recompute the card's fingerprint.
+  assert.equal(link.line, 'Test Strip is on this card');
+  assert.equal(link.changesNotOnCard, undefined);
+});
+
+test('a draft that moved on since its recorded install says the card does not have the changes', () => {
+  const link = deriveCardProjectLink({ card: { projectId: 'strip-proj', projectFingerprint: FP_B }, openProject: { ...testStrip, draftMoved: true } });
+  assert.equal(link.state, 'matches');
+  assert.equal(link.changesNotOnCard, true);
   assert.equal(link.line, 'Test Strip is on this card, but your latest changes are not');
   assert.deepEqual(link.primary, { id: 'save-changes', label: 'Save changes to card' });
 });

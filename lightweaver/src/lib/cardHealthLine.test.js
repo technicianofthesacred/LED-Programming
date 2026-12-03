@@ -56,7 +56,7 @@ test('leaves out what is still unknown', () => {
 
 test('the same project with changes the card does not play says so, never "matches"', () => {
   const facts = deriveCardHealthLine({
-    link: { state: 'matches', editsPending: true },
+    link: { state: 'matches', changesNotOnCard: true },
     firmwareStatus: { state: 'current' },
     sessionStatus: 'authenticated',
   });
