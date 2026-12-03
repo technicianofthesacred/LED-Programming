@@ -1,4 +1,15 @@
 {
   "note": "Changes that are finished but are waiting for the next card update, because sending one costs a signed update to every card in a customer's home. Run \"npm run firmware:waiting\" to read this, and \"npm run firmware:release\" to carry it all at once.",
-  "waiting": []
+  "waiting": [
+    {
+      "id": "wiring-segments-save-directly",
+      "what": "Reordering strips on a wire, cutting a strip and joining strips now save to the card straight away, with no light test. Only moving a wire to another pin, adding or removing a wire, or changing the strip type still runs the test.",
+      "why": "It only matters together with a signed card update, and Adrian has not asked for one yet.",
+      "added": "2026-12-03",
+      "source": {
+        "kind": "patch",
+        "patch": "firmware-queue/patches/wiring-segments-save-directly.patch"
+      }
+    }
+  ]
 }
