@@ -1015,9 +1015,7 @@ test('counting on the lights: in a strip\'s LED box the strip is the one shown, 
   const row = page.locator('[data-testid^="wire-strip-"]').first();
   const id = String(await row.getAttribute('data-testid')).replace('wire-strip-', '');
   const box = page.getByTestId(`wire-pixels-${id}`);
-  const range = page.getByTestId(`wire-range-${id}`);
   const start = Number(await box.inputValue());
-  await expect(range).toHaveText(`1-${start}`);
 
   await box.focus();
   // Only this strip is the one being shown.
@@ -1026,11 +1024,9 @@ test('counting on the lights: in a strip\'s LED box the strip is the one shown, 
 
   await page.keyboard.press('ArrowUp');
   await expect(box).toHaveValue(String(start + 1));
-  await expect(range).toHaveText(`1-${start + 1}`);
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await expect(box).toHaveValue(String(start - 1));
-  await expect(range).toHaveText(`1-${start - 1}`);
   // Still in the box, still the strip on show.
   await expect(box).toBeFocused();
   await expect(row).toHaveClass(/is-testing/);
@@ -1040,28 +1036,40 @@ test('counting on the lights: in a strip\'s LED box the strip is the one shown, 
   await expect(page.locator('.lyr-wire-row.is-testing')).toHaveCount(0);
 });
 
-test('a picked strip has minus and plus on its row and at its red end on the artwork; each press moves the last LED', async ({ page }) => {
+test('every strip has minus and plus; with the total locked an LED moves to or from the next strip; Reverse sits by LED 1', async ({ page }) => {
   await arrangeFourLayers(page);
   await page.getByTestId('mode-wiring').click();
-  const row = page.locator('[data-testid^="wire-strip-"]').first();
-  const id = String(await row.getAttribute('data-testid')).replace('wire-strip-', '');
-  const range = page.getByTestId(`wire-range-${id}`);
-  const start = Number(await page.getByTestId(`wire-pixels-${id}`).inputValue());
-  await row.locator('.lyr-name').click();
-  // No sentences: just the controls, on the row and on the artwork.
-  await expect(page.getByTestId('wire-strip-test')).toHaveCount(0);
-  await expect(page.getByTestId(`wire-step-up-${id}`)).toBeVisible();
-  await expect(page.getByTestId('count-chip-count')).toHaveText(String(start));
-  // The row's plus shows that strip alone on the lights and adds one LED.
-  await page.getByTestId(`wire-step-up-${id}`).click();
-  await expect(range).toHaveText(`1-${start + 1}`);
-  await expect(row).toHaveClass(/is-testing/);
-  await expect(page.locator('.lyr-wire-row.is-testing')).toHaveCount(1);
-  // The chip at the red end does the same, both ways.
-  await page.getByTestId('count-chip-up').click();
-  await expect(page.getByTestId('count-chip-count')).toHaveText(String(start + 2));
-  await page.getByTestId('count-chip-down').click();
-  await page.getByTestId(`wire-step-down-${id}`).click();
-  await expect(range).toHaveText(`1-${start}`);
-  await expect(page.getByTestId('count-chip-count')).toHaveText(String(start));
+  const rows = page.locator('[data-testid^="wire-strip-"]');
+  const idOf = async (n: number) => String(await rows.nth(n).getAttribute('data-testid')).replace('wire-strip-', '');
+  const first = await idOf(0);
+  const pin = await rows.nth(0).getAttribute('data-wire-pin');
+  const second = await idOf(1);
+  test.skip((await rows.nth(1).getAttribute('data-wire-pin')) !== pin, 'needs two strips on one pin');
+  const box = (id: string) => page.getByTestId(`wire-pixels-${id}`);
+  const total = page.getByTestId(`wire-pin-total-${pin}`);
+  // No ranges or order numbers; a stepper on every row, in the same place.
+  await expect(page.locator('[data-testid^="wire-range-"]')).toHaveCount(0);
+  await expect(page.locator('[data-testid^="wire-step-up-"]')).toHaveCount(await rows.count());
+  const a0 = Number(await box(first).inputValue());
+  const b0 = Number(await box(second).inputValue());
+  const t0 = Number(await total.textContent());
+  // Open total: plus changes only that strip.
+  await page.getByTestId(`wire-step-up-${first}`).click();
+  await expect(box(first)).toHaveValue(String(a0 + 1));
+  await expect(box(second)).toHaveValue(String(b0));
+  await expect(total).toHaveText(String(t0 + 1));
+  await expect(rows.nth(0)).toHaveClass(/is-testing/);
+  // Locked total: plus takes one from the next strip; the total holds.
+  await page.getByTestId(`wire-pin-lock-${pin}`).click();
+  await expect(page.getByTestId(`wire-pin-lock-${pin}`)).toHaveAttribute('aria-pressed', 'true');
+  await page.getByTestId(`wire-step-up-${first}`).click();
+  await expect(box(first)).toHaveValue(String(a0 + 2));
+  await expect(box(second)).toHaveValue(String(b0 - 1));
+  await expect(total).toHaveText(String(t0 + 1));
+  await page.getByTestId(`wire-step-down-${first}`).click();
+  await expect(box(second)).toHaveValue(String(b0));
+  // Reverse is on the artwork beside the picked strip's LED 1.
+  await rows.nth(0).locator('.lyr-name').click();
+  await expect(page.locator('[data-testid^="wire-reverse-"]')).toHaveCount(0);
+  await expect(page.getByTestId('reverse-chip')).toBeVisible();
 });

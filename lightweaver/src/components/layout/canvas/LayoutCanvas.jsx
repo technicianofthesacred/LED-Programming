@@ -190,7 +190,7 @@ export function LayoutCanvas({
     wireOverlayMode, visibleWirePathCanvasSegments, wireRouteJumps, wireCutMarkers,
     svgWireGeometry, svgWireSource, svgWireMessage, activateSvgWirePort, cancelSvgWire,
     wiring, compiledWiring, selectedWiringRunId, onSeamMove,
-    firstLedPicker, onFirstLedPick, countChipStripId = null, onStripStep = null,
+    firstLedPicker, onFirstLedPick, countChipStripId = null, reverseInfo = null, onStripReverse = null,
     kaleidoscopeEditor, onKaleidoscopeLedPick, onKaleidoscopeSelectPoint,
   } = wire;
   // A trial switch between three ways of drawing the pixels (LedStyles.jsx).
@@ -1287,44 +1287,33 @@ export function LayoutCanvas({
               );
             })()}
 
-            {/* ── Count chip: minus, count, plus just past the picked strip's red last LED.
-                   Each press moves the red end one LED. ── */}
-            {countChipStripId && onStripStep && !isEditingGesture && !hidden[countChipStripId] && (() => {
+            {/* ── Reverse, beside the picked strip's LED 1 (Wiring): off the row, where a
+                   drag or a count tap cannot bump it. ── */}
+            {countChipStripId && onStripReverse && !isEditingGesture && !hidden[countChipStripId] && (() => {
               const strip = strips.find(item => item.id === countChipStripId);
               const marks = wiringMarker?.get(countChipStripId) || [];
-              const end = marks.lastIndexOf('red');
+              const startIndex = marks.indexOf('blue');
               const points = strip?.pixels || [];
-              const at = points[end >= 0 ? end : points.length - 1];
+              const at = points[startIndex >= 0 ? startIndex : 0];
               if (!at) return null;
-              const prev = points[end > 0 ? end - 1 : end + 1] || at;
-              const dx = at.x - prev.x; const dy = at.y - prev.y; const len = Math.hypot(dx, dy) || 1;
-              const out = 58 * annotationScale;
-              let cx = at.x + dx / len * out; let cy = at.y + dy / len * out;
-              // No room past the end inside the picture: sit just above the red LED instead.
-              const room = renderedBounds ? renderedBounds.x + renderedBounds.w - 48 * annotationScale : Infinity;
-              const floor = renderedBounds ? renderedBounds.x + 48 * annotationScale : -Infinity;
-              if (cx > room || cx < floor) { cx = Math.max(floor, Math.min(room, at.x)); cy = at.y - 30 * annotationScale; }
-              const count = Number(strip.pixelCount) || 0;
-              const press = delta => event => { event.stopPropagation(); event.preventDefault(); onStripStep(strip.id, delta); };
+              const info = reverseInfo?.(strip.id) || { flipped: false, reason: '' };
+              const off = Boolean(info.reason);
+              let cx = at.x; let cy = at.y + 30 * annotationScale;
+              if (renderedBounds && cy > renderedBounds.y + renderedBounds.h - 16 * annotationScale) cy = at.y - 30 * annotationScale;
+              if (renderedBounds) cx = Math.max(renderedBounds.x + 40 * annotationScale, Math.min(renderedBounds.x + renderedBounds.w - 40 * annotationScale, cx));
               const stop = event => event.stopPropagation();
-              const onEnter = delta => event => { if (event.key === 'Enter' || event.key === ' ') press(delta)(event); };
+              const press = event => { event.stopPropagation(); event.preventDefault(); if (!off) onStripReverse(strip.id); };
               return (
-                <g data-testid="count-chip" transform={`translate(${cx} ${cy}) scale(${annotationScale})`}
-                   onPointerDown={stop} onClick={stop} onDoubleClick={stop}>
-                  <rect x="-44" y="-12" width="88" height="24" rx="4" fill="var(--bg-elev-2)" stroke="var(--border)"/>
-                  <g role="button" tabIndex={0} aria-label={`One LED fewer on ${strip.name}`} data-testid="count-chip-down"
-                     style={{ cursor: count > 1 ? 'pointer' : 'default' }} opacity={count > 1 ? 1 : 0.35}
-                     onClick={count > 1 ? press(-1) : stop} onKeyDown={count > 1 ? onEnter(-1) : undefined}>
-                    <rect x="-44" y="-12" width="26" height="24" rx="4" fill="transparent"/>
-                    <text x="-31" textAnchor="middle" dominantBaseline="central" fill="var(--text-hi)" fontSize="15" fontWeight="600" fontFamily="var(--font-mono, monospace)">−</text>
-                  </g>
-                  <text data-testid="count-chip-count" textAnchor="middle" dominantBaseline="central" fill="var(--text-hi)"
-                        fontSize="12" fontWeight="600" fontFamily="var(--font-mono, monospace)" style={{ pointerEvents: 'none' }}>{count}</text>
-                  <g role="button" tabIndex={0} aria-label={`One LED more on ${strip.name}`} data-testid="count-chip-up" style={{ cursor: 'pointer' }}
-                     onClick={press(1)} onKeyDown={onEnter(1)}>
-                    <rect x="18" y="-12" width="26" height="24" rx="4" fill="transparent"/>
-                    <text x="31" textAnchor="middle" dominantBaseline="central" fill="var(--text-hi)" fontSize="15" fontWeight="600" fontFamily="var(--font-mono, monospace)">+</text>
-                  </g>
+                <g data-testid="reverse-chip" role="button" tabIndex={0} aria-pressed={info.flipped} aria-disabled={off || undefined}
+                   aria-label={`Reverse ${strip.name}`} transform={`translate(${cx} ${cy}) scale(${annotationScale})`}
+                   style={{ cursor: off ? 'default' : 'pointer' }} opacity={off ? 0.4 : 1}
+                   onPointerDown={stop} onDoubleClick={stop} onClick={press}
+                   onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') press(event); }}>
+                  <title>{info.reason || 'Swap which end is LED 1'}</title>
+                  <rect x="-36" y="-11" width="72" height="22" rx="4" fill="var(--bg-elev-2)" stroke={FIRST_LED_MARK} strokeOpacity="0.7"/>
+                  <path d="M -26 -3 h 10 m -3 -3 3 3 -3 3 M -16 3 h -10 m 3 -3 -3 3 3 3" fill="none" stroke={FIRST_LED_MARK} strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"/>
+                  <text x="7" textAnchor="middle" dominantBaseline="central" fill="var(--text-hi)" fontSize="11" fontWeight="600"
+                        fontFamily="var(--font-ui, sans-serif)" style={{ pointerEvents: 'none' }}>Reverse</text>
                 </g>
               );
             })()}
