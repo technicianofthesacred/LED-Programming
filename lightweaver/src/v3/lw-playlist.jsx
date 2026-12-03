@@ -194,7 +194,7 @@ function compPatternId(grouping, state) {
 function compSummary(grouping) {
   const count = (grouping?.layers || []).length;
   const words = count ? `${count} ${count === 1 ? 'layer' : 'layers'} from Layout` : 'The strips as wired';
-  return hasVisibleOverlays(grouping) ? `${words} · overlays play in Studio and Live only` : words;
+  return hasVisibleOverlays(grouping) ? `${words} · saved to the card as a 20 second recording` : words;
 }
 
 function realPatternShape(patternId) {

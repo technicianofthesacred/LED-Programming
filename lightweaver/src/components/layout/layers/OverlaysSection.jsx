@@ -89,7 +89,7 @@ export function OverlaysSection({ grouping, update, selectedId = null, onOpen })
                         aria-label={`Move ${overlay.name} down`} title="Move down"
                         onClick={() => update(current => moveOverlay(current, grouping.id, overlay.id, index + 1))}>{Icon.down}</button>
               </span>
-              <button type="button" className="ovl-icon" data-testid={`overlay-remove-${overlay.id}`}
+              <button type="button" className="ovl-icon ovl-remove" data-testid={`overlay-remove-${overlay.id}`}
                       aria-label={`Remove ${overlay.name}`} title="Remove"
                       onClick={() => {
                         if (on) selectOverlay(null);

@@ -14,10 +14,14 @@
 // draws it (a Map strip id -> { leds }). Everything else here is pure.
 //
 //   sidecar = { format: 'lightweaver-comp-overlay-lwseq-sidecar', version: 1,
-//               hashAlgorithm: 'SHA-256', groupingId, sourceSha256, lwseqSha256,
+//               hashAlgorithm: 'SHA-256', groupingId,
+//               look: { kind: 'comp-overlay', groupingId, name, overlays }, lookSha256,
+//               layoutPhysicalOrderSha256, lwseqSha256,
 //               fps, frameCount, seconds, pixelCount, outputs }
 //
-// `sourceSha256` fingerprints everything the recording was made from: the
+// The shape follows the placed look recording (placedLookRecording.js), so the
+// project's recording library and the card install path read it the same way.
+// `look` names the comp, `layoutPhysicalOrderSha256` fingerprints everything the recording was made from: the
 // arrangement (layers, looks with their swatch settings, overlays), every
 // strip's LED positions, the wired order of the lights and the symmetry
 // sides. When it no longer matches the project, the recording is out of date
@@ -178,21 +182,33 @@ export async function bakeCompOverlay({ grouping, strips = [], compiledWiring = 
   return { bytes, byteLength: bytes.byteLength, frameCount, fps, seconds: estimate.seconds, pixelCount, outputs };
 }
 
+/** The source a recording names: which comp, and the overlays it had. */
+export function compOverlayLook(grouping) {
+  return { kind: 'comp-overlay', groupingId: String(grouping?.id || ''), name: String(grouping?.name || ''), overlays: visibleOverlays(grouping) };
+}
+
 /** Record and describe the comp for the project's recordings. */
 export async function recordCompOverlay(input = {}) {
+  const estimate = estimateCompOverlayBake(input.compiledWiring, input);
   const bake = await bakeCompOverlay(input);
   const named = new Map((input.compiledWiring?.outputs || []).map(output => [String(output.id), output]));
   const outputs = bake.outputs.map(output => {
     const source = named.get(output.id) || {};
     return { ...output, name: String(source.name || source.label || `Output ${output.pin}`).slice(0, 80) };
   });
-  const [sourceSha256, lwseqSha256] = await Promise.all([hashCompOverlaySource(input), sha256(bake.bytes)]);
+  const look = compOverlayLook(input.grouping);
+  const [lookSha256, layoutPhysicalOrderSha256, lwseqSha256] = await Promise.all([
+    sha256(canonicalProjectJson(look)), hashCompOverlaySource(input), sha256(bake.bytes),
+  ]);
   const sidecar = {
     format: COMP_OVERLAY_SIDECAR_FORMAT, version: 1, hashAlgorithm: 'SHA-256',
-    groupingId: String(input.grouping?.id || ''), sourceSha256, lwseqSha256,
+    groupingId: look.groupingId, look, lookSha256, layoutPhysicalOrderSha256, lwseqSha256,
     fps: bake.fps, frameCount: bake.frameCount, seconds: bake.seconds, pixelCount: bake.pixelCount, outputs,
   };
-  return Object.freeze({ bytes: bake.bytes, sidecar, sidecarJson: canonicalProjectJson(sidecar), outputs });
+  return Object.freeze({
+    bytes: bake.bytes, sidecar, sidecarJson: canonicalProjectJson(sidecar), outputs,
+    estimate: { ...estimate, totalBytes: bake.byteLength },
+  });
 }
 
 /** Is this recording still the comp as the project has it now? */
@@ -200,6 +216,6 @@ export async function verifyCompOverlayRecording({ bytes, sidecar } = {}, input 
   if (!sidecar || sidecar.format !== COMP_OVERLAY_SIDECAR_FORMAT || sidecar.version !== 1) return { ok: false, reason: 'recording-invalid' };
   if (bytes && await sha256(bytes) !== sidecar.lwseqSha256) return { ok: false, reason: 'recording-invalid' };
   if (sidecar.groupingId !== String(input.grouping?.id || '')) return { ok: false, reason: 'recording-other-comp' };
-  if (await hashCompOverlaySource(input) !== sidecar.sourceSha256) return { ok: false, reason: 'recording-stale' };
+  if (await hashCompOverlaySource(input) !== sidecar.layoutPhysicalOrderSha256) return { ok: false, reason: 'recording-stale' };
   return { ok: true };
 }

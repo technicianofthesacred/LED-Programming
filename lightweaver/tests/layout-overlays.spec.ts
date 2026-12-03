@@ -91,5 +91,5 @@ test('in Patterns a comp with an overlay shows the stacked mark, the top picture
   await expect(chip).toHaveAttribute('data-overlays', '1');
   await expect(chip.getByTestId('comp-overlay-mark')).toBeVisible();
   await expect(chip).toContainText('Whole tree + Ember rings');
-  await expect(chip.getByTestId('comp-overlay-note')).toHaveText('Overlays play in Studio and Live. Saving them to the card comes next.');
+  await expect(chip.getByTestId('comp-overlay-note')).toHaveText('Saved to the card as a 20 second recording.');
 });

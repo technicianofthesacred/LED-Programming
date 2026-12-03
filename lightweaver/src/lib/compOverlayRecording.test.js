@@ -76,7 +76,9 @@ test('the sidecar fingerprints the comp; a change to an overlay, a look or a str
   const result = await recordCompOverlay(input);
   assert.equal(result.sidecar.format, COMP_OVERLAY_SIDECAR_FORMAT);
   assert.equal(result.sidecar.groupingId, 'g1');
-  assert.equal(result.sidecar.sourceSha256, await hashCompOverlaySource(input));
+  assert.equal(result.sidecar.layoutPhysicalOrderSha256, await hashCompOverlaySource(input));
+  assert.equal(result.sidecar.look.kind, 'comp-overlay');
+  assert.equal(result.estimate.totalBytes, result.bytes.byteLength);
   assert.deepEqual(await verifyCompOverlayRecording(result, input), { ok: true });
 
   const amount = { ...input, grouping: { ...grouping, overlays: [{ ...red, amount: 0.5 }] } };
