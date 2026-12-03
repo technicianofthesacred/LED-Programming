@@ -136,11 +136,11 @@ test('Wiring: Check wiring lights every strip blue to red on the card, follows a
   const firstBlue = before.indexOf(BLUE);
   const firstRed = before.indexOf(RED);
   expect(firstBlue).toBeLessThan(firstRed);
-  await rows.first().dblclick();
-  const flip = page.getByTestId('lopt-flip');
+  // The flip sits on the row, beside the minus.
+  const flip = rows.first().locator('[data-testid^="wire-flip-"]');
   await expect(flip).toBeEnabled();
-  await flip.check();
-  await page.keyboard.press('Escape');
+  await flip.click();
+  await expect(flip).toHaveAttribute('aria-pressed', 'true');
   await expect.poll(() => last()[firstBlue]).toBe(RED);
   expect(last()[firstRed]).toBe(BLUE);
   await expect(check).toHaveAttribute('aria-pressed', 'true');

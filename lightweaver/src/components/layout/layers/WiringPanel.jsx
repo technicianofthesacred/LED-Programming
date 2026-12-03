@@ -756,6 +756,21 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
         {/* Minus, count, plus on every strip, always in the same place. With the
             pin's total locked, an LED more here is one fewer on the next strip. */}
         <span className="lyr-wire-stepper" data-no-drag>
+          {/* Flip: the pattern plays the other way along this strip. One click,
+              beside the count, with the same rules as Strip options' Reverse direction. */}
+          {(() => {
+            const flip = actions.flipInfo?.(strip.id) || { flipped: false, reason: 'Not on an output yet' };
+            const reason = locked ? 'Wiring is locked' : flip.reason;
+            return (
+              <button type="button" className={`lyr-wire-step lyr-wire-flip${flip.flipped ? ' is-on' : ''}`} tabIndex={-1}
+                      data-testid={`wire-flip-${strip.id}`} aria-pressed={flip.flipped}
+                      aria-label={`Flip ${strip.name}`} disabled={Boolean(reason)}
+                      title={reason || (flip.flipped ? 'Flipped: the pattern starts from the other end. Click to put it back.' : 'Flip: play the pattern from the other end of this strip')}
+                      onClick={event => { event.stopPropagation(); actions.flip?.(strip.id); refresh(); }}>
+                {Icon.flip}
+              </button>
+            );
+          })()}
           <button type="button" className="lyr-wire-step" tabIndex={-1} data-testid={`wire-step-down-${strip.id}`}
                   aria-label={`One LED fewer on ${strip.name}`} disabled={locked || pin == null || !canStep(strip, -1)}
                   onClick={event => { event.stopPropagation(); stepCount(strip, -1); }}>−</button>
