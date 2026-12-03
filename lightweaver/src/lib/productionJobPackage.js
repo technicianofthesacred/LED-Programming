@@ -86,6 +86,7 @@ const VISUAL_LOOK_OPTIONAL_KEYS = ['breatheCycleSeconds', 'breatheLowerPct', 'br
 // that stays valid forever, not just through a migration window.
 const PLAYLIST_PATTERN_KEYS = ['createdAt', 'enabled', 'id', 'label', 'patternId', 'type'];
 const PLAYLIST_COMBO_KEYS = ['createdAt', 'enabled', 'id', 'label', 'lookId', 'type'];
+const PLAYLIST_COMP_KEYS = ['createdAt', 'enabled', 'groupingId', 'id', 'label', 'type'];
 const PLAYLIST_ITEM_OPTIONAL_KEYS = ['dwellSeconds', 'groupingId', 'tuning'];
 const KALEIDOSCOPE_KEYS = ['enabled', 'offsets', 'pointCount', 'startLed'];
 
@@ -301,6 +302,7 @@ function validateRestoreSnapshot(snapshot) {
   standalone.playlist.forEach(item => {
     if (item?.type === 'pattern') exactRequiredAndOptionalKeys(item, PLAYLIST_PATTERN_KEYS, PLAYLIST_ITEM_OPTIONAL_KEYS, 'restore snapshot pattern playlist item');
     else if (item?.type === 'combo') exactRequiredAndOptionalKeys(item, PLAYLIST_COMBO_KEYS, PLAYLIST_ITEM_OPTIONAL_KEYS, 'restore snapshot combo playlist item');
+    else if (item?.type === 'comp') exactRequiredAndOptionalKeys(item, PLAYLIST_COMP_KEYS, ['dwellSeconds', 'tuning'], 'restore snapshot comp playlist item');
     else throw new Error('Restore snapshot playlist item type is invalid');
   });
   // A snapshot item that omits dwellSeconds entirely is compared against the

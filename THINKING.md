@@ -728,3 +728,33 @@ now only runs on a crash loop at boot.
 - **A bridge relay for the name.** Direct writes cover the owner at the card; a relay is its own trust surface.
 
 **Open:** the rollback and the fenced rejoin after it are proven in host tests only; they need one bench run on the physical card (a deliberately wrong password, then watch it return). A slow join over 15 s rolls back, which is the intended trade. The quiet "Change Wi-Fi over USB" entry sits only on the flash screen, not Connection Center.
+
+## 2026-12-03 — A comp is a reference to an arrangement, not a saved copy
+
+**Topic:** Adrian: "the two sections need to reflect each other, the pattern and
+the pattern in the playout. When one is tuned, can it be saved in Layout as a
+comp and show in Patterns?" Layout's arrangements (layers with swatches) and the
+Patterns/Playlist side (looks, sections) were two descriptions of one wall that
+drifted apart.
+
+**Decision (live model):** a comp IS the arrangement record, referenced. The
+playlist entry holds `{ type: 'comp', groupingId }` and nothing else; the card
+look is compiled from the arrangement at save time as an ordinary combo look.
+Tuning in Layout or in Patterns writes the same record (`setLayerLook`,
+`updateSwatch`), so the two screens cannot disagree. No firmware change.
+
+**Rejected, with reasons:**
+- **A snapshot copy saved as a look.** It is what already existed (saved looks)
+  and it is exactly how the two sections drifted. The code keeps "Save a copy
+  as..." (`addGrouping`) so a frozen copy is one menu item if Adrian wants it.
+- **A second store for comp tuning on the playlist entry.** Per-entry `tuning`
+  already exists for speed, hue and brightness, and still applies to a comp. A
+  comp's patterns are the arrangement's; copying them onto the entry would be a
+  second source of truth.
+
+**Also recorded:** an older Studio build drops `type: 'comp'` entries when it
+normalises a playlist (unknown type), so a project saved with comps and opened
+in an old build loses those entries there. Studio is a web app that updates on
+load, so this is accepted. Open: copies made by "Save a copy as..." each take a
+card zone set (limit three beyond the live one) because zone ids follow layer
+ids; merging structurally equal copies needs an id remap.

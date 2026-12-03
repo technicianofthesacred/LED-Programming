@@ -53,7 +53,12 @@ export function normalizeCardPlaylist(playlist = [], {
   sequenceAssets = [],
   fallbackPatternIds = [],
   allowEmpty = false,
+  // The ids of the arrangements that exist. A comp entry names one; when this
+  // is given, a comp whose arrangement is gone is dropped. Left out, comps are
+  // kept as they are (callers that cannot see the arrangements).
+  groupingIds = null,
 } = {}) {
+  const knownGroupingIds = Array.isArray(groupingIds) ? new Set(groupingIds) : null;
   const savedLookById = new Map((Array.isArray(savedLooks) ? savedLooks : [])
     .filter(Boolean)
     .map(look => [sanitizeId(look.id), look]));
@@ -117,8 +122,27 @@ export function normalizeCardPlaylist(playlist = [], {
     });
   };
 
+  // A comp plays an arrangement, by reference: the entry holds only the id, so
+  // a change to the arrangement is a change to the comp.
+  const pushComp = (item = {}, index = normalized.length) => {
+    const groupingId = item.groupingId;
+    if (!isValidPlaylistGroupingId(groupingId)) return;
+    if (knownGroupingIds && !knownGroupingIds.has(groupingId)) return;
+    normalized.push({
+      id: uniqueId(sanitizeId(item.id) || `comp-${sanitizeId(groupingId)}`, usedIds),
+      type: 'comp',
+      groupingId,
+      label: String(item.label || titleFromId(sanitizeId(groupingId))),
+      enabled: item.enabled !== false,
+      dwellSeconds: clampDwellSeconds(item.dwellSeconds),
+      createdAt: Number.isFinite(Number(item.createdAt)) ? Number(item.createdAt) : index,
+      ...tuningField(item.tuning),
+    });
+  };
+
   input.forEach((item, index) => {
     if (!item || typeof item !== 'object') return;
+    if (item.type === 'comp') { pushComp(item, index); return; }
     if (item.type === 'sequence' || item.sequenceAssetId) { pushSequence(item, index); return; }
     if (item.type === 'combo' || item.lookId || item.comboId) {
       pushCombo(item, index);
@@ -216,6 +240,11 @@ export function playlistContainsCombo(playlist = [], lookId = '') {
     .some(item => item?.type === 'combo' && item.lookId === id);
 }
 
+export function playlistContainsComp(playlist = [], groupingId = '') {
+  return (Array.isArray(playlist) ? playlist : [])
+    .some(item => item?.type === 'comp' && item.groupingId === groupingId);
+}
+
 export function playlistContainsSequence(playlist = [], assetId = '') {
   const id = sanitizeId(assetId);
   return (Array.isArray(playlist) ? playlist : [])
@@ -257,6 +286,47 @@ export function makeComboPlaylistItem(savedLook = {}, { groupingId } = {}) {
     dwellSeconds: DEFAULT_PLAYLIST_DWELL_SECONDS,
     createdAt: Date.now(),
     ...groupingIdField(groupingId),
+  };
+}
+
+// A playlist entry that plays one arrangement, live. `grouping` is the
+// arrangement record ({ id, name }); null when its id cannot be an entry's.
+export function makeCompPlaylistItem(grouping = {}) {
+  const groupingId = grouping?.id;
+  if (!isValidPlaylistGroupingId(groupingId)) return null;
+  return {
+    id: `comp-${sanitizeId(groupingId)}`,
+    type: 'comp',
+    groupingId,
+    label: String(grouping.name || titleFromId(sanitizeId(groupingId))),
+    enabled: true,
+    dwellSeconds: DEFAULT_PLAYLIST_DWELL_SECONDS,
+    createdAt: Date.now(),
+  };
+}
+
+// The standalone controller with a comp for `grouping` added to (present) or
+// taken out of (not present) its playlist. The untouched default patterns are
+// not an authored playlist, so the first comp starts a new one. The dial cycle
+// follows, as every playlist write does. Same object when nothing changes.
+export function withCompInController(controller, grouping, present, { groupingIds = null } = {}) {
+  const current = controller || {};
+  const has = playlistContainsComp(current.playlist, grouping?.id);
+  if (Boolean(present) === has) return controller;
+  const base = isImplicitDefaultPatternPlaylist(current.playlist) ? [] : (Array.isArray(current.playlist) ? current.playlist : []);
+  const item = present ? makeCompPlaylistItem(grouping) : null;
+  if (present && !item) return controller;
+  const next = normalizeCardPlaylist(
+    present ? [...base, item] : base.filter(entry => !(entry?.type === 'comp' && entry.groupingId === grouping.id)),
+    { allowEmpty: true, groupingIds, savedLooks: current.looks, sequenceAssets: current.sequenceAssets },
+  );
+  return {
+    ...current,
+    playlist: next,
+    controls: {
+      ...(current.controls || {}),
+      encoder: { ...(current.controls?.encoder || {}), patternCycleIds: derivePlaylistLookIds(next) },
+    },
   };
 }
 
