@@ -36,12 +36,19 @@ the missing one blocks. Treat that output as the truth about what may run.
   (the bench rig does both).
 - One session holds the bench card at a time. Say so in the thread when you
   take it and when you let it go.
+- Shipping rules let Claude merge what Adrian approved without a second
+  prompt. A merge that bumps `firmware/lightweaver-controller/VERSION` starts a
+  signed card release, so Claude still asks Adrian for that one merge in its
+  own words, and still asks before any write to the Tree card.
 - Live specs skip when the station is missing, so they never run on GitHub.
 
 ## One-time setup (Adrian)
 
 1. On Creation, in the led folder: `npm run station:setup`. It asks before each
-   step: Claude's command rules for this folder, the standing approval for the
+   step: Claude's command rules for this folder, the shipping rules (merge,
+   close and auto-merge pull requests in this repository, push `claude/*`
+   branches; force pushes, pushes to main and `npm run firmware:release` are
+   denied), the standing approval for the
    bench card, the Chrome USB policy, a camera test photo, the signed-in
    profile, and SSH to Innerstellar.
 2. Aim a webcam at the bench strip and leave it there. Then

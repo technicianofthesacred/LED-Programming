@@ -8,6 +8,7 @@ import { guideQueue, joinedPathEntry, nextInQueue, previousInQueue, needsPlacing
 import { nearestArtworkLine } from './nearestLine.js';
 import { DensitySelect } from './LayerOptions.jsx';
 import { RowDragGhost } from './RowDragGhost.jsx';
+import { PinTestButton } from '../modes/PinTestButton.jsx';
 import { useProject } from '../../../state/ProjectContext.jsx';
 import { useCardStatus } from '../../../hooks/useCardStatus.js';
 import { wiringMarkerPhysicalFrame } from '../../../lib/wiringMarker.js';
@@ -817,6 +818,7 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
             {lockedPins.has(pin) ? Icon.lockShut : Icon.lockOpen}
           </button>
         </div>
+        {group.output?.id && !locked && <PinTestButton outputId={group.output.id} chosenPin={pin} cardHost={card.host || ''}/>}
         {(() => {
           // Each strip starts where the one before it on the wire ends.
           let next = 1;

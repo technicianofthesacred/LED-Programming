@@ -690,6 +690,8 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
     addStrip: addStrip.enabled ? {
       open: addStrip.open,
       shapeToolActive: addStrip.shapeToolActive,
+      pointerToolActive: addStrip.pointerToolActive,
+      snapMarker: addStrip.snapMarker,
       onPointerDownCapture: addStrip.onPointerDownCapture,
       onClickCapture: addStrip.onClickCapture,
       preview: addStrip.preview,
