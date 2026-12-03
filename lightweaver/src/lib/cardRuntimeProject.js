@@ -19,6 +19,7 @@ import {
   normalizePlaylistTiming,
   normalizePlaylistTuning,
 } from './cardPlaylist.js';
+import { compileShapeNativeRecipe, isShapePatternId, runtimeConfigUsesShape, shapeMapMediaAsset, shapeMapRef } from './shapePatternNative.js';
 import { normalizePatternLabSequenceAssets } from './patternLabHandoff.js';
 
 export function totalProjectPixels(strips = []) {
@@ -46,6 +47,12 @@ export function buildCardRuntimePackageFromProject({
   symSettings = null,
   groupings = null,
   cardCapabilities = null,
+  // Shape patterns (pack 1): the LED position table the save path built
+  // (cardShapeMap.js, async) as { sha256, count, bytes }, and the colours the
+  // preview uses. Without a table the config still builds; the card client
+  // refuses to send it (assertCardShapeSupport).
+  shapeMap = null,
+  palette = null,
   standaloneController = {},
 } = {}) {
   const usesKaleidoscope = strips.some(strip => strip?.kaleidoscope?.enabled === true);
@@ -192,6 +199,7 @@ export function buildCardRuntimePackageFromProject({
     wiring,
     symSettings,
     symmetry: appliedSymmetry,
+    palette,
   }).map(look => {
     if (zoneSetPlan) {
       const setNumber = zoneSetPlan.setOfEntry.get(look.id) || 0;
@@ -226,6 +234,7 @@ export function buildCardRuntimePackageFromProject({
     if (looks.length >= CARD_PLAYLIST_LIMIT) {
       throw new RangeError('The card has no room for a combined startup look. Remove one playlist look and try again.');
     }
+    if (sectionLooks.some(zone => isShapePatternId(zone.patternId))) throw shapeSectionError();
     const usedIds = new Set(looks.map(look => look.id));
     let id = 'lightweaver-section-layout';
     for (let suffix = 2; usedIds.has(id); suffix += 1) id = `lightweaver-section-layout-${suffix}`;
@@ -278,15 +287,30 @@ export function buildCardRuntimePackageFromProject({
     patterns,
     looks,
     startupPatternId,
-    zones: runtimeZones,
+    zones: runtimeZones.map(zone => (isShapePatternId(zone.patternId) ? { ...zone, patternId: DEFAULT_CARD_PATTERN_BANK[0].id } : zone)),
     ...(zoneSetPlan ? { zoneSets: zoneSetPlan.zoneSets } : {}),
     kaleidoscopeMappings: compiled?.kaleidoscopeMappings,
+    ...(shapeRefFor(shapeMap, looks) ? { shapeMap: shapeRefFor(shapeMap, looks) } : {}),
     syncZones: runtimeZones.length <= 1,
     playlist: playlistConfig,
   });
   const mediaAssets = playlist.filter(item => item.type === 'sequence' && item.enabled !== false)
     .map(item => sequenceAssets.find(asset => asset.id === item.sequenceAssetId));
+  // The position table rides with the recordings: same upload, same "media
+  // verified before the config" gate, uploaded before the config names it.
+  const positions = runtimeConfigUsesShape({ looks }) ? shapeMapMediaAsset(shapeMap) : null;
+  if (positions) mediaAssets.push(positions);
   return mediaAssets.length ? { ...runtimePackage, mediaAssets } : runtimePackage;
+}
+
+function shapeRefFor(shapeMap, looks) {
+  return runtimeConfigUsesShape({ looks }) ? shapeMapRef(shapeMap) : null;
+}
+
+function shapeSectionError() {
+  const error = new Error('A shape pattern plays across the whole piece. Use it on every section, or choose another pattern for the sections that differ.');
+  error.code = 'shape-sections';
+  return error;
 }
 
 function cardSafeControls(controls = {}, playlist = []) {
@@ -296,7 +320,7 @@ function cardSafeControls(controls = {}, playlist = []) {
     ? controls.encoder.patternCycleIds
     : [];
   const safeConfiguredCycleIds = configuredCycleIds.filter(id => (
-    getCardPatternById(id) || playlistLookIdSet.has(id)
+    (getCardPatternById(id) && getCardPatternById(id).shape !== true) || playlistLookIdSet.has(id)
   ));
   return {
     ...(controls || {}),
@@ -383,9 +407,25 @@ function buildRuntimeLooksFromPlaylist({
   wiring = null,
   symSettings = null,
   symmetry = null,
+  palette = null,
 } = {}) {
   const savedLookById = new Map(savedLooks.map(look => [look.id, look]));
   const sequenceAssetById = new Map(sequenceAssets.map(asset => [asset.id, asset]));
+
+  // A shape pattern plays natively from a recipe (never as a preset), through
+  // the same route as a colour journey: procedural, preset = the entry id, every
+  // zone playing that id.
+  const shapeLook = ({ id, label, patternId, zones, palette: lookPalette, brightness = 1 }) => ({
+    id,
+    label,
+    mode: 'procedural',
+    preset: id,
+    brightness: 1,
+    zones: zoneLooksFromZones(zones).map(zone => ({
+      ...zone, patternId: id, brightness, speed: 1, hueShift: 0, customBreathe: false, customDrift: false,
+    })),
+    nativeRecipe: compileShapeNativeRecipe({ id, patternId, palette: lookPalette }),
+  });
 
   const buildLook = item => {
       if (item.type === 'sequence') {
@@ -436,6 +476,10 @@ function buildRuntimeLooksFromPlaylist({
               : compiledNative,
           };
         }
+        if (isShapePatternId(comboDefault.patternId)) {
+          return shapeLook({ id: item.id, label: item.label || savedLook.label, patternId: comboDefault.patternId,
+            zones: mirrorSideZones(runtimeZones, symmetry, lookMirrored), palette, brightness: comboDefault.brightness });
+        }
         const targetByZoneId = new Map(compiled ? stackTargetsFor(lookMirrored)
           .filter(target => target.kind === 'section').map(target => [target.zoneId, target]) : []);
         const effectiveZones = compiled
@@ -453,6 +497,7 @@ function buildRuntimeLooksFromPlaylist({
                 ? applyVisualLookDefaultsToZones(comboZones, comboBoard, comboDefault)
                 : runtimeZones.map(zone => applyLookFieldsToZone(zone, comboDefault));
             })();
+        if (effectiveZones.some(zone => isShapePatternId(zone.patternId))) throw shapeSectionError();
         return {
           id: item.id,
           label: item.label || savedLook.label,
@@ -465,6 +510,9 @@ function buildRuntimeLooksFromPlaylist({
 
       const pattern = getCardPatternById(item.patternId);
       if (!pattern) return null;
+      if (pattern.shape === true) {
+        return shapeLook({ id: item.id || pattern.id, label: item.label || pattern.label, patternId: pattern.id, zones: runtimeZones, palette });
+      }
       const runtimePatternId = getCardPatternRuntimeId(pattern);
       return {
         id: item.id || pattern.id,

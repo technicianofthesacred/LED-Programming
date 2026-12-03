@@ -1,3 +1,5 @@
+import { PATTERN_PACK } from './patternPack.js';
+
 export const WARM_FADE_PATTERN_ID = 'warm-fade';
 
 export const CORE_CARD_PATTERN_BANK = Object.freeze([
@@ -329,10 +331,32 @@ const EXTENDED_CARD_PATTERN_BANK = Object.freeze([
   { id: 'sunrise-horizon', label: 'Sunrise Horizon', description: 'Dramatic sunrise with god rays and warm sky gradient', mode: 'procedural', preset: 'fire', previewPatternId: 'fire', preview: 'linear-gradient(180deg, #220022 0%, #aa2200 30%, #ff6600 60%, #ffcc00 80%, #ffff88 100%)' },
 ]);
 
+// Pack 1 (shape-1): ten patterns the card plays natively from a shape recipe
+// (lib/shapePatternNative.js), never as a plain preset. They have no `preset`,
+// so getCardPatternRuntimeId never aliases them to an older pattern; the
+// Studio preview renders the real JS (previewPatternId is their own id).
+export const SHAPE_CARD_PATTERNS = Object.freeze(PATTERN_PACK.map(pattern => Object.freeze({
+  id: pattern.id,
+  label: pattern.name,
+  description: pattern.desc,
+  mode: 'procedural',
+  preview: pattern.preview,
+  previewPatternId: pattern.id,
+  requiresCapability: 'shapePatterns',
+  shape: true,
+  category: 'shape',
+  ...(pattern.listens ? { listens: pattern.listens } : {}),
+})));
+
 export const CARD_PATTERN_BANK = Object.freeze([
   ...CORE_CARD_PATTERN_BANK,
   ...EXTENDED_CARD_PATTERN_BANK,
+  ...SHAPE_CARD_PATTERNS,
 ]);
+
+// The patterns every card plays as plain presets: the bank without the shape
+// pack, which needs a recipe and a position table.
+export const PRESET_CARD_PATTERN_BANK = Object.freeze(CARD_PATTERN_BANK.filter(pattern => pattern.shape !== true));
 
 export const CARD_PATTERN_BY_ID = new Map(CARD_PATTERN_BANK.map(pattern => [pattern.id, pattern]));
 
@@ -608,8 +632,9 @@ export function orderedCardPatterns(ids = []) {
   const requested = [...new Set((Array.isArray(ids) ? ids : [])
     .map(id => String(id || '').trim().toLowerCase())
     .filter(Boolean))];
-  const selected = requested.map(getCardPatternById).filter(Boolean);
-  return selected.length ? selected : CARD_PATTERN_BANK;
+  // A shape pattern is never sent as a plain preset: it plays from its recipe.
+  const selected = requested.map(getCardPatternById).filter(pattern => pattern && pattern.shape !== true);
+  return selected.length ? selected : PRESET_CARD_PATTERN_BANK;
 }
 
 export function getCardPatternFingerprint(patternOrId) {
