@@ -419,3 +419,39 @@ test('sends account administration, assignments, and exact draft promotion paylo
     draftBaseRevision: 7,
   });
 });
+
+test('share client methods call the share routes and reject malformed answers', async () => {
+  const calls = [];
+  const share = {
+    id: 'share-one', projectId: 'remote-one', revision: 1, expiresAt: '2027-01-01T00:00:00.000Z', status: 'active',
+  };
+  const answers = [
+    Response.json({ share, url: 'https://led.mandalacodes.com/?share=abc' }, { status: 201 }),
+    Response.json({ shares: [share] }),
+    Response.json({ share: { ...share, status: 'revoked' } }),
+    Response.json({ project: projectMetadata({ id: 'copy-one' }) }, { status: 201 }),
+    Response.json({ project: projectMetadata({ id: 'copy-one' }) }),
+    Response.json({ share, url: 'javascript:alert(1)' }, { status: 201 }),
+  ];
+  const client = createCloudLibraryClient({
+    async fetchImpl(url, options) {
+      calls.push([options.method, url]);
+      return answers.shift();
+    },
+  });
+  const created = await client.createProjectShare('remote-one');
+  assert.equal(created.url, 'https://led.mandalacodes.com/?share=abc');
+  assert.equal((await client.listProjectShares('remote-one')).length, 1);
+  assert.equal((await client.revokeProjectShare('remote-one', 'share-one')).status, 'revoked');
+  const first = await client.redeemShare('T'.repeat(43));
+  assert.deepEqual([first.project.id, first.created], ['copy-one', true]);
+  assert.equal((await client.redeemShare('T'.repeat(43))).created, false);
+  await assert.rejects(() => client.createProjectShare('remote-one'), error => error.code === 'invalid_response');
+  assert.deepEqual(calls.slice(0, 5), [
+    ['POST', '/api/library/projects/remote-one/share'],
+    ['GET', '/api/library/projects/remote-one/shares'],
+    ['DELETE', '/api/library/projects/remote-one/shares/share-one'],
+    ['POST', `/api/library/shares/${'T'.repeat(43)}/redeem`],
+    ['POST', `/api/library/shares/${'T'.repeat(43)}/redeem`],
+  ]);
+});

@@ -44,10 +44,12 @@ type LogEntry = { at: number; method: string; path: string; status: number | str
 
 const ALL_STATES: CardStateSpec[] = [...CARD_STATES, REAL_CARD_STATE, LAYOUT_BACKUP_CARD_STATE, BENCH_DISCOVERY_STATE];
 
+// The practice card plays the current firmware's features. REAL_CARD_STATE stays
+// a model of the physical card as it was captured (build 1.1.29).
 function specFor(id: string): CardStateSpec {
   if (id === REAL_CARD_STATE.id) return REAL_CARD_STATE;
-  if (id === LAYOUT_BACKUP_CARD_STATE.id) return LAYOUT_BACKUP_CARD_STATE;
-  return cardState(id);
+  const spec = id === LAYOUT_BACKUP_CARD_STATE.id ? LAYOUT_BACKUP_CARD_STATE : cardState(id);
+  return { ...spec, shapePatterns: true, soundLevels: true };
 }
 
 type Handler = (route: unknown) => Promise<unknown>;

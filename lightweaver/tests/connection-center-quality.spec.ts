@@ -167,6 +167,45 @@ test('a remembered card offers read-only USB address recovery beside Wi-Fi recon
   await expect(dialog.getByRole('button', { name: 'Look for the card again' })).toBeVisible();
 });
 
+const USB_HELLO = { cardId: 'lw-441bf681feb0', bootId: 'boot-1', firmwareVersion: '1.2.21', buildId: 'b', buildNumber: 1400,
+  hasProject: true, projectName: 'Gallery', freshInstallEligible: false, wifi: { stationIp: '', transition: '', apActive: true } };
+
+async function openWithFakeHello(page, hello) {
+  await page.addInitScript(h => {
+    Object.defineProperty(navigator, 'serial', { configurable: true, value: { requestPort: async () => ({}) } });
+    (window as any).__LW_HELLO_USB_CARD_FOR_TEST__ = async () => h;
+  }, hello);
+  await seedRememberedCard(page);
+  await page.getByRole('button', { name: 'Connect Lightweaver' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Connect Lightweaver' });
+  await dialog.getByRole('button', { name: 'Find this card over USB' }).click();
+  await expect(dialog.getByTestId('usb-hello-result')).toBeVisible();
+  return dialog;
+}
+
+test('a USB hello with usbWifiChange offers Change Wi-Fi over USB', async ({ page }) => {
+  const dialog = await openWithFakeHello(page, { ...USB_HELLO, usbWifiChange: true });
+  const entry = dialog.getByRole('button', { name: 'Change Wi-Fi over USB' });
+  await expect(entry).toBeVisible();
+  await expect(entry).toHaveAttribute('title', 'Choose the Wi-Fi for this card. Your project stays on it.');
+  await entry.click();
+  await expect(page).toHaveURL(/#screen=flash&mode=install/);
+});
+
+test('a USB hello without usbWifiChange does not offer Change Wi-Fi over USB', async ({ page }) => {
+  const dialog = await openWithFakeHello(page, { ...USB_HELLO, usbWifiChange: false });
+  await expect(dialog.getByRole('button', { name: 'Change Wi-Fi over USB' })).toHaveCount(0);
+});
+
+test('a browser without Web Serial says USB needs Chrome or Edge, with a known card', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, 'serial', { configurable: true, value: undefined }));
+  await seedRememberedCard(page);
+  await page.getByRole('button', { name: 'Connect Lightweaver' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Connect Lightweaver' });
+  await expect(dialog.getByTestId('usb-needs-chrome')).toHaveText('USB needs Chrome or Edge on a computer. This browser can still reach the card over Wi-Fi.');
+  await expect(dialog.getByRole('button', { name: 'Find this card over USB' })).toHaveCount(0);
+});
+
 test('an unresolved paired local name reconnects through its remembered station IP', async ({ page, baseURL }) => {
   const stationIp = '192.168.18.70';
   const cardId = 'lw-441bf681feb0';

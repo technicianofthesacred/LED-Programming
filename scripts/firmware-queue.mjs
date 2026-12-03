@@ -15,10 +15,11 @@
 //   firmware-queue/queue.json      what is waiting, in plain language
 //   firmware-queue/patches/*.patch the actual changes, committed, not stashed
 //
-// Three commands:
+// Four commands:
 //
 //   node scripts/firmware-queue.mjs                 what is waiting
 //   node scripts/firmware-queue.mjs add ...         park a change
+//   node scripts/firmware-queue.mjs check           does every parked change still fit? (exit 1 if not)
 //   node scripts/firmware-queue.mjs release         gather it all into one PR
 //
 // Everything this prints to a person is written for a person. No identifiers,
@@ -160,6 +161,82 @@ function tryGit(args, options = {}) {
     encoding: 'utf8',
   });
   return { ok: result.status === 0, out: `${result.stdout || ''}${result.stderr || ''}`.trim() };
+}
+
+// --------------------------------------------------------------------- age --
+
+export function ageInDays(entry, now = Date.now()) {
+  const added = Date.parse(String(entry?.added || ''));
+  if (Number.isNaN(added)) return null;
+  return Math.max(0, Math.floor((now - added) / 86400000));
+}
+
+// The oldest waiting entry and how long it has waited. The cadence in
+// docs/firmware-queue.md releases when this reaches 14 days.
+export function oldestEntry(register, now = Date.now()) {
+  let oldest = null;
+  for (const entry of register.waiting) {
+    const days = ageInDays(entry, now);
+    if (days === null) continue;
+    if (!oldest || days > oldest.days) oldest = { entry, days };
+  }
+  return oldest;
+}
+
+export function describeOldest(register, now = Date.now()) {
+  const oldest = oldestEntry(register, now);
+  if (!oldest) return '';
+  const unit = oldest.days === 1 ? 'day' : 'days';
+  const due = oldest.days >= RELEASE_AFTER_DAYS ? ' It is due: see the Cadence section of docs/firmware-queue.md.' : '';
+  return `Oldest waiting change: ${oldest.days} ${unit} old (${oldest.entry.id}).${due}`;
+}
+
+export const RELEASE_AFTER_DAYS = 14;
+
+// ------------------------------------------------------------------- check --
+
+// For each parked entry: does it still fit the current tree? Patches are
+// tried with `git apply --check` (changes nothing). Branches must exist on
+// origin and merge cleanly into HEAD (`git merge-tree`, which writes no ref
+// and no working-tree file). Returns [{ id, what, ok, detail }].
+export function checkEntries(register, root = repoRoot) {
+  return register.waiting.map(entry => {
+    const base = { id: entry.id, what: String(entry.what || '').trim() };
+    if (entry.source?.kind === 'patch') {
+      const path = join(root, entry.source.patch);
+      if (!existsSync(path)) return { ...base, ok: false, detail: `patch file ${entry.source.patch} is missing` };
+      const applied = tryGit(['apply', '--check', path], { cwd: root });
+      return applied.ok
+        ? { ...base, ok: true, detail: 'patch applies to the current tree' }
+        : { ...base, ok: false, detail: `patch no longer applies: ${applied.out.split('\n')[0]}` };
+    }
+    if (entry.source?.kind === 'branch') {
+      const reference = `origin/${entry.source.branch}`;
+      const known = tryGit(['rev-parse', '--verify', `${reference}^{commit}`], { cwd: root });
+      if (!known.ok) return { ...base, ok: false, detail: `branch ${reference} is not on origin (fetch, or restore it)` };
+      const merged = tryGit(['merge-tree', '--write-tree', 'HEAD', reference], { cwd: root });
+      return merged.ok
+        ? { ...base, ok: true, detail: `${reference} merges cleanly into HEAD` }
+        : { ...base, ok: false, detail: `${reference} conflicts with HEAD` };
+    }
+    return { ...base, ok: false, detail: 'the entry points at neither a branch nor a patch' };
+  });
+}
+
+export function describeCheck(results) {
+  if (results.length === 0) return 'Nothing is waiting, so there is nothing to check.';
+  const lines = results.map(r => `  ${r.ok ? 'ok  ' : 'FAIL'} ${r.id}: ${r.detail}`);
+  const bad = results.filter(r => !r.ok).length;
+  lines.push('', bad
+    ? `${bad} of ${results.length} waiting ${results.length === 1 ? 'change' : 'changes'} no longer fit. Redo ${bad === 1 ? 'it' : 'them'} against the current project before releasing.`
+    : `All ${results.length} waiting ${results.length === 1 ? 'change fits' : 'changes fit'} the current tree.`);
+  return lines.join('\n');
+}
+
+function commandCheck() {
+  const results = checkEntries(readRegister());
+  process.stdout.write(`\n${describeCheck(results)}\n\n`);
+  return results.every(r => r.ok) ? 0 : 1;
 }
 
 // ----------------------------------------------------------------- version --
@@ -527,9 +604,10 @@ function main(argv) {
       process.stdout.write(`\n${describeRegister(readRegister())}\n\n`);
       return 0;
     }
+    if (command === 'check') return commandCheck();
     if (command === 'add') return commandAdd(rest);
     if (command === 'release' || command === 'redeem') return commandRelease(rest);
-    process.stderr.write(`\nUnknown command "${command}". Try: status, add, release.\n\n`);
+    process.stderr.write(`\nUnknown command "${command}". Try: status, check, add, release.\n\n`);
     return 1;
   } catch (error) {
     process.stderr.write(`\n${error?.message || error}\n\n`);

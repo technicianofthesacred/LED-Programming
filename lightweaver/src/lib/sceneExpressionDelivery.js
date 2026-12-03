@@ -298,7 +298,7 @@ export async function runExpressionSceneDelivery(plan, operations = {}) {
   if (freshReadiness.buildId !== plan.buildId) return failure('build-mismatch');
   const freshCapacity = capabilityFailure(plan.prepared, freshEvidence);
   if (freshCapacity) return freshCapacity;
-  const freshChanges = classifyCardChanges(freshEvidence.previousConfig, plan.prepared.config);
+  const freshChanges = classifyCardChanges(freshEvidence.previousConfig, plan.prepared.config, freshEvidence.capabilities ?? freshEvidence.status?.capabilities);
   const freshGate = evaluateCardInstallGate({
     cardAccess: freshReadiness.cardAccess,
     requiresLiveLink: true,

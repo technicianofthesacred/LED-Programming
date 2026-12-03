@@ -9,6 +9,7 @@
 // written is a quiet "not saved", never a failed save.
 
 import { cardNeedsTouch } from './cardNeedsTouch.js';
+import { withoutEmbeddedCustomPatterns } from './embeddedCustomPatterns.js';
 import { createCardProjectRepository } from './cardProjectRepository.js';
 import { saveProjectToCardFromGesture } from './cardProjectSave.js';
 import { canonicalProjectJson, createProjectEnvelope, validateProjectEnvelope } from './projectRepository.js';
@@ -35,7 +36,8 @@ function normalizeOwner(owner) {
 
 /** A copy of the project with the artwork taken out and a `backup` marker added. Pure. */
 export function layoutBackupFromProject(project, { owner = null, at = Date.now() } = {}) {
-  const copy = stripEmbeddedBlobs(structuredClone(project || {}));
+  // Embedded custom pattern source stays out: the card's copy has a hard size budget.
+  const copy = stripEmbeddedBlobs(structuredClone(withoutEmbeddedCustomPatterns(project || {})));
   copy.layout = { ...(copy.layout || {}), svgText: null, layers: [], layerOrder: [] };
   // A recording is performance data, not layout.
   if (copy.live && typeof copy.live === 'object') copy.live = { ...copy.live, recording: false };

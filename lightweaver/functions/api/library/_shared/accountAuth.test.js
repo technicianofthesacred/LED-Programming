@@ -132,7 +132,7 @@ test('generates opaque session credentials and strict host-only cookie headers',
   assert.equal(
     serializeSessionCookie(credential.token),
     '__Host-lightweaver_session=' + credential.token
-      + '; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=604800',
+      + '; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=7776000',
   );
   assert.equal(
     serializeSessionCookieRemoval(),
@@ -819,4 +819,40 @@ test('D1 serializes concurrent owner mutations around the final active owner', a
     SELECT COUNT(*) AS count FROM accounts WHERE role = 'owner' AND status = 'active'
   `).first();
   assert.equal(result.count, 1);
+});
+
+test('a session in use is renewed to a full lifetime, at most once a day, and never once it has ended', async () => {
+  const { accounts, clock, repository } = setup();
+  const worker = await createWorker(accounts);
+  const session = await createInitialSession(accounts, worker);
+  const DAY = 24 * 60 * 60 * 1000;
+
+  // Checked again within the same day: nothing is written.
+  clock.advance(DAY / 2);
+  assert.deepEqual(await accounts.renewSession(session.token), { renewed: false, expiresAt: session.expiresAt });
+
+  // Six days in, one day left: renewed to seven days from now.
+  clock.advance(5.5 * DAY);
+  const renewed = await accounts.renewSession(session.token);
+  assert.equal(renewed.renewed, true);
+  assert.equal(Date.parse(renewed.expiresAt), Date.parse(clock.now()) + 7 * DAY);
+  assert.equal(repository.snapshot().sessions[0].expires_at, renewed.expiresAt);
+
+  // It would have ended at day seven; it still works at day ten.
+  clock.advance(4 * DAY);
+  assert.equal((await accounts.authenticateSession(session.token)).role, 'worker');
+
+  // Signing out ends it for good: renewal cannot revive it.
+  await accounts.revokeSession(session.token);
+  assert.equal(await accounts.renewSession(session.token), null);
+  assert.equal(await accounts.authenticateSession(session.token), null);
+});
+
+test('an expired session is not renewed', async () => {
+  const { accounts, clock } = setup();
+  const worker = await createWorker(accounts);
+  const session = await createInitialSession(accounts, worker);
+  clock.advance(8 * 24 * 60 * 60 * 1000);
+  assert.equal(await accounts.renewSession(session.token), null);
+  assert.equal(await accounts.authenticateSession(session.token), null);
 });

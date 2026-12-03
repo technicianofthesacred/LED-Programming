@@ -20,12 +20,17 @@
 #include "LightweaverSequencePlayback.h"
 #include "LightweaverTypes.h"
 #include "LightweaverMediaStorePolicy.h"
+#include "LightweaverShapeMap.h"
+#include "LightweaverShapeMapStore.h"
 #include "LightweaverFirmwareBootHealth.h"
 
 static_assert(LW_FLASH_MEDIA_PROJECT_MAX_BYTES == LW_PROJECT_MAX_BYTES &&
     LW_FLASH_MEDIA_PROJECT_HEADROOM_BYTES == LW_PROJECT_RECOVERY_HEADROOM_BYTES &&
     LW_FLASH_MEDIA_PROJECT_QUOTA_BYTES == LW_PROJECT_REPOSITORY_QUOTA_BYTES,
     "the built-in recording budget was worked out from these project store limits");
+static_assert(LW_POSITIONS_MEDIA_MAX_BYTES == lightweaver::kShapeMapMaxFileBytes &&
+    LW_POSITIONS_MEDIA_HEADER_BYTES == lightweaver::kShapeMapHeaderBytes,
+    "the upload size bounds for a position table must match the table format");
 static_assert(LW_FLASH_MEDIA_MAX_FILE_BYTES <= LW_SEQUENCE_MEDIA_MAX_BYTES,
     "built-in memory never accepts more than a microSD would");
 
@@ -122,7 +127,20 @@ bool validHash(const String& value) {
 }
 
 bool validFile(const String& file, const String& hash) {
-  return validHash(hash) && file == String("/sequences/") + hash + ".lwseq";
+  return validHash(hash) &&
+      (file == String("/sequences/") + hash + ".lwseq" || file == String("/positions/") + hash + ".lwpos");
+}
+
+LwMediaKind mediaKind(const String& file) { return lwMediaKindOfPath(file.c_str()); }
+
+bool mediaBytesValid(const String& file, size_t bytes) {
+  return lwMediaBytesValid(mediaKind(file), bytes, LW_SEQUENCE_MEDIA_MAX_BYTES);
+}
+
+// The 64 hex characters between the folder and the suffix of a valid name.
+String mediaHashOf(const String& file) {
+  const int slash = file.lastIndexOf('/');
+  return slash < 0 ? String() : file.substring(slash + 1, slash + 65);
 }
 
 bool sameOwner(const LightweaverOwnerBinding& a, const LightweaverOwnerBinding& b) {
@@ -293,29 +311,32 @@ FlashScan scanFlashStore(bool clearUnused) {
   String unused[LW_FLASH_MEDIA_CLEAR_MAX];
   size_t unusedFootprint[LW_FLASH_MEDIA_CLEAR_MAX] = {};
   size_t unusedCount = 0;
-  File folder = LittleFS.open("/sequences");
-  if (!folder || !folder.isDirectory()) return scan;
-  for (File entry = folder.openNextFile(); entry; entry = folder.openNextFile()) {
-    String name = entry.name();
-    const int slash = name.lastIndexOf('/');
-    if (slash >= 0) name = name.substring(slash + 1);
-    const String path = String("/sequences/") + name;
-    const size_t footprint = lwFlashMediaFootprint(entry.size());
-    const bool isFolder = entry.isDirectory();
-    entry.close();
-    const bool activeStaging = path == LW_MEDIA_STAGING_PATH &&
-        g_transfer.uploadId.length() && g_transfer.store == LwMediaStore::Flash;
-    if (isFolder || activeStaging ||
-        !lwFlashMediaEvictable(runtimeSequenceFileInUse(path), declaredInBatch(path))) {
-      scan.kept += footprint;
-    } else if (clearUnused && unusedCount < LW_FLASH_MEDIA_CLEAR_MAX) {
-      unused[unusedCount] = path;
-      unusedFootprint[unusedCount++] = footprint;
-    } else {
-      scan.clearable += footprint;
+  for (const char* folderPath : {"/sequences", "/positions"}) {
+    File folder = LittleFS.open(folderPath);
+    if (!folder || !folder.isDirectory()) continue;
+    const String prefix = String(folderPath) + "/";
+    for (File entry = folder.openNextFile(); entry; entry = folder.openNextFile()) {
+      String name = entry.name();
+      const int slash = name.lastIndexOf('/');
+      if (slash >= 0) name = name.substring(slash + 1);
+      const String path = prefix + name;
+      const size_t footprint = lwFlashMediaFootprint(entry.size());
+      const bool isFolder = entry.isDirectory();
+      entry.close();
+      const bool activeStaging = path == LW_MEDIA_STAGING_PATH &&
+          g_transfer.uploadId.length() && g_transfer.store == LwMediaStore::Flash;
+      if (isFolder || activeStaging ||
+          !lwFlashMediaEvictable(runtimeSequenceFileInUse(path), declaredInBatch(path))) {
+        scan.kept += footprint;
+      } else if (clearUnused && unusedCount < LW_FLASH_MEDIA_CLEAR_MAX) {
+        unused[unusedCount] = path;
+        unusedFootprint[unusedCount++] = footprint;
+      } else {
+        scan.clearable += footprint;
+      }
     }
+    folder.close();
   }
-  folder.close();
   for (size_t i = 0; i < unusedCount; i++) {
     if (!LittleFS.remove(unused[i].c_str())) scan.clearable += unusedFootprint[i];
   }
@@ -404,6 +425,23 @@ bool validSequenceHeader(fs::FS& fs, const String& path, size_t expectedBytes) {
       uint64_t(64) + uint64_t(pixels) * 3U * frames == expectedBytes;
 }
 
+// An LWPOS1 position table: the same checks the shape-map loader makes.
+bool validPositionsHeader(fs::FS& fs, const String& path, size_t expectedBytes) {
+  File file = fs.open(path.c_str(), FILE_READ);
+  if (!file) return false;
+  uint8_t header[lightweaver::kShapeMapHeaderBytes] = {};
+  const bool read = file.read(header, sizeof(header)) == sizeof(header);
+  file.close();
+  uint16_t count = 0;
+  return read && lightweaver::shapeMapHeaderValid(header, expectedBytes, count);
+}
+
+bool validMediaHeader(fs::FS& fs, const String& path, size_t expectedBytes) {
+  const LwMediaKind kind = mediaKind(path);
+  if (kind == LwMediaKind::Positions) return validPositionsHeader(fs, path, expectedBytes);
+  return kind == LwMediaKind::Sequence && validSequenceHeader(fs, path, expectedBytes);
+}
+
 bool parseBody(JsonDocument& doc) {
   if (!g_bodyReady || g_bodyRejected) { sendResult(400, false, "media request body unavailable"); return false; }
   const DeserializationError error = deserializeJson(doc, g_body, g_bodyLength);
@@ -473,7 +511,7 @@ void handleMutation(const String& uri) {
         const String file = item["file"] | "";
         const String hash = item["sha256"] | "";
         const size_t bytes = item["bytes"] | 0U;
-        if (!validFile(file, hash) || bytes < 64 || bytes > LW_SEQUENCE_MEDIA_MAX_BYTES ||
+        if (!validFile(file, hash) || !mediaBytesValid(file, bytes) ||
             aggregate > LW_MEDIA_BATCH_MAX_BYTES - bytes) {
           g_batch = Batch{}; sendResult(400, false, "media batch contains an invalid asset"); return;
         }
@@ -509,7 +547,7 @@ void handleMutation(const String& uri) {
     const String file = doc["file"] | "";
     const String hash = doc["sha256"] | "";
     const size_t bytes = doc["bytes"] | 0U;
-    if (!validFile(file, hash) || bytes < 64 || bytes > LW_SEQUENCE_MEDIA_MAX_BYTES) {
+    if (!validFile(file, hash) || !mediaBytesValid(file, bytes)) {
       sendResult(400, false, "media file, hash, or size is invalid"); return;
     }
     if (!batchAsset(file, hash, bytes)) {
@@ -520,6 +558,9 @@ void handleMutation(const String& uri) {
     fs::FS& fs = storeFs(store);
     if (!fs.exists("/sequences") && !fs.mkdir("/sequences")) {
       sendResult(503, false, storeLabel(store) + " sequence directory unavailable"); return;
+    }
+    if (mediaKind(file) == LwMediaKind::Positions && !fs.exists("/positions") && !fs.mkdir("/positions")) {
+      sendResult(503, false, storeLabel(store) + " position directory unavailable"); return;
     }
     if (store == LwMediaStore::Flash) {
       int refusal = 507; String reason;
@@ -547,7 +588,7 @@ void handleMutation(const String& uri) {
     if (fs.exists(file.c_str())) {
       size_t existingBytes = 0; String existingHash;
       if (!hashFile(fs, file, existingBytes, existingHash) || existingBytes != bytes || existingHash != hash ||
-          !validSequenceHeader(fs, file, bytes)) {
+          !validMediaHeader(fs, file, bytes)) {
         clearTransfer(); sendResult(409, false, "immutable media path has different content"); return;
       }
       g_transfer.alreadyPresent = true;
@@ -602,8 +643,8 @@ void handleMutation(const String& uri) {
     if (!g_transfer.alreadyPresent) {
       size_t actualBytes = 0; String actualHash;
       if (!hashFile(fs, g_transfer.temp, actualBytes, actualHash) || actualBytes != g_transfer.bytes ||
-          actualHash != g_transfer.hash || !validSequenceHeader(fs, g_transfer.temp, actualBytes)) {
-        sendResult(422, false, "media hash, size, or LWSEQ header failed readback"); return;
+          actualHash != g_transfer.hash || !validMediaHeader(fs, g_transfer.temp, actualBytes)) {
+        sendResult(422, false, "media hash, size, or file header failed readback"); return;
       }
       if (!lwMediaPromote(fs, g_transfer.temp.c_str(), g_transfer.file.c_str())) {
         sendResult(409, false, "immutable media promotion failed"); return;
@@ -614,6 +655,7 @@ void handleMutation(const String& uri) {
       sendResult(500, false, "promoted media readback failed"); return;
     }
     const Transfer completed = g_transfer;
+    if (mediaKind(completed.file) == LwMediaKind::Positions) lightweaverShapeMapFileCommitted(completed.hash.c_str());
     if (BatchAsset* asset = batchAsset(completed.file, completed.hash, completed.bytes)) asset->committed = true;
     g_receipt = completed;
     g_receipt.startedAt = millis();
@@ -646,20 +688,19 @@ void handleReadCore(JsonVariantConst query, const String& file,
   if (store == LwMediaStore::None) {
     store = lwSelectMediaStore(sdMounted(), flashStoreAvailable());
     if (store == LwMediaStore::Sd && !SD.exists(file.c_str()) && flashStoreAvailable() &&
-        lwMediaPathInSequences(file.c_str()) && LittleFS.exists(file.c_str())) store = LwMediaStore::Flash;
+        lwMediaKindOfPath(file.c_str()) != LwMediaKind::None && LittleFS.exists(file.c_str())) store = LwMediaStore::Flash;
   }
   if (!storeReady(store)) { sendResult(503, false, storeLabel(store) + " media unavailable"); return; }
   fs::FS& fs = storeFs(store);
   if (receiptAuthorized && file != g_receipt.file) {
     sendResult(403, false, "media receipt is scoped to another file"); return;
   }
-  const int begin = strlen("/sequences/");
-  const String hash = file.substring(begin, begin + 64);
+  const String hash = mediaHashOf(file);
   if (!validFile(file, hash)) { sendResult(400, false, "media path is invalid"); return; }
   size_t bytes = 0; String actualHash;
   if (!hashFile(fs, file, bytes, actualHash)) { sendResult(404, false, "media file is missing"); return; }
-  if (bytes < 64 || bytes > LW_SEQUENCE_MEDIA_MAX_BYTES || actualHash != hash ||
-      !validSequenceHeader(fs, file, bytes)) { sendResult(422, false, "media readback failed integrity checks"); return; }
+  if (!mediaBytesValid(file, bytes) || actualHash != hash ||
+      !validMediaHeader(fs, file, bytes)) { sendResult(422, false, "media readback failed integrity checks"); return; }
   Transfer result; result.file = file; result.bytes = bytes; result.hash = actualHash;
   sendResult(200, true, "media independently read back", &result);
 }
@@ -723,6 +764,82 @@ fs::File lightweaverOpenRecordedMedia(const char* path) {
     return LittleFS.open(path, FILE_READ);
   // Unchanged behaviour for a microSD that lacks the file: an invalid handle.
   return sdPresent ? SD.open(path, FILE_READ) : fs::File();
+}
+
+// Loads the position table the running config names into PSRAM, in logical
+// order. A missing, wrong-size or corrupt file, or no PSRAM, leaves the table
+// unloaded and shape looks play their calm fallback; /api/status says
+// shapeMap "missing". Never throws away a good table before the new one is
+// fully read.
+static bool loadShapeMapFile(const RuntimeConfig& config) {
+  uint32_t total = 0;
+  for (uint8_t index = 0; index < config.outputCount; index++) total += config.outputs[index].pixels;
+  if (total == 0 || total > lightweaver::kShapeMapMaxPixels || config.shapeMapCount != total) return false;
+  if (!psramFound()) return false;
+  const String path = String("/positions/") + config.shapeMapSha + ".lwpos";
+  fs::FS* store = nullptr;
+  if (SD.cardType() != CARD_NONE && SD.exists(path.c_str())) store = &SD;
+  else if (flashStoreAvailable() && LittleFS.exists(path.c_str())) store = &LittleFS;
+  if (!store) return false;
+  size_t bytes = 0;
+  String hash;
+  if (!hashFile(*store, path, bytes, hash) || hash != config.shapeMapSha ||
+      bytes != lightweaver::kShapeMapHeaderBytes + lightweaver::kShapeMapRecordBytes * total) return false;
+  File file = store->open(path.c_str(), FILE_READ);
+  if (!file) return false;
+  uint8_t header[lightweaver::kShapeMapHeaderBytes] = {};
+  uint16_t count = 0;
+  if (file.read(header, sizeof(header)) != sizeof(header) ||
+      !lightweaver::shapeMapHeaderValid(header, bytes, count) || count != total) {
+    file.close();
+    return false;
+  }
+  lightweaver::ShapePixel* pixels = static_cast<lightweaver::ShapePixel*>(
+      ps_malloc(sizeof(lightweaver::ShapePixel) * total));
+  if (!pixels) { file.close(); return false; }
+  uint8_t chunk[512];
+  uint32_t done = 0;
+  while (done < total) {
+    const size_t wanted = min<size_t>(sizeof(chunk) / lightweaver::kShapeMapRecordBytes, total - done);
+    const size_t read = file.read(chunk, wanted * lightweaver::kShapeMapRecordBytes);
+    if (read != wanted * lightweaver::kShapeMapRecordBytes) { free(pixels); file.close(); return false; }
+    lightweaver::shapeMapDecodeRecords(chunk, wanted, pixels + done);
+    done += wanted;
+    esp_task_wdt_reset();
+  }
+  file.close();
+  lightweaver::shapeMapToLogical(pixels, static_cast<uint16_t>(total), config);
+  lightweaver::shapeMapSwap(pixels, static_cast<uint16_t>(total), config.shapeMapSha.c_str(),
+                            lightweaver::shapeMapLayoutKey(config));
+  return true;
+}
+
+void lightweaverShapeMapConfigChanged() { lightweaver::shapeMapState().needsLoad = true; }
+
+void lightweaverShapeMapFileCommitted(const char* sha) {
+  lightweaver::ShapeMapState& state = lightweaver::shapeMapState();
+  if (!state.pixels || !sha || strcmp(state.sha, sha) != 0) state.needsLoad = true;
+}
+
+// Called once per loop() pass. Cheap when nothing changed.
+void lightweaverShapeMapService(const RuntimeConfig& config) {
+  lightweaver::ShapeMapState& state = lightweaver::shapeMapState();
+  if (!state.needsLoad) return;
+  if (config.shapeMapSha.length() == 0) {
+    lightweaver::shapeMapSwap(nullptr, 0, nullptr, 0);
+    state.needsLoad = false;
+    return;
+  }
+  if (state.pixels && strcmp(state.sha, config.shapeMapSha.c_str()) == 0 &&
+      state.layoutKey == lightweaver::shapeMapLayoutKey(config)) {
+    state.needsLoad = false;
+    return;
+  }
+  // The built-in store comes up after the config is read at boot; wait for a
+  // store rather than report a table missing that simply has not been looked for.
+  if (SD.cardType() == CARD_NONE && !flashStoreAvailable()) return;
+  state.needsLoad = false;
+  if (!loadShapeMapFile(config)) lightweaver::shapeMapSwap(nullptr, 0, nullptr, 0);
 }
 
 void lightweaverReportRecordedMedia(JsonObject capabilities) {

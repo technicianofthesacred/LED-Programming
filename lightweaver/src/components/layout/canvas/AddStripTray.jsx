@@ -1,5 +1,5 @@
 import './add-strip.css';
-import { ADD_STRIP_TOOLS } from '../../../lib/addStripTool.js';
+import { ADD_STRIP_TOOLS, trayHint } from '../../../lib/addStripTool.js';
 import { GpioOptions } from '../modes/DrawModePanel.jsx';
 
 // Icons for the tray, drawn like the ones in the Wiring and Arrange panels:
@@ -48,6 +48,7 @@ export function AddStripTray({ tool, onTool, density, densities, onDensity, pin,
         </select>
       </label>
       <button type="button" className="add-strip-done" data-testid="add-strip-done" onClick={onDone}>Done</button>
+      {trayHint(tool) && <p className="add-strip-hint" data-testid="add-strip-hint">{trayHint(tool)}</p>}
     </div>
   );
 }

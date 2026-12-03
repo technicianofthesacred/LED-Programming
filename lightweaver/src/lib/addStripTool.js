@@ -1,4 +1,5 @@
 import { buildStarterStrips, distributeLedCounts } from './primitiveStarters.js';
+import { flattenPenPath } from './penCurve.js';
 
 // The Add strip tool on the Layout canvas: pure helpers. Nothing here touches
 // the DOM or React, so the geometry, the counts and the readout words can be
@@ -6,7 +7,7 @@ import { buildStarterStrips, distributeLedCounts } from './primitiveStarters.js'
 
 // The shape tools drag out to size; the pen clicks out a path.
 export const ADD_STRIP_TOOLS = Object.freeze([
-  { key: 'pen', label: 'Pen', hint: 'Click points, double-click or press Enter to finish' },
+  { key: 'pen', label: 'Pen', hint: 'Click points, drag to curve, double-click or press Enter to finish' },
   { key: 'line', label: 'Line', hint: 'Drag a straight strip' },
   { key: 'circle', label: 'Circle', hint: 'Drag a box for a circle' },
   { key: 'square', label: 'Square', hint: 'Drag a box for a square' },
@@ -124,10 +125,19 @@ export function polylineLength(points) {
   return total;
 }
 
-// The pen's running readout, from the clicked points. Null until a segment exists.
+// The one line of help under the tray for a tool, or ''.
+export function trayHint(tool) {
+  if (tool === 'pen') return 'Drag to curve. Hold Option to draw without snapping.';
+  if (tool === 'line') return 'Hold Option to draw without snapping.';
+  return '';
+}
+
+// The pen's running readout, from the clicked points (a point dragged out
+// carries a curve handle, so the length is the curved one). Null until a
+// segment exists.
 export function penReadout(points, pxPerMm, density) {
   if (!points || points.length < 2) return null;
-  const length = polylineLength(points);
+  const length = polylineLength(flattenPenPath(points));
   if (!(length > 0)) return null;
   const leds = ledCountForLength(length, pxPerMm, density);
   return { leds, metres: length / safePxPerMm(pxPerMm) / 1000, strips: 1, text: readoutText({ leds, metres: length / safePxPerMm(pxPerMm) / 1000, strips: 1 }) };

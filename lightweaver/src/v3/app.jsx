@@ -1,6 +1,7 @@
 /* Studio shell (app.jsx), converted from the v3 mockup to an ES module and
    wired to the real ProjectProvider. The shell chrome (TopBar/Rail/StatusBar)
    keeps the mockup markup; data/handlers are threaded in from project state. */
+import { readFirstRunGuideDone } from '../lib/firstRunGuide.js';
 import { cardNeedsTouch } from '../lib/cardNeedsTouch.js';
 import { confirmedBoardProfile } from '../lib/boardLedPins.js';
 import React, { Component, lazy, Suspense, useState, useEffect, useCallback, useMemo, useRef, useSyncExternalStore } from 'react';
@@ -16,6 +17,8 @@ import { CardStatusControl } from '../components/card/CardStatusControl.jsx';
 import { useSetupJourney } from '../hooks/useSetupJourney.js';
 import { useFirmwareReleaseIdentity } from '../hooks/useFirmwareReleaseIdentity.js';
 import { ProjectSaveDialog } from '../components/projects/TopBarProjectDialogs.jsx';
+import { ShareLanding } from '../components/projects/ShareLanding.jsx';
+import { readPendingShareToken } from '../lib/projectShareLanding.js';
 import { OPEN_PROJECTS_PANEL_EVENT, ProjectsPanel } from '../components/projects/ProjectsPanel.jsx';
 import { clearStudioGoogleSignInReturn, studioGoogleSignInOutcome, studioGoogleSignInSaveProject } from '../lib/studioPasswordlessClient.js';
 import { NoticeLayer } from '../components/NoticeLayer.jsx';
@@ -924,7 +927,7 @@ function Shell({ offlineUpdateController = null }) {
     projectName, setProjectName, serializeProject, flushProjectAutosave, replaceProject, replaceWithNewProject, requestReplacementConfirmation,
     projectLifecycle, projectLifecycleLabel, markProjectPersisted, markProjectEdited, markProjectInstalled, isProjectLifecycleMarkerCurrent,
     projectHasUnsavedChanges, reverifyProjectInstallation, setExpressionScenes, readProjectLifecycle,
-    compiledWiring, sectionTargets,
+    compiledWiring, sectionTargets, starterPending,
   } = useProject();
   const offlineUpdateState = useSyncExternalStore(
     offlineUpdateController?.subscribe || subscribeDisabledOfflineUpdate,
@@ -974,7 +977,8 @@ function Shell({ offlineUpdateController = null }) {
   const [googleOutcome, setGoogleOutcome] = useState(studioGoogleSignInOutcome);
   const [googleSaveProjectId] = useState(() => googleOutcome ? studioGoogleSignInSaveProject() : '');
   const [projectsView, setProjectsView] = useState(() => googleOutcome ? 'online' : 'device');
-  const [projectsPanelOpen, setProjectsPanelOpen] = useState(() => Boolean(googleOutcome && !googleSaveProjectId));
+  // A visitor returning from Google with a share link is taken to their copy, not the Projects panel.
+  const [projectsPanelOpen, setProjectsPanelOpen] = useState(() => Boolean(googleOutcome && !googleSaveProjectId && !readPendingShareToken()));
   useEffect(() => {
     if (!googleOutcome || !studioGoogleSignInOutcome()) return;
     const returnHash = clearStudioGoogleSignInReturn();
@@ -3001,7 +3005,10 @@ function Shell({ offlineUpdateController = null }) {
           // Patterns) a floating box sits over the working panel's buttons, and
           // the chip's dot says something is waiting.
           onCardScreen: view === 'card' && cardRoute.section !== 'install',
-          suppressAutoOpen: connectionCenterOpen || cardControlOpen,
+          // While the first-run guide shows, it is the one thing asking: the
+          // summary waits behind its chip dot instead of covering Card Home.
+          suppressAutoOpen: connectionCenterOpen || cardControlOpen
+            || (starterPending === true && !readFirstRunGuideDone()),
           updateDismissed: Number.isSafeInteger(firmwareStatus.releaseBuildNumber)
             && (summaryCardId && updatePromptDismissed.cardId === summaryCardId
               ? updatePromptDismissed.build : readDismissedCardUpdate(summaryCardId)) === firmwareStatus.releaseBuildNumber,
@@ -3155,6 +3162,7 @@ function Shell({ offlineUpdateController = null }) {
           }}
         />
       )}
+      <ShareLanding onOpened={() => showWorkspaceEvent('Your copy is ready')} />
       <input ref={fileInputRef} data-testid="project-file-input" type="file" accept={PROJECT_IMPORT_ACCEPT} style={{ display: 'none' }} onChange={onFile} />
     </div>
     </CardActionsProvider>

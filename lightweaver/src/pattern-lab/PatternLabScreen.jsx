@@ -67,6 +67,7 @@ import {
 } from '../lib/patternLabSectionEditing.js';
 import { useCloudLibrary } from '../state/CloudLibraryContext.jsx';
 import { useProject } from '../state/ProjectContext.jsx';
+import useLiveAudioBands from '../hooks/useLiveAudioBands.js';
 import PatternLabControls from './PatternLabControls.jsx';
 import PatternLabLayers from './PatternLabLayers.jsx';
 import PatternLabDiagnostics from './PatternLabDiagnostics.jsx';
@@ -526,6 +527,7 @@ export default function PatternLabScreen({
   active = true,
 }) {
   const project = useProject();
+  const liveAudio = useLiveAudioBands();
   const projectRef = useRef(project);
   projectRef.current = project;
   const { workspaceAssets, resolveWorkspaceAssetConflict } = useCloudLibrary();
@@ -873,7 +875,6 @@ export default function PatternLabScreen({
     gammaEnabled: project.gammaEnabled,
     gammaValue: project.gammaValue,
     symSettings: project.symSettings,
-    audioBands: project.audioBands,
     motionSmoothing: project.motionSmoothing,
     sectionTargets: project.sectionTargets,
     symmetry: project.layoutSymmetry,
@@ -889,7 +890,6 @@ export default function PatternLabScreen({
     project.gammaEnabled,
     project.gammaValue,
     project.symSettings,
-    project.audioBands,
     project.motionSmoothing,
     project.sectionTargets,
   ]);
@@ -2193,6 +2193,17 @@ export default function PatternLabScreen({
                 </span>
                 <button
                   type="button"
+                  className="plab-listen"
+                  data-testid="pattern-lab-listen"
+                  aria-pressed={liveAudio.listening}
+                  title="Let the preview hear the room through this computer's microphone"
+                  onClick={liveAudio.toggle}
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>
+                  <span className="plab-listen-label">{liveAudio.listening ? 'Listening' : 'Listen'}</span>
+                </button>
+                <button
+                  type="button"
                   className="plab-play"
                   disabled={!previewRecipe}
                   aria-pressed={playing}
@@ -2216,6 +2227,9 @@ export default function PatternLabScreen({
                 >Controls</button>
               </div>
             </div>
+            {liveAudio.error && (
+              <p className="plab-listen-note" data-testid="pattern-lab-listen-note" role="status">{liveAudio.error}</p>
+            )}
             <div className="plab-stage" ref={previewStageRef}>
               {previewRecipe ? (
                 <div

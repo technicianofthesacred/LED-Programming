@@ -1,6 +1,7 @@
 #include "LightweaverWledWebSocket.h"
 #include "LightweaverFrameSource.h"
 #include "LightweaverRuntimeApi.h"
+#include "LightweaverSoundLevels.h"
 #include "LightweaverTypes.h"
 #include "LightweaverWeb.h"
 
@@ -166,8 +167,11 @@ void onEvent(uint8_t clientId, WStype_t type, uint8_t* payload, size_t length) {
       applyState(payload, length);
       break;
     case WStype_BIN:
-      // Designer doesn't send binary frames; stock WLED does for some real-
-      // time protocols. Ignore for now.
+      // The one binary frame the card understands is the 8-byte sound-levels
+      // packet 'L','S',1,seq,bass,mid,hi,0 (capability soundLevels). The
+      // handshake already checked Origin; a malformed or unknown frame is
+      // ignored. Levels are held in RAM only and never reach a pixel buffer.
+      lightweaver::soundLevelsAcceptFrame(payload, static_cast<uint32_t>(length), millis());
       break;
     default:
       break;

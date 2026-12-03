@@ -49,7 +49,7 @@ assert.match(main, /requiredBytes\s*>\s*file\.size\(\)/, 'sequence preflight mus
 assert.match(main, /bool\s+selectLookInstant\(int index\)/, 'instant loaded-look selection must report apply success');
 assert.match(web, /void\s+handlePatterns\(\)[\s\S]*writeNativeRecipeJson\(p\["nativeRecipe"\]/,
   'installed-pattern readback must include native recipes instead of dropping their phase derivative');
-assert.match(web, /handlePatterns\(\)[\s\S]*reverseColorJourneyPhaseSpan\(readback, segmentStart, segment\.count\)/,
+assert.match(web, /handlePatterns\(\)[\s\S]*forEachReversedSegment\(cfg,[\s\S]*reverseColorJourneyPhaseSpan\(readback, start, count\)/,
   'legacy v1 readback must undo the logical-frame reversal before returning physical phase order');
 assert.match(main, /return\s+selectLookInstant\(/, 'global acknowledgement must derive from loaded-look apply success');
 const instantStart = main.indexOf('bool selectLookInstant(int index) {');

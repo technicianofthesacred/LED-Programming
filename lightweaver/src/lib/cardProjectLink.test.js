@@ -267,3 +267,38 @@ test('new copy has no dash punctuation', () => {
     assert.doesNotMatch(`${link.line}${link.primary.label}${link.secondary?.label || ''}`, /[—–]/);
   }
 });
+
+const onCard = { projectId: 'strip-proj', projectName: 'Test Strip', projectFingerprint: FP_A };
+
+test('signed in, library listed, project not in it: offers to save it online', () => {
+  const link = deriveCardProjectLink({ card: onCard, openProject: testStrip, signedIn: true, libraryReady: true, role: 'owner' });
+  assert.equal(link.state, 'matches');
+  assert.equal(link.notInLibrary, true);
+  assert.deepEqual(link.primary, { id: 'save-online', label: 'Save this project online' });
+  assert.equal(link.secondary, null);
+  assert.equal(link.line, 'Test Strip is on this card');
+});
+
+test('signed out and not in any library: offers to sign in to save it online', () => {
+  const link = deriveCardProjectLink({ card: onCard, openProject: testStrip, signedIn: false, libraryReady: true });
+  assert.equal(link.notInLibrary, true);
+  assert.deepEqual(link.primary, { id: 'sign-in-to-save', label: 'Sign in to save this project online' });
+});
+
+test('a library or archive match, or a list still loading, offers nothing new', () => {
+  const base = { card: onCard, openProject: testStrip, signedIn: true, role: 'owner' };
+  const inLibrary = deriveCardProjectLink({ ...base, libraryReady: true, libraryMatch: { cloudId: 'c1', title: 'Test Strip' } });
+  assert.equal(inLibrary.notInLibrary, undefined);
+  assert.equal(inLibrary.primary, null);
+  const archived = deriveCardProjectLink({ ...base, libraryReady: true, archivedMatch: { cloudId: 'c2', title: 'Test Strip' } });
+  assert.equal(archived.primary, null);
+  const loading = deriveCardProjectLink({ ...base, libraryReady: false });
+  assert.equal(loading.notInLibrary, undefined);
+  assert.equal(loading.primary, null);
+});
+
+test('a customer is never offered the online save', () => {
+  const link = deriveCardProjectLink({ card: onCard, openProject: testStrip, signedIn: true, libraryReady: true, role: 'customer' });
+  assert.equal(link.primary, null);
+  assert.equal(link.notInLibrary, undefined);
+});

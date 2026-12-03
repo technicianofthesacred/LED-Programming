@@ -305,3 +305,47 @@ for (const viewport of VIEWPORTS) {
     });
   });
 }
+
+test('per-entry tuning is saved with the project and reaches the card config for that entry only', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const project = makeTimedPlaylistProject({ count: 2 }); // aurora, plasma
+  const [auroraId, plasmaId] = project.devices.standaloneController.playlist.map((item) => item.id);
+  await mockConnectedTimedCard(page, project, 'lw-playlist-timed-tuning');
+  // Seed once, so a reload keeps what the owner saved instead of the fixture.
+  await page.addInitScript((savedProject) => {
+    if (!localStorage.getItem('lw_autosave_v3')) localStorage.setItem('lw_autosave_v3', JSON.stringify(savedProject));
+  }, project);
+  await page.goto('/#screen=playlist', { waitUntil: 'domcontentloaded' });
+
+  await page.getByTestId(`playlist-tune-${auroraId}`).locator('summary').click();
+  await page.getByTestId(`playlist-tune-speed-${auroraId}`).fill('1');
+  await page.getByTestId(`playlist-tune-brightness-${auroraId}`).fill('50');
+  await expect(page.getByTestId(`playlist-tune-${auroraId}`).locator('output').first()).toHaveText('2.00x');
+
+  // Saved with the project: it survives a reload.
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('lw_autosave_v3') || '{}')
+    .devices?.standaloneController?.playlist?.[0]?.tuning)).toEqual({ speed: 2, hueShift: 0, brightness: 0.5 });
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.getByTestId(`playlist-tune-${auroraId}`).locator('summary').click();
+  await expect(page.getByTestId(`playlist-tune-speed-${auroraId}`)).toHaveValue('1');
+  await expect(page.getByTestId(`playlist-tune-brightness-${auroraId}`)).toHaveValue('50');
+
+  // The compiled config carries it on that entry's look only.
+  await page.getByTestId('playlist-enabled-toggle').click();
+  const configRequest = page.waitForRequest((request) => request.url().endsWith('/api/config'));
+  await page.getByRole('button', { name: 'Install playlist on card' }).click();
+  const body = JSON.parse((await configRequest).postData() || '{}');
+  const tuned = body.looks.find((look) => look.id === auroraId);
+  const plain = body.looks.find((look) => look.id === plasmaId);
+  expect(tuned.zones.length).toBeGreaterThan(0);
+  for (const zone of tuned.zones) {
+    expect(zone.speed).toBe(2);
+    expect(zone.brightness).toBeLessThanOrEqual(0.5);
+  }
+  expect(plain.zones).toBeUndefined();
+
+  // Reset puts the entry back exactly as it was.
+  await page.getByTestId(`playlist-tune-reset-${auroraId}`).click();
+  await expect.poll(() => page.evaluate(() => Object.hasOwn(JSON.parse(localStorage.getItem('lw_autosave_v3') || '{}')
+    .devices?.standaloneController?.playlist?.[0] || {}, 'tuning'))).toBe(false);
+});

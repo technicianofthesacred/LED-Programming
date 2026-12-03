@@ -249,8 +249,9 @@ export function renderPixelFrame({
     let ptIndex = 0;
 
     for (const pt of s.pts || []) {
-      let nx = ((pt.patternX ?? pt.x) - bounds.minX) / bounds.range;
-      let ny = ((pt.patternY ?? pt.y) - bounds.minY) / bounds.range;
+      const norm = normalizedPatternPoint(pt, bounds);
+      let nx = norm.x;
+      let ny = norm.y;
 
       let symSide = 0;
       let symSplit = false;
@@ -371,7 +372,16 @@ export function renderPixelFrame({
   return { pixels: framePixels, stripFrames };
 }
 
-function getNormBounds(pts) {
+// The one place a strip point becomes the 0..1 pattern coordinate. The card's
+// position table (cardShapeMap.js) uses it too, so the card matches the preview.
+export function normalizedPatternPoint(pt, bounds) {
+  return {
+    x: ((pt.patternX ?? pt.x) - bounds.minX) / bounds.range,
+    y: ((pt.patternY ?? pt.y) - bounds.minY) / bounds.range,
+  };
+}
+
+export function getNormBounds(pts) {
   if (!pts.length) return { minX: 0, minY: 0, range: 1 };
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
   for (const pt of pts) {

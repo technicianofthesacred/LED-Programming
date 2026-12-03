@@ -105,9 +105,23 @@ export async function assertRecordedMediaCurrentLayout(asset, project, bytes) {
   throw new Error('Recording source format is unsupported.');
 }
 
+// A recording's hash lives in its manifest; a position table (kind 'positions',
+// lib/shapePatternNative.js) carries its own beside its bytes.
+const assetSha = asset => (asset.kind === 'positions' ? asset.sha256 : asset.manifest.lwseqSha256);
+const isPositions = asset => asset?.kind === 'positions';
+
+// The table the config names must be exactly the one uploaded, and the card
+// reads its name from the config's shapeMap.sha.
+function assertPositionsMatchConfig(asset, config) {
+  if (asset.file !== `/positions/${asset.sha256}.lwpos` || !(asset.bytes instanceof Uint8Array)
+    || asset.bytes.byteLength !== asset.byteLength || config?.shapeMap?.sha !== asset.sha256) {
+    throw new Error('The LED position table does not match the card configuration.');
+  }
+}
+
 function assertReceipt(receipt, asset) {
   if (!receipt || receipt.ok === false || receipt.file !== asset.file
-    || receipt.bytes !== asset.byteLength || receipt.sha256 !== asset.manifest.lwseqSha256) {
+    || receipt.bytes !== asset.byteLength || receipt.sha256 !== assetSha(asset)) {
     throw new Error(`The card did not independently confirm recording “${asset.label}”. Playlist configuration was not changed.`);
   }
 }
@@ -146,6 +160,7 @@ export async function installRecordedMediaForRuntimePackage(runtimePackage, {
   if (!assets.length) return { installed: 0, verified: [] };
   const config = runtimePackage?.config || runtimePackage;
   for (const asset of assets) {
+    if (isPositions(asset)) { assertPositionsMatchConfig(asset, config); continue; }
     assertAssetMatchesConfig(asset, config);
     assertLwseqPixelCount(asset.manifest.pixelCount);
     const bytes = await verifyStoredSequenceAsset(asset);
@@ -153,9 +168,10 @@ export async function installRecordedMediaForRuntimePackage(runtimePackage, {
   }
   cancelled(signal);
   const evidence = await readEvidence({ host, transport });
+  const needsSequenceMedia = assets.some(asset => !isPositions(asset));
   const requiredTopologyVersion = lwseqTopologyVersion(config.led.outputs.length);
   const supportedTopologyVersion = evidence?.capabilities?.outputTopology?.sequenceVersion ?? 1;
-  if (supportedTopologyVersion < requiredTopologyVersion) {
+  if (needsSequenceMedia && supportedTopologyVersion < requiredTopologyVersion) {
     throw new Error(`This card needs recording topology version ${requiredTopologyVersion} to play ${config.led.outputs.length} outputs.`);
   }
   const mediaCapability = evidence?.capabilities?.sequenceMedia;
@@ -214,7 +230,7 @@ export async function installRecordedMediaForRuntimePackage(runtimePackage, {
   if (!capability) throw new Error('The card did not grant short-lived recording install authority. Touch its control and retry.');
   const verified = [];
   const batch = await request('begin', { assets: assets.map(asset => ({
-    file: asset.file, bytes: asset.byteLength, sha256: asset.manifest.lwseqSha256,
+    file: asset.file, bytes: asset.byteLength, sha256: assetSha(asset),
   })) });
   const batchId = String(batch?.batchId || '');
   if (!batchId || batch?.chunkBytes !== CHUNK_BYTES) {
@@ -223,9 +239,9 @@ export async function installRecordedMediaForRuntimePackage(runtimePackage, {
   try {
   for (const asset of assets) {
     cancelled(signal);
-    const bytes = await readRecordedMedia(asset.mediaRef.sha256);
+    const bytes = isPositions(asset) ? asset.bytes : await readRecordedMedia(asset.mediaRef.sha256);
     const begin = await request('begin', { batchId, file: asset.file, bytes: asset.byteLength,
-      sha256: asset.manifest.lwseqSha256 });
+      sha256: assetSha(asset) });
     let uploadId = String(begin?.uploadId || '');
     try {
       if (!begin?.alreadyPresent) {

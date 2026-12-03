@@ -2,8 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   accountPickerRecords,
+  canOpenPickerCard,
+  directProbingBlocked,
   forgetPickerCard,
   mergeAccountCards,
+  openPickerCard,
+  pickerCardOpenAddress,
   pickerCardName,
   readCardPickerRecords,
   readPickerLabel,
@@ -386,4 +390,67 @@ test('switching to an account card still runs the fresh card check and refuses a
   assert.equal(result.ok, false);
   assert.ok(requests.length > 0);
   assert.equal(readPersistedCardIdentity(), null);
+});
+
+const SAFARI = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15';
+const IPHONE_CHROME = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/123.0 Mobile/15E148 Safari/604.1';
+const CHROME = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0 Safari/537.36';
+
+test('direct probing is blocked for Safari and every iPhone browser on https, and not for Chrome', () => {
+  assert.equal(directProbingBlocked({ userAgent: SAFARI, protocol: 'https:' }), true);
+  assert.equal(directProbingBlocked({ userAgent: IPHONE_CHROME, protocol: 'https:' }), true);
+  assert.equal(directProbingBlocked({ userAgent: CHROME, protocol: 'https:' }), false);
+  assert.equal(directProbingBlocked({ userAgent: SAFARI, protocol: 'http:' }), false);
+});
+
+test('Open this card is offered for account cards when probing is blocked or found nothing', () => {
+  const [card] = accountPickerRecords([accountRow(cardA, { address: hostA })]);
+  assert.equal(canOpenPickerCard(card, { blocked: true }), true);
+  assert.equal(canOpenPickerCard(card, { searchFailed: true }), true);
+  assert.equal(canOpenPickerCard(card, {}), false);
+  assert.equal(canOpenPickerCard({ ...card, fromAccount: false }, { blocked: true }), false);
+  const [nowhere] = accountPickerRecords([accountRow(cardA)]);
+  assert.equal(canOpenPickerCard(nowhere, { blocked: true }), false);
+});
+
+test('a card opens at its remembered address, else its hostname', () => {
+  const [byAddress] = accountPickerRecords([accountRow(cardA, { address: hostA, hostname: 'lightweaver-a123.local' })]);
+  assert.equal(pickerCardOpenAddress(byAddress), hostA);
+  const [byName] = accountPickerRecords([accountRow(cardA, { hostname: 'lightweaver-a123.local' })]);
+  assert.equal(pickerCardOpenAddress(byName), 'lightweaver-a123.local');
+});
+
+test('opening a card opens the bridge in the click, then verifies that the right card answered', async () => {
+  const [card] = accountPickerRecords([accountRow(cardA, { address: hostA })]);
+  const opened = [];
+  let verifiedHost = '';
+  const started = openPickerCard(card, {
+    openBridge: host => { opened.push(host); return {}; },
+    bridgeState: () => ({ connected: true, verified: true }),
+    verifyIdentity: async host => { verifiedHost = host; return { id: cardA }; },
+  });
+  // Opened before any await: the popup belongs to the click.
+  assert.deepEqual(opened, [hostA]);
+  assert.equal(started.ok, true);
+  const result = await started.verified;
+  assert.equal(result.ok, true);
+  assert.equal(verifiedHost, hostA);
+});
+
+test('opening refuses a different card, a blocked popup and a bridge that never answers', async () => {
+  const [card] = accountPickerRecords([accountRow(cardA, { address: hostA })]);
+  const wrong = openPickerCard(card, {
+    openBridge: () => ({}),
+    bridgeState: () => ({ connected: true, verified: true }),
+    verifyIdentity: async () => ({ id: cardB }),
+  });
+  assert.equal((await wrong.verified).reason, 'wrong-card');
+  assert.deepEqual(openPickerCard(card, { openBridge: () => null }), { ok: false, reason: 'popup-blocked' });
+  const silent = openPickerCard(card, {
+    openBridge: () => ({}),
+    bridgeState: () => ({ connected: false, verified: false }),
+    sleep: async () => {},
+    timeoutMs: 0,
+  });
+  assert.equal((await silent.verified).reason, 'bridge-timeout');
 });

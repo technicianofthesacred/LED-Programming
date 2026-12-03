@@ -1,6 +1,10 @@
 export const PRODUCTION_PBKDF2_ITERATIONS = 600_000;
 export const SESSION_COOKIE_NAME = '__Host-lightweaver_session';
-export const SESSION_MAX_AGE_SECONDS = 7 * 24 * 60 * 60;
+// A session lasts 90 days and is renewed for another 90 whenever Studio checks
+// it (at most once a day), so an owner who opens Studio stays signed in.
+// Signing out, a password change or disabling the account still ends it.
+export const SESSION_MAX_AGE_SECONDS = 90 * 24 * 60 * 60;
+export const SESSION_RENEW_INTERVAL_SECONDS = 24 * 60 * 60;
 
 const PASSWORD_SCHEME = 'pbkdf2-sha256';
 const PASSWORD_VERSION = 'v1';

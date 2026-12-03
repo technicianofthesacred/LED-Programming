@@ -6,6 +6,17 @@ import {
   validateAccountCardId,
 } from './accountCards.js';
 import { readProjectSummary } from '../../../../src/lib/projectSummary.js';
+import { createProjectId } from '../../../../src/lib/projectModel.js';
+import {
+  SHARE_ACTIVE_LIMIT,
+  SHARE_LIFETIME_MS,
+  SHARE_REDEEM_LIMIT,
+  SHARE_REDEEM_WINDOW_MS,
+  copyDocumentForShare,
+  hashShareToken,
+  newShareToken,
+  publicShare,
+} from './projectShares.js';
 import {
   boundCardIdOf,
   boundCardRevisionOf,
@@ -566,7 +577,7 @@ export function createD1R2LibraryStore(env, options = {}) {
       if (!deletion.draft_of_project_id) {
         tombstone.push(db.prepare(`
           UPDATE projects SET deleted_at = ?, updated_at = ?, last_editor = ?
-          WHERE draft_of_project_id = ? AND deleted_at IS NULL
+          WHERE draft_of_project_id = ? AND deleted_at IS NULL AND share_id IS NULL
         `).bind(deletedAt, deletedAt, actorEmail(actor), id));
       }
       try {
@@ -594,16 +605,44 @@ export function createD1R2LibraryStore(env, options = {}) {
     }
 
     const deletingOfficial = !deletion.draft_of_project_id;
-    const { results: revisions } = await db.prepare(deletingOfficial ? `
+    // Copies people made from a share link are theirs. The original stays as a
+    // hidden tombstone row so those copies keep their history and stay visible.
+    const keepsSharedCopies = deletingOfficial && Boolean(await db.prepare(`
+      SELECT 1 AS found FROM projects WHERE draft_of_project_id = ? AND share_id IS NOT NULL
+    `).bind(id).first());
+    const { results: revisions } = await db.prepare(keepsSharedCopies ? `
+      SELECT DISTINCT r.object_key FROM project_revisions r
+      JOIN projects p ON p.id = r.project_id
+      WHERE p.draft_of_project_id = ? AND p.share_id IS NULL
+    ` : deletingOfficial ? `
       SELECT DISTINCT r.object_key FROM project_revisions r
       JOIN projects p ON p.id = r.project_id
       WHERE p.id = ? OR p.draft_of_project_id = ?
     ` : `
       SELECT DISTINCT object_key FROM project_revisions WHERE project_id = ?
-    `).bind(...(deletingOfficial ? [id, id] : [id])).all();
+    `).bind(...(keepsSharedCopies ? [id] : deletingOfficial ? [id, id] : [id])).all();
     await deleteObjectsRequired(revisions.map(row => row.object_key));
+    if (keepsSharedCopies) {
+      await db.batch([
+        db.prepare(`
+          DELETE FROM project_assignments WHERE project_id = ? AND customer_account_id NOT IN (
+            SELECT draft_owner_account_id FROM projects
+            WHERE draft_of_project_id = ? AND share_id IS NOT NULL
+          )
+        `).bind(id, id),
+        db.prepare(`
+          DELETE FROM project_revisions WHERE project_id IN (
+            SELECT id FROM projects WHERE draft_of_project_id = ? AND share_id IS NULL
+          )
+        `).bind(id),
+        db.prepare('DELETE FROM projects WHERE draft_of_project_id = ? AND share_id IS NULL').bind(id),
+        db.prepare('DELETE FROM project_shares WHERE project_id = ?').bind(id),
+      ]);
+      return { deleted: true };
+    }
     const statements = deletingOfficial ? [
       db.prepare('DELETE FROM project_assignments WHERE project_id = ?').bind(id),
+      db.prepare('DELETE FROM project_shares WHERE project_id = ?').bind(id),
       db.prepare(`
         DELETE FROM project_revisions
         WHERE project_id = ? OR project_id IN (
@@ -1274,7 +1313,7 @@ export function createD1R2LibraryStore(env, options = {}) {
     const { results } = await db.prepare(`
       SELECT draft.*, official.title AS official_title
       FROM projects draft JOIN projects official ON official.id = draft.draft_of_project_id
-      WHERE draft.draft_of_project_id = ? AND draft.deleted_at IS NULL
+      WHERE draft.draft_of_project_id = ? AND draft.deleted_at IS NULL AND draft.share_id IS NULL
       ORDER BY draft.created_at, draft.id
     `).bind(official.id).all();
     return results.map(publicProject);
@@ -1294,6 +1333,9 @@ export function createD1R2LibraryStore(env, options = {}) {
     const draft = await rawProjectRow(draftId);
     if (!draft.draft_of_project_id || !draft.draft_owner_account_id) {
       fail('not_found', 'The requested project was not found.', 404);
+    }
+    if (draft.share_id) {
+      fail('forbidden', 'A copy made from a share link never flows back into the original.', 403);
     }
     if (draft.current_revision !== draftBaseRevision) {
       fail('revision_conflict', 'The project changed since it was reviewed.', 409);
@@ -1317,6 +1359,207 @@ export function createD1R2LibraryStore(env, options = {}) {
       idempotencyKey,
       reviewedDraft: { id: draft.id, revision: draftBaseRevision },
     });
+  }
+
+  function shareFromRow(row) {
+    return {
+      id: row.id,
+      projectId: row.project_id,
+      revision: row.revision,
+      createdBy: row.created_by,
+      createdAt: row.created_at,
+      expiresAt: row.expires_at,
+      revokedAt: row.revoked_at,
+      redeemCount: row.redeem_count,
+    };
+  }
+
+  async function officialForShare(id) {
+    const official = await rawProjectRow(id);
+    if (official.draft_of_project_id) fail('not_found', 'The requested project was not found.', 404);
+    return official;
+  }
+
+  async function createProjectShare({ id, actor }) {
+    requireSharedRole(actor);
+    const official = await officialForShare(id);
+    const token = newShareToken();
+    const createdAt = timestamp();
+    const active = await db.prepare(`
+      SELECT COUNT(*) AS count FROM project_shares
+      WHERE project_id = ? AND revoked_at IS NULL AND expires_at > ?
+    `).bind(official.id, createdAt).first();
+    if (active.count >= SHARE_ACTIVE_LIMIT) {
+      fail('share_limit', 'This project already has 20 active share links. Turn one off first.', 409);
+    }
+    const row = {
+      id: crypto.randomUUID(),
+      project_id: official.id,
+      revision: official.current_revision,
+      created_by: actorEmail(actor),
+      created_at: createdAt,
+      expires_at: new Date(Date.parse(createdAt) + SHARE_LIFETIME_MS).toISOString(),
+      revoked_at: null,
+      redeem_count: 0,
+    };
+    await db.prepare(`
+      INSERT INTO project_shares (
+        id, token_hash, project_id, revision, created_by, created_at, expires_at, redeem_count
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, 0)
+    `).bind(
+      row.id, await hashShareToken(token), row.project_id, row.revision,
+      row.created_by, row.created_at, row.expires_at,
+    ).run();
+    return { token, share: publicShare(shareFromRow(row), createdAt) };
+  }
+
+  async function listProjectShares({ id, identity }) {
+    requireSharedRole(identity);
+    const official = await officialForShare(id);
+    const { results } = await db.prepare(`
+      SELECT * FROM project_shares WHERE project_id = ?
+      ORDER BY created_at DESC, id ASC LIMIT 100
+    `).bind(official.id).all();
+    const nowIso = timestamp();
+    return results.map(row => publicShare(shareFromRow(row), nowIso));
+  }
+
+  async function revokeProjectShare({ id, shareId, identity }) {
+    requireSharedRole(identity);
+    const official = await officialForShare(id);
+    const existing = await db.prepare(
+      'SELECT * FROM project_shares WHERE id = ? AND project_id = ?',
+    ).bind(shareId, official.id).first();
+    if (!existing) fail('not_found', 'The requested share link was not found.', 404);
+    const revokedAt = timestamp();
+    await db.prepare(`
+      UPDATE project_shares SET revoked_at = ? WHERE id = ? AND project_id = ? AND revoked_at IS NULL
+    `).bind(revokedAt, shareId, official.id).run();
+    const row = await db.prepare('SELECT * FROM project_shares WHERE id = ?').bind(shareId).first();
+    return publicShare(shareFromRow(row), revokedAt);
+  }
+
+  async function takeShareRedeemSlot(accountId) {
+    const current = Date.parse(timestamp());
+    const bucket = `redeem:${accountId}`;
+    await db.prepare(`
+      DELETE FROM project_share_limits WHERE bucket_key IN (
+        SELECT bucket_key FROM project_share_limits WHERE resets_at <= ? LIMIT 64
+      )
+    `).bind(current).run();
+    const allowed = await db.prepare(`
+      INSERT INTO project_share_limits (bucket_key, count, resets_at) VALUES (?, 1, ?)
+      ON CONFLICT(bucket_key) DO UPDATE SET
+        count = CASE WHEN resets_at <= ? THEN 1 ELSE count + 1 END,
+        resets_at = CASE WHEN resets_at <= ? THEN excluded.resets_at ELSE resets_at END
+      WHERE resets_at <= ? OR count < ?
+      RETURNING count
+    `).bind(bucket, current + SHARE_REDEEM_WINDOW_MS, current, current, current, SHARE_REDEEM_LIMIT).first();
+    if (!allowed) fail('rate_limited', 'Too many share link attempts. Try again in a few minutes.', 429);
+  }
+
+  function publicShareCopy(row) {
+    const copy = publicProject(row, { redactAudit: true });
+    // The recipient's copy is its own project. It does not name the original.
+    delete copy.draftOfProjectId;
+    delete copy.draftOwnerAccountId;
+    delete copy.officialTitle;
+    return copy;
+  }
+
+  async function redeemProjectShare({ token, identity, actor }) {
+    if (identity?.role !== 'customer' || typeof identity.accountId !== 'string') {
+      fail('forbidden', 'Sign in with your own Google account to open a shared copy.', 403);
+    }
+    await takeShareRedeemSlot(identity.accountId);
+    const unavailable = () => fail('share_unavailable', 'This share link is not available.', 404);
+    const tokenHash = await hashShareToken(token);
+    const redeemedAt = timestamp();
+    const share = await db.prepare(`
+      SELECT s.*, p.title AS project_title, p.deleted_at AS project_deleted_at,
+             p.draft_of_project_id AS project_draft_of
+      FROM project_shares s JOIN projects p ON p.id = s.project_id
+      WHERE s.token_hash = ?
+    `).bind(tokenHash).first();
+    if (!share || share.revoked_at || share.expires_at <= redeemedAt
+      || share.project_deleted_at || share.project_draft_of) unavailable();
+    const customer = await activeCustomerAccount(identity.accountId);
+    let draft = await customerDraftRow(customer.id, share.project_id);
+    if (draft) return { project: publicShareCopy(draft), created: false };
+
+    const revision = await db.prepare(`
+      SELECT object_key, content_hash FROM project_revisions WHERE project_id = ? AND revision = ?
+    `).bind(share.project_id, share.revision).first();
+    if (!revision) unavailable();
+    const draftId = crypto.randomUUID();
+    const document = validatePortableProject(
+      copyDocumentForShare(await readBody(revision.object_key, revision.content_hash), createProjectId()),
+      { maxBytes },
+    );
+    const details = await contentDetails(document);
+    const objectKey = `projects/${draftId}/share-${crypto.randomUUID()}.lw.json`;
+    await putBody(objectKey, details);
+    const editorName = actorEmail(actor);
+    try {
+      await db.batch([
+        db.prepare(`
+          INSERT INTO projects (
+            id, embedded_project_id, title, archived, current_revision, current_object_key,
+            current_hash, current_bytes, created_at, updated_at, created_by, last_editor,
+            draft_of_project_id, draft_owner_account_id, bound_card_id, bound_card_revision, summary_json,
+            share_id
+          )
+          SELECT ?, ?, ?, 0, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?
+          WHERE EXISTS (
+              SELECT 1 FROM project_shares s
+              JOIN projects official ON official.id = s.project_id
+                AND official.deleted_at IS NULL AND official.draft_of_project_id IS NULL
+              WHERE s.token_hash = ? AND s.revoked_at IS NULL AND s.expires_at > ?
+            )
+            AND NOT EXISTS (
+              SELECT 1 FROM projects existing
+              WHERE existing.draft_of_project_id = ? AND existing.draft_owner_account_id = ?
+                AND existing.deleted_at IS NULL
+            )
+        `).bind(
+          draftId, document.id, share.project_title, objectKey, details.hash, details.bytes,
+          redeemedAt, redeemedAt, editorName, editorName, share.project_id, customer.id,
+          projectSummaryJsonOf(document), share.id,
+          tokenHash, redeemedAt, share.project_id, customer.id,
+        ),
+        db.prepare(`
+          INSERT INTO project_revisions (
+            project_id, revision, archived, object_key, content_hash, byte_length,
+            project_version, created_at, editor
+          )
+          SELECT id, 1, 0, ?, ?, ?, ?, ?, ? FROM projects
+          WHERE id = ? AND current_object_key = ?
+        `).bind(
+          objectKey, details.hash, details.bytes, document.version, redeemedAt, editorName,
+          draftId, objectKey,
+        ),
+        db.prepare(`
+          INSERT OR IGNORE INTO project_assignments (
+            customer_account_id, project_id, assigned_by_account_id, created_at
+          )
+          SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM projects WHERE id = ? AND current_object_key = ?)
+        `).bind(customer.id, share.project_id, customer.id, redeemedAt, draftId, objectKey),
+        db.prepare(`
+          UPDATE project_shares SET redeem_count = redeem_count + 1
+          WHERE token_hash = ?
+            AND EXISTS (SELECT 1 FROM projects WHERE id = ? AND current_object_key = ?)
+        `).bind(tokenHash, draftId, objectKey),
+      ]);
+    } catch (error) {
+      await cleanupUnreferencedObjects([objectKey]);
+      draft = await customerDraftRow(customer.id, share.project_id);
+      if (draft) return { project: publicShareCopy(draft), created: false };
+      throw error;
+    }
+    await cleanupUnreferencedObjects([objectKey]);
+    draft = await customerDraftRow(customer.id, share.project_id);
+    if (!draft) unavailable();
+    return { project: publicShareCopy(draft), created: draft.id === draftId };
   }
 
   function requireAccountKey(identity) {
@@ -1410,5 +1653,9 @@ export function createD1R2LibraryStore(env, options = {}) {
     listAccountCards,
     saveAccountCard,
     forgetAccountCard,
+    createProjectShare,
+    listProjectShares,
+    revokeProjectShare,
+    redeemProjectShare,
   };
 }

@@ -274,3 +274,8 @@
 }
 
 .set-room { margin: var(--space-2) 0 0; font-size: var(--text-caption); color: var(--text-mid); }
+
+/* Listen (shape patterns that answer to sound): a toggle in the header actions. */
+.pm-actions .pm-listen svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.pm-actions .pm-listen[aria-pressed="true"] { border-color: var(--accent, currentColor); box-shadow: inset 0 0 0 1px var(--accent, currentColor); }
+.pm-actions .pm-listen-note { font-size: var(--text-small); color: var(--text-faint); align-self: center; }

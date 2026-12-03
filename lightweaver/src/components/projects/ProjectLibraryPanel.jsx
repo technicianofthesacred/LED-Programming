@@ -47,6 +47,7 @@ export function ProjectLibraryPanel({ googleOutcome, methods, methodsError, retr
   const [history, setHistory] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [draftReview, setDraftReview] = useState(null);
+  const [shareLink, setShareLink] = useState(null);
   const projectImportRef = useRef(null);
   const masterRestoreRef = useRef(null);
   const deleteDialogRef = useRef(null);
@@ -70,6 +71,7 @@ export function ProjectLibraryPanel({ googleOutcome, methods, methodsError, retr
     setHistory([]);
     setHistoryLoading(false);
     setDraftReview(null);
+    setShareLink(null);
   }, [sessionBoundary]);
 
   const sourceProjects = library.session.role === 'customer'
@@ -209,6 +211,44 @@ export function ProjectLibraryPanel({ googleOutcome, methods, methodsError, retr
     setDraftReview({ project, drafts: result.value });
   };
 
+  const copyShareLink = async url => {
+    try {
+      await navigator.clipboard.writeText(url);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const shareCopy = async project => {
+    setBusy(`share-${project.id}`);
+    setNotice('');
+    const result = await library.createProjectShare(project);
+    if (!result.ok) {
+      setBusy('');
+      setNotice(result.error?.message || 'The share link could not be made. Try again.');
+      return;
+    }
+    const { url, share } = result.value;
+    setShareLink({ projectId: project.id, url, shareId: share.id, copied: await copyShareLink(url) });
+    setBusy('');
+  };
+
+  const turnOffShare = async () => {
+    const current = shareLink;
+    const project = sourceProjects.find(item => item.id === current.projectId);
+    if (!project) return;
+    setBusy(`share-off-${project.id}`);
+    const result = await library.revokeProjectShare(project, current.shareId);
+    setBusy('');
+    if (!result.ok) {
+      setNotice(result.error?.message || 'The share link could not be turned off. Try again.');
+      return;
+    }
+    setShareLink(null);
+    setNotice('That link is turned off. Copies people already made stay with them.');
+  };
+
   const promoteDraft = async draft => {
     if (!window.confirm('Apply this customer draft to the official project as a new revision? Previous official revisions remain available.')) return;
     const result = await run(`promote-${draft.id}`, () => library.promoteDraft(draftReview.project, draft), 'Applied customer draft to the official project as a new revision.');
@@ -302,11 +342,29 @@ export function ProjectLibraryPanel({ googleOutcome, methods, methodsError, retr
                   ) : (
                     <button type="button" className="btn ghost-sm" onClick={() => run(`archive-${project.id}`, () => library.archiveProject(project))}>Archive</button>
                   ))}
+                  {library.session.role !== 'customer' && !project.archived && <button type="button" className="btn ghost-sm" disabled={busy === `share-${project.id}`} onClick={() => shareCopy(project)}>Share a copy</button>}
                   {nativeOwner && !project.archived && <button type="button" className="btn ghost-sm" disabled={busy === `drafts-${project.id}`} onClick={() => reviewDrafts(project)}>Review drafts</button>}
                   {project.archived && nativeOwner && (
                     <button type="button" className="btn ghost-sm danger" onClick={() => { setDeleteTarget(project); setDeleteConfirmation(''); }}>Delete permanently</button>
                   )}
                 </div>
+                {shareLink?.projectId === project.id && (
+                  <div className="cloud-share-link" data-testid="share-link-result">
+                    <p role="status">
+                      {shareLink.copied ? 'Link copied. ' : 'Copy this link to share it. '}
+                      Anyone who signs in with Google through it gets their own copy of this project as it is now. Your original is never changed. The link works for 30 days.
+                    </p>
+                    <div className="cloud-share-row">
+                      <input className="pm-input" readOnly aria-label="Share link" value={shareLink.url}
+                        onFocus={event => event.target.select()} />
+                      <button type="button" className="btn ghost-sm" onClick={async () => {
+                        const copied = await copyShareLink(shareLink.url);
+                        setShareLink(current => current && { ...current, copied });
+                      }}>Copy link</button>
+                      <button type="button" className="btn ghost-sm" disabled={busy === `share-off-${project.id}`} onClick={turnOffShare}>Turn off this link</button>
+                    </div>
+                  </div>
+                )}
                 {openError?.id === project.id && <p className="cloud-library-notice cloud-open-error" role="alert">{openError.message}</p>}
               </article>
             ))}

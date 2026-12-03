@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildCardRuntimePackageFromProject } from './cardRuntimeProject.js';
+import { buildCardRuntimePackageFromProject, tuneRuntimeLook } from './cardRuntimeProject.js';
 import { createDefaultPatchBoard } from './patchBoard.js';
 import { deriveSectionTargets, saveCurrentLookToController } from './sectionLookModel.js';
 import { addProjectStacksToPlaylist } from './projectStacks.js';
@@ -41,7 +41,7 @@ test('legacy zone-keyed saved combo follows both sections after run separation',
   assert.deepEqual(combo.zones.map(zone => zone.patternId), ['fire', 'fire']);
 });
 
-function twoGpioConfig({ left = { patternId: 'fire' }, right = { patternId: 'ocean' }, autoplay = false } = {}) {
+function twoGpioConfig({ left = { patternId: 'fire' }, right = { patternId: 'ocean' }, autoplay = false, playlist = [{ type: 'pattern', patternId: 'aurora' }] } = {}) {
   const strips = [
     { id: 'left', name: 'Left', pixelCount: 8 },
     { id: 'right', name: 'Right', pixelCount: 8 },
@@ -65,7 +65,7 @@ function twoGpioConfig({ left = { patternId: 'fire' }, right = { patternId: 'oce
         { id: 'right-output', name: 'Right output', pin: 17, pixels: 8 },
       ],
       defaultLook: { patternId: 'aurora' },
-      playlist: [{ type: 'pattern', patternId: 'aurora' }],
+      playlist,
       controls: { playlist: { enabled: autoplay } },
     },
   }).config;
@@ -303,4 +303,61 @@ test('a legacy strip-keyed combo keeps its authored assignment without compiled 
   const right = config.looks.find(look => look.id === 'combo-a').zones.find(zone => zone.id === 'patch-right');
   assert.equal(right.patternId, 'ocean');
   assert.equal(right.speed, 1.7);
+});
+
+// ── per-entry tuning ─────────────────────────────────────────────────────
+
+test('an entry with no tuning compiles to the same config as before tuning existed', () => {
+  const plain = twoGpioConfig({ autoplay: true, playlist: [{ type: 'pattern', patternId: 'plasma' }, { type: 'pattern', patternId: 'fire' }] });
+  const explicit = twoGpioConfig({
+    autoplay: true,
+    playlist: [
+      { type: 'pattern', patternId: 'plasma', tuning: { speed: 1, hueShift: 0, brightness: 1 } },
+      { type: 'pattern', patternId: 'fire', tuning: {} },
+    ],
+  });
+  assert.equal(JSON.stringify(explicit), JSON.stringify(plain));
+  assert.equal(plain.looks.every(look => look.zones === undefined), true);
+});
+
+test('entry tuning scales that entry only: faster, turned, dimmer, never brighter', () => {
+  const config = twoGpioConfig({
+    autoplay: true,
+    playlist: [
+      { type: 'pattern', patternId: 'plasma', tuning: { speed: 2, hueShift: 90, brightness: 0.5 } },
+      { type: 'pattern', patternId: 'fire' },
+      { type: 'pattern', patternId: 'ocean', tuning: { brightness: 9, speed: 99 } },
+    ],
+  });
+  const [plasma, fire, ocean] = config.looks.filter(look => ['plasma', 'fire', 'ocean'].includes(look.id));
+  assert.equal(fire.zones, undefined);
+  assert.equal(plasma.mode, 'combo');
+  assert.equal(plasma.zones.length, 2);
+  for (const zone of plasma.zones) {
+    assert.equal(zone.patternId, 'plasma');
+    assert.equal(zone.speed, 2);
+    assert.equal(zone.hueShift, 64);
+    assert.equal(zone.brightness, 0.5);
+  }
+  for (const zone of ocean.zones) {
+    assert.equal(zone.brightness, 1, 'a multiplier above 1 cannot raise brightness');
+    assert.equal(zone.speed, 3, 'speed stays inside the card range');
+  }
+});
+
+test('a tuned plain entry keeps each side mirror, because a look zone mirror replaces the zone own on the card', () => {
+  const runtimeZones = [
+    { id: 'side-1', label: 'Left', patternId: 'aurora' },
+    { id: 'side-2', label: 'Right', patternId: 'aurora', mirrorOf: 'side-1', mirrorFlip: true },
+    { id: 'src', label: 'Source', sourceOnly: true },
+  ];
+  const look = { id: 'plasma', label: 'Plasma', mode: 'pattern', preset: 'plasma', brightness: 1 };
+  const tuned = tuneRuntimeLook(look, { tuning: { speed: 2 } }, runtimeZones);
+  assert.equal(tuned.mode, 'combo');
+  assert.deepEqual(tuned.zones.map(zone => zone.id), ['side-1', 'side-2']);
+  const right = tuned.zones.find(zone => zone.id === 'side-2');
+  assert.equal(right.mirrorOf, 'side-1');
+  assert.equal(right.mirrorFlip, true);
+  assert.equal(right.patternId, 'plasma');
+  assert.equal(tuneRuntimeLook(look, { tuning: {} }, runtimeZones), look);
 });

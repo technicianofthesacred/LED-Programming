@@ -19,6 +19,11 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
+  ageInDays,
+  checkEntries,
+  describeCheck,
+  describeOldest,
+  oldestEntry,
   describeReleaseBranchCollision,
   describeRegister,
   emptyRegister,
@@ -381,6 +386,72 @@ test('a parked branch is merged in, and a branch that has vanished stops the run
     assert.match(gone.stderr, /A change that lives on a branch\./);
     assert.equal(run(['status', '--porcelain'], third), '');
     assert.equal(run(['branch', '--list', 'firmware-release/*'], third), '');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('age and the oldest waiting entry are counted in whole days', () => {
+  const now = Date.parse('2026-12-02T12:00:00Z');
+  const register = { waiting: [{ id: 'new', added: '2026-12-01' }, { id: 'old', added: '2026-11-10' }, { id: 'odd', added: 'nope' }] };
+  assert.equal(ageInDays(register.waiting[1], now), 22);
+  assert.equal(ageInDays(register.waiting[2], now), null);
+  assert.equal(oldestEntry(register, now).entry.id, 'old');
+  assert.match(describeOldest(register, now), /22 days old \(old\).*due/);
+  assert.match(describeOldest({ waiting: [register.waiting[0]] }, now), /1 day old \(new\)\.$/);
+  assert.equal(describeOldest({ waiting: [] }, now), '');
+});
+
+test('check reports each parked entry and exits nonzero when one no longer fits', () => {
+  const { root, upstream } = buildSandbox();
+  try {
+    const author = clone(root, upstream, 'author');
+    execFileSync('mkdir', ['-p', join(author, 'firmware-queue/patches')]);
+    // A patch that fits: changes carried.txt from its current text.
+    writeFileSync(join(author, 'carried.txt'), 'after\n');
+    const good = run(['diff'], author);
+    run(['checkout', '--', 'carried.txt'], author);
+    writeFileSync(join(author, 'firmware-queue/patches/fits.patch'), `${good}\n`);
+    // A patch that expects text the tree does not have.
+    writeFileSync(join(author, 'firmware-queue/patches/stale.patch'), [
+      'diff --git a/carried.txt b/carried.txt', '--- a/carried.txt', '+++ b/carried.txt',
+      '@@ -1 +1 @@', '-something else entirely', '+whatever', '',
+    ].join('\n'));
+    park(author, { id: 'fits', what: 'Fits.', why: 'x', added: '2026-08-21', source: { kind: 'patch', patch: 'firmware-queue/patches/fits.patch' } });
+    park(author, { id: 'stale', what: 'Stale.', why: 'x', added: '2026-08-21', source: { kind: 'patch', patch: 'firmware-queue/patches/stale.patch' } });
+    park(author, { id: 'gone', what: 'Gone.', why: 'x', added: '2026-08-21', source: { kind: 'branch', branch: 'no-such-branch' } });
+
+    const results = checkEntries(JSON.parse(readFileSync(join(author, 'firmware-queue/queue.json'), 'utf8')), author);
+    assert.deepEqual(results.map(r => [r.id, r.ok]), [['fits', true], ['stale', false], ['gone', false]]);
+    assert.match(results[1].detail, /no longer applies/);
+    assert.match(results[2].detail, /not on origin/);
+    assert.match(describeCheck(results), /2 of 3 waiting changes no longer fit/);
+
+    const failing = queue(author, ['check']);
+    assert.equal(failing.status, 1);
+    assert.match(failing.stdout, /FAIL stale/);
+    assert.equal(run(['status', '--porcelain'], author), '', 'check changes nothing');
+
+    // Drop the failing entries: the same command now exits 0.
+    const path = join(author, 'firmware-queue/queue.json');
+    const register = JSON.parse(readFileSync(path, 'utf8'));
+    register.waiting = register.waiting.filter(e => e.id === 'fits');
+    writeFileSync(path, `${JSON.stringify(register, null, 2)}\n`);
+    const passing = queue(author, ['check']);
+    assert.equal(passing.status, 0);
+    assert.match(passing.stdout, /ok   fits/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('check on an empty list passes', () => {
+  const { root, upstream } = buildSandbox();
+  try {
+    const owner = clone(root, upstream, 'owner');
+    const result = queue(owner, ['check']);
+    assert.equal(result.status, 0);
+    assert.match(result.stdout, /Nothing is waiting/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

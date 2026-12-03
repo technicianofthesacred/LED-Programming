@@ -288,14 +288,50 @@
 .pm .pl-art { width: var(--lw-tap, 44px); height: 32px; }
 .pm .pl-actions {
   display: grid;
-  grid-template-columns: 144px 52px 36px;
+  grid-template-columns: auto 144px 52px 36px;
   align-items: center;
   gap: var(--space-1);
 }
+/* Tune: one small button; its three sliders open in a panel over the row, so
+   a closed row costs no height. */
+.pm .pl-tune { position: relative; }
+.pm .pl-tune > summary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 34px;
+  padding: 0 10px;
+  list-style: none;
+  cursor: pointer;
+}
+.pm .pl-tune > summary::-webkit-details-marker { display: none; }
+.pm .pl-tune-pop {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 4px);
+  right: 0;
+  display: grid;
+  gap: 8px;
+  width: 232px;
+  padding: 10px;
+  background: var(--bg-canvas);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+}
+.pm .pl-tune-pop label {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.pm .pl-tune-pop output { text-align: right; font-variant-numeric: tabular-nums; }
+.pm .pl-tune-pop input[type="range"] { width: 100%; min-width: 0; }
 /* The arrangement picker is one more cell, present only when the project has
    two or more arrangements, so a project without them keeps its row as it was. */
 .pm .pl-actions.pl-actions--arr {
-  grid-template-columns: minmax(0, 120px) 144px 52px 36px;
+  grid-template-columns: minmax(0, 120px) auto 144px 52px 36px;
 }
 .pm .pl-arrangement {
   box-sizing: border-box;

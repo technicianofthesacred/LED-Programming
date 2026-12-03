@@ -1,6 +1,7 @@
 import {
   PRODUCTION_PBKDF2_ITERATIONS,
   SESSION_MAX_AGE_SECONDS,
+  SESSION_RENEW_INTERVAL_SECONDS,
   createPasswordVerificationPlaceholder,
   createSessionCredential,
   hashPassword,
@@ -425,6 +426,26 @@ export function createAccountStore(repository, options = {}) {
       : identity;
   }
 
+  // Push a live session's end out to a full lifetime from now. Only a session
+  // that still authenticates is renewed, and at most once per renew interval,
+  // so a page load does not write every time.
+  async function renewSession(token) {
+    if (typeof token !== 'string' || !token) return null;
+    const tokenHash = await hashSessionToken(token, { crypto: options.crypto });
+    const result = await repository.findSessionWithAccount(tokenHash);
+    if (!result?.session || result.session.revoked_at) return null;
+    if (!(await authenticateSession(token))) return null;
+    const currentMs = Date.parse(timestamp());
+    const remainingMs = Date.parse(result.session.expires_at) - currentMs;
+    if (remainingMs > (sessionTtlSeconds - SESSION_RENEW_INTERVAL_SECONDS) * 1000) {
+      return { renewed: false, expiresAt: result.session.expires_at };
+    }
+    const expiresAt = new Date(currentMs + sessionTtlSeconds * 1000).toISOString();
+    const extended = typeof repository.extendSession === 'function'
+      && await repository.extendSession(tokenHash, expiresAt, new Date(currentMs).toISOString());
+    return extended ? { renewed: true, expiresAt } : { renewed: false, expiresAt: result.session.expires_at };
+  }
+
   async function revokeSession(token) {
     if (typeof token !== 'string' || !token) return { revoked: false };
     const tokenHash = await hashSessionToken(token, { crypto: options.crypto });
@@ -463,8 +484,10 @@ export function createAccountStore(repository, options = {}) {
     createSession,
     getAccount,
     listAccounts,
+    renewSession,
     resetPassword,
     revokeSession,
+    sessionTtlSeconds,
     setAccountRole,
     setAccountStatus,
     verifyLogin,
@@ -758,6 +781,13 @@ export function createD1AccountRepository(db, { passwordless = false } = {}) {
         account: row,
       };
     },
+    async extendSession(tokenHash, expiresAt, currentAt) {
+      const result = await db.prepare(`
+        UPDATE account_sessions SET expires_at = ?
+        WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > ? AND expires_at < ?
+      `).bind(expiresAt, tokenHash, currentAt, expiresAt).run();
+      return (result?.meta?.changes || 0) > 0;
+    },
     async revokeSession(tokenHash, revokedAt) {
       const result = await db.prepare(`
         UPDATE account_sessions SET revoked_at = ?
@@ -895,6 +925,12 @@ export function createMemoryAccountRepository(seed = {}) {
       return session && owner
         ? { session: structuredClone(session), account: structuredClone(owner) }
         : null;
+    },
+    async extendSession(tokenHash, expiresAt, currentAt) {
+      const session = sessions.get(tokenHash);
+      if (!session || session.revoked_at || session.expires_at <= currentAt || session.expires_at >= expiresAt) return false;
+      session.expires_at = expiresAt;
+      return true;
     },
     async revokeSession(tokenHash, revokedAt) {
       const session = sessions.get(tokenHash);

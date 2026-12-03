@@ -13,6 +13,7 @@ try {
     '-I', resolve(root, 'src'),
     resolve(root, 'src/LightweaverPatterns.cpp'),
     resolve(root, 'src/LightweaverColorJourney.cpp'),
+    resolve(root, 'src/LightweaverShapePatterns.cpp'),
     resolve(import.meta.dirname, 'kaleidoscope-render-golden.cpp'),
     '-o', binary,
   ], { stdio: 'inherit' });

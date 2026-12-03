@@ -214,7 +214,8 @@
   font-weight: 400;
 }
 
-.plab-play {
+.plab-play,
+.plab-listen {
   min-width: 52px;
   min-height: 30px;
   border: 1px solid var(--border-soft);
@@ -225,7 +226,29 @@
   cursor: pointer;
 }
 
-.plab-play[aria-pressed="true"] { border-color: var(--accent); }
+.plab-play[aria-pressed="true"],
+.plab-listen[aria-pressed="true"] { border-color: var(--accent); }
+.plab-listen {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+}
+.plab-listen svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.plab-listen-note {
+  margin: 0;
+  padding: 2px 16px;
+  color: var(--text-mid, var(--text-hi));
+  font-size: 12px;
+}
 .plab-drawer-trigger,
 .plab-drawer-close,
 .plab-drawer-backdrop,
@@ -1733,7 +1756,8 @@
     margin-top: 0;
     padding: 14px 14px calc(14px + env(safe-area-inset-bottom));
   }
-  .plab-play { min-height: var(--lw-tap, 44px); }
+  .plab-play,
+  .plab-listen { min-height: var(--lw-tap, 44px); }
   .plab-actions .btn,
   .plab-field select,
   .plab-private-library li button { min-height: var(--lw-tap, 44px); }

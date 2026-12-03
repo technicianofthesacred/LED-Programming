@@ -212,7 +212,11 @@ async function renderRequest(requestId, payload) {
     time: payload.time,
     recipe: payload.recipe,
     renderOptions: payload.renderOptions,
+    audioBands: payload.audioBands,
   });
+  // Live sound arrives with the request; the geometry's own bands (if any)
+  // are only the fallback for callers that bake a fixed value.
+  const renderAudioBands = validated.audioBands ?? geometry.audioBands;
 
   if (payload.testGenerator?.kind === 'loop') {
     // Deliberately test the main-thread watchdog. This worker is terminated by its owner.
@@ -289,7 +293,7 @@ async function renderRequest(requestId, payload) {
     masterHueShift: isColorJourney || hasSourceLook ? 0 : options.masterHueShift,
     gammaLUT: null,
     symSettings: geometry.symSettings,
-    audioBands: geometry.audioBands,
+    audioBands: renderAudioBands,
     normBounds: samplingBounds,
     perStripFns,
     // Sides play as one continuous run; the mirror copy happens once below,
@@ -327,7 +331,7 @@ async function renderRequest(requestId, payload) {
       masterHueShift: isColorJourney || hasSourceLook ? 0 : options.masterHueShift,
       gammaLUT: null,
       symSettings: geometry.symSettings,
-      audioBands: geometry.audioBands,
+      audioBands: renderAudioBands,
       normBounds: samplingBounds,
       symmetry: coordinateSymmetry ? null : geometry.symmetry || null,
       sidesMirrored: false,
