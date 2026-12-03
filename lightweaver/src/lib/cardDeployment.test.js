@@ -726,3 +726,22 @@ test('a power-limit-only change skips the light check only on a card that saves 
   assert.deepEqual(classifyCardChanges(base, powerAndPin, capable), { kind: 'hardware', requiresPhysicalTest: true, groups: ['Wiring', 'Power'] });
   assert.deepEqual(classifyCardChanges(null, power, capable), { kind: 'hardware', requiresPhysicalTest: true, groups: ['Wiring'] });
 });
+
+test('a flipped run skips the light check only on a card that saves direction directly', async () => {
+  const { classifyCardChanges } = await deploymentApi();
+  const output = directions => ({ id: 'out1', pin: 16, pixels: 8, direction: directions.length > 1 && new Set(directions).size > 1 ? 'mixed' : directions[0],
+    segments: directions.map((direction, index) => ({ id: `run-${index}`, count: 4, direction })) });
+  const base = { led: { outputs: [output(['forward', 'forward'])], maxMilliamps: 2000 }, looks: [{ id: 'aurora' }] };
+  const flipped = { ...base, led: { ...base.led, outputs: [output(['forward', 'reverse'])] } };
+  const flippedAndPower = { ...flipped, led: { ...flipped.led, maxMilliamps: 4000 } };
+  const flippedAndMoved = { ...flipped, led: { ...flipped.led, outputs: [{ ...output(['forward', 'reverse']), pin: 17 }] } };
+  const capable = { directionSavesDirectly: 1, powerSavesDirectly: 1 };
+
+  assert.deepEqual(classifyCardChanges(base, flipped, capable), { kind: 'visual', requiresPhysicalTest: false, groups: ['Direction'] });
+  assert.deepEqual(classifyCardChanges(flipped, base, capable), { kind: 'visual', requiresPhysicalTest: false, groups: ['Direction'] });
+  assert.deepEqual(classifyCardChanges(base, flippedAndPower, capable), { kind: 'visual', requiresPhysicalTest: false, groups: ['Direction', 'Power'] });
+  // An older card still stages a flip, so it still gets the light check.
+  assert.deepEqual(classifyCardChanges(base, flipped, { powerSavesDirectly: 1 }), { kind: 'hardware', requiresPhysicalTest: true, groups: ['Wiring'] });
+  // A flip that comes with a real rewire is a rewire.
+  assert.deepEqual(classifyCardChanges(base, flippedAndMoved, capable), { kind: 'hardware', requiresPhysicalTest: true, groups: ['Wiring'] });
+});

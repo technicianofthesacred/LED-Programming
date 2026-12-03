@@ -301,10 +301,16 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
   // A test of one pin on the lights: { pin, ids, step } while it runs. `step` is
   // null while the whole pin shows, or the place in `ids` while walking the wire.
   const [pinTest, setPinTest] = useState(null);
+  // Check wiring: every strip white with a blue first and red last LED, on the
+  // artwork and on the real lights, until it is turned off. It follows every
+  // cut, split, flip and move as it happens (the frame is rebuilt from the
+  // wiring each time), and the card's own patterns come back when it stops.
+  const [checkAll, setCheckAll] = useState(false);
+  const allStripIds = (strips || []).map(strip => strip.id);
   const testIds = pinTest ? (pinTest.step == null ? pinTest.ids : [pinTest.ids[pinTest.step]].filter(Boolean)) : null;
   markerRef.current = {
     strips, compiledWiring,
-    selected: guide ? [guide.current] : testIds || [...new Set([...(selectedStripIds || []), selStripId].filter(Boolean))],
+    selected: guide ? [guide.current] : testIds || (checkAll ? allStripIds : [...new Set([...(selectedStripIds || []), selStripId].filter(Boolean))]),
   };
   const live = useLiveFrameStream({
     running: liveWanted && card.connected && Boolean(compiledWiring?.ok),
@@ -427,8 +433,10 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
   }, [guideOn]);
   // The canvas draws the marker for the same strips: the guide's, or the pin under test.
   const guideId = guide?.current ?? null;
-  const markedKey = guideId != null ? String(guideId) : testIds ? testIds.join(',') : '';
-  useEffect(() => { onGuideStripRef.current?.(guideId != null ? guideId : testIds && testIds.length ? testIds : null); }, [markedKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const markedKey = guideId != null ? String(guideId) : testIds ? testIds.join(',') : checkAll ? `all:${allStripIds.join(',')}` : '';
+  useEffect(() => {
+    onGuideStripRef.current?.(guideId != null ? guideId : testIds && testIds.length ? testIds : checkAll && allStripIds.length ? allStripIds : null);
+  }, [markedKey]); // eslint-disable-line react-hooks/exhaustive-deps
   // Testing a pin. It turns Live on when the card allows it and off again after,
   // unless Live was already on. Picking a row, the guide, a new project or a
   // changed wire order ends it.
@@ -444,6 +452,20 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
     return next;
   });
   const testLiveRef = useRef(false);
+  const checkLiveRef = useRef(false); // Check wiring turned Live on, so it turns it off
+  const toggleCheck = () => {
+    if (checkAll) {
+      setCheckAll(false);
+      if (checkLiveRef.current) { checkLiveRef.current = false; setLiveWanted(false); }
+      return;
+    }
+    if (!liveWanted && !liveReason) { claimLiveStream('wiring'); setLiveProblem(''); setLiveWanted(true); checkLiveRef.current = true; }
+    setCheckAll(true);
+  };
+  useEffect(() => { setCheckAll(false); checkLiveRef.current = false; }, [projectId]);
+  // Live stopping on its own (another screen took the lights, or the card went away) ends nothing here:
+  // the artwork keeps the check, and turning it off and on again reaches the lights again.
+  useEffect(() => { if (!liveWanted) checkLiveRef.current = false; }, [liveWanted]);
   const startPinTest = (pin, ids, walk) => {
     if (!ids.length) return;
     if (!liveWanted && !liveReason) { claimLiveStream('wiring'); setLiveProblem(''); setLiveWanted(true); testLiveRef.current = true; }
@@ -962,6 +984,13 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
             </button>
           );
         })()}
+        <button type="button" className="lyr-mirror-btn lyr-lock-btn" data-testid="wire-check" aria-pressed={checkAll}
+                onClick={toggleCheck}
+                title={checkAll
+                  ? 'Stop the check. The card goes back to its patterns.'
+                  : `Every strip white, first LED blue, last LED red, on the artwork${liveReason ? '' : ' and the lights'}. Patterns pause until you stop it.${liveReason ? ` ${liveReason}` : ''}`}>
+          {checkAll ? 'Stop check' : 'Check wiring'}
+        </button>
         <button type="button" className="lyr-mirror-btn lyr-lock-btn" data-testid="wire-lock" onClick={locked ? onUnlock : onLock}
                 title={locked ? 'Let the pins, order, direction and pixel counts change again' : 'Freeze the pins, order, direction and pixel counts, then go to Arrange'}>
           {locked ? 'Unlock wiring' : 'Lock wiring'}

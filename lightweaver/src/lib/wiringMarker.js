@@ -1,4 +1,4 @@
-import { playbackSlotsInStripFrame } from './wiringCompiler.js';
+import { playbackSlotsInStripFrame, playbackSourceIndices } from './wiringCompiler.js';
 
 // The wiring aid: while the owner sets pixel counts, a strip shows plain white
 // with its first pixel blue and its last pixel red (the bench test's colours),
@@ -86,4 +86,29 @@ export function wiringMarkerPhysicalFrame(strips = [], compiledWiring = null, { 
   const logical = [];
   for (const strip of strips || []) for (const mark of marks.get(strip.id) || []) logical.push(paint[mark]);
   return playbackSlotsInStripFrame(compiledWiring, strips || []).map(source => (source >= 0 ? logical[source] || paint.dim : paint.dim));
+}
+
+/**
+ * The marker as the artwork should draw it: what each drawn LED shows on the
+ * real strip. A strip whose direction is flipped (Reverse direction) plays
+ * back to front on the card, so its blue and red swap ends here too, exactly
+ * as the Layout pattern preview moves a flipped strip's colours. A drawn path
+ * flip is already in the drawn positions, so it is not applied twice.
+ * Takes the colours from wiringMarkerColours (or wiringMarkerWithCut) and
+ * returns the same shape. Without usable wiring it returns them unchanged.
+ */
+export function wiringMarkerOnArtwork(marks, compiledWiring = null) {
+  if (!marks || !compiledWiring?.ok || !Array.isArray(compiledWiring.pixels)) return marks;
+  const play = playbackSourceIndices(compiledWiring, { includePathFlip: false });
+  if (play.every((from, index) => from === index)) return marks;
+  const result = new Map([...marks].map(([id, list]) => [id, list.slice()]));
+  compiledWiring.pixels.forEach((pixel, index) => {
+    const from = compiledWiring.pixels[play[index]];
+    if (!pixel || pixel.inactive || !from || from.inactive || from === pixel) return;
+    const source = marks.get(pixel.stripId);
+    const target = result.get(pixel.stripId);
+    if (!source || !target || from.stripId !== pixel.stripId) return;
+    if (Number.isInteger(pixel.sourceLed) && Number.isInteger(from.sourceLed)) target[pixel.sourceLed] = source[from.sourceLed];
+  });
+  return result;
 }

@@ -381,11 +381,13 @@ test('preview: a player is one segment through its strips, each in its own play 
   assert.deepEqual(out.map(segment => segment.id), ['sb', 'sd', `layer:${layerId}`]);
   assert.equal(out[0], segments[1]);
   const player = out[2];
-  // Plasma (the first strip's pattern) runs through c, then a in a's own play direction (playbackOrder reversed it).
+  // Plasma (the first strip's pattern) renders through c, then a, in logical
+  // order as the card does; a's flip (its playbackOrder) then moves the
+  // finished colours, so x/y patterns flip too, not only index patterns.
   assert.equal(player.patternId, 'plasma');
-  assert.deepEqual(ids(player), ['c0', 'c1', 'c2', 'c3', 'a2', 'a1', 'a0']);
+  assert.deepEqual(ids(player), ['c0', 'c1', 'c2', 'c3', 'a0', 'a1', 'a2']);
   assert.deepEqual(player.pixels.map(item => item.index), [0, 1, 2, 3, 4, 5, 6]);
-  assert.deepEqual([player.label, player.layerId, player.run, player.playbackOrder, player.echo], ['Centre', layerId, { before: 0, length: 7 }, undefined, undefined]);
+  assert.deepEqual([player.label, player.layerId, player.run, player.playbackOrder, player.echo], ['Centre', layerId, { before: 0, length: 7 }, [0, 1, 2, 3, 6, 5, 4], undefined]);
 });
 
 test('preview: a segment that loses some strips keeps the rest as a plain line', () => {
@@ -393,8 +395,8 @@ test('preview: a segment that loses some strips keeps the rest as a plain line',
   const { state } = addLayer(fresh(), 'g1', { refs: [stripRef('a')] });
   const out = applyGroupingToPreviewSegments(segments, grouping(state));
   assert.deepEqual(out.map(segment => segment.id), ['both', out[1].id]);
-  assert.deepEqual(ids(out[0]), ['b1', 'b0']);
-  assert.deepEqual([out[0].playbackOrder, out[0].pixels.map(item => item.index)], [undefined, [0, 1]]);
+  assert.deepEqual(ids(out[0]), ['b0', 'b1']);
+  assert.deepEqual([out[0].playbackOrder, out[0].pixels.map(item => item.index)], [[1, 0], [0, 1]]);
 });
 
 test('preview: a look overrides the pattern, speed, brightness, visual look and palette', () => {
@@ -419,7 +421,8 @@ test('preview: a mirror layer echoes the segment that renders its source', () =>
   state = setLayerMirror(wing.state, 'g1', wing.layerId, core);
   const out = applyGroupingToPreviewSegments(makeSegments(), grouping(state));
   assert.deepEqual(out.map(segment => segment.id), [`layer:${core}`]);
-  // Mirror line: b0 b1 d0 (3 positions) over a 7 pixel source line: positions 0, 3, 6 of [c0 c1 c2 c3 a2 a1 a0].
+  // Mirror line: b0 b1 d0 (3 positions) over a 7 pixel source line: positions 0, 3, 6 of [c0 c1 c2 c3 a0 a1 a2],
+  // read in render (logical) order, before a's flip moves its colours.
   assert.deepEqual(out[0].echo, [
     { stripId: 'b', sourceLed: 0, ledIndex: 0 },
     { stripId: 'b', sourceLed: 1, ledIndex: 3 },
@@ -434,7 +437,8 @@ test('preview: a mirror of a nested layer lands inside the bigger player, offset
   const out = applyGroupingToPreviewSegments(makeSegments(), grouping(linked));
   const player = out.find(segment => segment.layerId === top);
   // Top plays a (3), b (2), c (4); Mid is b then c, which is positions 3..8 of Top's line.
-  assert.deepEqual(ids(player), ['a2', 'a1', 'a0', 'b0', 'b1', 'c0', 'c1', 'c2', 'c3']);
+  assert.deepEqual(ids(player), ['a0', 'a1', 'a2', 'b0', 'b1', 'c0', 'c1', 'c2', 'c3']);
+  assert.deepEqual(player.playbackOrder, [2, 1, 0, 3, 4, 5, 6, 7, 8]);
   assert.deepEqual(player.echo, [{ stripId: 'd', sourceLed: 0, ledIndex: 3 }]);
   // The mirror's own strip is drawn by no segment of its own.
   assert.equal(out.some(segment => segment.pixels.some(item => item.stripId === 'd')), false);
@@ -443,7 +447,8 @@ test('preview: a mirror of a nested layer lands inside the bigger player, offset
   const lit = setLayerLook(linked, 'g1', mid, look('fire'));
   const split = applyGroupingToPreviewSegments(makeSegments(), rg(lit));
   const midSegment = split.find(segment => segment.layerId === mid);
-  assert.deepEqual(ids(split.find(segment => segment.layerId === top)), ['a2', 'a1', 'a0']);
+  assert.deepEqual(ids(split.find(segment => segment.layerId === top)), ['a0', 'a1', 'a2']);
+  assert.deepEqual(split.find(segment => segment.layerId === top).playbackOrder, [2, 1, 0]);
   assert.equal(split.find(segment => segment.layerId === top).echo, undefined);
   assert.deepEqual(midSegment.echo, [{ stripId: 'd', sourceLed: 0, ledIndex: 0 }]);
 });
@@ -586,7 +591,8 @@ test('preview: a placed strip with its own look gets its own segment and the lay
   const palettes = [];
   const out = applyGroupingToPreviewSegments(makeSegments(), rg(state), { paletteForPattern: patternId => { palettes.push(patternId); return ['teal']; } });
   assert.deepEqual(out.map(segment => segment.id), ['sd', `layer:${layer.layerId}`, 'strip:b']);
-  assert.deepEqual(ids(out[1]), ['a2', 'a1', 'a0', 'c0', 'c1', 'c2', 'c3']);
+  assert.deepEqual(ids(out[1]), ['a0', 'a1', 'a2', 'c0', 'c1', 'c2', 'c3']);
+  assert.deepEqual(out[1].playbackOrder, [2, 1, 0, 3, 4, 5, 6]);
   const own = out[2];
   assert.deepEqual(ids(own), ['b0', 'b1']);
   assert.deepEqual(own.pixels.map(item => item.index), [0, 1]);
@@ -629,11 +635,13 @@ test('preview: a mirror of a layer holding a strip with its own look echoes into
   const out = applyGroupingToPreviewSegments(makeSegments(), grouping(state));
   assert.deepEqual(out.map(segment => segment.id), [`layer:${core}`, 'strip:b']);
   assert.deepEqual(ids(out[0]), ['c0', 'c1', 'c2', 'c3']);
-  // Wing line a2 a1 a0 d0 (4 positions) over 6 source positions: 0, 2, 3, 5 = c0, c2, c3, b1.
+  // Wing line a0 a1 a2 d0 (4 positions) over 6 source positions: 0, 2, 3, 5 = c0, c2, c3, b1.
+  // a is flipped, so as on the card its LEDs show that copy back to front:
+  // a0 shows position 2 (c3), a1 position 1 (c2), a2 position 0 (c0).
   assert.deepEqual(out[0].echo, [
-    { stripId: 'a', sourceLed: 2, ledIndex: 0 },
-    { stripId: 'a', sourceLed: 1, ledIndex: 2 },
     { stripId: 'a', sourceLed: 0, ledIndex: 3 },
+    { stripId: 'a', sourceLed: 1, ledIndex: 2 },
+    { stripId: 'a', sourceLed: 2, ledIndex: 0 },
   ]);
   assert.deepEqual(out[1].echo, [{ stripId: 'd', sourceLed: 0, ledIndex: 1 }]);
 });

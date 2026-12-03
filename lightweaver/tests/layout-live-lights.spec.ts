@@ -91,3 +91,63 @@ test('Wiring: Test on a pin lights that pin on the card and stopping hands the c
   await expect.poll(async () => (await status()).streaming).toBe(false);
   expect(await status()).toMatchObject({ currentLookId: 'installed-evening' });
 });
+
+test('Wiring: Check wiring lights every strip blue to red on the card, follows a split and a flip, and stopping hands the card back', async ({ page }) => {
+  const { card, status } = await openLayoutWithCard(page);
+  await page.getByTestId('mode-wiring').click();
+  const check = page.getByTestId('wire-check');
+  await expect(page.getByTestId('wire-live')).toBeEnabled({ timeout: 15_000 });
+  // The card's colour calibration tints what Studio sends, so read the marker by channel.
+  const BLUE = 'blue';
+  const RED = 'red';
+  const kind = (hex: string) => {
+    const [r, g, b] = [0, 2, 4].map(at => parseInt(String(hex).slice(at, at + 2), 16));
+    if (!r && !g && !b) return 'dark';
+    if (!r && !g) return 'blue';
+    if (!g && !b) return 'red';
+    return 'white';
+  };
+  const last = () => (card.frames.at(-1) || []).map(kind);
+  const count = (name: string) => last().filter(value => value === name).length;
+  const rows = page.locator('[data-wire-row]');
+  // The card's project arrives verified and locked; editing needs it unlocked (in Specs).
+  await page.getByRole('button', { name: 'Specs', exact: true }).click();
+  await page.getByTestId('unlock-wiring').click();
+  await page.getByRole('button', { name: 'Specs', exact: true }).click();
+  await expect(page.getByTestId('wiring-panel')).toBeVisible();
+
+  await check.click();
+  await expect(check).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('wire-live')).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => count(BLUE)).toBe(await rows.count());
+  expect(count('dark')).toBe(0);
+  expect(await status()).toMatchObject({ streaming: true });
+
+  // Cut a strip in two: the new end lights at once, and picking a row does not narrow the check.
+  await rows.first().click();
+  await page.getByTestId('wire-split').click();
+  await expect(rows).toHaveCount(2);
+  await expect.poll(() => count(BLUE)).toBe(2);
+  expect(count(RED)).toBe(2);
+  expect(count('dark')).toBe(0);
+
+  // Flip the first strip: its blue moves to its other end on the lights at once.
+  const before = last();
+  const firstBlue = before.indexOf(BLUE);
+  const firstRed = before.indexOf(RED);
+  expect(firstBlue).toBeLessThan(firstRed);
+  await rows.first().dblclick();
+  const flip = page.getByTestId('lopt-flip');
+  await expect(flip).toBeEnabled();
+  await flip.check();
+  await page.keyboard.press('Escape');
+  await expect.poll(() => last()[firstBlue]).toBe(RED);
+  expect(last()[firstRed]).toBe(BLUE);
+  await expect(check).toHaveAttribute('aria-pressed', 'true');
+  if (process.env.LW_CHECK_EVIDENCE) await page.screenshot({ path: `${process.env.LW_CHECK_EVIDENCE}/wiring-check-flipped.png` });
+
+  await check.click();
+  await expect(check).toHaveAttribute('aria-pressed', 'false');
+  await expect.poll(async () => (await status()).streaming).toBe(false);
+  expect(await status()).toMatchObject({ currentLookId: 'installed-evening' });
+});

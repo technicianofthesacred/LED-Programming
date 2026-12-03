@@ -18,6 +18,8 @@ export function mapLayoutPatternFrame(frame, { strips, renderSegments, previewTi
     const segment = segmentById.get(stripFrame.id);
     if (!segment) return;
     applyLookColorModifiers(stripFrame.leds, previewTime * 1000, segment.visualLook || {});
+    // Mirrors copy the rendered (logical) colours, before this segment's flips move them.
+    const rendered = segment.echo?.length ? stripFrame.leds.map(led => (led ? { ...led } : led)) : null;
     applySectionPlaybackOrder(stripFrame.leds, segment.playbackOrder);
     segment.pixels.forEach((pixel, ledIndex) => {
       const target = byStrip.get(pixel.stripId);
@@ -26,7 +28,7 @@ export function mapLayoutPatternFrame(frame, { strips, renderSegments, previewTi
     // A mirrored folder renders half its line; the far half shows the near half.
     segment.echo?.forEach(pixel => {
       const target = byStrip.get(pixel.stripId);
-      if (target && Number.isInteger(pixel.sourceLed)) target.leds[pixel.sourceLed] = stripFrame.leds[pixel.ledIndex];
+      if (target && Number.isInteger(pixel.sourceLed)) target.leds[pixel.sourceLed] = rendered[pixel.ledIndex];
     });
   });
   // Mirrored sides: sides 2..n copy side 1's run stretched to their own
