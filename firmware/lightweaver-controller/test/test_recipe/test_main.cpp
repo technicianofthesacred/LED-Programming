@@ -584,10 +584,53 @@ void test_v3_readback_serialization_preserves_the_bounded_derivative() {
   }
 }
 
+bool parseShapeJson(const char* json, NativeRecipe& destination, RecipeParseError& error) {
+  JsonDocument doc;
+  if (deserializeJson(doc, json)) return false;
+  return lightweaver::parseNativeRecipeV1(
+      doc.as<JsonVariantConst>(), measureJson(doc), destination, error, 0);
+}
+
+void test_parses_shape_recipe_and_reads_it_back() {
+  NativeRecipe parsed;
+  RecipeParseError error;
+  TEST_ASSERT_TRUE(parseShapeJson(
+      R"json({"version":1,"kind":"shape","id":"look-1","shape":"petal-bloom","params":[8.0],"palette":["#ff0000","#0000ff"]})json",
+      parsed, error));
+  TEST_ASSERT_TRUE(parsed.kind == lightweaver::NativeRecipeKind::Shape);
+  TEST_ASSERT_EQUAL_UINT8(0, parsed.shape.shapeId);
+  TEST_ASSERT_EQUAL_FLOAT(8.0f, parsed.shape.params[0]);
+  TEST_ASSERT_EQUAL_UINT8(2, parsed.paletteCount);
+  JsonDocument readback;
+  TEST_ASSERT_TRUE(lightweaver::writeNativeRecipeJson(readback.to<JsonObject>(), parsed));
+  TEST_ASSERT_EQUAL_STRING("shape", readback["kind"].as<const char*>());
+  TEST_ASSERT_EQUAL_STRING("petal-bloom", readback["shape"].as<const char*>());
+  TEST_ASSERT_EQUAL_STRING("#0000ff", readback["palette"][1].as<const char*>());
+  NativeRecipe restored;
+  TEST_ASSERT_TRUE(lightweaver::parseNativeRecipeV1(
+      readback.as<JsonVariantConst>(), measureJson(readback), restored, error, 0));
+  TEST_ASSERT_EQUAL_FLOAT(parsed.shape.params[1], restored.shape.params[1]);
+}
+
+void test_rejects_bad_shape_recipes() {
+  NativeRecipe destination;
+  RecipeParseError error;
+  for (const char* json : {
+           R"json({"version":1,"kind":"shape","id":"a","shape":"no-such","palette":["#ff0000","#0000ff"]})json",
+           R"json({"version":1,"kind":"shape","id":"a","shape":"petal-bloom","params":[1e9],"palette":["#ff0000","#0000ff"]})json",
+           R"json({"version":1,"kind":"shape","id":"a","shape":"petal-bloom","params":[1,2,3],"palette":["#ff0000","#0000ff"]})json",
+           R"json({"version":1,"kind":"shape","id":"a","shape":"petal-bloom","palette":["#ff0000"]})json",
+           R"json({"version":1,"kind":"shape","id":"a","shape":"petal-bloom","layers":[],"palette":["#ff0000","#0000ff"]})json"}) {
+    TEST_ASSERT_FALSE_MESSAGE(parseShapeJson(json, destination, error), json);
+  }
+}
+
 int main(int argc, char** argv) {
   (void)argc;
   (void)argv;
   UNITY_BEGIN();
+  RUN_TEST(test_parses_shape_recipe_and_reads_it_back);
+  RUN_TEST(test_rejects_bad_shape_recipes);
   RUN_TEST(test_v2_affine_journey_capacity_and_rejection);
   RUN_TEST(test_v3_bounded_affine_requires_exact_error_contract);
   RUN_TEST(test_v3_error_bound_matches_firmware_rounding_for_every_motion_phase);

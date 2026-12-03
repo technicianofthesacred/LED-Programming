@@ -84,6 +84,7 @@ import React from 'react';
     { id: 'spark', label: 'Spark' },
     { id: 'motion', label: 'Motion' },
     { id: 'electric', label: 'Electric' },
+    { id: 'shape', label: 'Shape' },
   ];
 
   const STRIP_TESTS = [

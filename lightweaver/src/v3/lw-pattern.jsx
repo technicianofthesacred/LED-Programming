@@ -15,6 +15,7 @@ import { tileShapePoints, tileShapeHash } from '../lib/patternTileShape.js';
 import { SetupJourneyChip } from '../components/SetupJourneyChip.jsx';
 import { REAL_PATTERNS, REAL_PATTERN_BY_ID, adaptPattern, adaptSavedLook, defaultWarmPatternId } from './v3-data.js';
 import { useProject } from '../state/ProjectContext.jsx';
+import ListenToggle, { cardLacksCapability } from './ListenToggle.jsx';
 import { useCloudLibrary } from '../state/CloudLibraryContext.jsx';
 import { getCardPatternById } from '../lib/cardPatternBank.js';
 import { getPatternById } from '../lib/patternRegistry.js';
@@ -3590,6 +3591,7 @@ function writeSectionDisplayOrder(projectId, ids) {
                 )}
               </div>
               <div className="pm-actions">
+                <ListenToggle pattern={sel} connected={connected} cardLink={cardLink} cardHost={cardHost} />
                 <button
                   className={`btn${cardBlackedOut ? '' : ' primary'}`}
                   aria-describedby={stackInstallBlockerIds?.length ? 'pattern-install-blockers' : undefined}
@@ -4124,6 +4126,7 @@ function writeSectionDisplayOrder(projectId, ids) {
                         <div className="pmcard-row">
                           <span className="pmcard-nm">{p.label}</span>
                           {p.mix && <span className="mixtag">{p.projectOnly ? 'Lab only' : 'mix'}</span>}
+                          {cardLacksCapability(p.requiresCapability, connected, cardLink) && <span className="mixtag" data-testid="pattern-needs-card-update">Needs card update</span>}
                           <span className="pmcard-index" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
                         </div>
                         <div className="pmcard-sub"><span className="pmcard-sp">{p.sp}</span><span className="pmcard-dot" aria-hidden="true">·</span><span className="pmcard-cat">{String(p.cat || '').toUpperCase()}</span></div>

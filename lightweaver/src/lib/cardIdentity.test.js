@@ -431,3 +431,10 @@ test('the paired classifier accepts an updated card without a store, writing not
   assert.equal(classified.state, 'connected');
   assert.equal(classified.buildNumber, 1548);
 });
+
+test('shapePatterns and soundLevels capabilities are kept as 0 or 1 and nothing else is invented', () => {
+  const base = { app: 'Lightweaver', cardId: 'lw-aabbccddeeff', firmwareVersion: '1.3.0', buildId: 'b', outputs: [{ id: 'out1', pin: 16, pixels: 8 }] };
+  assert.deepEqual(normalizeCardProjectEvidence({ ...base, capabilities: { shapePatterns: 1, soundLevels: 1 } }).capabilities, { shapePatterns: 1, soundLevels: 1 });
+  assert.deepEqual(normalizeCardProjectEvidence({ ...base, capabilities: { shapePatterns: 7, soundLevels: 0 } }).capabilities, { shapePatterns: 1, soundLevels: 0 });
+  assert.deepEqual(normalizeCardProjectEvidence({ ...base, capabilities: { kaleidoscopeReflectionPoints: 1 } }).capabilities, { kaleidoscopeReflectionPoints: 1 });
+});
