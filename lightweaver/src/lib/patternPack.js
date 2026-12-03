@@ -12,8 +12,10 @@
  *    dark. Sound only adds to it.
  *  - Colour comes from samplePalette() where it makes sense, so the palette
  *    control works; the warm ones (embers, fireflies) use their own hues.
- *  - Card-portable maths only: sin, cos, noise, fbm (3 octaves at most), polar,
- *    fract, smoothstep, exp, sqrt and randomF hashes. No arrays per pixel, no
+ *  - Card-portable maths only: sin, cos, hnoise, hfbm (3 octaves at most), polar,
+ *    fract, smoothstep, exp, sqrt and hrand hashes. The h-prefixed hash and noise
+ *    are integer-exact on the card; noise, fbm and randomF are not allowed here.
+ *    No arrays per pixel, no
  *    loop over more than 32 steps, no Math.random, no Date. Points and drops
  *    are stateless functions of t and a hash, so a frame depends only on its
  *    inputs.
@@ -70,15 +72,15 @@ const arm = pow(wave(armPhase), 2.2);
 const reachFade = 1 - smoothstep(0.18, 0.62, r);
 const body = arm * (0.3 + 0.7 * exp(-r * 2.5)) * reachFade;
 const bulge = exp(-r * r * 28);
-const haze = 0.1 + 0.07 * fbm(x * 3, y * 3, 2);
+const haze = 0.1 + 0.07 * hfbm(x * 3, y * 3, 2);
 const cell = 15;
 const cx = floor(x * cell);
 const cy = floor(y * cell);
 const seed = cx * 13.7 + cy * 57.3;
-const rank = randomF(seed);
+const rank = hrand(seed);
 const gate = 0.84 - params.dust * 0.1 - hi * 0.3;
-const px = (cx + 0.25 + 0.5 * randomF(seed + 1.3)) / cell;
-const py = (cy + 0.25 + 0.5 * randomF(seed + 2.9)) / cell;
+const px = (cx + 0.25 + 0.5 * hrand(seed + 1.3)) / cell;
+const py = (cy + 0.25 + 0.5 * hrand(seed + 2.9)) / cell;
 const near = distance(x, y, px, py);
 const alive = smoothstep(gate, gate + 0.06, rank);
 const blink = 0.55 + 0.45 * sin(t * 0.5 + rank * 90);
@@ -109,7 +111,7 @@ const thick = 0.1 + params.softness * 0.14 + bass * 0.14;
 const ring = exp(-(d / thick) * (d / thick));
 const born = smoothstep(0.0, 0.07, r);
 const fade = 1 - smoothstep(0.3, 0.68, r);
-const lively = 0.7 + 0.3 * randomF(ringId * 3.7);
+const lively = 0.7 + 0.3 * hrand(ringId * 3.7);
 const lift = 0.62 + 0.38 * bass;
 const water = 0.08 + 0.07 * (1 - r);
 const v = clamp(ring * born * fade * lively * lift + water, 0, 1);
@@ -148,11 +150,11 @@ return { r: c.r * v, g: c.g * v, b: c.b * v };`,
     code:
 `// @param curtains float 3.0 1.5 6.0
 // @param sway     float 0.5 0.0 1.0
-const warp = fbm(x * 1.4 + t * 0.025, y * 0.6 - t * 0.018, 2) - 0.5;
+const warp = hfbm(x * 1.4 + t * 0.025, y * 0.6 - t * 0.018, 2) - 0.5;
 const column = x * params.curtains + warp * (0.8 + params.sway * 2.4);
-const fold = fbm(column + t * 0.02, y * 0.3 - t * 0.015, 3);
+const fold = hfbm(column + t * 0.02, y * 0.3 - t * 0.015, 3);
 const sheet = smoothstep(0.26, 0.62, fold);
-const streak = 0.78 + 0.22 * noise(x * 22 + warp * 6, t * 0.04);
+const streak = 0.78 + 0.22 * hnoise(x * 22 + warp * 6, t * 0.04);
 const hem = 0.7 - bass * 0.2;
 const hang = 1 - smoothstep(hem - 0.4, hem + 0.35, y);
 const bright = 0.78 + 0.5 * bass;
@@ -177,10 +179,10 @@ for (let i = 0; i < 24; i++) {
   const awake = clamp((awakeLimit - rank) * 12, 0, 1);
   if (awake > 0) {
     const s = i * 7.31 + 1.7;
-    const f1 = 0.035 + 0.05 * randomF(s + 1.0);
-    const f2 = 0.03 + 0.05 * randomF(s + 2.0);
-    const ph1 = TAU * randomF(s + 3.0);
-    const ph2 = TAU * randomF(s + 4.0);
+    const f1 = 0.035 + 0.05 * hrand(s + 1.0);
+    const f2 = 0.03 + 0.05 * hrand(s + 2.0);
+    const ph1 = TAU * hrand(s + 3.0);
+    const ph2 = TAU * hrand(s + 4.0);
     const px = 0.5 + 0.4 * sin(t * f1 * params.drift + ph1) + 0.08 * sin(t * f2 * 3.1 * params.drift + ph2);
     const py = 0.5 + 0.4 * sin(t * f2 * params.drift + ph2) + 0.08 * sin(t * f1 * 2.7 * params.drift + ph1);
     const dx = x - px;
@@ -192,7 +194,7 @@ for (let i = 0; i < 24; i++) {
     light += shine * blink * awake;
   }
 }
-const mist = 0.1 + 0.08 * fbm(x * 2.5 + t * 0.02, y * 2.5 - t * 0.015, 2);
+const mist = 0.1 + 0.08 * hfbm(x * 2.5 + t * 0.02, y * 2.5 - t * 0.015, 2);
 const night = samplePalette(0.55);
 const lamp = hsv(0.15, 0.7, 1);
 const lum = clamp(light, 0, 1);
@@ -210,7 +212,7 @@ return {
     code:
 `// @param height  float 0.55 0.25 0.9
 // @param flicker float 0.5 0.0 1.0
-const rise = fbm(x * 3.0 + 0.4 * sin(t * 0.11), y * 2.6 + t * 0.32, 3);
+const rise = hfbm(x * 3.0 + 0.4 * sin(t * 0.11), y * 2.6 + t * 0.32, 3);
 const above = 1 - y;
 const ht = params.height * (1 + bass * 0.5);
 const heat = clamp(1 - above / ht, 0, 1);
@@ -218,7 +220,7 @@ const flame = clamp(heat * 1.3 + (rise - 0.5) * (0.5 + params.flicker) * 1.4 * (
 const crown = 1 - smoothstep(ht, ht + 0.22, above);
 const f = flame * crown;
 const col = floor(x * 16);
-const eh = randomF(col * 3.3 + 0.7);
+const eh = hrand(col * 3.3 + 0.7);
 const lifeT = fract(t * (0.025 + 0.03 * eh) + eh * 9);
 const ex = (col + 0.5 + 0.3 * sin(t * 0.35 + eh * 20)) / 16;
 const ey = 1 - lifeT * 0.9;
@@ -247,10 +249,10 @@ const mirrored = mod(slice, 2) == 1 ? 1 - inner : inner;
 const fa = mirrored * wedge;
 const fx = cos(fa) * r * params.scale;
 const fy = sin(fa) * r * params.scale;
-const warp = fbm(fx * 1.3 - t * 0.03, fy * 1.3 + t * 0.025, 2);
-const field = fbm(fx + warp * 1.4 + t * 0.02, fy + warp * 1.4 - t * 0.015, 3);
+const warp = hfbm(fx * 1.3 - t * 0.03, fy * 1.3 + t * 0.025, 2);
+const field = hfbm(fx + warp * 1.4 + t * 0.02, fy + warp * 1.4 - t * 0.015, 3);
 const body = smoothstep(0.32 - mid * 0.1, 0.68, field);
-const val = 0.16 + (0.62 + 0.22 * mid) * body;
+const val = 0.2 + (0.6 + 0.22 * mid) * body;
 const sat = 0.62 + 0.38 * mid;
 const c = samplePalette(field * 1.1 + r * 0.35);
 const lum = (c.r + c.g + c.b) / 3;
@@ -309,9 +311,9 @@ for (let i = 0; i < 8; i++) {
     const cycle = floor(clock);
     const age = fract(clock);
     const seed = cycle * 17.13 + i * 3.7;
-    const px = 0.12 + 0.76 * randomF(seed);
-    const py = 0.12 + 0.76 * randomF(seed + 1.3);
-    const gate = i == 0 ? 0 : randomF(seed + 2.9);
+    const px = 0.12 + 0.76 * hrand(seed);
+    const py = 0.12 + 0.76 * hrand(seed + 1.3);
+    const gate = i == 0 ? 0 : hrand(seed + 2.9);
     const live = clamp((activity - gate) * 8, 0, 1);
     const d = distance(x, y, px, py);
     const front = age * 0.5;
@@ -321,7 +323,7 @@ for (let i = 0; i < 8; i++) {
     wet += (exp(-e1 * e1) + exp(-e2 * e2) * 0.45) * pow(1 - age, 1.6) * live;
   }
 }
-const calm = fbm(x * 3 + t * 0.02, y * 3 - t * 0.017, 2);
+const calm = hfbm(x * 3 + t * 0.02, y * 3 - t * 0.017, 2);
 const base = 0.17 + 0.1 * calm;
 const water = samplePalette(0.55 + calm * 0.15);
 const crest = samplePalette(0.72);

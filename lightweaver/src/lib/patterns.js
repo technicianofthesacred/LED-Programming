@@ -128,6 +128,65 @@ function randomF(seed) {
   return n - Math.floor(n);
 }
 
+// ── Portable hash (card-exact) ────────────────────────────────────────────
+// hrand / hnoise / hfbm are the ONLY hash and noise a shape pattern may use,
+// because the card ports them bit for bit. Unlike noise / fbm / randomF they
+// use no Math.sin, so the integers are identical in JS and C++. The existing
+// noise, fbm and randomF are left alone (library patterns and recordings must
+// not change).
+//
+// EXACT ALGORITHM (copy into C++ with uint32_t, wrap-around multiply):
+//   lowbias32(x):  x ^= x >> 16;  x *= 0x7feb352d;
+//                  x ^= x >> 15;  x *= 0x846ca68b;
+//                  x ^= x >> 16;  return x            (all uint32, logical shifts)
+//   lattice(ix, iy) = lowbias32( (ix * 0x9E3779B1) ^ (iy * 0x85EBCA77) ) / 4294967296
+//                  (ix, iy are int32 wrapped to uint32; products wrap mod 2^32;
+//                   the divide is done in double, then the result may be float)
+//   hrand(s)  = lowbias32( uint32( int32( floor(s * 1024 + 0.5) ) ) ) / 4294967296
+//                  (s * 1024 in double; floor(v + 0.5) is Math.round; the int32
+//                   conversion wraps modulo 2^32, so negatives are fine)
+//   hnoise(x, y) : y defaults to 0; xi = floor(x), yi = floor(y);
+//                  xf = x - xi, yf = y - yi; fade(t) = t*t*(3 - 2*t);
+//                  sx = fade(xf), sy = fade(yf);
+//                  lerp(lerp(L(xi,yi), L(xi+1,yi), sx),
+//                       lerp(L(xi,yi+1), L(xi+1,yi+1), sx), sy)   (L = lattice)
+//   hfbm(x, y, oct): oct = min(4, oct || 4); v = 0, amp = 0.5, freq = 1;
+//                  for each octave: v += hnoise(x*freq, (y||0)*freq) * amp;
+//                  freq *= 2; amp *= 0.5.   Not renormalised (max 0.9375 for 4).
+function lowbias32(x) {
+  x ^= x >>> 16; x = Math.imul(x, 0x7feb352d);
+  x ^= x >>> 15; x = Math.imul(x, 0x846ca68b);
+  x ^= x >>> 16;
+  return x >>> 0;
+}
+
+function hrand(seed) {
+  return lowbias32(Math.round(seed * 1024) | 0) / 4294967296;
+}
+
+function hnoise(x, y) {
+  y = (y == null) ? 0 : +y;
+  const xi = Math.floor(x), yi = Math.floor(y);
+  const xf = x - xi,        yf = y - yi;
+  function fade(t) { return t * t * (3 - 2 * t); }
+  function lat(ix, iy) {
+    return lowbias32((Math.imul(ix | 0, 0x9E3779B1) ^ Math.imul(iy | 0, 0x85EBCA77)) >>> 0) / 4294967296;
+  }
+  const sx = fade(xf), sy = fade(yf);
+  return lerp(lerp(lat(xi, yi), lat(xi + 1, yi), sx),
+              lerp(lat(xi, yi + 1), lat(xi + 1, yi + 1), sx), sy);
+}
+
+function hfbm(x, y, oct) {
+  let v = 0, amp = 0.5, freq = 1;
+  const n = Math.min(4, oct || 4);
+  for (let i = 0; i < n; i++) {
+    v += hnoise(x * freq, (y || 0) * freq) * amp;
+    freq *= 2.0; amp *= 0.5;
+  }
+  return v;
+}
+
 // ── Advanced Math ─────────────────────────────────────────────────────────
 
 /** Pingpong wave: 0→1→0. Equivalent to triangle but symmetric alias. */
