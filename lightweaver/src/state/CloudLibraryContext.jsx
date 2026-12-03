@@ -7,7 +7,7 @@ import { canonicalProjectFileName } from '../lib/projectFiles.js';
 import { createProjectId, migrateProject } from '../lib/projectModel.js';
 import { makePortableProject } from '../lib/projectTransfer.js';
 import { restoreOnlineProjectMedia } from '../lib/onlineProjectMedia.js';
-import { readStudioPasswordlessMethods } from '../lib/studioPasswordlessClient.js';
+import { beginStudioGoogleSignIn, readStudioPasswordlessMethods } from '../lib/studioPasswordlessClient.js';
 import { cardProjectId, matchesCardProjectEvidence } from '../lib/cardProjectResolver.js';
 import {
   PROJECT_LIBRARY_BACKUP_STORAGE_KEY,
@@ -373,22 +373,6 @@ function isTransientError(error) {
 function isAuthenticationError(error) {
   return error?.code !== 'access_required'
     && (error?.status === 401 || error?.status === 403 || error?.state === 'sign-in' || error?.state === 'permission');
-}
-
-function signInUrl() {
-  const returnTo = `${window.location.pathname}${window.location.search}${window.location.hash}`;
-  const configured = String(import.meta.env.VITE_LIBRARY_LOGIN_URL || '').trim();
-  let target;
-  try {
-    target = new URL(configured || '/api/library/login', window.location.origin);
-  } catch {
-    target = new URL('/api/library/login', window.location.origin);
-  }
-  if (target.origin !== window.location.origin && target.protocol !== 'https:') {
-    target = new URL('/api/library/login', window.location.origin);
-  }
-  target.searchParams.set('returnTo', returnTo);
-  return target.href;
 }
 
 export function CloudLibraryProvider({ children, client: suppliedClient }) {
@@ -2134,10 +2118,9 @@ export function CloudLibraryProvider({ children, client: suppliedClient }) {
       : { ok: false, reason: opened.reason || 'open-failed', error: opened.error, project: result.value.project };
   }, [accountAction, client, openProject, refreshProjects]);
 
-  const signIn = useCallback(() => {
-    flushProjectAutosave();
-    window.location.assign(signInUrl());
-  }, [flushProjectAutosave]);
+  // /api/library/login only bounces an already signed-in owner back to Studio;
+  // a signed-out owner got a bare 401. Google is the sign-in that starts a session.
+  const signIn = useCallback(() => beginStudioGoogleSignIn(flushProjectAutosave, ''), [flushProjectAutosave]);
   const syncState = useMemo(() => ({
     status: syncStatus,
     label: syncLabel(syncStatus),
