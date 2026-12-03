@@ -90,6 +90,8 @@ export type CardStateSpec = {
   shapePatterns?: boolean;
   /** Firmware 1.3.0+: POST /api/sound/levels takes the room's loudness (capabilities.soundLevels). */
   soundLevels?: boolean;
+  /** Firmware 1.3.2+: the card's own microphone (capabilities.cardMic); its state as /api/status `mic` reports it. */
+  cardMic?: 'off' | 'pins-in-use' | 'failed' | 'starting' | 'listening' | 'absent';
   /** Firmware 1.2.21+: the card keeps its own name (capabilities.cardName), apart from the project's. */
   cardNameSupported?: boolean;
   /** The card page also relays a card-name write for Studio (capabilities.cardNameBridge). */

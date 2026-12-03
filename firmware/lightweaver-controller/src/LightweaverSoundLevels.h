@@ -5,8 +5,8 @@
 // Studio listens to the microphone and sends three numbers a few times a
 // second: bass, mid and hi, each a byte. This is the card's side: it keeps the
 // LAST packet as a target and eases the level it shows toward it. Nothing is
-// stored, and a card nobody is talking to (no Studio tab, no microphone) sees
-// zero, so a shape look then plays its calm version.
+// stored, and a card nobody is talking to (no Studio tab, no microphone on
+// the card) sees zero, so a shape look then plays its calm version.
 //
 // Arduino-free (<cmath>, <cstdint>), host-tested by tests/sound-levels.mjs.
 //
@@ -40,6 +40,33 @@ struct SoundLevels {
   uint32_t lastTickMs = 0;
   bool heard = false;      // a packet has ever arrived
   bool ticked = false;
+  // The card's own microphone (LightweaverMic.cpp, capability cardMic). A
+  // Studio tab that is sending wins while its packets are fresh; the mic
+  // fills in whenever no tab is listening.
+  float micTarget[3] = {0, 0, 0};
+  uint32_t lastMicMs = 0;
+  bool micHeard = false;
+
+  void acceptMic(uint8_t bass, uint8_t mid, uint8_t hi, uint32_t nowMs) {
+    micTarget[0] = bass / 255.0f;
+    micTarget[1] = mid / 255.0f;
+    micTarget[2] = hi / 255.0f;
+    lastMicMs = nowMs;
+    micHeard = true;
+  }
+
+  bool studioFresh(uint32_t nowMs) const {
+    return heard && (nowMs - lastPacketMs) <= kSoundLevelsHoldMs;
+  }
+  bool micFresh(uint32_t nowMs) const {
+    return micHeard && (nowMs - lastMicMs) <= kSoundLevelsHoldMs;
+  }
+  // "studio", "card-mic" or "none": which source the levels follow now.
+  const char* sourceName(uint32_t nowMs) const {
+    if (studioFresh(nowMs)) return "studio";
+    if (micFresh(nowMs)) return "card-mic";
+    return "none";
+  }
 
   void accept(uint8_t bass, uint8_t mid, uint8_t hi, uint32_t nowMs) {
     target[0] = bass / 255.0f;
@@ -54,9 +81,10 @@ struct SoundLevels {
     const uint32_t dtMs = ticked ? nowMs - lastTickMs : 0;  // wrap-safe
     lastTickMs = nowMs;
     ticked = true;
-    const bool stale = !heard || (nowMs - lastPacketMs) > kSoundLevelsHoldMs;
+    const bool studio = studioFresh(nowMs);
+    const bool mic = !studio && micFresh(nowMs);
     for (int band = 0; band < 3; band++) {
-      const float goal = stale ? 0.0f : target[band];
+      const float goal = studio ? target[band] : (mic ? micTarget[band] : 0.0f);
       const float tau = goal > level[band] ? kSoundLevelsAttackMs : kSoundLevelsReleaseMs;
       const float alpha = 1.0f - std::exp(-static_cast<float>(dtMs) / tau);
       level[band] += (goal - level[band]) * alpha;

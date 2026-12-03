@@ -224,6 +224,9 @@ function normalizeEvidenceCapabilities(value) {
     ...(Object.hasOwn(value, 'soundLevels')
       ? { soundLevels: Number.isFinite(Number(value.soundLevels)) && Number(value.soundLevels) >= 1 ? 1 : 0 }
       : {}),
+    ...(Object.hasOwn(value, 'cardMic')
+      ? { cardMic: Number.isFinite(Number(value.cardMic)) && Number(value.cardMic) >= 1 ? 1 : 0 }
+      : {}),
     ...(Object.hasOwn(value, 'warmFade')
       ? { warmFade: Number.isFinite(Number(value.warmFade)) && Number(value.warmFade) >= 1 ? 1 : 0 }
       : {}),

@@ -1,4 +1,6 @@
 #include "LightweaverStorage.h"
+#include "LightweaverMic.h"
+#include "LightweaverSoundLevels.h"
 #include "LightweaverHardwareCapabilities.h"
 #include "LightweaverColorJourney.h"
 #include "LightweaverWifiCredentialPolicy.h"
@@ -3870,6 +3872,7 @@ String runtimeStatusJson(const RuntimeConfig& config, ErrorCode errorCode, uint1
   doc["capabilities"]["frameReadback"] = LW_FRAME_READBACK_VERSION;
   doc["capabilities"]["shapePatterns"] = LW_SHAPE_PATTERNS_VERSION;
   doc["capabilities"]["soundLevels"] = LW_SOUND_LEVELS_VERSION;
+  doc["capabilities"]["cardMic"] = LW_CARD_MIC_VERSION;
   doc["capabilities"]["cardName"] = lightweaver::kCardNameVersion;
   doc["capabilities"]["cardNameBridge"] = lightweaver::kCardNameBridgeVersion;
   doc["capabilities"]["powerSavesDirectly"] = 1;
@@ -3894,6 +3897,8 @@ String runtimeStatusJson(const RuntimeConfig& config, ErrorCode errorCode, uint1
   doc["shapeMap"] = lightweaver::shapeMapStatusName(
       lightweaver::shapeMapStatusFor(config.shapeMapSha.c_str()));
   doc["shapeRenderMicros"] = lightweaver::shapeMapState().renderMicros;
+  doc["mic"] = lightweaverMicStatusName();
+  doc["soundSource"] = lightweaver::soundLevels().sourceName(millis());
   doc["resetReason"] = static_cast<uint8_t>(esp_reset_reason());
   doc["projectRevision"] = config.projectRevision;
   doc["projectFingerprint"] = config.projectFingerprint;
