@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   customSwatches, duplicateLayer, duplicateSwatch, swatchOf, swatchUsage, updateSwatch, findLayer, mirrorChoices, renameLayer, setLayerLook, setLayerLookOn,
-  setLayerMirror, setLayerMirrorFlip, stripIdsIn,
+  setLayerMirror, setLayerMirrorFlip, stripIdsIn, addMirrorGroup, isMirrorGroup, layerRef, parentOf, removeMirrorEffect,
 } from '../../../lib/groupings.js';
 import { REAL_PATTERNS, REAL_PATTERN_BY_ID } from '../../../v3/v3-data.js';
 import { LookSliders } from './PatternPanel.jsx';
@@ -181,7 +181,7 @@ function SwatchEditor({ look, groupings, update, disabled, onOwn }) {
 export function LayerOptions({
   groupings, resolved, onEditSwatch,
   target, onClose, grouping, groupingId, update, stripById, pinOf, gpioColors, hidden, setHidden, actionsRef, renameStrip,
-  layerPath, onDuplicated, wiringLocked = false, mirrorFlipIn = null,
+  layerPath, onDuplicated, wiringLocked = false,
 }) {
   const dialogRef = useRef(null);
   const [error, setError] = useState('');
@@ -235,13 +235,28 @@ export function LayerOptions({
   const toggleShow = visible => setHidden(current => { const next = { ...current }; for (const id of ids) next[id] = !visible; return next; });
   const title = 'Layer options';
   const mirrors = Boolean(layer.mirrorOf);
-  const look = findLayer(resolved, layer.id)?.look || null;
+  const isGroup = isMirrorGroup(layer);
+  const parent = parentOf(grouping, layer.id);
+  // A side of a Mirror group: the first plays, the rest copy it. A link made the old way has no group around it.
+  const side = parent && isMirrorGroup(parent) ? (mirrors ? 'copy' : 'source') : null;
+  const legacyLink = mirrors && !side;
+  const leadOf = item => item.children.find(node => !node.stripId) || null;
+  // A Mirror group edits and shows the pattern of the layer that plays it.
+  const shown = isGroup && leadOf(layer) ? findLayer(resolved, leadOf(layer).id) : findLayer(resolved, layer.id);
+  const look = shown?.look || null;
 
   const setPattern = swatchId => update(current => setLayerLook(current, groupingId, layer.id, swatchId || null));
   const duplicate = mirror => {
     update(current => {
-      const made = duplicateLayer(current, groupingId, layer.id, { mirror });
-      if (made.layerId) onDuplicated?.(made.layerId);
+      const made = duplicateLayer(current, groupingId, layer.id);
+      if (!made.layerId) return made.state;
+      if (mirror) {
+        // The original and its copy go into a Mirror group; the matching strips are dragged into the copy.
+        const wrapped = addMirrorGroup(made.state, groupingId, [layerRef(layer.id), layerRef(made.layerId)], { name: `${layer.name} mirror` });
+        if (wrapped.layerId) { onDuplicated?.(wrapped.layerId); return wrapped.state; }
+        return current;
+      }
+      onDuplicated?.(made.layerId);
       return made.state;
     });
     onClose();
@@ -283,24 +298,40 @@ export function LayerOptions({
               <SwatchEditor look={look} groupings={groupings} update={update} disabled={mirrors}
                             onOwn={(state, id) => setLayerLook(state, groupingId, layer.id, id)}/>
 
-              <label className="lopt-label" htmlFor="lopt-mirror">Mirrors</label>
-              <select id="lopt-mirror" className="lopt-input" data-testid="lopt-mirror" value={layer.mirrorOf || ''}
-                      onChange={event => update(current => {
-                        const sourceId = event.target.value || null;
-                        // Choosing a source sets the direction in the same step, like the Mirror button.
-                        const flip = sourceId && mirrorFlipIn ? mirrorFlipIn(current, layer.id, sourceId) : false;
-                        return setLayerMirror(current, groupingId, layer.id, sourceId, { flip });
-                      })}>
-                <option value="">None</option>
-                {mirrorChoices(grouping, layer.id).map(choice => <option key={choice.id} value={choice.id}>{layerPath(choice.id)}</option>)}
-              </select>
+              {legacyLink && (
+                <>
+                  <label className="lopt-label" htmlFor="lopt-mirror">Mirrors</label>
+                  <select id="lopt-mirror" className="lopt-input" data-testid="lopt-mirror" value={layer.mirrorOf || ''}
+                          onChange={event => update(current => setLayerMirror(current, groupingId, layer.id, event.target.value || null))}>
+                    <option value="">None</option>
+                    {mirrorChoices(grouping, layer.id).map(choice => <option key={choice.id} value={choice.id}>{layerPath(choice.id)}</option>)}
+                  </select>
+                </>
+              )}
+
+              {side && (
+                <p className="lopt-note" data-testid="lopt-mirror-note">
+                  {side === 'copy'
+                    ? `Copies ${findLayer(grouping, layer.mirrorOf)?.name || 'the layer above'} in Mirror ${parent.name}.`
+                    : `Plays the pattern for Mirror ${parent.name}.`}
+                </p>
+              )}
+
+              {isGroup && (
+                <>
+                  <span className="lopt-label">Effect</span>
+                  <span className="lopt-effect" data-testid="lopt-effect-mirror">Mirror
+                    <button type="button" className="btn" data-testid="lopt-remove-mirror" onClick={() => update(current => removeMirrorEffect(current, groupingId, layer.id))}>Remove</button>
+                  </span>
+                </>
+              )}
 
               {mirrors && (
                 <>
                   <label className="lopt-label" htmlFor="lopt-mirror-flip">Reverse</label>
                   <span className="lopt-check"><input id="lopt-mirror-flip" type="checkbox" data-testid="lopt-mirror-flip" checked={layer.mirrorFlip === true}
                     onChange={event => update(current => setLayerMirrorFlip(current, groupingId, layer.id, event.target.checked))}/></span>
-                  <p className="lopt-note">Plays the mirrored layer from its other end. Studio sets this for you when it links two layers.</p>
+                  <p className="lopt-note">Plays the layer it copies from its other end. Studio sets this for you when it links layers.</p>
                 </>
               )}
 

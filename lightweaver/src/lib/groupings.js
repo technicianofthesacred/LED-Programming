@@ -30,6 +30,13 @@
 //   whole record, so a ref like 'layer:l3' is never ambiguous.
 // - `mirrorOf` makes a layer show what another layer shows. `look` gives a
 //   layer its own pattern. A layer has one or the other, never both.
+// - A MIRROR GROUP is a layer with `effect: 'mirror'`. Its first child layer is
+//   the source and plays the pattern; every later child layer copies it. The
+//   stored truth for playback stays `mirrorOf` / `mirrorFlip` on the copies:
+//   `syncMirrorGroups` keeps those links in step with the group, so the card
+//   compile and the preview never need to know a group exists. Strips sit in
+//   the side layers, never directly in the group. A legacy link between
+//   siblings is wrapped in a group when a record is read.
 // - `stripLooks` gives a single strip its own pattern, whether or not it sits
 //   in a layer. Inside a mirror layer a strip's own look is ignored.
 //
@@ -189,6 +196,158 @@ function cleanMirrors(layers) {
   return copy;
 }
 
+// ---- mirror groups
+
+export const isMirrorGroup = layer => layer?.effect === 'mirror';
+const layerKids = layer => layer.children.filter(node => !isStrip(node));
+
+// Keeps the links in step with every Mirror group, at any depth: the first
+// child layer is the source (no link of its own), every later child layer
+// copies it. A look on the group moves to the source. A copy already linked to
+// the source keeps its direction; a new copy loses it (the panel works it out).
+// Hands back the very same array when nothing needs to change.
+export function syncMirrorGroups(layers) {
+  let changed = false;
+  const visit = layer => {
+    const children = layer.children.map(node => (isStrip(node) ? node : visit(node)));
+    let self = children.some((node, index) => node !== layer.children[index]) ? { ...layer, children } : layer;
+    if (!isMirrorGroup(self)) return self;
+    const kids = layerKids(self);
+    if (!kids.length) return self;
+    const source = kids[0];
+    const groupLook = self.look;
+    const ownLink = source.mirrorOf || source.mirrorFlip;
+    const adopts = groupLook && !source.look;
+    let nextSource = source;
+    if (ownLink || adopts) {
+      const { mirrorFlip, ...rest } = source;
+      nextSource = { ...rest, mirrorOf: null };
+      if (adopts) { nextSource.look = groupLook; if (self.lookOn === false) nextSource.lookOn = false; }
+    }
+    const copies = new Map([[source, nextSource]]);
+    for (const kid of kids.slice(1)) {
+      if (kid.mirrorOf === source.id && !kid.look) continue;
+      const { mirrorFlip, lookOn, ...rest } = kid;
+      copies.set(kid, { ...rest, mirrorOf: source.id, look: null, ...(kid.mirrorOf === source.id && mirrorFlip ? { mirrorFlip } : {}) });
+    }
+    if (groupLook) {
+      const { lookOn, ...rest } = self;
+      self = { ...rest, look: null };
+    }
+    const nextChildren = self.children.map(node => copies.get(node) || node);
+    if (nextChildren.some((node, index) => node !== layer.children[index]) || self !== layer) {
+      changed = true;
+      return { ...self, children: nextChildren };
+    }
+    return self;
+  };
+  const next = layers.map(visit);
+  if (!changed && next.every((layer, index) => layer === layers[index])) return layers;
+  return cleanMirrors(next);
+}
+
+// Takes the Mirror effect off a layer. Its sides stay, as ordinary layers.
+export function removeMirrorEffect(state, groupingId, layerId) {
+  return withGrouping(state, groupingId, grouping => {
+    const layer = findLayer(grouping, layerId);
+    if (!isMirrorGroup(layer)) return grouping;
+    return { ...grouping, layers: updateLayer(grouping.layers, layerId, item => {
+      const { effect, ...rest } = item;
+      return { ...rest, children: item.children.map(node => {
+        if (isStrip(node)) return node;
+        const { mirrorFlip, ...side } = node;
+        return { ...side, mirrorOf: null };
+      }) };
+    }) };
+  });
+}
+
+// Every link that is new (or points somewhere new) since `prev` gets its
+// direction from `needsFlip(copyLayer, sourceLayer)`. The very same state comes
+// back when there is nothing to do.
+export function refreshMirrorFlips(next, prev, needsFlip) {
+  if (!next || next === prev || typeof needsFlip !== 'function') return next;
+  let changed = false;
+  const groupings = next.groupings.map(grouping => {
+    const before = prev?.groupings?.find(item => item.id === grouping.id);
+    const known = new Map(allLayers(before?.layers || []).map(layer => [layer.id, layer.mirrorOf || null]));
+    const fresh = allLayers(grouping.layers).filter(layer => layer.mirrorOf && known.get(layer.id) !== layer.mirrorOf);
+    if (!fresh.length) return grouping;
+    let layers = grouping.layers;
+    for (const layer of fresh) {
+      const source = findLayer(grouping, layer.mirrorOf);
+      if (!source) continue;
+      const flip = Boolean(needsFlip(layer, source));
+      if ((layer.mirrorFlip === true) === flip) continue;
+      layers = updateLayer(layers, layer.id, item => {
+        const { mirrorFlip, ...rest } = item;
+        return flip ? { ...rest, mirrorFlip: true } : rest;
+      });
+    }
+    if (layers === grouping.layers) return grouping;
+    changed = true;
+    return { ...grouping, layers };
+  });
+  return changed ? { ...next, groupings } : next;
+}
+
+// Wraps `refs` (layers and strips) in a new Mirror group, set down where the
+// first one was. Each strip becomes a side layer of its own; a layer moves in
+// as it is. With no refs it adds an empty group at the root. Same state back
+// (layerId null) when a ref is a copy inside another Mirror group, or one ref
+// contains another.
+export function addMirrorGroup(state, groupingId, refs = [], { name = '', stripNames = {} } = {}) {
+  const none = { state, layerId: null };
+  const grouping = state.groupings.find(item => item.id === groupingId);
+  if (!grouping) return none;
+  const seen = new Set();
+  const parsed = (Array.isArray(refs) ? refs : []).map(parseRef).filter(ref => {
+    if (!ref || seen.has(`${ref.type}:${ref.id}`)) return false;
+    seen.add(`${ref.type}:${ref.id}`);
+    return true;
+  });
+  const taken = recordLayerIds(state);
+  const groupId = uniqueId('l', taken);
+  taken.add(groupId);
+  const label = text(name) || 'Mirror';
+  const make = children => ({ id: groupId, name: label, effect: 'mirror', mirrorOf: null, look: null, children });
+  const commit = layers => ({ state: withGrouping(state, groupingId, item => ({ ...item, layers: cleanMirrors(layers) })), layerId: groupId });
+  if (!parsed.length) return commit([...grouping.layers, make([])]);
+
+  const parentIdOf = ref => {
+    if (ref.type === 'layer') return parentOf(grouping, ref.id)?.id ?? null;
+    return allLayers(grouping.layers).find(layer => layer.children.some(node => isStrip(node) && node.stripId === ref.id))?.id ?? null;
+  };
+  const layerRefs = parsed.filter(ref => ref.type === 'layer');
+  for (const ref of layerRefs) {
+    const layer = findLayer(grouping, ref.id);
+    if (!layer) return none;
+    if (layer.mirrorOf && isMirrorGroup(parentOf(grouping, ref.id))) return none;
+    // Nothing may sit inside another thing that is being wrapped.
+    const inside = new Set(allLayers([layer]).map(item => item.id));
+    if (layerRefs.some(other => other !== ref && inside.has(other.id))) return none;
+    const owned = new Set(stripIdsIn(layer));
+    if (parsed.some(other => other.type === 'strip' && owned.has(other.id))) return none;
+  }
+  const parents = new Set(parsed.map(parentIdOf));
+  const parentId = parents.size === 1 ? [...parents][0] : null;
+  const wanted = new Set(parsed.map(ref => `${ref.type}:${ref.id}`));
+  const siblings = parentId == null ? grouping.layers : findLayer(grouping, parentId).children;
+  const firstNode = siblings.find(node => wanted.has(nodeRef(node)));
+  const beforeRef = firstNode ? nodeRef(firstNode) : null;
+  let sideNumber = 0;
+  const moved = relocate(grouping, parsed.map(ref => `${ref.type}:${ref.id}`),
+    { parentId, beforeRef },
+    (_layersOnly, _parent, all) => [make(all.map(node => {
+      if (!isStrip(node)) return node;
+      const id = uniqueId('l', taken);
+      taken.add(id);
+      sideNumber += 1;
+      return { id, name: text(stripNames?.[node.stripId]) || `Side ${sideNumber}`, mirrorOf: null, look: null, children: [node] };
+    }))]);
+  return moved ? commit(moved) : none;
+}
+
 // Is this layer (or one inside it) already the source of another layer's link?
 // Making it a mirror would break that link, so it is refused instead.
 function isUsedAsSource(layers, layerId) {
@@ -333,7 +492,8 @@ function normalizeLayer(raw, ctx) {
   // parent, like hiding a layer effect. The key exists only when it is off.
   const mirrorOf = text(raw.mirrorOf) || null;
   // `mirrorFlip: true` plays a mirror from its other end. Only a mirror carries it.
-  return { id, name: text(raw.name) || 'Layer', mirrorOf, look, ...(look && raw.lookOn === false ? { lookOn: false } : {}), ...(mirrorOf && raw.mirrorFlip === true ? { mirrorFlip: true } : {}), children };
+  // `effect: 'mirror'` makes the layer a Mirror group. The key exists only then.
+  return { id, name: text(raw.name) || 'Layer', ...(raw.effect === 'mirror' ? { effect: 'mirror' } : {}), mirrorOf, look, ...(look && raw.lookOn === false ? { lookOn: false } : {}), ...(mirrorOf && raw.mirrorFlip === true ? { mirrorFlip: true } : {}), children };
 }
 
 // Version 1 had flat folders (and a divider we no longer keep). Each folder
@@ -362,6 +522,61 @@ function normalizeStripLooks(raw, live) {
   return out;
 }
 
+// A link made before Mirror groups existed: a layer and the layers that copy it
+// sit side by side. They are wrapped in a Mirror group named after the source,
+// which takes the source's place; the copies leave their old positions. A link
+// whose layers are not all siblings stays as it is and keeps working.
+function wrapSiblingLinks(layers, layerIds) {
+  const linked = allLayers(layers).filter(layer => layer.mirrorOf);
+  const walk = (list, inMirror) => {
+    const kids = list.filter(node => !isStrip(node));
+    // A source and all of its copies must sit in this one list.
+    const groups = new Map();
+    if (!inMirror) {
+      for (const node of kids) {
+        if (node.mirrorOf) continue;
+        const all = linked.filter(layer => layer.mirrorOf === node.id);
+        const here = kids.filter(other => other.mirrorOf === node.id);
+        if (all.length && all.length === here.length) groups.set(node, here);
+      }
+    }
+    const copies = new Set([...groups.values()].flat());
+    let changed = false;
+    const out = [];
+    const rebuilt = node => {
+      const children = walk(node.children, isMirrorGroup(node));
+      return children === node.children ? node : { ...node, children };
+    };
+    for (const node of list) {
+      if (isStrip(node)) { out.push(node); continue; }
+      if (copies.has(node)) { changed = true; continue; }
+      if (groups.has(node)) {
+        const id = uniqueId('l', layerIds);
+        layerIds.add(id);
+        const sides = groups.get(node);
+        if (playsOwnLook(node)) {
+          out.push({ id, name: node.name, effect: 'mirror', mirrorOf: null, look: null, children: [node, ...sides].map(rebuilt) });
+        } else {
+          // With no pattern of its own the source was the zone that played its strips,
+          // under its own id. The group takes that id over, so the card's config is
+          // exactly what it was; the source and its copies move to the new one.
+          out.push({
+            id: node.id, name: node.name, effect: 'mirror', mirrorOf: null, look: null,
+            children: [{ ...node, id }, ...sides.map(side => ({ ...side, mirrorOf: id }))].map(rebuilt),
+          });
+        }
+        changed = true;
+        continue;
+      }
+      const next = rebuilt(node);
+      if (next !== node) changed = true;
+      out.push(next);
+    }
+    return changed ? out : list;
+  };
+  return walk(layers, false);
+}
+
 // `strips`, when given, drops ids of strips that no longer exist. Layers are
 // kept even when empty: an empty layer is something the owner is still filling.
 export function normalizeGroupings(value, strips = null) {
@@ -382,6 +597,11 @@ export function normalizeGroupings(value, strips = null) {
       stripLooks: normalizeStripLooks(grouping.stripLooks, live),
     });
   }
+  // Once every layer id in the record is known, so the groups made here get ids
+  // no layer anywhere uses.
+  for (const grouping of groupings) {
+    grouping.layers = syncMirrorGroups(wrapSiblingLinks(grouping.layers, layerIds));
+  }
   if (!groupings.length) groupings.push({ id: 'g1', name: 'By GPIO', seeded: false, layers: [], stripLooks: {} });
   const activeId = groupings.some(grouping => grouping.id === value?.activeId) ? value.activeId : groupings[0].id;
   const finished = finishLooks(groupings, normalizeSwatches(value?.swatches));
@@ -393,7 +613,14 @@ export const activeGrouping = state => state.groupings.find(grouping => grouping
 // Hands back the very same state when the change left the grouping alone, so
 // callers can tell "refused" from "done" by identity.
 function withGrouping(state, groupingId, change) {
-  const groupings = state.groupings.map(grouping => (grouping.id === groupingId ? change(grouping) : grouping));
+  const groupings = state.groupings.map(grouping => {
+    if (grouping.id !== groupingId) return grouping;
+    const next = change(grouping);
+    if (next === grouping) return grouping;
+    // Mirror groups keep their links in step after every change.
+    const layers = syncMirrorGroups(next.layers);
+    return layers === next.layers ? next : { ...next, layers };
+  });
   return groupings.some((grouping, index) => grouping !== state.groupings[index]) ? { ...state, groupings } : state;
 }
 
@@ -632,7 +859,14 @@ export function mirrorLayerHalves(state, groupingId, layerId, { first = [], seco
     }
     return out;
   };
-  const layers = updateLayer(grouping.layers, layerId, item => ({ ...item, children: walk(item.children) }));
+  const wrapId = uniqueId('l', new Set([...taken, firstId, secondId]));
+  const layers = updateLayer(grouping.layers, layerId, item => {
+    const children = walk(item.children);
+    // Halves that are all the layer holds make the layer itself the Mirror
+    // group; otherwise they get a group of their own, named after the layer.
+    if (children.length === 2 && children.every(node => node === pair[0] || node === pair[1])) return { ...item, effect: 'mirror', children };
+    return { ...item, children: children.flatMap(node => (node === pair[0] ? [{ id: wrapId, name: item.name, effect: 'mirror', mirrorOf: null, look: null, children: pair }] : node === pair[1] ? [] : [node])) };
+  });
   return { state: withGrouping(state, groupingId, item => ({ ...item, layers: cleanMirrors(layers) })), firstId, secondId };
 }
 
@@ -759,10 +993,28 @@ export function resolveGrouping(state, grouping) {
 
 export const resolvedActiveGrouping = state => resolveGrouping(state, activeGrouping(state));
 
-export function setLayerLook(state, groupingId, layerId, look) {
+// A Mirror group and its copies take no pattern of their own: it goes to the
+// source, the first layer inside the group.
+function lookTargetId(grouping, layerId) {
+  let id = layerId;
+  for (let hop = 0; hop < 8; hop += 1) {
+    const layer = findLayer(grouping, id);
+    if (!layer) return id;
+    const first = isMirrorGroup(layer) ? layerKids(layer)[0] : null;
+    if (first) { id = first.id; continue; }
+    const parent = parentOf(grouping, id);
+    const lead = parent && isMirrorGroup(parent) ? layerKids(parent)[0] : null;
+    if (lead && lead.id !== id) { id = lead.id; continue; }
+    return id;
+  }
+  return id;
+}
+
+export function setLayerLook(state, groupingId, targetId, look) {
   const coerced = coerceLook(state, look);
   const grouping = state.groupings.find(item => item.id === groupingId);
-  if (!coerced || !grouping || !findLayer(grouping, layerId)) return state;
+  if (!coerced || !grouping || !findLayer(grouping, targetId)) return state;
+  const layerId = lookTargetId(grouping, targetId);
   const clean = coerced.look;
   return withGrouping(coerced.state, groupingId, item => ({
     ...item,
@@ -863,7 +1115,14 @@ export function duplicateLayer(state, groupingId, layerId, { mirror = false, fli
 
 const sameShape = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
+// Strips never sit directly inside a Mirror group; each lives in a side layer.
+function stripsIntoMirror(grouping, refs, parentId) {
+  if (parentId == null || !isMirrorGroup(findLayer(grouping, parentId))) return false;
+  return (Array.isArray(refs) ? refs : []).some(ref => parseRef(ref)?.type === 'strip');
+}
+
 export function canMoveNodes(grouping, refs, { parentId = null, beforeRef = null } = {}) {
+  if (stripsIntoMirror(grouping, refs, parentId)) return false;
   const next = relocate(grouping, refs, { parentId, beforeRef }, nodes => nodes);
   return next != null && !sameShape(next, grouping.layers);
 }
@@ -872,7 +1131,7 @@ export function canMoveNodes(grouping, refs, { parentId = null, beforeRef = null
 // they become unsorted.
 export function moveNodes(state, groupingId, refs, { parentId = null, beforeRef = null } = {}) {
   const grouping = state.groupings.find(item => item.id === groupingId);
-  if (!grouping) return state;
+  if (!grouping || stripsIntoMirror(grouping, refs, parentId)) return state;
   const next = relocate(grouping, refs, { parentId, beforeRef }, nodes => nodes);
   if (!next || sameShape(next, grouping.layers)) return state;
   return withGrouping(state, groupingId, item => ({ ...item, layers: cleanMirrors(next) }));

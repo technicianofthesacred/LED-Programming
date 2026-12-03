@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback } fr
 import './layers-panel.css';
 import { useProject } from '../../../state/ProjectContext.jsx';
 import {
-  activeGrouping, addBlankGrouping, addGrouping, insertStripAfter, addLayer, canMirror, canMoveNodes, findLayer, flattenGrouping, layerRef, setLayerMirror, mirrorLayerHalves,
+  activeGrouping, addBlankGrouping, addGrouping, addMirrorGroup, insertStripAfter, addLayer, isMirrorGroup, refreshMirrorFlips, removeMirrorEffect, canMoveNodes, findLayer, flattenGrouping, layerRef, setLayerMirror, setLayerMirrorFlip, mirrorLayerHalves,
   compileGroupingMap, duplicateLayer, moveNodes, playsOwnLook, releaseNodes, removeGrouping, removeLayer, renameGrouping, renameLayer, seedGrouping,
   resolveGrouping, selectGrouping, setLayerLook, setLayerLookOn, setStripLook, stripIdsIn, stripLookOf, stripRef, swatchOf, unsortedStripIds,
 } from '../../../lib/groupings.js';
@@ -41,8 +41,8 @@ import { claimLiveStream, releaseLiveStream, useLiveFrameStream, useLiveStreamOw
 //   with its arrow, hides with its eye, renames in place, and drags anywhere.
 // - The order listed is the order it plays: a layer plays as one line through
 //   everything inside it, top to bottom.
-// - Mirror is a link: a layer can show what another layer shows. Choose the
-//   source in the options dialog.
+// - Mirror is a group layer: the first layer inside a Mirror group plays the
+//   pattern and every later layer inside it copies it, on its own pins.
 // - Strips are the physical truth (pin colour, pixel count, flip, split). Those
 //   are the same in every grouping. Rows show only the pin tab, the name and the
 //   pixel count; every other action lives in the options dialog (double-click).
@@ -126,9 +126,19 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
   // The owner's first real edit in Arrange (a pattern dropped, a layer moved)
   // is what lets the lights follow. Opening Layout alone never touches the card.
   const [liveArmed, setLiveArmed] = useState(false);
+  // Every change made here also works out the direction of any link it made new
+  // (a mirror plays outward or inward on both sides), in the same undo step.
+  const stripsRef = useRef(strips);
+  stripsRef.current = strips;
   const update = useCallback((change, options) => {
     if (options?.history !== false) setLiveArmed(true);
-    writeGroupings(change, options);
+    writeGroupings(current => {
+      const next = typeof change === 'function' ? change(current) : change;
+      if (!next || next === current) return next;
+      const byId = new Map(stripsRef.current.map(strip => [strip.id, strip]));
+      const line = layer => stripIdsIn(layer).flatMap(id => byId.get(id)?.pixels || []);
+      return refreshMirrorFlips(next, current, (copy, source) => mirrorNeedsFlip(line(source), line(copy)));
+    }, options);
   }, [writeGroupings]);
   const grouping = activeGrouping(groupings);
   // Looks are stored as swatch ids. Everything that reads a look reads this copy, where each one is resolved.
@@ -856,6 +866,25 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     });
     if (made.length) applySelection(made.map(layerRef));
   };
+  // Each layer is copied (structure only) and the original and its copy are
+  // wrapped in a Mirror group, ready for the matching strips to be dragged in.
+  const duplicateAsMirror = refs => {
+    const ids = topRefs(refs).filter(isLayerRef).map(idOfRef);
+    let made = [];
+    update(current => {
+      let next = current;
+      made = [];
+      for (const id of ids) {
+        const copy = duplicateLayer(next, grouping.id, id);
+        if (!copy.layerId) continue;
+        const wrapped = addMirrorGroup(copy.state, grouping.id, [layerRef(id), layerRef(copy.layerId)], { name: `${findLayer(activeGrouping(next), id)?.name || 'Layer'} mirror` });
+        if (wrapped.layerId) { next = wrapped.state; made.push(wrapped.layerId); }
+      }
+      return next;
+    });
+    made.forEach(openLayer);
+    if (made.length) applySelection(made.map(layerRef));
+  };
   // Out of the layer they are in, one level up, right after it.
   const releaseRows = refs => {
     const rows = topRefs(refs).filter(ref => !isLocked(ref) && info.get(ref)?.parentId);
@@ -909,8 +938,10 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
       { id: 'options', label: 'Options...', disabled: lockedRow, run: () => openOptions(ctx.ref) },
       { id: 'rename', label: 'Rename', disabled: lockedRow, run: () => startRename(ctx.ref) },
       { id: 'duplicate', label: 'Duplicate', disabled: !layerRefs.length, run: () => duplicateLayers(layerRefs, false) },
-      { id: 'duplicate-mirror', label: 'Duplicate as mirror', disabled: !layerRefs.length || layerRefs.some(ref => mirrorSourceOfRef(ref)), run: () => duplicateLayers(layerRefs, true) },
+      { id: 'duplicate-mirror', label: 'Duplicate as mirror', disabled: !layerRefs.length || layerRefs.some(ref => isMirrorCopyRef(ref)), run: () => duplicateAsMirror(layerRefs) },
       { id: 'mirror-halves', label: 'Mirror halves', disabled: refs.length !== 1 || !isLayerRef(refs[0]) || isLocked(refs[0]) || !halvesOf(idOfRef(refs[0])), run: () => mirrorHalves(idOfRef(refs[0])) },
+      ...(refs.length === 1 && isLayerRef(refs[0]) && isMirrorGroup(findLayer(grouping, idOfRef(refs[0])))
+        ? [{ id: 'remove-mirror', label: 'Remove mirror', disabled: isLocked(refs[0]), run: () => update(current => removeMirrorEffect(current, grouping.id, idOfRef(refs[0]))) }] : []),
       { id: 'new-layer', label: 'Group', disabled: !unlocked.length, run: () => newLayer(unlocked) },
       { id: 'new-sublayer', label: 'New sublayer', disabled: !onlyOneLayer, run: () => newSublayer() },
       { id: 'release', label: 'Ungroup', disabled: !releasable.length, run: () => releaseRows(releasable) },
@@ -1017,7 +1048,16 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
 
   // The layer a row really takes its pattern from when it sits in a mirror layer (at any
   // depth, or is one), following the links to the end. Null when no mirror is involved.
+  // A layer that copies the lead layer of a Mirror group, or one linked the old way.
+  const isMirrorCopyRef = ref => {
+    const layer = isLayerRef(ref) ? findLayer(grouping, idOfRef(ref)) : null;
+    return Boolean(layer?.mirrorOf);
+  };
+  // The first layer inside a Mirror group is the one that plays its pattern.
+  const groupLeadOf = layer => (isMirrorGroup(layer) ? layer.children.find(node => !node.stripId) || null : null);
   const mirrorSourceOfRef = ref => {
+    const lead = isLayerRef(ref) ? groupLeadOf(findLayer(grouping, idOfRef(ref))) : null;
+    if (lead) return lead;
     const chainFor = from => (isLayerRef(from) ? [idOfRef(from), ...ancestorLayerIds(from)] : ancestorLayerIds(from));
     let source = null;
     let chain = chainFor(ref);
@@ -1296,13 +1336,19 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
       };
       fill(layer);
     }
+    // A Mirror group shows what its source shows.
+    for (const row of rows) {
+      if (row.type !== 'layer' || !isMirrorGroup(row.layer)) continue;
+      const lead = groupLeadOf(row.layer);
+      if (lead && map.has(layerRef(lead.id))) map.set(layerRef(row.layer.id), map.get(layerRef(lead.id)));
+    }
     for (const strip of strips) {
       if (map.has(stripRef(strip.id))) continue;
       const own = stripLookOf(resolved, strip.id);
       map.set(stripRef(strip.id), { patternId: own ? own.patternId : sectionPattern(strip.id), look: own, from: '', own: true });
     }
     return map;
-  }, [resolved, strips, sectionTargets]);
+  }, [resolved, strips, sectionTargets, rows]);
 
   // The pixel amount, then the swatch of the pattern playing there as the last thing in the row.
   const pixelCell = (id, count, selected, ref) => {
@@ -1367,15 +1413,20 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     const firstStrip = stripById.get(ids[0]);
     const onePin = ids.length > 0 && pins.size === 1 && pinOf.has(ids[0]) && firstStrip;
     const pixels = ids.reduce((sum, id) => sum + (Number(stripById.get(id)?.pixelCount) || 0), 0);
-    const source = layer.mirrorOf ? findLayer(grouping, layer.mirrorOf) : null;
+    const parentLayer = info.get(ref)?.parentId ? findLayer(grouping, info.get(ref).parentId) : null;
+    const sideOf = parentLayer && isMirrorGroup(parentLayer) ? (layer.mirrorOf ? 'copy' : 'source') : null;
+    const isGroup = isMirrorGroup(layer);
+    // Inside a Mirror group the side badge says it all; the link marks are for links made the old way.
+    const source = layer.mirrorOf && !sideOf ? findLayer(grouping, layer.mirrorOf) : null;
     // Both ends of a mirror link are marked, and selecting one lights up the other.
-    const copies = mirroredBy.get(layer.id) || [];
+    const copies = sideOf ? [] : mirroredBy.get(layer.id) || [];
     const partnerSelected = (source && liveLayerSel.includes(source.id)) || copies.some(copy => liveLayerSel.includes(copy.id));
     const isRenaming = renaming?.kind === 'layer' && renaming.id === layer.id;
     return (
       <div key={ref} className="lyr-node">
         <div {...rowProps(ref, depth, layer.name, selected, allHidden, open)}
              data-mirror-link={source ? 'copy' : copies.length ? 'source' : undefined}
+             data-mirror-group={isGroup || undefined}
              data-mirror-partner={partnerSelected || undefined}
              title={rowTitle(layer.name)}
              data-testid={`layer-row-${layer.id}`} aria-keyshortcuts="F2 Enter Delete Alt+ArrowUp Alt+ArrowDown"
@@ -1393,11 +1444,19 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
           <button type="button" className="lyr-arrow" data-no-drag data-testid={`layer-arrow-${layer.id}`} tabIndex={-1}
                   aria-label={`${open ? 'Close' : 'Open'} ${layer.name}`} title={open ? 'Close this layer' : 'Open this layer'}
                   onClick={event => { event.stopPropagation(); toggleOpen(layer.id); }}>{Icon.chevron}</button>
+          {sideOf && <span className={`lyr-side${sideOf === 'source' ? ' is-source' : ''}`} data-testid={`layer-side-${layer.id}`} data-role={sideOf}
+                           title={sideOf === 'source' ? 'Plays the pattern. The layers below it copy it.' : `Copies ${findLayer(grouping, layer.mirrorOf)?.name || 'the layer above'}`}>A</span>}
           {isRenaming
             ? <NameField value={layer.name} label={`New name for ${layer.name}`}
                          onCommit={name => update(current => renameLayer(current, grouping.id, layer.id, name))} onDone={() => setRenaming(null)}/>
             : <span className="lyr-name lyr-layer-name"
                     onDoubleClick={event => { event.stopPropagation(); startRename(ref); }}>{layer.name}</span>}
+          {isGroup && <span className="lyr-fxtag" data-testid={`layer-fx-mirror-${layer.id}`}
+                            title="Mirror: the top layer inside plays the pattern; every layer below copies it on its own pins">{Icon.mirror}<span>Mirror</span></span>}
+          {sideOf === 'copy' && <button type="button" className="lyr-side-flip" data-no-drag data-testid={`layer-side-flip-${layer.id}`}
+                            aria-pressed={layer.mirrorFlip === true} aria-label={`Reverse ${layer.name}`}
+                            title={layer.mirrorFlip ? 'Plays from its other end. Click to play it the same way as the layer it copies.' : 'Plays the same way as the layer it copies. Click to play it from its other end.'}
+                            onClick={event => { event.stopPropagation(); update(current => setLayerMirrorFlip(current, grouping.id, layer.id, layer.mirrorFlip !== true)); }}>{layer.mirrorFlip ? '\u2190' : '\u2192'}</button>}
           {/* Marks, not buttons: a click in the middle of a row must select that row. */}
           {source && <span className="lyr-mark lyr-mark-mirror" data-testid={`layer-mirror-mark-${layer.id}`}
                            data-flip={layer.mirrorFlip ? 'true' : undefined}
@@ -1410,37 +1469,50 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     );
   };
 
-  // The Mirror button: with two layers selected, the lower one mirrors the
-  // upper one. With one mirroring layer selected, it removes the link.
-  // Linking two layers sets the direction too: a reflection runs outward (or
-  // inward) on both sides, so a copy that would run the same way is flipped.
-  // Read from the state being changed, so it is one undo step with the link.
-  const mirrorFlipIn = (state, copyId, sourceId) => {
-    const open = activeGrouping(state);
-    const copy = findLayer(open, copyId);
-    const source = findLayer(open, sourceId);
-    if (!copy || !source) return false;
-    const line = layer => stripIdsIn(layer).flatMap(id => stripById.get(id)?.pixels || []);
-    return mirrorNeedsFlip(line(source), line(copy));
-  };
+  // The Mirror button never sits idle. A selected Mirror group (or a side inside
+  // one) offers to remove the effect. One plain layer that splits in two becomes
+  // two mirrored halves. Any other selection of layers and strips goes into a new
+  // Mirror group, and with nothing selected it adds an empty one. A link made the
+  // old way, between layers that are not side by side, still offers to unlink.
+  // The direction of every new link is worked out in `update`, in the same undo step.
   const mirrorAction = (() => {
     const picked = rows.filter(row => row.type === 'layer' && liveLayerSel.includes(row.layer.id)).map(row => row.layer);
-    if (picked.length === 1 && picked[0].mirrorOf) return { kind: 'remove', copy: picked[0] };
-    if (picked.length === 1 && !picked[0].mirrorOf && !isLocked(layerRef(picked[0].id)) && halvesOf(picked[0].id)) return { kind: 'halves', layer: picked[0] };
-    if (picked.length !== 2) return null;
-    const [source, copy] = picked;
-    if (canMirror(grouping, copy.id, source.id)) return { kind: 'link', source, copy };
-    if (canMirror(grouping, source.id, copy.id)) return { kind: 'link', source: copy, copy: source };
-    return null;
+    const pickedStrips = [...selectedIds].filter(id => stripById.has(id) && stripIsSelected(id));
+    const group = picked.find(layer => isMirrorGroup(layer));
+    if (group) return { kind: 'remove-group', layer: group };
+    if (picked.length === 1 && !pickedStrips.length) {
+      const only = picked[0];
+      const parent = info.get(layerRef(only.id))?.parentId ? findLayer(grouping, info.get(layerRef(only.id)).parentId) : null;
+      if (parent && isMirrorGroup(parent)) return { kind: 'remove-group', layer: parent };
+      if (only.mirrorOf) return { kind: 'remove', copy: only };
+      if (!isLocked(layerRef(only.id)) && halvesOf(only.id)) return { kind: 'halves', layer: only };
+    }
+    const refs = topRefs([...picked.map(layer => layerRef(layer.id)), ...pickedStrips.map(stripRef)]).filter(ref => !isLocked(ref));
+    return refs.length ? { kind: 'group', refs } : { kind: 'empty' };
   })();
   const hasLayers = grouping.layers.length > 0;
   const onlyOneLayer = liveLayerSel.length === 1;
   const totalLeds = (state.strips || []).reduce((sum, strip) => sum + (Number(strip.pixelCount) || 0), 0);
-  const mirrorLabel = mirrorAction?.kind === 'halves' ? 'Mirror halves' : mirrorAction?.kind === 'remove' ? 'Remove mirror' : 'Mirror';
-  const mirrorTitle = mirrorAction?.kind === 'halves' ? 'Mirror halves: split this layer into two halves and mirror them'
-    : mirrorAction?.kind === 'link' ? `Make ${mirrorAction.copy.name} mirror ${mirrorAction.source.name}: it will show the same thing, top to bottom`
-    : mirrorAction?.kind === 'remove' ? `Remove mirror: ${mirrorAction.copy.name} mirrors another layer. Press to remove the link.`
-    : 'Mirror: select two layers. The lower one will show what the upper one shows.';
+  const mirrorLabel = mirrorAction.kind === 'halves' ? 'Mirror halves' : mirrorAction.kind === 'remove-group' || mirrorAction.kind === 'remove' ? 'Remove mirror' : 'Mirror';
+  const mirrorTitle = mirrorAction.kind === 'halves' ? 'Mirror halves: split this layer into two halves that mirror each other.'
+    : mirrorAction.kind === 'remove-group' ? `Remove mirror: ${mirrorAction.layer.name} stops copying. Its layers stay as they are.`
+    : mirrorAction.kind === 'remove' ? `Remove mirror: ${mirrorAction.copy.name} copies another layer. Press to remove the link.`
+    : mirrorAction.kind === 'group' ? 'Mirror: put the selection in a Mirror group. The top layer plays the pattern and the others copy it.'
+    : 'Mirror: add an empty Mirror group. Put layers inside it. The top one plays the pattern and the others copy it.';
+  const runMirror = () => {
+    const action = mirrorAction;
+    if (action.kind === 'halves') { mirrorHalves(action.layer.id); return; }
+    let madeId = null;
+    update(current => {
+      if (action.kind === 'remove-group') return removeMirrorEffect(current, grouping.id, action.layer.id);
+      if (action.kind === 'remove') return setLayerMirror(current, grouping.id, action.copy.id, null);
+      const stripNames = Object.fromEntries(action.kind === 'group' ? action.refs.filter(ref => !isLayerRef(ref)).map(ref => [idOfRef(ref), stripById.get(idOfRef(ref))?.name]) : []);
+      const out = addMirrorGroup(current, grouping.id, action.kind === 'group' ? action.refs : [], { stripNames });
+      madeId = out.layerId;
+      return out.state;
+    });
+    if (madeId) { openLayer(madeId); setLayerSel(new Set([madeId])); selectStrips?.([]); }
+  };
   const layerCount = rows.filter(row => row.type === 'layer').length;
 
   // What the Pattern panel edits: one selected layer, or else one selected strip.
@@ -1448,7 +1520,10 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
   const loneStripIds = [...selectedIds].filter(id => stripById.has(id) && stripIsSelected(id));
   let patternTarget = { kind: 'none' };
   if (liveLayerSel.length === 1 && loneStripIds.length === 0) {
-    const layer = findLayer(resolved, liveLayerSel[0]);
+    const found = findLayer(resolved, liveLayerSel[0]);
+    // A Mirror group shows (and edits) the pattern of the layer that plays it.
+    const lead = groupLeadOf(found);
+    const layer = lead ? { ...found, look: lead.look, ...(lead.lookOn === false ? { lookOn: false } : {}) } : found;
     if (layer) {
       const parentId = info.get(layerRef(layer.id))?.parentId;
       patternTarget = { kind: 'layer', layer, path: layerPath(layer.id), parentName: parentId ? findLayer(grouping, parentId)?.name || '' : '' };
@@ -1573,7 +1648,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
           <LayerOptions groupings={groupings} resolved={resolved} onEditSwatch={editSwatchFromOptions}
                         target={optionsTarget} onClose={closeOptions} grouping={grouping} groupingId={grouping.id} update={update}
                         stripById={stripById} pinOf={pinOf} gpioColors={gpioColors} hidden={hidden} setHidden={setHidden} wiringLocked={wiringLocked}
-                        actionsRef={actionsRef} renameStrip={renameStrip} layerPath={layerPath} onDuplicated={selectNewLayer} mirrorFlipIn={mirrorFlipIn} onCutPreview={onCutPreview}/>
+                        actionsRef={actionsRef} renameStrip={renameStrip} layerPath={layerPath} onDuplicated={selectNewLayer} onCutPreview={onCutPreview}/>
         )}
         {editingSwatch && (
           <SwatchOptions groupings={groupings} update={update} swatchId={editingSwatch} onSwitch={setEditingSwatch} onClose={closeSwatchOptions}/>
@@ -1753,12 +1828,10 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
         </span>
         <button type="button" className="lyr-icon" data-layer-new data-testid="layer-new" aria-label="New layer" title="New layer"
                 data-drop={drag?.allowed && drag.drop?.kind === 'new' || undefined} onClick={() => newLayer()}>{Icon.plus}</button>
-        <button type="button" className="lyr-icon" data-testid="layer-mirror" disabled={!mirrorAction}
-                aria-pressed={mirrorAction?.kind === 'remove'}
+        <button type="button" className="lyr-icon" data-testid="layer-mirror"
+                aria-pressed={mirrorAction.kind === 'remove-group' || mirrorAction.kind === 'remove'}
                 aria-label={mirrorLabel} title={mirrorTitle}
-                onClick={() => (mirrorAction.kind === 'halves' ? mirrorHalves(mirrorAction.layer.id) : update(current => (mirrorAction.kind === 'link'
-                  ? setLayerMirror(current, grouping.id, mirrorAction.copy.id, mirrorAction.source.id, { flip: mirrorFlipIn(current, mirrorAction.copy.id, mirrorAction.source.id) })
-                  : setLayerMirror(current, grouping.id, mirrorAction.copy.id, null))))}>
+                onClick={runMirror}>
           {Icon.mirror}
         </button>
         <button type="button" className="lyr-icon lyr-trash" data-testid="layer-delete" disabled={!liveLayerSel.length}
@@ -1779,7 +1852,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
         <LayerOptions groupings={groupings} resolved={resolved} onEditSwatch={editSwatchFromOptions}
                         target={optionsTarget} onClose={closeOptions} grouping={grouping} groupingId={grouping.id} update={update}
                       stripById={stripById} pinOf={pinOf} gpioColors={gpioColors} hidden={hidden} setHidden={setHidden} wiringLocked={wiringLocked}
-                      actionsRef={actionsRef} renameStrip={renameStrip} layerPath={layerPath} onDuplicated={selectNewLayer} mirrorFlipIn={mirrorFlipIn} onCutPreview={onCutPreview}/>
+                      actionsRef={actionsRef} renameStrip={renameStrip} layerPath={layerPath} onDuplicated={selectNewLayer} onCutPreview={onCutPreview}/>
       )}
       {editingSwatch && (
         <SwatchOptions groupings={groupings} update={update} swatchId={editingSwatch} onSwitch={setEditingSwatch} onClose={closeSwatchOptions}/>

@@ -175,7 +175,7 @@ test('a playlist entry names its arrangement, and that arrangement tab counts it
   await expect(tab(page, 'Second').locator('[data-testid^="grouping-uses-"]')).toHaveCount(0);
 });
 
-test('Mirror halves splits a layer into Left and Right, links Right with a reversed mark, and one Undo removes both', async ({ page }) => {
+test('Mirror halves turns a layer into a Mirror group with Left and Right sides, Right reversed, and one Undo removes both', async ({ page }) => {
   await page.goto('/#screen=layout', { waitUntil: 'domcontentloaded' });
   await page.evaluate(() => localStorage.clear());
   await page.reload({ waitUntil: 'domcontentloaded' });
@@ -196,11 +196,63 @@ test('Mirror halves splits a layer into Left and Right, links Right with a rever
   const right = page.locator('.lyr-scroll [data-testid^="layer-row-"]').filter({ has: page.locator('.lyr-layer-name', { hasText: /^Right$/ }) });
   await expect(left).toHaveCount(1);
   await expect(right).toHaveCount(1);
-  await expect(right.locator('[data-testid^="layer-mirror-mark-"]')).toHaveAttribute('data-flip', 'true');
+  // The layer holding the two halves is the Mirror group; Left plays and Right copies it, reversed.
+  await expect(layerRow.locator('[data-testid^="layer-fx-mirror-"]')).toBeVisible();
+  await expect(left.locator('[data-testid^="layer-side-"][data-role="source"]')).toBeVisible();
+  await expect(right.locator('[data-testid^="layer-side-"][data-role="copy"]')).toBeVisible();
+  await expect(right.locator('[data-testid^="layer-side-flip-"]')).toHaveAttribute('aria-pressed', 'true');
+  // The old link text mark is only for links made the old way.
+  await expect(right.locator('[data-testid^="layer-mirror-mark-"]')).toHaveCount(0);
 
   await page.getByTitle(/Undo/).first().click();
   await expect(left).toHaveCount(0);
   await expect(right).toHaveCount(0);
+});
+
+test('Mirror puts two selected layers in a Mirror group: the top one plays, the other copies, and a pattern on the group lands on the source', async ({ page }) => {
+  const rows = await arrangeFourLayers(page);
+  const names = await rows.locator('.lyr-layer-name').allInnerTexts();
+  await rows.nth(0).click();
+  await rows.nth(1).click({ modifiers: ['Shift'] });
+  const mirror = page.getByTestId('layer-mirror');
+  await expect(mirror).toBeEnabled();
+  await expect(mirror).toHaveAttribute('aria-pressed', 'false');
+  await mirror.click();
+
+  const group = page.locator('.lyr-scroll [data-testid^="layer-row-"]').filter({ has: page.locator('[data-testid^="layer-fx-mirror-"]') });
+  await expect(group).toHaveCount(1);
+  const tag = group.locator('[data-testid^="layer-fx-mirror-"]');
+  await expect(tag).toHaveText('Mirror');
+  await expect(tag).toHaveCSS('background-color', 'rgb(255, 230, 0)');
+  const source = page.locator('.lyr-scroll [data-testid^="layer-row-"]').filter({ has: page.locator('[data-testid^="layer-side-"][data-role="source"]') });
+  const copy = page.locator('.lyr-scroll [data-testid^="layer-row-"]').filter({ has: page.locator('[data-testid^="layer-side-"][data-role="copy"]') });
+  await expect(source).toHaveCount(1);
+  await expect(copy).toHaveCount(1);
+  await expect(source.locator('.lyr-layer-name')).toHaveText(names[0]);
+  await expect(copy.locator('.lyr-layer-name')).toHaveText(names[1]);
+  await expect(copy.locator('[data-testid^="layer-side-flip-"]')).toBeVisible();
+  await expect(copy.locator('[data-testid^="layer-mirror-mark-"]')).toHaveCount(0);
+
+  // The new group is selected: choosing a pattern lands on the source, and the copy shows it too.
+  await page.getByTestId('pattern-swatch-fire').click();
+  await expect(source.locator('.lyr-fx')).toHaveAttribute('data-pattern', 'fire');
+  await expect(copy.locator('.lyr-fx')).toHaveAttribute('data-pattern', 'fire');
+  await expect(group.locator('.lyr-fx')).toHaveAttribute('data-pattern', 'fire');
+
+  // The same button takes the effect off again; the layers stay.
+  await expect(mirror).toHaveAttribute('aria-pressed', 'true');
+  await mirror.click();
+  await expect(page.locator('[data-testid^="layer-fx-mirror-"]')).toHaveCount(0);
+  await expect(page.locator('[data-testid^="layer-side-"]')).toHaveCount(0);
+  await expect(page.locator('.lyr-scroll [data-testid^="layer-row-"]')).toHaveCount(4 + 1);
+});
+
+test('Mirror with nothing selected adds an empty Mirror group', async ({ page }) => {
+  await arrangeFourLayers(page);
+  const mirror = page.getByTestId('layer-mirror');
+  await expect(mirror).toBeEnabled();
+  await mirror.click();
+  await expect(page.locator('[data-testid^="layer-fx-mirror-"]')).toHaveCount(1);
 });
 
 // A finger cannot drag a row the way a mouse does: the browser would scroll. So it presses and

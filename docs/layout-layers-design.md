@@ -20,8 +20,11 @@ nesting, and above it a **Pattern** panel whose swatches are patterns.
   everything inside it, top to bottom, sublayers included.
 - **A piece has several groupings** (like Photoshop layer comps). One is shown
   and played at a time. Each has a name the owner types.
-- **Mirror is a link.** A layer can be set to mirror another layer. It then
-  shows what that layer shows, top to bottom.
+- **Mirror is a group layer.** A layer carrying the Mirror effect holds the
+  sides of a symmetrical piece: the first layer inside plays the pattern and
+  every later layer copies it, on whatever pins its strips use. Underneath, a
+  copy still stores a plain link (`mirrorOf`), which is what the card and the
+  preview read. See "Mirror group" below.
 - **Any layer can take its own pattern.** A layer with no pattern of its own
   plays as part of its parent.
 - All arranging happens in Studio. The card only plays what it is given.
@@ -152,6 +155,41 @@ the whole lookup table: position k is found by walking the runs.
 - The direction is set by the same rule as the Mirror button (`lib/mirrorDirection.js`), so a reflection runs outward or inward on both sides.
 - Not offered for a layer that is a mirror, sits inside one, is locked, or whose strips do not fall into two sides.
 - Code: `lib/mirrorHalves.js` (`splitHalves`) and `mirrorLayerHalves` in `lib/groupings.js`.
+
+## Mirror group
+
+A Mirror group is a layer with `effect: 'mirror'` (the key exists only then).
+It is a structural layer that keeps the stored links in step. Nothing that
+plays (`groupingLines`, `compileGroupingMap`, the preview, the card compile)
+reads the group: they still read `mirrorOf` and `mirrorFlip` on the copies.
+
+- **Sides.** Its child layers are its sides. The first child layer is the
+  source and plays the pattern; each later child layer is a copy
+  (`mirrorOf` = the source's id). 2-way is two sides, 4-way is four. Each side
+  holds its own strips, so the sides can be on any GPIOs. Strips never sit
+  directly in the group; a new side layer holds them.
+- **`syncMirrorGroups(layers)`** keeps the links right after every change
+  (`withGrouping`) and on read (`normalizeGroupings`): the source loses any link
+  of its own, every other side is linked to the source, a look on the group
+  moves to the source, and a copy already linked to the source keeps its
+  direction. It returns the same array when nothing changes. Reordering the
+  sides therefore changes which one plays.
+- **Direction.** A side that is newly linked has no direction yet. The panel
+  works it out with `lib/mirrorDirection.js` through `refreshMirrorFlips`, in the
+  same undo step, and each copy has an arrow to reverse it by hand.
+- **Patterns.** `setLayerLook` on a Mirror group, or on a copy inside one,
+  stores the look on the source side.
+- **Making one.** `addMirrorGroup` wraps layers (as they are) and strips (each
+  as its own side) where the first one was; with nothing it adds an empty group.
+  `mirrorLayerHalves` makes the layer itself the group when the two halves are
+  all it holds, else wraps them in a group named after the layer.
+  `removeMirrorEffect` takes the effect off; the sides stay as ordinary layers.
+- **Old records.** A link made before groups existed (a layer and its copies
+  side by side) is wrapped in a group when the record is read, keeping its
+  direction. A source with no pattern of its own hands its id to the group, so
+  the card's zone ids do not change. A link between layers that are not siblings
+  stays as a plain link and still works; Layer Options shows its Mirrors choice
+  only for those.
 
 ## How it plays on the card
 
