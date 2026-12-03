@@ -28,7 +28,7 @@ export function prepareCardDeployment(project = {}, cardEvidence = {}) {
     activationId: String(cardEvidence.activationId || '').trim(),
     revision: Number(config.projectRevision || project.projectRevision || 0),
     previousConfig: cardEvidence.previousConfig || null,
-    changes: classifyCardChanges(cardEvidence.previousConfig, config),
+    changes: classifyCardChanges(cardEvidence.previousConfig, config, cardEvidence.capabilities),
   });
 }
 
@@ -158,7 +158,11 @@ export function isCardAlreadyCurrent(prepared, status = {}) {
     && status.outputReady === true;
 }
 
-export function classifyCardChanges(previousConfig, nextConfig) {
+// A card that reports capability powerSavesDirectly saves a change to the
+// current ceiling alone without staging it: the ceiling sets how bright the
+// card may drive, not where pixels are or their colour, so a light check
+// proves nothing new. Older cards still stage it, so they still get the test.
+export function classifyCardChanges(previousConfig, nextConfig, capabilities = null) {
   if (!previousConfig) return { kind: 'hardware', requiresPhysicalTest: true, groups: ['Wiring'] };
   const previous = hardwareFacts(previousConfig);
   const next = hardwareFacts(nextConfig);
@@ -166,6 +170,9 @@ export function classifyCardChanges(previousConfig, nextConfig) {
   if (stableJson(previous.outputs) !== stableJson(next.outputs)) groups.push('Wiring');
   if (stableJson(previous.power) !== stableJson(next.power)) groups.push('Power');
   if (stableJson(previous.color) !== stableJson(next.color)) groups.push('Calibration');
+  if (groups.length === 1 && groups[0] === 'Power' && Number(capabilities?.powerSavesDirectly) >= 1) {
+    return { kind: 'visual', requiresPhysicalTest: false, groups: ['Power'] };
+  }
   return groups.length
     ? { kind: 'hardware', requiresPhysicalTest: true, groups }
     : { kind: 'visual', requiresPhysicalTest: false, groups: ['Playback'] };

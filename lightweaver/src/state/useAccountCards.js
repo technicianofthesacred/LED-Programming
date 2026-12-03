@@ -6,6 +6,8 @@ import { readPickerLabel } from '../lib/cardPicker.js';
 // The cards the signed-in account remembers. A convenience, so every failure is
 // swallowed into "no cards": nothing here may block or alarm the owner.
 
+const SAVE_RETRY_MS = 30_000;
+
 function newestFirst(rows) {
   return [...rows].sort((a, b) => String(b.lastSeenAt).localeCompare(String(a.lastSeenAt))
     || a.cardId.localeCompare(b.cardId));
@@ -87,10 +89,17 @@ export function useAccountCards({ client, session }) {
       accountName: cardsRef.current.find(other => other.cardId === cardId)?.name || '',
     });
     if (!decision) return;
-    // Marked before sending: a failed save waits for the next boot or change
-    // instead of repeating on every link update.
+    // Marked before sending, so one change is sent once. A failed save is
+    // forgotten after a pause, so the next link update tries again: an address
+    // that moved mid-boot must reach the account, or a new computer would be
+    // sent to the old one.
     sentRef.current.set(cardId, decision);
-    saveCard(decision.cardId, decision.fields);
+    saveCard(decision.cardId, decision.fields).then(row => {
+      if (row || sentRef.current.get(cardId) !== decision) return;
+      setTimeout(() => {
+        if (sentRef.current.get(cardId) === decision) sentRef.current.delete(cardId);
+      }, SAVE_RETRY_MS);
+    });
   }, [client, link, loaded, saveCard, session, signedIn]);
 
   return { cards, saveCard, forgetCard, renameCard };

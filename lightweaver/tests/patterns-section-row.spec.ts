@@ -323,3 +323,36 @@ test('Layout does not play on a ready card holding another project with matching
   await expect(gallery.getByRole('status')).toContainText('Install this exact Studio project');
   expect(controlPosts).toEqual([]);
 });
+
+test('bank tiles draw the piece shape when lights are placed, and a strip when none are', async ({ page }) => {
+  const project = sectionProject('section-row-shape-tiles');
+  const zones = compiledZones(project).map(zone => ({ id: zone.id, label: zone.label, ranges: zone.ranges }));
+  await mockReadyCard(page, project, zones);
+  const tile = page.locator('.pm-cards .pmcard[data-pattern-id="plasma"] .pmcard-led');
+  await expect(tile).toHaveAttribute('data-led-mode', 'shape');
+  const dots = tile.locator('svg[data-testid="pattern-tile-shape"] circle');
+  expect(await dots.count()).toBeGreaterThan(10);
+  expect(await dots.count()).toBeLessThanOrEqual(48);
+  await expect(tile.locator('.ledrow')).toHaveCount(0);
+  // The choice sits beside Beads and Gradient and can be turned off.
+  await page.getByRole('button', { name: 'Gradient', exact: true }).click();
+  await expect(tile).toHaveAttribute('data-led-mode', 'gradient');
+  await expect(tile.locator('.ledrow')).toHaveCount(1);
+});
+
+test('bank tiles stay a strip on a project with no placed lights', async ({ page }) => {
+  const project = sectionProject('section-row-strip-tiles');
+  project.layout.starterPending = false;
+  // Lights with no position: every one compiles to the origin.
+  for (const strip of project.layout.strips) strip.pixels = strip.pixels.map(pixel => ({ ...pixel, x: null, y: null }));
+  await page.addInitScript(savedProject => {
+    localStorage.setItem('lw_autosave_v3', JSON.stringify(savedProject));
+  }, project);
+  await page.goto('/#screen=pattern', { waitUntil: 'domcontentloaded' });
+  const tile = page.locator('.pm-cards .pmcard[data-pattern-id="plasma"] .pmcard-led');
+  await expect(tile).toBeVisible();
+  await expect(tile).not.toHaveAttribute('data-led-mode', 'shape');
+  await expect(tile.locator('svg[data-testid="pattern-tile-shape"]')).toHaveCount(0);
+  await expect(tile.locator('.ledrow')).toHaveCount(1);
+  await expect(page.getByTestId('led-mode-shape')).toHaveCount(0);
+});

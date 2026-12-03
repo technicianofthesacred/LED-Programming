@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AutomaticInstallScreen, TechnicianFlashScreen } from './lw-flash.jsx';
 import { InstallerScreen } from './lw-installer.jsx';
+import { FirstRunGuide } from '../components/card/FirstRunGuide.jsx';
 import { CardFacts } from '../components/card/CardFacts.jsx';
 import { IconHardware, IconRecovery, IconSupport } from '../components/card/CardIcons.jsx';
 import { deriveStudioArrivalReadiness } from '../lib/studioArrivalReadiness.js';
@@ -1099,8 +1100,10 @@ export function CardScreen({ connected, cardHost, cardLink, cardLifecycle, onCon
           )}
         </div>
       )}
+      <FirstRunGuide onFindCard={onOpenInstallerConnection || onOpenConnectionCenter || null} />
       <SetupScreen
         {...cardProps}
+        healthFirmwareStatus={firmwareStatus}
         pairingInDialog={pairingInDialog}
         onVerifyFirmware={onVerifyFirmware}
         startOwnsPrimary={showPublicWorkerStart}

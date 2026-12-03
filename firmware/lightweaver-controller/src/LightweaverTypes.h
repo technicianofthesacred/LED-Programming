@@ -369,6 +369,11 @@ struct RuntimeConfig {
   uint32_t wiringRevision = 0;
   String wiringDigest;
   String startupLookId = "aurora";
+  // Position table shape patterns read (root "shapeMap": {"sha", "n"}). Empty
+  // sha = the project names none. The table itself is not part of the config:
+  // it is a content-addressed file in the media store (LightweaverShapeMap.h).
+  String shapeMapSha;
+  uint16_t shapeMapCount = 0;
   // SHA-256 of the exact validated JSON selected for this boot (SD,
   // candidate, or known-good NVS). Runtime-only; never serialized to config.
   String configDigest;

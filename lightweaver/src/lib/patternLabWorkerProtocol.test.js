@@ -12,6 +12,7 @@ import {
   createPatternLabWorkerRequestSequencer,
   quantizePatternLabWorkerTime,
   shouldAcceptPatternLabWorkerReply,
+  validatePatternLabWorkerAudioBands,
   validatePatternLabWorkerFrameReply,
   validatePatternLabWorkerGeometry,
   validatePatternLabWorkerRenderRequest,
@@ -192,7 +193,7 @@ test('render validation rejects layer and typed-allocation overflow', () => {
     time: 12,
     recipe,
     renderOptions,
-  }), { mode: 'preview', sampleCount: 300, layerCount: 3, allocationBytes: 6196 });
+  }), { mode: 'preview', sampleCount: 300, layerCount: 3, allocationBytes: 6196, audioBands: null });
   assert.throws(
     () => validatePatternLabWorkerRenderRequest({
       mode: 'preview', sampleCount: 10, layerCount: 4, time: 12, recipe, renderOptions,
@@ -311,4 +312,49 @@ test('strict frame validation accepts bounded Uint32 indices and rejects malform
     assert.throws(() => validatePatternLabWorkerFrameReply({ ...valid, payload }, pending));
   }
   assert.throws(() => validatePatternLabWorkerFrameReply(valid, { ...pending, id: 10 }));
+});
+
+test('live audio bands ride with each render request, not with the geometry', () => {
+  const recipe = { version: 2, layers: [] };
+  const renderOptions = {
+    masterSpeed: 1,
+    masterBrightness: 1,
+    masterSaturation: 1,
+    masterHueShift: 0,
+    motionWeights: { drift: 0, flow: 1, pulse: 0, surge: 0 },
+  };
+  const request = audioBands => ({
+    mode: 'preview', sampleCount: 10, layerCount: 0, time: 1, recipe, renderOptions, audioBands,
+  });
+  assert.equal(validatePatternLabWorkerRenderRequest(request(undefined)).audioBands, null);
+  const given = { bass: 0.25, mid: 0.5, hi: 1, energy: 0.1 };
+  const checked = validatePatternLabWorkerRenderRequest(request(given)).audioBands;
+  assert.deepEqual(checked, given);
+  assert.notEqual(checked, given, 'the render gets its own copy');
+  assert.deepEqual(validatePatternLabWorkerAudioBands({ bass: 0, mid: 0, hi: 0 }), { bass: 0, mid: 0, hi: 0 });
+  for (const bad of [
+    { bass: 2, mid: 0, hi: 0 },
+    { bass: -0.1, mid: 0, hi: 0 },
+    { bass: 0, mid: Number.NaN, hi: 0 },
+    { bass: 0, mid: 0 },
+    { bass: '0.5', mid: 0, hi: 0 },
+    { bass: 0, mid: 0, hi: 0, energy: Infinity },
+    [0, 0, 0],
+    'loud',
+  ]) {
+    assert.throws(() => validatePatternLabWorkerRenderRequest(request(bad)), { name: 'RangeError' });
+  }
+});
+
+test('geometry built without audio bands carries none, so sound never forces a geometry resend', () => {
+  const geometry = compactPatternLabWorkerGeometry({
+    strips: [{ id: 'one', pixels: [{ x: 0, y: 0 }, { x: 1, y: 1 }] }],
+  });
+  assert.equal(geometry.audioBands, null);
+  const withBands = compactPatternLabWorkerGeometry({
+    strips: [{ id: 'one', pixels: [{ x: 0, y: 0 }, { x: 1, y: 1 }] }],
+    audioBands: { bass: 1, mid: 1, hi: 1, energy: 1 },
+  });
+  assert.ok(withBands.geometryBytes > geometry.geometryBytes,
+    'bands inside the geometry are what the Lab screen no longer sends');
 });

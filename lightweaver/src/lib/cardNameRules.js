@@ -22,6 +22,16 @@ export function supportsCardName(status) {
 }
 
 /**
+ * Firmware after 1.2.21 also takes the name through the card-page bridge
+ * (capabilities.cardNameBridge). A 1.2.21 card holds names but never gets the
+ * bridge message, so this is a separate fact from supportsCardName.
+ */
+export function supportsCardNameBridge(status) {
+  return supportsCardName(status)
+    && (Number(status?.capabilities?.cardNameBridge) >= 1 || status?.cardNameBridgeSupported === true);
+}
+
+/**
  * The name a card reports for itself, or ''. A card that does not advertise the
  * capability is never asked: an older fixture or firmware that puts the project
  * name under `cardName` must not have it mistaken for a name of the card.

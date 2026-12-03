@@ -10,6 +10,7 @@ import {
 } from './validation.js';
 import { validateAccountCard, validateAccountCardId } from './accountCards.js';
 import { AccountStoreError } from './accountStore.js';
+import { isShareToken } from './projectShares.js';
 import {
   FirmwareUpdateGrantUnavailableError,
   FirmwareUpdateGrantValidationError,
@@ -23,6 +24,9 @@ const SAFE_STORE_ERRORS = {
   invalid_assignment: [400, 'Assignments require an active customer and official project.'],
   forbidden: [403, 'This library operation is not allowed.'],
   not_found: [404, 'The requested library record was not found.'],
+  share_limit: [409, 'This project already has 20 active share links. Turn one off first.'],
+  share_unavailable: [404, 'This share link is not available.'],
+  rate_limited: [429, 'Too many share link attempts. Try again in a few minutes.'],
   revision_conflict: [409, 'The library record changed since it was opened.'],
   revision_not_found: [404, 'The requested revision was not found.'],
 };
@@ -462,6 +466,46 @@ export async function handleLibraryRequest({
         ...mutationContext(identity, requestId),
       });
       return jsonResponse({ project: result });
+    }
+
+    if (segments[0] === 'shares' && segments.length === 3 && segments[2] === 'redeem') {
+      if (method !== 'POST') return errorResponse(405, 'method_not_allowed', 'The method is not allowed for this route.', requestId);
+      if (!isShareToken(segments[1])) {
+        return errorResponse(404, 'share_unavailable', 'This share link is not available.', requestId);
+      }
+      if (!isNativeIdentity(identity) || identity.role !== 'customer') {
+        return errorResponse(403, 'forbidden', 'Sign in with your own Google account to open a shared copy.', requestId);
+      }
+      const result = await store.redeemProjectShare({
+        token: segments[1],
+        identity,
+        ...mutationContext(identity, requestId),
+      });
+      return jsonResponse({ project: result.project }, result.created ? 201 : 200);
+    }
+
+    if (segments[0] === 'projects'
+      && (segments[2] === 'share' || segments[2] === 'shares')
+      && segments.length >= 3 && segments.length <= 4) {
+      if (identity.role !== 'owner' && identity.role !== 'worker') {
+        return errorResponse(403, 'forbidden', 'Only owners and workers may share projects.', requestId);
+      }
+      if (segments.length === 3 && method === 'POST') {
+        const result = await store.createProjectShare({ id: segments[1], ...mutationContext(identity, requestId) });
+        return jsonResponse({
+          share: result.share,
+          url: `${new URL(request.url).origin}/?share=${result.token}`,
+        }, 201);
+      }
+      if (segments.length === 3 && method === 'GET') {
+        return jsonResponse({ shares: await store.listProjectShares({ id: segments[1], identity }) });
+      }
+      if (segments.length === 4 && method === 'DELETE') {
+        return jsonResponse({
+          share: await store.revokeProjectShare({ id: segments[1], shareId: segments[3], identity }),
+        });
+      }
+      return errorResponse(405, 'method_not_allowed', 'The method is not allowed for this route.', requestId);
     }
 
     if (segments.length === 3 && segments[0] === 'projects' && segments[2] === 'revisions') {

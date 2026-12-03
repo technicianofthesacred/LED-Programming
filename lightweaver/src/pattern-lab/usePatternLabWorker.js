@@ -87,6 +87,7 @@ export default function usePatternLabWorker({
   time,
   mode = 'preview',
   renderOptions = {},
+  audioBands = null,
   enabled = true,
 }) {
   const [retryToken, setRetryToken] = useState(0);
@@ -619,13 +620,14 @@ export default function usePatternLabWorker({
       generation: geometryGenerationRef.current,
       layerCount: Array.isArray(recipe.layers) ? recipe.layers.length : 0,
       renderOptions,
+      audioBands,
       testGenerator: testGenerator(),
     };
     // A superseded in-flight render is dropped on arrival — never terminated.
     if (pendingRenderRef.current) latestRenderRef.current = 0;
     drainQueuedRender();
     return undefined;
-  }, [compactGeometry, drainQueuedRender, enabled, mode, recipe, renderOptions, time]);
+  }, [audioBands, compactGeometry, drainQueuedRender, enabled, mode, recipe, renderOptions, time]);
 
   const cancel = useCallback(() => {
     const targetRequestId = pendingRenderRef.current?.id;

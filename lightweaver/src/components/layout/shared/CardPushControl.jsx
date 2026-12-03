@@ -55,6 +55,7 @@ import { setLightTestActivity } from '../../../lib/lightTestActivity.js';
 import { mergeCardLooksIntoController, readCardLooksController } from '../../../lib/lookLossGuard.js';
 import { getCardLinkState, noteCardCheckHold, noteCardCheckRelease, noteCardRestartPlanned, noteCardRestartSettled, reportCardStatusEnvelope } from '../../../lib/cardLink.js';
 import { installRecordedMediaForRuntimePackage } from '../../../lib/cardRecordedMedia.js';
+import { resolveShapeMapForProject } from '../../../lib/shapePatternNative.js';
 import { formatGpio } from '../../../lib/cardPinout.js';
 import { recordInstallerWiringConfirmation } from '../../../lib/installerWiringSheet.js';
 import { displayStripName } from '../../../lib/stripLabels.js';
@@ -413,6 +414,11 @@ export function CardPushControl({
     failedAttemptRef.current = null;
     try {
       if (!attempt) {
+        // A shape pattern reads where each light sits: build that table here
+        // (async SHA-256) so the synchronous config build can name it. Null
+        // when no look uses one; a shape look with no layout is refused by the
+        // card client with its own sentence.
+        const shapeMap = await resolveShapeMapForProject({ standaloneController, strips, compiledWiring });
         const project = {
           projectId,
           projectName,
@@ -423,6 +429,8 @@ export function CardPushControl({
           compiledWiring,
           symSettings,
           standaloneController,
+          shapeMap,
+          palette,
         };
         const mediaProject = { strips, patchBoard: board, wiring, compiledWiring,
           layoutLayerGroups, sectionFamilies, palette, hidden, bpm,

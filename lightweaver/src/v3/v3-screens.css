@@ -1153,6 +1153,10 @@ input[type=range].lw::-moz-range-thumb { width: 14px; height: 14px; border-radiu
 .cloud-account-actions > .btn { justify-self: start; }
 .cloud-assignments > span, .cloud-assignment-create { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); color: var(--text-lo); }
 .cloud-draft-label { color: var(--accent); font-size: var(--text-micro); font-style: normal; }
+.cloud-share-link { grid-column: 1 / -1; display: grid; gap: var(--space-2); min-width: 0; padding-top: var(--space-1); }
+.cloud-share-link p { margin: 0; color: var(--text-mid); font-size: var(--text-small); line-height: 1.45; }
+.cloud-share-row { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.cloud-share-row .pm-input { flex: 1 1 220px; min-width: 0; }
 .cloud-draft-review { display: grid; gap: var(--space-1); padding: var(--space-3); border: 1px solid var(--accent-line); border-radius: var(--r-md); background: var(--accent-soft); }
 .cloud-sync { display: flex; align-items: center; gap: var(--space-2); min-height: 30px; padding: var(--space-2) var(--space-2); border: 1px solid var(--border-soft); border-radius: var(--r-sm); background: var(--bg-elev); }
 .cloud-sync-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--text-faint); }

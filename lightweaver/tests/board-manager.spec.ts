@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+import { LibraryFixture } from './harness/libraryFixture';
 
 const route = '/#screen=card&section=boards';
 const v10 = 'espressif-devkitc-1-n16r8-v1.0';
@@ -259,4 +260,54 @@ for (const exact of [false, true]) test(`checks a connected card automatically a
   await expect(page.getByRole('combobox', { name: 'Board profile', exact: true })).toHaveValue(v10);
   expect(methods.length).toBeGreaterThan(0);
   expect(methods.every(method => method === 'GET')).toBe(true);
+});
+
+// Safari and phones cannot fetch http://192.168.x.x from the https site, so
+// the picker's direct search finds nothing. An account card then gets one
+// door left: open the card's own page, at the address the account remembers.
+test('with every direct probe failing, an account card offers Open this card and it opens the bridge', async ({ page }) => {
+  const library = new LibraryFixture('owner');
+  await library.install(page);
+  const cardId = 'lw-b0fe81f64f7c';
+  await page.route('**/api/library/cards', route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    headers: { 'cache-control': 'no-store' },
+    body: JSON.stringify({ cards: [{
+      cardId, name: 'Hall lotus', hostname: 'lightweaver-b0fe.local', address: '192.168.18.70',
+      firmwareVersion: '1.2.21', buildNumber: 1400, projectId: null, projectTitle: null,
+      lastSeenAt: '2026-12-01T10:00:00.000Z', createdAt: '2026-11-01T10:00:00.000Z',
+    }] }),
+  }));
+  // Every private address fails, as it does for Safari on https.
+  await page.route(/^http:\/\/(192\.168|10\.|172\.(1[6-9]|2\d|3[01]))\.[\d.]+\/.*/, route => route.abort('failed'));
+  await page.route(/^http:\/\/[\w-]+\.local\/.*/, route => route.abort('failed'));
+  await page.addInitScript(() => {
+    const open = window.open.bind(window);
+    (window as any).__opened = [];
+    window.open = (url?: string | URL, ...rest: any[]) => {
+      (window as any).__opened.push(String(url));
+      return open(url as string, ...rest);
+    };
+  });
+  await page.goto('/#screen=layout', { waitUntil: 'domcontentloaded' });
+  await page.getByTestId('card-link-status').click();
+  const picker = page.getByRole('region', { name: 'Lightweaver cards' });
+  const row = picker.locator(`[data-card-id="${cardId}"]`);
+  await expect(row).toContainText('Hall lotus', { timeout: 30000 });
+  // Before any search failed, Chrome still tries direct probing first.
+  await expect(row.getByTestId('card-picker-open')).toHaveCount(0);
+
+  await picker.getByRole('button', { name: 'Find cards' }).click();
+  await expect(picker.getByText(/No cards replied/)).toBeVisible({ timeout: 30000 });
+  const open = row.getByTestId('card-picker-open');
+  await expect(open).toHaveText('Open this card');
+  await open.click();
+
+  const opened = await page.evaluate(() => (window as any).__opened as string[]);
+  expect(opened).toHaveLength(1);
+  const bridge = new URL(opened[0]);
+  expect(bridge.origin).toBe('http://192.168.18.70');
+  expect(bridge.hash).toContain('studioBridge=1');
+  await expect(picker.getByText('Opening Hall lotus. Keep its page open.')).toBeVisible();
 });

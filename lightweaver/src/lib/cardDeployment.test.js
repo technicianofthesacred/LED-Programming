@@ -712,3 +712,17 @@ test('retries reboot read-back but fails immediately if a different card answers
     /Wrong card answered/,
   );
 });
+
+test('a power-limit-only change skips the light check only on a card that saves it directly', async () => {
+  const { classifyCardChanges } = await deploymentApi();
+  const base = { led: { outputs: [{ pin: 16, pixels: 8, direction: 'forward' }], maxMilliamps: 2000 }, looks: [{ id: 'aurora' }] };
+  const power = { ...base, led: { ...base.led, maxMilliamps: 20000 } };
+  const powerAndPin = { ...base, led: { ...power.led, outputs: [{ pin: 17, pixels: 8, direction: 'forward' }] } };
+  const capable = { powerSavesDirectly: 1 };
+
+  assert.deepEqual(classifyCardChanges(base, power, capable), { kind: 'visual', requiresPhysicalTest: false, groups: ['Power'] });
+  assert.deepEqual(classifyCardChanges(base, power), { kind: 'hardware', requiresPhysicalTest: true, groups: ['Power'] });
+  assert.deepEqual(classifyCardChanges(base, power, {}), { kind: 'hardware', requiresPhysicalTest: true, groups: ['Power'] });
+  assert.deepEqual(classifyCardChanges(base, powerAndPin, capable), { kind: 'hardware', requiresPhysicalTest: true, groups: ['Wiring', 'Power'] });
+  assert.deepEqual(classifyCardChanges(null, power, capable), { kind: 'hardware', requiresPhysicalTest: true, groups: ['Wiring'] });
+});
