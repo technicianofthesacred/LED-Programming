@@ -7,7 +7,7 @@ import { canonicalProjectFileName } from '../lib/projectFiles.js';
 import { createProjectId, migrateProject } from '../lib/projectModel.js';
 import { makePortableProject } from '../lib/projectTransfer.js';
 import { restoreOnlineProjectMedia } from '../lib/onlineProjectMedia.js';
-import { readStudioPasswordlessMethods } from '../lib/studioPasswordlessClient.js';
+import { beginStudioGoogleSignIn, readStudioPasswordlessMethods } from '../lib/studioPasswordlessClient.js';
 import { cardProjectId, matchesCardProjectEvidence } from '../lib/cardProjectResolver.js';
 import {
   PROJECT_LIBRARY_BACKUP_STORAGE_KEY,
@@ -373,22 +373,6 @@ function isTransientError(error) {
 function isAuthenticationError(error) {
   return error?.code !== 'access_required'
     && (error?.status === 401 || error?.status === 403 || error?.state === 'sign-in' || error?.state === 'permission');
-}
-
-function signInUrl() {
-  const returnTo = `${window.location.pathname}${window.location.search}${window.location.hash}`;
-  const configured = String(import.meta.env.VITE_LIBRARY_LOGIN_URL || '').trim();
-  let target;
-  try {
-    target = new URL(configured || '/api/library/login', window.location.origin);
-  } catch {
-    target = new URL('/api/library/login', window.location.origin);
-  }
-  if (target.origin !== window.location.origin && target.protocol !== 'https:') {
-    target = new URL('/api/library/login', window.location.origin);
-  }
-  target.searchParams.set('returnTo', returnTo);
-  return target.href;
 }
 
 export function CloudLibraryProvider({ children, client: suppliedClient }) {
@@ -2134,10 +2118,16 @@ export function CloudLibraryProvider({ children, client: suppliedClient }) {
       : { ok: false, reason: opened.reason || 'open-failed', error: opened.error, project: result.value.project };
   }, [accountAction, client, openProject, refreshProjects]);
 
+  // /api/library/login only finishes the secure-library step for an owner who is
+  // already signed in (status 'access-required'); a signed-out owner got a bare
+  // 401 there. Anyone else starts at Google sign-in, which creates the session.
   const signIn = useCallback(() => {
+    if (session.status !== 'access-required') return beginStudioGoogleSignIn(flushProjectAutosave, '');
     flushProjectAutosave();
-    window.location.assign(signInUrl());
-  }, [flushProjectAutosave]);
+    const returnTo = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    window.location.assign(`/api/library/login?returnTo=${encodeURIComponent(returnTo)}`);
+    return true;
+  }, [flushProjectAutosave, session.status]);
   const syncState = useMemo(() => ({
     status: syncStatus,
     label: syncLabel(syncStatus),

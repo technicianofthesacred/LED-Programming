@@ -64,3 +64,18 @@ test('a fresh browser meeting a card that holds a project picks it up and the gu
   }), { timeout: 25000 }).toBe('lwproj-matrix-piece');
   await expect(guide(page)).toHaveCount(0);
 });
+
+test('the sign-in step opens Google sign-in, not the old library login that answers 401 to a signed-out owner', async ({ page }) => {
+  const visited: string[] = [];
+  await page.route('**/api/library/login**', route => { visited.push('library/login'); return route.fulfill({ status: 401, body: '{}' }); });
+  await page.route('**/api/account/google/start**', route => {
+    visited.push('google/start');
+    return route.fulfill({ status: 200, contentType: 'text/html', body: '<p>google</p>' });
+  });
+  await page.goto('/#screen=card', { waitUntil: 'domcontentloaded' });
+  await expect(guide(page)).toBeVisible({ timeout: 30000 });
+  await page.getByTestId('first-run-sign-in-door').click();
+  await expect.poll(() => visited).toEqual(['google/start']);
+  // The screen to come back to is kept for the return from Google.
+  expect(await page.evaluate(() => sessionStorage.getItem('lw_studio_google_return_v1'))).toContain('#screen=card');
+});
