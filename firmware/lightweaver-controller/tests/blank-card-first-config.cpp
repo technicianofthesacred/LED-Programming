@@ -157,7 +157,8 @@ int main() {
 
   RuntimeConfig recurrent = singleOutput(60, 16);
   recurrent.maxMilliamps = 6000;
-  assert(changesWiring(recurrent, installed, ok));  // current ceiling
+  assert(!changesWiring(recurrent, installed, ok));  // current ceiling saves directly (powerSavesDirectly)
+  assert(ok);
 
   RuntimeConfig resegmented = singleOutput(60, 16);
   resegmented.outputs[0].segmentCount = 2;

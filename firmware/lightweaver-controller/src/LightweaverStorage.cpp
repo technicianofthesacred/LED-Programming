@@ -3446,13 +3446,15 @@ bool runtimeConfigJsonChangesWiring(const String& json, const RuntimeConfig& cur
     return true;
   }
   // Topology is a rewire: GPIO, output identity, added/removed outputs,
-  // chipset, current ceiling, segment splits, and direction. Pixel count on
+  // chipset, segment splits, and direction. The current ceiling is not: it
+  // changes how bright the card may drive, not where pixels are or what
+  // colour they show, so a light check proves nothing new about it. It saves
+  // and restarts like a length change (capability powerSavesDirectly). Pixel count on
   // the same outputs is the length the owner typed — save and reboot, do not
   // send them through the LED-check candidate dance. Revision and digest
   // follow that length, so they are not a staging trigger on their own.
   changes = parsed->outputCount != current.outputCount;
-  changes = changes || parsed->ledType != current.ledType ||
-            parsed->maxMilliamps != current.maxMilliamps;
+  changes = changes || parsed->ledType != current.ledType;
   for (uint8_t i = 0; !changes && i < parsed->outputCount; i++) {
     const OutputConfig& next = parsed->outputs[i];
     const OutputConfig& active = current.outputs[i];
@@ -3869,6 +3871,7 @@ String runtimeStatusJson(const RuntimeConfig& config, ErrorCode errorCode, uint1
   doc["capabilities"]["shapePatterns"] = LW_SHAPE_PATTERNS_VERSION;
   doc["capabilities"]["soundLevels"] = LW_SOUND_LEVELS_VERSION;
   doc["capabilities"]["cardName"] = lightweaver::kCardNameVersion;
+  doc["capabilities"]["powerSavesDirectly"] = 1;
   doc["cardName"] = runtimeCardName();
   doc["capabilities"]["warmFade"] = 1;
   lightweaverReportRecordedMedia(doc["capabilities"].as<JsonObject>());

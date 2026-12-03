@@ -79,7 +79,24 @@ class ClientGuardedWebServer final : public WebServer {
       current = next;
     }
   }
+  // WebServer serves one client at a time. A browser can open a connection
+  // and send nothing on it (a preconnect, or a socket left by a tab that
+  // reloaded), and WebServer then waits HTTP_MAX_DATA_WAIT (5 s) for it while
+  // every other request queues. After a restart, reconnecting tabs stacked
+  // these waits into 2 to 14 s answers for the first ~45 s (measured on the
+  // bench card, 2026-12-02). Let such a silent client go sooner; a real
+  // request's first bytes arrive well inside the limit.
+  void releaseSilentClient(uint32_t silentMs) {
+    if (_currentStatus != HC_WAIT_READ || !_currentClient.connected()) return;
+    if (_currentClient.available()) return;
+    if (millis() - _statusChange <= silentMs) return;
+    _currentClient.stop();
+    _currentClient = decltype(_currentClient)();
+    _currentStatus = HC_NONE;
+  }
 };
+// How long a connected client may stay silent before the next client is served.
+constexpr uint32_t LW_HTTP_SILENT_CLIENT_MS = 750;
 ClientGuardedWebServer server;
 DNSServer dnsServer;
 bool dnsServerActive = false;
@@ -4431,5 +4448,6 @@ void handleLightweaverWeb() {
     lastMdnsAnnounceMs = nowMs;
     if (lastAnnouncedHostname.length()) announceMdns(lastAnnouncedHostname);
   }
+  server.releaseSilentClient(LW_HTTP_SILENT_CLIENT_MS);
   server.handleClient();
 }
