@@ -37,6 +37,9 @@ export const OVERLAY_BLEND_WORDS = Object.freeze({
   shape: Object.freeze({ label: 'Shape', title: 'The pattern keeps its colours; the picture decides where it is bright' }),
 });
 export const OVERLAY_RULE = 'Top wins where it covers';
+// The card does not play overlays from a saved comp yet (the comp's zones
+// carry only the strip patterns), so a comp that has one says so.
+export const OVERLAY_CARD_NOTE = 'Overlays play in Studio and Live. Saving them to the card comes next.';
 
 const text = value => (typeof value === 'string' ? value.trim() : '');
 const clamp01 = value => Math.max(0, Math.min(1, value));

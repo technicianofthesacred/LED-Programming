@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import './overlays-section.css';
 import {
-  MAX_OVERLAYS, OVERLAY_BLENDS, OVERLAY_BLEND_WORDS, OVERLAY_RULE, moveOverlay, overlaysOf, removeOverlay, setOverlayHidden, soloOverlay, updateOverlay,
+  MAX_OVERLAYS, OVERLAY_BLENDS, OVERLAY_CARD_NOTE, OVERLAY_BLEND_WORDS, OVERLAY_RULE, moveOverlay, overlaysOf, removeOverlay, setOverlayHidden, soloOverlay, updateOverlay,
 } from '../../../lib/overlays.js';
 import { placedLookGradient } from '../../../lib/placedSwatches.js';
 import { NameField } from './WiringPanel.jsx';
@@ -41,7 +41,7 @@ export function OverlaysSection({ grouping, update, selectedId = null, onOpen })
 
   return (
     <div className="ovl" data-testid="overlays-section" data-count={overlays.length} role="group" aria-label="Overlays">
-      <div className="ovl-head" title={`${OVERLAY_RULE}. Outside an overlay's frame the strip patterns keep playing.`}>
+      <div className="ovl-head" title={`${OVERLAY_RULE}. Outside an overlay's frame the strip patterns keep playing. ${OVERLAY_CARD_NOTE}`}>
         <span className="ovl-k">{Icon.stack}Overlays</span>
         <span className="ovl-rule">{OVERLAY_RULE}</span>
         <span className="ovl-count">{overlays.length}/{MAX_OVERLAYS}</span>
