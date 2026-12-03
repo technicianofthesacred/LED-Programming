@@ -209,10 +209,11 @@ export function CardInstallAction({
     compiledWiring,
     symmetry,
     installedOutputs: comparableOutputs ? installedOutputs : null,
+    capabilities: cardLink.readiness?.capabilities || null,
     zones: cardZones,
     mappedStripCount: mappedStripIds.size,
     dataWireCountNeedsReview: Boolean(patchBoard?.dataWireCountNeedsReview),
-  }), [strips, patchBoard, wiring, compiledWiring, symmetry, comparableOutputs, installedOutputs, cardZones, mappedStripIds.size]);
+  }), [strips, patchBoard, wiring, compiledWiring, symmetry, comparableOutputs, installedOutputs, cardLink.readiness?.capabilities, cardZones, mappedStripIds.size]);
   const saveDifference = draftDifference.lights.text;
 
   if (firstSaveOnly && !firstSaveApplies) return null;

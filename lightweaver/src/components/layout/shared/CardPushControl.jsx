@@ -56,6 +56,7 @@ import { mergeCardLooksIntoController, readCardLooksController } from '../../../
 import { getCardLinkState, noteCardCheckHold, noteCardCheckRelease, noteCardRestartPlanned, noteCardRestartSettled, reportCardStatusEnvelope } from '../../../lib/cardLink.js';
 import { installRecordedMediaForRuntimePackage } from '../../../lib/cardRecordedMedia.js';
 import { resolveShapeMapForProject } from '../../../lib/shapePatternNative.js';
+import { cardSaveProject } from '../../../lib/cardSaveProject.js';
 import { formatGpio } from '../../../lib/cardPinout.js';
 import { recordInstallerWiringConfirmation } from '../../../lib/installerWiringSheet.js';
 import { displayStripName } from '../../../lib/stripLabels.js';
@@ -191,7 +192,7 @@ export function CardPushControl({
   const openCardProject = useOpenCardProject();
   const { projectLifecycle, readProjectLifecycle, markProjectInstalled, markCardLookConfirmed,
     wiring, layoutLayerGroups, sectionFamilies, palette, hidden, bpm,
-    gammaEnabled, gammaValue, symSettings, sectionTargets, setStandaloneController, serializeProject } = useProject();
+    gammaEnabled, gammaValue, symSettings, sidesMirrored, sectionTargets, setStandaloneController, serializeProject } = useProject();
   const cloudSession = useOptionalCloudLibrary()?.session;
   // The quiet second stage of a verified save: a small layout-only copy (no
   // artwork) goes into the card's own project store so the layout can be
@@ -419,7 +420,7 @@ export function CardPushControl({
         // when no look uses one; a shape look with no layout is refused by the
         // card client with its own sentence.
         const shapeMap = await resolveShapeMapForProject({ standaloneController, strips, compiledWiring });
-        const project = {
+        const project = cardSaveProject({
           projectId,
           projectName,
           projectRevision: projectLifecycle.editedRevision,
@@ -428,10 +429,11 @@ export function CardPushControl({
           wiring,
           compiledWiring,
           symSettings,
+          sidesMirrored,
           standaloneController,
           shapeMap,
           palette,
-        };
+        });
         const mediaProject = { strips, patchBoard: board, wiring, compiledWiring,
           layoutLayerGroups, sectionFamilies, palette, hidden, bpm,
           gammaEnabled, gammaValue, symSettings, sectionTargets };
