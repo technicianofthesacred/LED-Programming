@@ -988,7 +988,13 @@ test('a strip dragged onto an empty new GPIO moves there, and an unused new GPIO
   await page.mouse.down();
   await page.mouse.move(row.x + 76, row.y + row.height / 2 + 8, { steps: 3 });
   await page.mouse.move(head.x + 90, head.y + head.height / 2, { steps: 10 });
+  const under = await page.evaluate(([x, y]) => {
+    const el = document.elementFromPoint(x, y);
+    return el ? `${el.tagName}.${el.className} ${el.getAttribute('data-testid') || ''} ${(el.textContent || '').slice(0, 40)}` : 'none';
+  }, [head.x + 90, head.y + head.height / 2]);
+  console.log('DBG', JSON.stringify({ row, head, under, vp: page.viewportSize() }));
   await page.mouse.up();
+  if (!(await page.getByTestId(`wire-pin-total-${first}`).count())) console.log('DBG panel', (await page.getByTestId('layers-panel').innerText()).replace(/\s+/g, ' ').slice(0, 600));
   await expect(page.getByTestId(`wire-pin-total-${first}`)).toBeVisible();
 });
 
