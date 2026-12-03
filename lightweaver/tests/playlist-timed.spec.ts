@@ -203,7 +203,7 @@ for (const viewport of VIEWPORTS) {
       // One status, one primary action: with the playlist playing, "Install
       // playlist on card" is the only filled button on the screen, and the
       // transport reads as a pressed toggle, not a second primary.
-      const filled = page.locator('.pm button.btn.primary:visible');
+      const filled = page.locator('.pm button.btn.primary:visible, .room-header button.btn.primary:visible');
       await expect(filled).toHaveCount(1);
       await expect(filled).toHaveText(/Install playlist on card/);
       await expect(page.getByTestId('playlist-play-toggle')).toHaveAttribute('aria-pressed', 'true');
@@ -213,7 +213,7 @@ for (const viewport of VIEWPORTS) {
       await expect(transportStatus).toContainText('Paused on Aurora');
       await expect.poll(() => card.state.playlistPlaying).toBe(false);
 
-      await page.getByRole('button', { name: 'Play', exact: true }).click();
+      await page.locator('.room-body').getByRole('button', { name: 'Play', exact: true }).click();
       await expect(transportStatus).toContainText('Playing entry 1 of 2, Aurora');
       await expect.poll(() => card.state.playlistPlaying).toBe(true);
 
@@ -234,7 +234,7 @@ for (const viewport of VIEWPORTS) {
         // Re-arm playing state for the screenshot, so the required capture
         // genuinely shows "a card linked and playing", not the paused state
         // the pause assertion just left behind.
-        await page.getByRole('button', { name: 'Play', exact: true }).click();
+        await page.locator('.room-body').getByRole('button', { name: 'Play', exact: true }).click();
         await expect(transportStatus).toContainText('Playing');
         await page.screenshot({ path: 'test-results/playlist-390.png', fullPage: true });
       }

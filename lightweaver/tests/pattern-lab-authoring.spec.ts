@@ -58,7 +58,7 @@ test.beforeEach(async ({ page }) => {
 
 test('makes the choose → edit → add workflow explicit without hiding pattern choice behind Fine tune', async ({ page }) => {
   const workflow = page.getByRole('navigation', { name: 'Pattern Lab workflow' });
-  for (const label of ['Choose', 'Edit', 'Add to Patterns']) {
+  for (const label of ['Choose', 'Edit', 'Add to Looks']) {
     await expect(workflow.getByRole('button', { name: label, exact: true })).toBeVisible();
     await expect(workflow.getByText(label, { exact: true })).toBeVisible();
   }
@@ -450,7 +450,7 @@ test('Play advances one bounded journey clock and Pause preserves it', async ({ 
   expect(Number(await page.getByLabel('Preview time').inputValue())).toBeCloseTo(paused, 3);
 
   await page.getByRole('button', { name: 'End', exact: true }).click();
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByTestId('pattern-lab-screen').getByRole('button', { name: 'Play', exact: true }).click();
   await expect.poll(async () => Number(await page.getByLabel('Preview time').inputValue())).toBeLessThan(5);
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
 });
@@ -471,7 +471,7 @@ test('choosing a pattern starts the preview playing with no user interaction', a
   // No click of any kind happened between choosePattern and this assertion.
   await expect(playButton).toBeVisible();
   await expect(playButton).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByRole('button', { name: 'Play', exact: true })).toHaveCount(0);
+  await expect(page.getByTestId('pattern-lab-screen').getByRole('button', { name: 'Play', exact: true })).toHaveCount(0);
 
   const time = page.getByLabel('Preview time');
   const before = Number(await time.inputValue());

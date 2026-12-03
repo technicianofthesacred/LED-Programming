@@ -12,7 +12,7 @@ import { useSyncExternalStore } from 'react';
 //   model     lib/lookEngine/model.js: areas and the piece map of the shown strips
 //   tiles     the six looks on offer; chosen is the one picked, or -1
 //   selected  the area the drawer edits (an area id)
-const OFF = Object.freeze({ look: null, model: null, tiles: [], chosen: -1, selected: null, tuneOpen: false, say: '', names: {}, openKeptId: null, keepSay: '' });
+const OFF = Object.freeze({ look: null, model: null, tiles: [], chosen: -1, selected: null, tuneOpen: false, say: '', names: {}, openKeptId: null, keepSay: '', pendingOpenKeptId: '' });
 let state = OFF;
 const listeners = new Set();
 

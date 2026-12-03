@@ -84,7 +84,7 @@ test('timing controls preserve one-shot and interpolation choices after reload',
 test('a supported mapped journey enters the project with its authored timing intact', async ({ page }) => {
   const handoff = page.getByTestId('pattern-lab-use-in-project-promoted');
   await expect(page.getByTestId('pattern-lab-verdict')).toHaveAttribute('data-classification', 'live-on-card');
-  await handoff.getByRole('button', { name: 'Add to Patterns', exact: true }).click();
+  await handoff.getByRole('button', { name: 'Add to Looks', exact: true }).click();
   await expect(page).toHaveURL(/screen=pattern(?:&|$)/);
   await page.getByRole('tab', { name: /Project stacks/ }).click();
   await page.getByTestId('project-stack-card').getByRole('button', { name: 'Edit Amber violet drift' }).click();
@@ -113,7 +113,7 @@ test('a supported mapped journey enters the project with its authored timing int
   await expect(page).toHaveURL(/screen=pattern-lab/);
   await openControls(page);
   await expect(page.getByTestId('color-journey-ribbon')).toBeVisible();
-  await expect(page.getByTestId('pattern-lab-use-in-project-promoted').getByRole('button', { name: 'Update in Patterns', exact: true })).toBeVisible();
+  await expect(page.getByTestId('pattern-lab-use-in-project-promoted').getByRole('button', { name: 'Update in Looks', exact: true })).toBeVisible();
   expect(await page.evaluate(() => {
     const project = JSON.parse(localStorage.getItem('lw_autosave_v3') || '{}');
     return project.devices.standaloneController.looks.length;
@@ -123,7 +123,7 @@ test('a supported mapped journey enters the project with its authored timing int
 
 for (const targetCount of [1024, 4096]) test(`${targetCount} pixels save, capability-gated install, and readback retain exact physical phase`, async ({ page }) => {
   await expect(page.getByTestId('pattern-lab-verdict')).toHaveAttribute('data-classification', 'live-on-card');
-  await page.getByTestId('pattern-lab-use-in-project-promoted').getByRole('button', { name: 'Add to Patterns', exact: true }).click();
+  await page.getByTestId('pattern-lab-use-in-project-promoted').getByRole('button', { name: 'Add to Looks', exact: true }).click();
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('lw_autosave_v3') || '{}')
     .devices?.standaloneController?.looks?.some((look: any) => look.patternLabRecipe?.base?.kind === 'color-journey'))).toBe(true);
   const result = await page.evaluate(async (targetCount) => {
@@ -181,7 +181,7 @@ for (const targetCount of [1024, 4096]) test(`${targetCount} pixels save, capabi
 });
 
 for (const geometry of ['curved', 'mixed']) test(`4096 pixels ${geometry} save, bounded install, readback, and timed colors`, async ({ page }) => {
-  await page.getByTestId('pattern-lab-use-in-project-promoted').getByRole('button', { name: 'Add to Patterns', exact: true }).click();
+  await page.getByTestId('pattern-lab-use-in-project-promoted').getByRole('button', { name: 'Add to Looks', exact: true }).click();
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('lw_autosave_v3') || '{}')
     .devices?.standaloneController?.looks?.some((look: any) => look.patternLabRecipe?.base?.kind === 'color-journey'))).toBe(true);
   const result = await page.evaluate(async () => {

@@ -1,0 +1,63 @@
+/* Looks › Design: the stage of lights on the left, the look designer's
+   controls on the right. Phones stack them, stage first. Every value reads a
+   token from v3-styles.css. */
+/* `.screen` is a flex column and `.side` asks for the app grid's `side` area,
+   so both are overridden here by name. */
+.screen.look-design {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--tool-side-width);
+  grid-template-areas: "stage side";
+  min-height: 0;
+  background: var(--bg-app);
+}
+.look-design-stage {
+  grid-area: stage;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  padding: var(--space-6);
+  background: var(--bg-canvas);
+}
+.look-design-svg { inline-size: 100%; block-size: 100%; display: block; }
+.look-design-empty { display: grid; gap: var(--space-3); justify-items: center; max-width: 36ch; text-align: center; color: var(--text-mid); font-size: var(--text-body); }
+.look-design-empty p { margin: 0; }
+.look-design .look-design-side {
+  grid-area: side;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  border-left: 1px solid var(--border-soft);
+  padding: var(--space-3) var(--space-2) var(--space-8);
+}
+.look-design-side > * { flex-shrink: 0; }
+.look-design-side .la-placed { margin-top: 0; }
+.look-design-status { color: var(--text-mid); font-size: var(--text-small); white-space: nowrap; }
+
+/* The segment buttons Layout styles under `.la`, the same here. */
+.look-design .la-symmetry-seg .btn {
+  min-width: 0;
+  min-height: var(--control-h);
+  padding: 0 var(--space-2);
+  justify-content: center;
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-mid);
+  font-size: var(--text-small);
+  white-space: nowrap;
+}
+.look-design .la-symmetry-seg .btn:hover { color: var(--text-hi); }
+.look-design .la-symmetry-seg .btn[aria-pressed="true"] {
+  border-color: var(--border);
+  background: var(--bg-elev-2);
+  color: var(--text-hi);
+  font-weight: 500;
+}
+
+@media (max-width: 640px) {
+  .screen.look-design { grid-template-columns: minmax(0, 1fr); grid-template-rows: var(--tool-stage-phone) minmax(0, 1fr); grid-template-areas: "stage" "side"; }
+  .look-design-stage { padding: var(--space-3); }
+  /* The header slot is desktop only; on a phone the tab already says where you are. */
+  .look-design > .look-design-status { display: none; }
+  .look-design .look-design-side { border-left: 0; border-top: 1px solid var(--border-soft); }
+}

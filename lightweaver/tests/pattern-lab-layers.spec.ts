@@ -97,7 +97,7 @@ test('an existing section mix opens as the base beneath a new layer and survives
   await page.getByTestId('pattern-lab-undo').click();
   await expect(stack.locator('.plab-layer-entry')).toHaveCount(0);
   await stack.getByRole('button', { name: 'Add layer', exact: true }).click();
-  await page.getByTestId('pattern-lab-use-in-project-promoted').getByRole('button', { name: 'Update in Patterns', exact: true }).click();
+  await page.getByTestId('pattern-lab-use-in-project-promoted').getByRole('button', { name: 'Update in Looks', exact: true }).click();
   await expect(page).toHaveURL(/screen=pattern(?:&|$)/);
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('lw_autosave_v3') || '{}'));
   const look = saved.devices.standaloneController.looks.find((entry: any) => entry.id === 'mixed-sections');

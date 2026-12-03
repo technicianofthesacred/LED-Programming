@@ -9,6 +9,7 @@ import { createDefaultProject } from '../src/lib/projectModel.js';
 import { buildCardRuntimePackageFromProject } from '../src/lib/cardRuntimeProject.js';
 import { cardProjectFingerprint } from '../src/lib/cardProjectResolver.js';
 import { compileWiring } from '../src/lib/wiringCompiler.js';
+import { roomForPlace } from './harness/rooms';
 
 const ALARM = /\b(fail(ed|ure)?|error|could ?n[o']t|cannot|can't|not sent|lost|refused|returned \d{3}|differs|different project|rolled back|roll(ed)?-?back|update available|not connected|disconnected|try again|offline|unreachable|json|http|timed? ?out|unexpected|reconnect|not reach|stuck|retry)\b/i;
 const IDS = ['aurora', 'plasma', 'fire', 'ocean', 'ripple', 'lava', 'rainbow', 'sparkle', 'twinkle', 'meteor'];
@@ -228,7 +229,7 @@ for (const vp of VIEWPORTS) {
       } else {
         await page.locator('.rail-item[aria-label="Layout"]').click().catch(() => {});
         await page.waitForTimeout(300);
-        await page.locator('.rail-item[aria-label="Patterns"]').click().catch(() => {});
+        await page.locator('.rail-item[aria-label="Looks"]').click().catch(() => {});
       }
       const connectedMs = await waitConnected(page, 25000);
       // Let the held request land, then reset delay so the settle phase is clean.
@@ -265,7 +266,7 @@ for (const vp of VIEWPORTS) {
 
   test(`5 back and forward · ${vp.id}`, async ({ page }, info) => {
     const { card } = await boot(page, vp, '/#screen=card');
-    const rail = (name: string) => page.locator(`.rail-item[aria-label="${name}"]`);
+    const rail = (name: string) => page.locator(`.rail-item[aria-label="${roomForPlace(name)}"]`);
     const log: any[] = []; const disagreements: any[] = [];
     const probe = async (label: string) => {
       const hs = await hashScreen(page); const rs = await railScreen(page);
@@ -379,7 +380,7 @@ for (const mode of ['reload', 'leave'] as const) {
     else {
       await page.locator('.rail-item[aria-label="Layout"]').click().catch(() => {});
       await page.waitForTimeout(300);
-      await page.locator('.rail-item[aria-label="Patterns"]').click().catch(() => {});
+      await page.locator('.rail-item[aria-label="Looks"]').click().catch(() => {});
     }
     const connectedMs = await waitConnected(page, 25000);
     release();
@@ -403,7 +404,7 @@ for (const mode of ['reload', 'leave'] as const) {
 
 test('7 does rail navigation make history entries · desktop', async ({ page }, info) => {
   const { } = await boot(page, VIEWPORTS[0], '/#screen=card');
-  const rail = (name: string) => page.locator(`.rail-item[aria-label="${name}"]`);
+  const rail = (name: string) => page.locator(`.rail-item[aria-label="${roomForPlace(name)}"]`);
   const h0 = await page.evaluate(() => history.length);
   await rail('Patterns').click(); await page.waitForTimeout(400);
   const h1 = await page.evaluate(() => history.length);

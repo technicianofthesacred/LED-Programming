@@ -4,6 +4,7 @@ import { createCardSimulator } from './harness/cardSimulator';
 import { cardState } from './harness/cardStates';
 import { findStrip, settleEndCheck, stopRunAt } from './ux/drivers';
 import { projectAction } from './harness/projectActions';
+import { openStudioPlace } from './harness/rooms';
 
 const PINS = [18, 21] as const;
 const COUNTS = [41, 27] as const;
@@ -137,7 +138,7 @@ test('a blank card discovers two GPIO strips, installs their saved pattern, play
     )?.id || '';
   }, { lookId: savedLookId });
   expect(savedPlaylistId).toBeTruthy();
-  await page.getByRole('button', { name: 'Playlist', exact: true }).click();
+  await openStudioPlace(page, 'Playlist');
   await expect(page.locator('[data-testid^="playlist-row-"]').filter({ hasText: 'Two-strip saved look' }))
     .toBeVisible();
   await page.getByTestId('playlist-enabled-toggle').click();

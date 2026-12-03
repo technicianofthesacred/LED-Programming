@@ -1,7 +1,7 @@
 import { expect, test, devices } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { MIN_TAP } from './harness/tapSize';
+import { MIN_TAP, PHONE_TAP } from './harness/tapSize';
 
 const home = '/#screen=card&section=overview';
 const setup = '/#screen=card&section=setup';
@@ -39,7 +39,7 @@ for (const form of ['desktop', 'phone']) {
       await expect(cardTools.locator('details, summary, [aria-expanded]')).toHaveCount(0);
       if (form === 'phone') await context.setOffline(true);
       const bounds = await recoveryEntry.boundingBox();
-      if (form === 'phone') expect(bounds?.height).toBe(MIN_TAP);
+      if (form === 'phone') expect(bounds?.height).toBe(PHONE_TAP);
       if (evidenceDir) {
         mkdirSync(evidenceDir, { recursive: true });
         await page.screenshot({ scale: 'css', path: resolve(evidenceDir, `home-${form}.png`) });

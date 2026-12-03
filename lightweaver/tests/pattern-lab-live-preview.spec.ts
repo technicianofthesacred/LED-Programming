@@ -1,5 +1,6 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
 import { choosePattern, closeControls, openControls } from './helpers/pattern-lab.ts';
+import { openStudioPlace } from './harness/rooms';
 
 declare global {
   interface Window { __patternLabFrames: string[]; __recordPatternLabFrame: () => Promise<void>; }
@@ -127,8 +128,10 @@ test('leaving Pattern Lab rolls back an active frame-stream preview', async ({ p
   await expect(page.getByRole('button', { name: 'Stop preview' })).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.__patternLabFrames.length)).toBeGreaterThan(0);
 
-  await page.getByRole('button', { name: 'Patterns', exact: true }).click();
-  await expect(page.getByTestId('pattern-lab-screen')).toHaveCount(0);
+  // Lab stays loaded behind the Choose tab of the Looks room, hidden: its
+  // live preview must still roll back the moment it stops being shown.
+  await openStudioPlace(page, 'Patterns');
+  await expect(page.getByTestId('pattern-lab-screen')).toBeHidden();
   await expect.poll(() => controls.filter(body => body.cancelStream && !body.patternId).length).toBe(1);
   expect(controls.some(body => body.patternId === 'aurora')).toBe(false);
 });

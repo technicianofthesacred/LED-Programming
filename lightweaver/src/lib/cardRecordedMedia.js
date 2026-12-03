@@ -54,6 +54,14 @@ export async function assertRecordedMediaCurrentLayout(asset, project, bytes) {
   if (!project?.compiledWiring?.ok || !project?.wiring) {
     throw new Error('Current verified physical wiring is required before installing a recording.');
   }
+  if (asset.manifest?.format === 'lightweaver-designed-lwseq-sidecar') {
+    const { verifyDesignedLookRecording } = await import('./designedLookRecording.js');
+    const result = await verifyDesignedLookRecording({ bytes, sidecar: asset.manifest }, {
+      strips: project.strips, compiledWiring: project.compiledWiring,
+    });
+    if (!result.ok) throw new Error(`Recording “${asset.label}” no longer matches this project's artwork or wiring (${result.reason}). Open it in Looks › Design and save it again.`);
+    return true;
+  }
   if (asset.manifest?.format === 'lightweaver-placed-lwseq-sidecar') {
     const { verifyPlacedLookRecording } = await import('./placedLookRecording.js');
     const result = await verifyPlacedLookRecording({ bytes, sidecar: asset.manifest }, {

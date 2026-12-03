@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { MIN_TAP } from './harness/tapSize';
+import { DESKTOP_TAP, MIN_TAP } from './harness/tapSize';
 import { readdirSync, readFileSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import {
@@ -16,6 +16,7 @@ import {
   touchTargetShortfalls,
 } from './helpers/pattern-lab.ts';
 import { fileURLToPath } from 'node:url';
+import { openStudioPlace, railItem } from './harness/rooms';
 
 const SRC_DIR = fileURLToPath(new URL('../src/', import.meta.url));
 const APP_SOURCE = readFileSync(resolve(SRC_DIR, 'v3/app.jsx'), 'utf8');
@@ -43,8 +44,8 @@ test('Pattern Lab is a lazy Studio route reachable from the rail and from Patter
   // carries the pattern you were looking at.
   await page.goto('/#screen=pattern', { waitUntil: 'domcontentloaded' });
 
-  const patterns = page.getByRole('button', { name: 'Patterns', exact: true });
-  const lab = page.getByRole('button', { name: 'Lab', exact: true });
+  const patterns = page.getByRole('button', { name: 'Looks', exact: true });
+  const lab = page.getByTestId('room-tab-lab');
   await expect(patterns).toBeVisible();
   await expect(lab).toBeVisible();
   await expect(patterns).toHaveAttribute('aria-current', 'page');
@@ -57,9 +58,9 @@ test('Pattern Lab is a lazy Studio route reachable from the rail and from Patter
   const title = page.getByRole('heading', { name: 'Pattern Lab', includeHidden: true });
   if (await isMobileDrawerViewport(page)) await expect(title).toBeHidden();
   else await expect(title).toBeVisible();
-  // The rail follows the screen: Lab owns the current page, Patterns lets go.
-  await expect(lab).toHaveAttribute('aria-current', 'page');
-  await expect(patterns).not.toHaveAttribute('aria-current', 'page');
+  // Lab is a tab of the Looks room: the tab follows the screen, the room stays.
+  await expect(lab).toHaveAttribute('aria-selected', 'true');
+  await expect(patterns).toHaveAttribute('aria-current', 'page');
   await expect(page.locator('.rail-item[aria-current="page"]')).toHaveCount(1);
 });
 
@@ -98,7 +99,7 @@ test('compact Pattern Lab progression moves focus to each authoring destination'
   const choose = workflow.getByRole('button', { name: 'Choose' });
   const sculpt = workflow.getByRole('button', { name: 'Edit' });
   const evolve = workflow.getByRole('button', { name: 'Evolve' });
-  const save = workflow.getByRole('button', { name: 'Add to Patterns' });
+  const save = workflow.getByRole('button', { name: 'Add to Looks' });
   for (const step of [choose, sculpt, evolve, save]) {
     await expect(step.locator('svg')).toHaveCount(1);
     expect((await step.boundingBox())!.height).toBeGreaterThanOrEqual(36);
@@ -117,7 +118,7 @@ test('compact Pattern Lab progression moves focus to each authoring destination'
   await expect(evolve).toHaveAttribute('aria-current', 'step');
 
   await save.click();
-  await expect(page.getByTestId('pattern-lab-use-in-project-promoted').getByRole('button', { name: /Add to Patterns|Update in Patterns/ })).toBeFocused();
+  await expect(page.getByTestId('pattern-lab-use-in-project-promoted').getByRole('button', { name: /Add to Looks|Update in Looks/ })).toBeFocused();
   await expect(save).toHaveAttribute('aria-current', 'step');
 });
 
@@ -139,12 +140,12 @@ test('Pattern Lab toolbar keeps labeled workflow steps in one row from workspace
     await expect(toolbar.getByRole('status', { name: /private workspace/i })).toBeVisible();
     await expect(toolbar.getByText(/your project and lights stay unchanged/i)).toHaveCount(0);
 
-    for (const name of ['Choose', 'Edit', 'Evolve', 'Add to Patterns']) {
+    for (const name of ['Choose', 'Edit', 'Evolve', 'Add to Looks']) {
       const step = workflow.getByRole('button', { name });
       await expect(step).toBeVisible();
       await expect(step.locator('svg')).toHaveCount(1);
       expect((await step.boundingBox())!.height)
-        .toBeGreaterThanOrEqual(viewport.width <= 640 ? MIN_TAP : viewport.width <= 720 ? 44 : 36);
+        .toBeGreaterThanOrEqual(viewport.width <= 640 ? MIN_TAP : viewport.width <= 720 ? 44 : DESKTOP_TAP);
     }
 
     if (viewport.width <= 640) {
@@ -194,12 +195,12 @@ test('icon-only actions expose immediate styled tooltips on hover and keyboard f
     ['Choose', 'Choose a starting pattern'],
     ['Edit', 'Edit color, movement, brightness, and speed'],
     ['Evolve', 'Build a long-changing journey'],
-    ['Add to Patterns', 'Finish in Patterns'],
+    ['Add to Looks', 'Finish in Patterns'],
   ]);
   for (const [name, copy] of patternTooltips) {
     await assertCustomTooltip(workflow.getByRole('button', { name }), copy);
   }
-  for (const name of ['Edit', 'Evolve', 'Add to Patterns']) {
+  for (const name of ['Edit', 'Evolve', 'Add to Looks']) {
     await expect(workflow.getByRole('button', { name })).toHaveAttribute('data-tooltip-align', 'end');
   }
 
@@ -261,7 +262,7 @@ test('compact project actions never overlap project identity at constrained widt
       await expect(action.locator('svg')).toHaveCount(1);
       await expect(action.locator('.top-action-label')).toBeHidden();
       expect((await action.boundingBox())!.height)
-        .toBeGreaterThanOrEqual(viewport.width <= 640 ? MIN_TAP : viewport.width <= 720 ? 44 : 36);
+        .toBeGreaterThanOrEqual(viewport.width <= 640 ? MIN_TAP : viewport.width <= 720 ? 44 : DESKTOP_TAP);
     }
 
     if (viewport.width <= 360) {
@@ -361,9 +362,8 @@ test('existing Studio routes remain available beside Pattern Lab', async ({ page
   ];
 
   for (const route of routes) {
-    const railItem = page.getByRole('button', { name: route.label, exact: true });
-    await railItem.click();
-    await expect(railItem).toHaveAttribute('aria-current', 'page');
+    await openStudioPlace(page, route.label);
+    await expect(railItem(page, route.label)).toHaveAttribute('aria-current', 'page');
     await expect(page.locator(route.mounted).first()).toBeVisible();
     await expect(page.getByTestId('pattern-lab-screen')).toHaveCount(0);
   }

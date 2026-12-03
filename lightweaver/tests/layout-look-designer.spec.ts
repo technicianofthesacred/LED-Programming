@@ -1,7 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { MOTIONS } from '../src/lib/lookEngine/motions.js';
 
-// The look designer in Layout: six live variations of the owner's own piece,
+// The look designer, Looks › Design (it lived in Layout until 2026-12-02;
+// the file keeps its name so the CI lane lists stay put): six live variations of the owner's own piece,
 // three Bend sliders, touch on the artwork (tap steps a pattern, drag sets the
 // order), and a closed "Tune it yourself" drawer. A try-out: not saved with the
 // project, and it plays in Studio only. Reduced motion holds a still frame,
@@ -44,6 +45,10 @@ async function seedPiece(page: any, defs: StripDef[]) {
   await expect(page.locator('.la-strip-row')).toHaveCount(defs.length);
   const ids = await page.evaluate(() => (JSON.parse(localStorage.getItem('lw_autosave_v3') || 'null')?.layout?.strips || [])
     .map((strip: any) => strip.id));
+  // Strips are drawn in Layout; the designer itself is a Looks tab.
+  await page.goto('/#screen=look-design', { waitUntil: 'domcontentloaded' });
+  await expect(page.getByTestId('look-design-stage')).toBeVisible();
+  await expect(page.getByTestId('room-tab-design')).toHaveAttribute('aria-selected', 'true');
   return Object.fromEntries(defs.map((def, index) => [def.name, ids[index]])) as Record<string, string>;
 }
 
@@ -97,8 +102,8 @@ test('turning it on lights the LEDs, says what it is, and adds no filled button;
   await turnOn(page);
   await expect(page.getByTestId('look-designer-on')).toHaveAttribute('aria-pressed', 'true');
   expect(lit(await allColours(page, ids)).length).toBeGreaterThan(20);
-  await expect(page.getByTestId('look-designer-session-note')).toContainText('until you keep the look');
-  await expect(page.getByTestId('look-designer-card-note')).toContainText('only until a card update');
+  await expect(page.getByTestId('look-designer-session-note')).toContainText('until you save the look');
+  await expect(page.getByTestId('look-designer-card-note')).toContainText('a loop the card plays');
   await expect(page.locator('[data-testid="layout-look-designer"] .primary, [data-testid="layout-look-designer"] .cta')).toHaveCount(0);
   await expect(page.getByTestId('look-designer-tiles').locator('button')).toHaveCount(6);
   for (const label of ['Pick', 'Bend']) await expect(page.getByTestId('layout-look-designer').getByText(label, { exact: true })).toBeVisible();
@@ -339,34 +344,50 @@ test('on a phone, a pinned strip names the chosen area and pattern once the shap
   await expect(pin).toHaveCount(0);
 });
 
-test('Keep a look in Studio, open it again after a reload, and remove it', async ({ page }) => {
+test('Save a look: it is kept, recorded for the card, offered by the Playlist, and opens again after a reload', async ({ page }) => {
   const ids = await seedPiece(page, LOTUS);
   await turnOn(page);
   await page.getByTestId('look-designer-tile-2').click();
   await page.getByTestId('look-designer-keep-name').fill('Evening bloom');
   await page.getByTestId('look-designer-keep-button').click();
-  await expect(page.getByTestId('look-designer-keep-say')).toHaveText('Kept in Studio as "Evening bloom".');
-  await expect(page.getByTestId('layout-look-designer')).not.toContainText('Saved');
+  await expect(page.getByTestId('look-designer-keep-button')).toHaveText('Save as a look');
+  await expect(page.getByTestId('look-designer-keep-say')).toContainText('Saved "Evening bloom": a ');
+  await expect(page.getByTestId('look-designer-keep-say')).toContainText("in this project's recordings. To play it on the card, add it to the Playlist.");
   // Keeping again under the same name makes a second look with a numbered name; Replace names its target.
   await page.getByTestId('look-designer-keep-name').fill('Evening bloom');
   await page.getByTestId('look-designer-keep-button').click();
-  await expect(page.getByTestId('look-designer-keep-say')).toHaveText('Kept in Studio as "Evening bloom 2".');
+  await expect(page.getByTestId('look-designer-keep-say')).toContainText('Saved "Evening bloom 2": a ');
   await expect(page.getByTestId('look-designer-keep-replace')).toContainText('Evening bloom 2');
   const kept = page.getByTestId('look-designer-kept');
   await expect(kept).toContainText('Evening bloom');
-  await expect(kept.getByText('Studio only')).toHaveCount(2);
-  // Nothing about it reaches the card's files: the project has it, the standalone controller does not.
+  await expect(kept.getByText('Recorded')).toHaveCount(2);
+  // Each one is kept for the designer and recorded into the project's recordings, the card's path.
   await expect.poll(async () => (await saved(page))?.designedLooks?.length).toBe(2);
-  expect(JSON.stringify((await saved(page)).devices.standaloneController)).not.toContain('Evening bloom');
+  const recordings = async () => ((await saved(page))?.devices?.standaloneController?.sequenceAssets || [])
+    .map((asset: { label: string; source: { kind: string } }) => [asset.label, asset.source?.kind]);
+  await expect.poll(recordings).toEqual([['Evening bloom 2', 'designed-look'], ['Evening bloom', 'designed-look']]);
+  // Update re-records the same recording rather than adding one.
+  await page.getByTestId('look-designer-tile-4').click();
+  await page.getByTestId('look-designer-keep-replace').click();
+  await expect(page.getByTestId('look-designer-keep-say')).toContainText('Updated "Evening bloom 2": a ');
+  await expect.poll(async () => (await recordings()).length).toBe(2);
   // A reload keeps both; opening one plays it again.
   await page.reload({ waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('look-designer-kept')).toContainText('Evening bloom 2');
   const before = await allColours(page, ids);
-  await page.getByTestId('look-designer-kept').getByRole('button', { name: /^Evening bloom Studio only$/ }).click();
+  await page.getByTestId('look-designer-kept').getByRole('button', { name: /^Evening bloom Recorded$/ }).click();
   await expect(touch(page)).toHaveCount(1);
   expect(lit(await allColours(page, ids)).length).toBeGreaterThan(20);
   expect(before.length).toBeGreaterThan(0);
   // Remove takes one away, and the project stops writing the field when none are left.
+  // The Playlist offers it as a recording, the path every recording takes to the card.
+  await page.goto('/#screen=playlist', { waitUntil: 'domcontentloaded' });
+  const library = page.getByTestId('playlist-recordings');
+  await expect(library).toContainText('Evening bloom');
+  await library.locator('button.pl-source').filter({ hasText: /^Evening bloom(?! 2)/ }).click();
+  await expect.poll(async () => ((await saved(page))?.devices?.standaloneController?.playlist || [])
+    .some((item: { type: string; label: string }) => item.type === 'sequence' && item.label === 'Evening bloom')).toBe(true);
+  await page.goto('/#screen=look-design', { waitUntil: 'domcontentloaded' });
   await page.getByRole('button', { name: 'Remove Evening bloom 2' }).click();
   await page.getByRole('button', { name: 'Remove Evening bloom', exact: true }).click();
   await expect(page.getByTestId('look-designer-kept')).toHaveCount(0);

@@ -24,14 +24,14 @@
   display: inline-block;
   width: 4px;
   height: 4px;
-  margin-right: 6px;
+  margin-right: var(--space-2);
   border-radius: 50%;
   background: var(--ok);
   vertical-align: middle;
 }
 
 /* The card while choosing: the verdict leads, with its state as a dot. */
-.la .la-symmetry-focus h2 { display: flex; align-items: baseline; gap: 8px; }
+.la .la-symmetry-focus h2 { display: flex; align-items: baseline; gap: var(--space-2); }
 .la-symmetry-focus-dot {
   flex: none;
   width: 8px;
@@ -47,19 +47,19 @@
 
 /* Three or more sides: "Plays with" and one select on a single line, with
    Move up / Move down beside it when they fit at 320px, else on the line below. */
-.la-side-choice.is-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.la-side-choice.is-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-2); }
 .la-side-choice.is-line .la-side-choice-k { flex: none; }
 .la .la-side-select {
   flex: 1 1 120px;
   min-width: 0;
-  min-height: 32px;
-  padding: 0 8px;
+  min-height: var(--control-h);
+  padding: 0 var(--space-2);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--r-lg);
   background: var(--bg-elev);
   color: var(--text-hi);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--text-small);
 }
 .la .la-side-select:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
 @media (pointer: coarse), (max-width: 600px) { .la .la-side-select { min-height: 44px; } }
