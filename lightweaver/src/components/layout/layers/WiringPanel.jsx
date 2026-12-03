@@ -106,32 +106,30 @@ export function LiveSwitch({ slot, phone = false, testId, on, sending = false, p
   );
 }
 
-export function LedTotal({ state, testId, wrapTestId, onError }) {
-  const total = (state.strips || []).reduce((sum, strip) => sum + (Number(strip.pixelCount) || 0), 0);
-  // null while not being edited, so it shows the live total.
+// The LEDs on one pin, typed straight into its GPIO row. A new total is
+// shared out among that pin's strips by length; other pins keep theirs.
+function PinTotal({ pin, total, readOnly, title, onCommit }) {
   const [draft, setDraft] = useState(null);
   const escaped = useRef(false);
   const commit = raw => {
     setDraft(null);
-    if (String(raw).trim() === String(total)) return;
-    const result = state.setTotalLedCount?.(Number(raw));
-    if (result && result.ok === false) onError(result.error || 'That total could not be set.');
+    const count = Number(raw);
+    if (String(raw).trim() === '' || !Number.isSafeInteger(count) || count < 1 || count === total) return;
+    onCommit(count);
   };
   return (
-    <span className="lyr-foot-count" data-testid={wrapTestId} title="Every LED in the project">
-      <input type="number" className="lyr-foot-leds" data-testid={testId} aria-label="Total LEDs in the project"
-             title="Type the total LEDs in the project. They are shared out by strip length."
-             min={1} step={1} inputMode="numeric" value={draft ?? String(total)}
-             onFocus={event => event.target.select()}
-             onChange={event => setDraft(event.target.value)}
-             onBlur={event => { if (escaped.current) { escaped.current = false; return; } if (draft !== null) commit(event.target.value); }}
-             onKeyDown={event => {
-               event.stopPropagation();
-               if (event.key === 'Enter') { event.preventDefault(); if (draft !== null) commit(event.currentTarget.value); }
-               if (event.key === 'Escape') { event.preventDefault(); escaped.current = true; setDraft(null); event.currentTarget.blur(); }
-             }}/>
-      LEDs
-    </span>
+    <input type="number" className="lyr-wire-px lyr-wire-total" data-no-drag data-testid={`wire-pin-total-${pin}`}
+           aria-label={`LEDs on GPIO ${pin}`} title={title} readOnly={readOnly}
+           min={1} step={1} inputMode="numeric" value={draft ?? String(total)}
+           onClick={event => event.stopPropagation()}
+           onFocus={event => event.target.select()}
+           onChange={event => setDraft(event.target.value)}
+           onBlur={event => { if (escaped.current) { escaped.current = false; return; } if (draft !== null) commit(event.target.value); }}
+           onKeyDown={event => {
+             event.stopPropagation();
+             if (event.key === 'Enter') { event.preventDefault(); if (draft !== null) commit(event.currentTarget.value); event.currentTarget.blur(); }
+             if (event.key === 'Escape') { event.preventDefault(); escaped.current = true; setDraft(null); event.currentTarget.blur(); }
+           }}/>
   );
 }
 
@@ -722,7 +720,7 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
         </button>
         {pin == null
           ? <span className="lyr-tab is-mix" title="Not on an output yet" aria-hidden="true">-</span>
-          : <span className="lyr-tab" style={{ background: tints.get(strip.id) || schematicStripColor(strip, gpioColors) }} title={pinName(pin)} aria-hidden="true">{pin}</span>}
+          : <span className="lyr-tab is-swatch" style={{ background: tints.get(strip.id) || schematicStripColor(strip, gpioColors) }} title={pinName(pin)} aria-hidden="true"/>}
         <span className="lyr-indent" aria-hidden="true"/>
         {offArtwork && markUnplaced && <span className="lyr-unplaced-dot" data-testid={`wire-unplaced-${strip.id}`} title="Not on the artwork yet" role="img" aria-label="Not on the artwork yet"/>}
         {!offArtwork && strip.traceCheck && <span className="lyr-unplaced-dot is-check" data-testid={`wire-check-${strip.id}`} title="Placed by size. Another strip has the same LED count, so check this one is on the right line. Drag it onto another line to move it." role="img" aria-label="Check this strip is on the right line"/>}
@@ -809,7 +807,13 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
               {(cardPins.get(pin) || 0) === 0 ? 'not on card' : `card: ${cardPins.get(pin)}`}
             </span>
           )}
-          <span className="lyr-wire-total" title="LEDs on this pin" data-testid={`wire-pin-total-${pin}`}>{pixels}</span>
+          <PinTotal pin={pin} total={pixels} readOnly={locked || lockedPins.has(pin)}
+                    title={locked ? 'Wiring is locked' : lockedPins.has(pin) ? 'Total locked: unlock it to type a new total' : 'LEDs on this pin. Type a new total and press Enter: it is shared out among these strips by length.'}
+                    onCommit={count => {
+                      const result = state.setPinLedCount?.(ids, count);
+                      if (result && result.ok === false) showMessage(result.error || 'That total could not be set.');
+                      refresh();
+                    }}/>
           <button type="button" className="lyr-icon lyr-wire-lock" data-no-drag tabIndex={-1} data-testid={`wire-pin-lock-${pin}`}
                   aria-pressed={lockedPins.has(pin)} disabled={locked}
                   aria-label={lockedPins.has(pin) ? `Unlock the total on ${pinName(pin)}` : `Lock the total on ${pinName(pin)}`}
@@ -901,13 +905,6 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
         )}
         {groups.map(pinGroup)}
         {emptyPins.map(emptyGroup)}
-        <button type="button" className="lyr-row lyr-wire-add" data-testid="wire-new-gpio" aria-haspopup="dialog" disabled={locked}
-                title={locked ? 'Unlock wiring to add a pin' : 'Add another pin, then drop strips onto it'}
-                onClick={() => setPinPicker(open => !open)}>
-          <span className="lyr-eye" aria-hidden="true"/>
-          <span className="lyr-tab is-mix" aria-hidden="true">+</span>
-          <span className="lyr-name lyr-layer-name">New {PIN_WORD}</span>
-        </button>
         {unplaced.length > 0 && (
           <div className="lyr-wire-group" role="group" aria-label="Strips not on a pin">
             <div className="lyr-row lyr-wire-head" data-testid="wire-nopin">
@@ -934,7 +931,11 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
             ))}
           </div>
         )}
-        <LedTotal state={state} testId="wire-total-leds" onError={showMessage}/>
+        <button type="button" className="lyr-wire-add" data-testid="wire-new-gpio" aria-haspopup="dialog" disabled={locked}
+                title={locked ? 'Unlock wiring to add a pin' : 'Add another pin, then drop strips onto it'}
+                onClick={() => setPinPicker(open => !open)}>
+          <span aria-hidden="true">+</span> New {PIN_WORD}
+        </button>
         {(() => {
           // Split acts on the one selected strip: it becomes two, each with half the pixels.
           const picked = [...selectedIds];
