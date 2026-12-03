@@ -348,14 +348,14 @@ test('a new strip whose run id is taken still gets a unique run', () => {
   compiles(fixed, [mk('a', 4), mk('b', 3)]);
 });
 
-test('with strips but no outputs an output is created; a run on no output is attached; empty outputs go', () => {
+test('with strips but no outputs an output is created; a run on no output is attached; a chosen pin with nothing on it stays', () => {
   const bare = { ...makeDefaultWiring([mk('a', 4)]), outputs: [] };
   const fixed = reconcileWiringToStrips(bare, [mk('a', 4)]);
   assert.deepEqual(fixed.outputs, [{ id: 'out1', name: 'Output 1', pin: 16, runIds: ['run-a'] }]);
   const orphan = makeDefaultWiring([mk('a', 4), mk('b', 3)]);
   orphan.outputs = [{ id: 'out1', pin: 16, runIds: ['run-a'] }, { id: 'out2', pin: 17, runIds: [] }];
   const fixed2 = reconcileWiringToStrips(orphan, [mk('a', 4), mk('b', 3)]);
-  assert.deepEqual(fixed2.outputs.map(o => [o.pin, o.runIds]), [[16, ['run-a', 'run-b']]]);
+  assert.deepEqual(fixed2.outputs.map(o => [o.pin, o.runIds]), [[16, ['run-a', 'run-b']], [17, []]]);
 });
 
 test('a strip removed takes its run, and its id, off every output', () => {
@@ -364,7 +364,7 @@ test('a strip removed takes its run, and its id, off every output', () => {
   wiring.outputs = [{ id: 'out1', pin: 16, runIds: ['run-a'] }, { id: 'out2', pin: 17, runIds: ['run-b'] }];
   const fixed = reconcileWiringToStrips(wiring, [mk('a', 4)]);
   assert.deepEqual(fixed.runs.map(run => run.id), ['run-a']);
-  assert.deepEqual(fixed.outputs.map(o => o.runIds), [['run-a']]);
+  assert.deepEqual(fixed.outputs.map(o => o.runIds), [['run-a'], []]);
   compiles(fixed, [mk('a', 4)]);
 });
 

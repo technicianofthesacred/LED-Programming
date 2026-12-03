@@ -76,7 +76,8 @@ export function expectedWall(compiledWiring, strips = []) {
       for (const sourceLed of reversed ? order.reverse() : order) leds.push({ stripId, sourceLed });
     }
     return { pin: output.pin, leds };
-  });
+  // A pin with nothing on it is left out of the card package.
+  }).filter(output => output.leds.length > 0);
 }
 
 export function wallMatches(config, compiledWiring, strips = []) {

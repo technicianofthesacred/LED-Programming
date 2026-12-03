@@ -111,10 +111,8 @@ export function reconcileWiringToStrips(wiring, strips = []) {
   const referenced = new Set(model.outputs.flatMap(output => output.runIds));
   for (const run of model.runs) if (!referenced.has(run.id)) model.outputs[0].runIds.push(run.id);
 
-  // 4. An output with nothing on it holds no pixels, which the card rejects.
-  //    The only output stays so the wiring keeps a pin.
-  const populated = model.outputs.filter(output => output.runIds.length);
-  model.outputs = populated.length ? populated : [model.outputs[0]];
+  // An output with nothing on it stays: the owner may have chosen its pin
+  // first. The card package leaves empty outputs out.
 
   if (JSON.stringify(model) === before) {
     return wiring && typeof wiring === 'object' && JSON.stringify(wiring) === before ? wiring : model;
