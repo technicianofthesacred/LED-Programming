@@ -20,7 +20,7 @@ export function pinTone(pin, lightness) {
 // listed under that row reads as belonging to it.
 export function pinGround(pin) {
   const hue = PIN_HUES[pin] ?? Math.round((pin * 137.508) % 360);
-  return `oklch(0.23 0.035 ${hue})`;
+  return `oklch(0.30 0.045 ${hue})`;
 }
 
 export function createGpioColors(wiring, strips) {
