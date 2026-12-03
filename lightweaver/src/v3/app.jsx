@@ -132,6 +132,9 @@ import { activeLightTestPhase, getLightTestActivity, subscribeLightTestActivity 
 import { reconcileCardProjectFingerprint } from '../lib/cardProjectResolver.js';
 import { connectedCardCapabilities, connectedCardEvidence, studioFingerprintForCard, studioFingerprintsForCard } from '../lib/cardCapabilityEvidence.js';
 import { applyTypedLedCountToCard } from '../lib/applyLedCountToCard.js';
+import { cardSaveProjectFromSnapshot } from '../lib/cardSaveProject.js';
+import { cardSaveOutcome } from '../lib/cardSaveOutcome.js';
+import { resolveShapeMapForProject } from '../lib/shapePatternNative.js';
 import { prepareCardDeployment, waitForCardDeploymentVerification } from '../lib/cardDeployment.js';
 import { prepareCardStoragePayload } from '../lib/cardStoragePayload.js';
 import { syncRuntimePackageToCard } from '../lib/cardSectionSync.js';
@@ -1838,21 +1841,25 @@ function Shell({ offlineUpdateController = null }) {
     if (!host) return;
     cardSaveRef.current = true;
     setCardSavePending(true);
+    dismissNoticeKey('card-save-error');
     try {
       await withStudioHardwareOperation('save-project', async () => {
         const snapshot = serializeProject();
         const studioFingerprint = studioFingerprintForCard(snapshot, cardLink);
-        const prepared = prepareCardDeployment({
-          projectId: snapshot.id,
-          projectName: snapshot.name,
+        // The same project input Layout's Save to card builds
+        // (lib/cardSaveProject.js), so both write identical sections and the
+        // install is never marked verified for a config Layout would not send.
+        const shapeMap = await resolveShapeMapForProject({
+          standaloneController: snapshot.devices?.standaloneController,
+          strips: snapshot.layout?.strips || [],
+          compiledWiring,
+        });
+        const prepared = prepareCardDeployment(cardSaveProjectFromSnapshot(snapshot, {
+          compiledWiring,
           projectRevision: projectLifecycle.editedRevision,
           projectFingerprint: studioFingerprint,
-          strips: snapshot.layout?.strips || [],
-          patchBoard: snapshot.layout?.patchBoard,
-          wiring: snapshot.layout?.wiring,
-          symmetry: snapshot.layout?.symmetry || null, sidesMirrored: snapshot.pattern?.sidesMirrored !== false,
-          standaloneController: snapshot.devices?.standaloneController,
-        }, connectedCardEvidence(cardLink));
+          shapeMap,
+        }), connectedCardEvidence(cardLink));
         prepareCardStoragePayload(prepared.runtimePackage);
         const packageForCard = runtimePackageForCardOperation(prepared.runtimePackage, { operation: 'save' });
         // A slow or briefly quiet card is asked again (F-C1), and the footer
@@ -1900,8 +1907,16 @@ function Shell({ offlineUpdateController = null }) {
           verified: true,
         });
       });
-    } catch {
-      // Chip stays on Save to card until a later write succeeds.
+    } catch (error) {
+      // Never silent. A change the card keeps for its light test opens that
+      // test with one sentence; anything else says what went wrong. The chip
+      // stays on Save to card until a later write succeeds.
+      const outcome = cardSaveOutcome(error);
+      publishNotice(outcome.notice);
+      if (outcome.needsLightTest) {
+        flushProjectAutosave();
+        openCardFlow('install-project', { startProjectInstall: true });
+      }
     } finally {
       cardSaveRef.current = false;
       setCardSavePending(false);
@@ -1909,6 +1924,8 @@ function Shell({ offlineUpdateController = null }) {
   }, [
     cardLink.host,
     cardStatus.host,
+    cardLink,
+    flushProjectAutosave,
     compiledWiring,
     markProjectInstalled,
     projectLifecycle.editedRevision,

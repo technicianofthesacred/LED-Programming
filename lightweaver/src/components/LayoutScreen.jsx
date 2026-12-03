@@ -300,7 +300,12 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
     const readiness = getCardLinkState()?.readiness;
     if (!readiness || !standaloneController?.outputs?.length) return null;
     if (cardPixelAllocationNeedsTest(readiness, { led: { outputs: compiledWiring.outputs } })) return 'hardware';
-    const previousConfig = cardStatusAsConfig(readiness);
+    // This sentence only compares pins, count and power, so the card's runs
+    // are left out; the next config below carries none either.
+    const previousConfig = cardStatusAsConfig({
+      ...readiness,
+      outputs: (readiness.outputs || []).map(({ segments, ...output }) => output),
+    });
     const nextConfig = {
       led: {
         outputs: standaloneController.outputs.map((output, index) => ({
@@ -314,7 +319,7 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
         calibration: standaloneController.led?.calibration,
       },
     };
-    return classifyCardChanges(previousConfig, nextConfig).kind;
+    return classifyCardChanges(previousConfig, nextConfig, readiness.capabilities).kind;
   }, [compiledWiring, standaloneController]);
   const {
     // context passthroughs + composer-level derived (chrome + canvas only)
