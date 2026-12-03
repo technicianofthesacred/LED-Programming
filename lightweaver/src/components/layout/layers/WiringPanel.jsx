@@ -535,7 +535,6 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
   };
   const countOnLights = (stripId, pin, on) => {
     if (on) {
-      if (wiringGuard.blocked) { wiringGuard.noteTry(); return; }
       autoLiveOn();
       setPinTest({ pin, ids: [stripId], step: null, counting: true });
     } else setPinTest(current => (current?.counting && current.ids[0] === stripId ? null : current));

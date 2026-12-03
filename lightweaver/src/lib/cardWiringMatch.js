@@ -112,7 +112,10 @@ export function compareCardWiring(cardOutputs, projectConfigOutputs) {
       if (!held) {
         differences.push({ kind: 'pin', pin: output.pin, detail: `${pinName(output.pin)} is not set up on the card yet` });
       } else if (held.pixels !== output.pixels) {
-        differences.push({ kind: 'pin-count', pin: output.pin, detail: `${pinName(output.pin)} has ${plural(held.pixels, 'LED')} on the card and ${output.pixels} here` });
+        // A physical-order frame is one flat run sliced by the card's own
+        // counts, so a different count only moves lights on the pins after it.
+        const shifts = card[card.length - 1].pin !== output.pin || project[project.length - 1].pin !== output.pin;
+        differences.push({ kind: 'pin-count', pin: output.pin, shifts, detail: `${pinName(output.pin)} has ${plural(held.pixels, 'LED')} on the card and ${output.pixels} here` });
       } else {
         differences.push(...segmentDifferences(held, output));
       }
@@ -133,7 +136,8 @@ export function compareCardWiring(cardOutputs, projectConfigOutputs) {
 /** Only the differences that can move lights for a stream sent in `order` ('physical' or 'logical'). */
 export function differencesFor(order, differences = []) {
   const kinds = MATTERS[order] || MATTERS.logical;
-  return differences.filter(item => kinds.includes(item.kind));
+  return differences.filter(item => kinds.includes(item.kind)
+    && !(order === 'physical' && item.kind === 'pin-count' && item.shifts === false));
 }
 
 /**

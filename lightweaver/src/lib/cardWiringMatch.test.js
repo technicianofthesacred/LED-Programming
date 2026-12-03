@@ -142,3 +142,12 @@ test('the guard is unknown until the card outputs are read', () => {
   assert.equal(guard.blocks, true);
   assert.match(guard.sentence, /GPIO 17 has 60 LEDs on the card and 72 here/);
 });
+
+test('a different count on the last pin does not hold a physical-order stream back', () => {
+  const card = [{ id: 'out1', pin: 16, pixels: 10 }, { id: 'out2', pin: 17, pixels: 20 }];
+  const lastPin = [{ id: 'out1', pin: 16, pixels: 10 }, { id: 'out2', pin: 17, pixels: 25 }];
+  const firstPin = [{ id: 'out1', pin: 16, pixels: 12 }, { id: 'out2', pin: 17, pixels: 20 }];
+  assert.equal(wiringGuardFor('physical', card, lastPin).blocks, false);
+  assert.equal(wiringGuardFor('physical', card, firstPin).blocks, true);
+  assert.equal(wiringGuardFor('logical', card, lastPin).blocks, true);
+});
