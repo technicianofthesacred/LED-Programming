@@ -38,6 +38,37 @@ NODE
 fi
 
 echo
+echo "1b   Let Claude finish shipping you already approved, without a second prompt:"
+echo "     merge, close or auto-merge pull requests on theyemingzhu/LED-Programming, mark them ready,"
+echo "     and push its own claude/* branches. Never main, never a force push."
+echo "     Still asks you: signed firmware releases (a VERSION bump or npm run firmware:release),"
+echo "     any write to the Tree card, and anything outside this repository."
+if ask "     Add these rules too?"; then
+  node - "$ROOT/.claude/settings.local.json" <<'NODE'
+const fs = require('fs');
+const file = process.argv[2];
+const current = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
+const repo = 'repos/theyemingzhu/LED-Programming/pulls';
+const allow = [
+  'Bash(gh pr merge:*)', 'Bash(gh pr close:*)', 'Bash(gh pr ready:*)', 'Bash(gh pr checks:*)',
+  `Bash(gh api -X PUT ${repo}/*/merge:*)`, `Bash(gh api -X PATCH ${repo}/*:*)`,
+  `Bash(gh api -X PUT ${repo}/*/ccr/auto_merge:*)`, `Bash(gh api -X POST ${repo}/*/ccr/ready_for_review:*)`,
+  'Bash(git push -u origin claude/*)', 'Bash(git push origin claude/*)',
+];
+const deny = [
+  'Bash(git push --force:*)', 'Bash(git push -f:*)', 'Bash(git push origin main:*)', 'Bash(git push -u origin main:*)',
+  'Bash(npm run firmware:release:*)',
+];
+current.permissions = current.permissions || {};
+current.permissions.allow = [...new Set([...(current.permissions.allow || []), ...allow])];
+current.permissions.deny = [...new Set([...(current.permissions.deny || []), ...deny])];
+fs.mkdirSync(require('path').dirname(file), { recursive: true });
+fs.writeFileSync(file, JSON.stringify(current, null, 2) + '\n');
+console.log('     Written.');
+NODE
+fi
+
+echo
 echo "2/6  Standing approval for ONE dedicated test card: $BENCH_CARD"
 echo "     Claude may then save projects to it and flash dev builds without asking."
 echo "     The bench rules still hold: never raise brightness or the power cap, back up before writing and restore after."
