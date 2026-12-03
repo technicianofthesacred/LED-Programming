@@ -1052,12 +1052,12 @@ test('every strip has minus and plus; with the total locked an LED moves to or f
   await expect(page.locator('[data-testid^="wire-step-up-"]')).toHaveCount(await rows.count());
   const a0 = Number(await box(first).inputValue());
   const b0 = Number(await box(second).inputValue());
-  const t0 = Number(await total.textContent());
+  const t0 = Number(await total.inputValue());
   // Open total: plus changes only that strip.
   await page.getByTestId(`wire-step-up-${first}`).click();
   await expect(box(first)).toHaveValue(String(a0 + 1));
   await expect(box(second)).toHaveValue(String(b0));
-  await expect(total).toHaveText(String(t0 + 1));
+  await expect(total).toHaveValue(String(t0 + 1));
   await expect(rows.nth(0)).toHaveClass(/is-testing/);
   // Locked total: plus takes one from the next strip; the total holds.
   await page.getByTestId(`wire-pin-lock-${pin}`).click();
@@ -1065,7 +1065,7 @@ test('every strip has minus and plus; with the total locked an LED moves to or f
   await page.getByTestId(`wire-step-up-${first}`).click();
   await expect(box(first)).toHaveValue(String(a0 + 2));
   await expect(box(second)).toHaveValue(String(b0 - 1));
-  await expect(total).toHaveText(String(t0 + 1));
+  await expect(total).toHaveValue(String(t0 + 1));
   await page.getByTestId(`wire-step-down-${first}`).click();
   await expect(box(second)).toHaveValue(String(b0));
   // Reverse is on the artwork beside the picked strip's LED 1.
@@ -1097,4 +1097,31 @@ test('clicking a GPIO name moves every strip on it to another free pin, in the s
   await expect(page.locator(`[data-testid="wire-pin-${pin}"]`)).toHaveCount(0);
   // The locked total went with it.
   await expect(page.getByTestId(`wire-pin-lock-${to}`)).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('a pin total is typed in its GPIO row and shared among its strips; strip rows show no pin number; New GPIO sits in the footer', async ({ page }) => {
+  await arrangeFourLayers(page);
+  await page.getByTestId('mode-wiring').click();
+  const rows = page.locator('[data-testid^="wire-strip-"]');
+  const pin = String(await rows.nth(0).getAttribute('data-wire-pin'));
+  const onPin = page.locator(`[data-wire-pin="${pin}"][data-wire-row]`);
+  const sum = async () => {
+    let total = 0;
+    for (const id of await onPin.evaluateAll(els => els.map(el => el.getAttribute('data-wire-row')))) {
+      total += Number(await page.getByTestId(`wire-pixels-${id}`).inputValue());
+    }
+    return total;
+  };
+  // No number on any strip row; the GPIO row carries it.
+  for (const text of await page.locator('.lyr-wire-row .lyr-tab').allTextContents()) expect(text.trim()).toBe('');
+  await expect(page.locator('.lyr-foot [data-testid="wire-new-gpio"]')).toBeVisible();
+  await expect(page.getByTestId('wire-total-leds')).toHaveCount(0);
+
+  const total = page.getByTestId(`wire-pin-total-${pin}`);
+  const before = Number(await total.inputValue());
+  expect(await sum()).toBe(before);
+  await total.fill(String(before + 30));
+  await total.press('Enter');
+  await expect(total).toHaveValue(String(before + 30));
+  await expect.poll(sum).toBe(before + 30);
 });
