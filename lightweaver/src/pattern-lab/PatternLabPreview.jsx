@@ -266,7 +266,7 @@ export default function PatternLabPreview({
   selectedStripIds = null,
   onStripSelect = null,
 }) {
-  const { projectId, compiledWiring } = useProject() || {};
+  const { projectId, compiledWiring, audioBands: liveAudioBands } = useProject() || {};
   const projectIdRef = useRef(projectId);
   projectIdRef.current = projectId;
   const physicalSessionRef = useRef(null);
@@ -329,6 +329,9 @@ export default function PatternLabPreview({
     time: workerTime,
     mode: workerMode,
     renderOptions,
+    // Live sound travels with each frame request, never inside the geometry,
+    // so ~30 band updates a second cannot resend the strips to the worker.
+    audioBands: thumbnail ? null : liveAudioBands,
     enabled: true,
   });
   const workerFunction = useMemo(() => workerColorLookup(worker.frame), [worker.frame]);
