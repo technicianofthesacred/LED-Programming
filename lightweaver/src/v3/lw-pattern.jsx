@@ -154,6 +154,8 @@ import {
 } from '../lib/mirrorSectionCopy.js';
 import { groupSectionRows, sectionRegisterScale } from '../lib/sectionHierarchy.js';
 import { LookArtwork } from '../components/patterns/LookArtwork.jsx';
+import { useGroupings } from '../components/layout/hooks/useGroupings.js';
+import { CompSections, CompShelf, CompTunePane, compPlayers, compPreviewSegments, playingArrangements } from './lw-pattern-comps.jsx';
 import './patterns-workspace.css';
 import '../styles/project-stacks.css';
 import './patterns-studio.css';
@@ -539,6 +541,15 @@ function writeSectionDisplayOrder(projectId, ids) {
       serializeProject,
       flushProjectAutosave,
     } = useProject();
+    // Comps: Layout arrangements played from the playlist, by reference.
+    const [arrangements, updateArrangements] = useGroupings(projectId, strips);
+    const arrangementIds = useMemo(() => arrangements.groupings.map(grouping => grouping.id), [arrangements]);
+    const [compChoice, setCompChoice] = useState(null);
+    const compId = compChoice && playingArrangements(arrangements).some(grouping => grouping.id === compChoice) ? compChoice : null;
+    const [compPlayerKey, setCompPlayerKey] = useState(null);
+    const compRows = useMemo(() => (compId ? compPlayers(arrangements, compId) : []), [arrangements, compId]);
+    const compPlayer = compRows.find(row => row.key === compPlayerKey) || compRows[0] || null;
+    const compStripName = id => strips.find(strip => strip.id === id)?.name || id;
     const projectPreviewStrip = useMemo(
       () => createProjectPreviewStrip({ compiledWiring: wiringInPhysicalPreviewOrder(compiledWiring), strips, hidden }),
       [projectRevision, compiledWiring, strips, hidden],
@@ -1239,7 +1250,17 @@ function writeSectionDisplayOrder(projectId, ids) {
         state: { mode: previewMode, lastTargetId: lastPreviewTargetId },
       });
     }, [lastPreviewTargetId, previewMode, previewUiState.projectId, projectId]);
-    const visiblePatternPreviewSegments = previewMode === 'piece'
+    const compPreviewOptions = useMemo(() => ({
+      paletteForPattern: patternId => REAL_PATTERN_BY_ID.get(patternId)?.pal || adaptPattern(patternId)?.pal,
+      resolvePatternId: resolveCodePatternId,
+    }), []);
+    const comp = useMemo(
+      () => (compId ? compPreviewSegments(patternPreviewSegments, arrangements, compId, compPreviewOptions) : null),
+      [compId, patternPreviewSegments, arrangements, compPreviewOptions],
+    );
+    const visiblePatternPreviewSegments = comp
+      ? comp
+      : previewMode === 'piece'
       ? patternPreviewSegments
       : patternPreviewSegments.filter(segment => segment.id === lastPreviewTargetId);
     const patternPreviewViewBox = fitPreviewViewBox(visiblePatternPreviewSegments, viewBox);
@@ -1249,14 +1270,16 @@ function writeSectionDisplayOrder(projectId, ids) {
       ? new Set(patternPreviewSegments.filter(segment => segment.id !== previewFocusId).map(segment => segment.id))
       : null, [patternPreviewSegments, previewFocusId]);
     const previewNeedsLab = editingColorJourney || editingProjectOnly || editingLayered;
-    const previewTargetName = previewMode === 'piece'
+    const previewTargetName = comp
+      ? `Comp ${arrangements.groupings.find(grouping => grouping.id === compId)?.name || ''}`.trim()
+      : previewMode === 'piece'
       ? 'Whole piece'
       : (visiblePatternPreviewSegments[0]?.label || 'LED strip');
 
     const rawPlaylist = isImplicitDefaultPatternPlaylist(standaloneController?.playlist)
       ? []
       : standaloneController?.playlist;
-    const playlist = normalizeCardPlaylist(rawPlaylist, { savedLooks, allowEmpty: true });
+    const playlist = normalizeCardPlaylist(rawPlaylist, { savedLooks, allowEmpty: true, groupingIds: arrangementIds });
 
     // Saved arrangements are browsed in Project stacks; this bank is reusable patterns.
     // Opening a project can restore custom patterns this browser lacked; the
@@ -3832,7 +3855,8 @@ function writeSectionDisplayOrder(projectId, ids) {
                      <p className="pm-section-help" data-testid="sides-hint">{sidesHintCopy({ symmetry: layoutSymmetry, sidesMirrored: sidesMirrored !== false })}</p>
                    </>}
                    <span className="sr-only" id="pattern-section-order-help">Drag to reorder, or use the Up and Down keys. Display order only.</span>
-                   <div className="pm-section-list" data-testid="pattern-section-list" aria-label="Pattern target sections" ref={sectionListRef}>
+                   {comp && <CompSections groupings={arrangements} groupingId={compId} players={compRows} selectedKey={compPlayer?.key} onSelect={setCompPlayerKey} stripName={compStripName}/>}
+                   <div className="pm-section-list" data-testid="pattern-section-list" aria-label="Pattern target sections" ref={sectionListRef} hidden={comp ? true : undefined}>
                      {(() => { const renderSectionEntry = (row, index, group = null) => {
                        const target = sectionTargets.find(item => item.id === row.id);
                        const sidesMeta = showSides ? sectionMetaCopy({ target, symmetry: layoutSymmetry, strips, ledCount: row.pixelCount }) : null;
@@ -3970,13 +3994,17 @@ function writeSectionDisplayOrder(projectId, ids) {
                 {/* browse */}
                  <div className={`pm-browse ${libraryTab === 'patterns' ? 'is-pattern-library' : 'is-stack-library'}`} data-testid="pattern-library" ref={bankRef} tabIndex={-1} inert={handoffInvalid ? '' : undefined} onKeyDown={event => { if (event.key === 'Escape' && bankOriginRef.current) { sectionRowRefs.current.get(bankOriginRef.current)?.focus(); bankOriginRef.current = null; } }}>
                   <div className="project-stack-library-head">
-                    <StackLibraryTabs scope="lighting-library" label="Lighting library" value={libraryTab} onChange={setLibraryTab} lookCount={savedLooks.length} patternsLabel="Patterns" />
+                    <StackLibraryTabs scope="lighting-library" label="Lighting library" value={libraryTab} onChange={setLibraryTab} lookCount={savedLooks.length + playingArrangements(arrangements).length} patternsLabel="Patterns" />
                     <button type="button" className="btn project-stack-new" data-testid="stack-new" onClick={startNewStack}>{canResumeNewDraft ? 'Resume new draft' : '+ New look'}</button>
                   </div>
                   {expandedStackId === null && (scratchError || /could not|wait for|error/i.test(lookSaveState)) && <p className="project-stack-launch-error" role="alert">{scratchError || lookSaveState}</p>}
                   {libraryTab === 'patterns' && expandedStackId !== null && <div className="project-stack-howto"><button type="button" className="wordlink" data-testid="stack-return-save" onClick={() => setLibraryTab('stacks')}>Back to look</button></div>}
                   {libraryTab === 'stacks' ? <div className="project-stack-library" role="tabpanel" id={stackLibraryPanelId('lighting-library', 'stacks')} aria-label="Project stacks">
                     <label className="search"><span className="sr-only">Search saved looks</span>{I.search}<input value={stackSearch} onChange={event => setStackSearch(event.target.value)} placeholder={`Search looks in ${projectName || 'this project'}`} /></label>
+                    <CompShelf groupings={arrangements} update={updateArrangements}
+                               standaloneController={standaloneController} setStandaloneController={setStandaloneController}
+                               selectedId={compId} onSelect={setCompChoice} segments={patternPreviewSegments} viewBox={viewBox}
+                               previewOptions={compPreviewOptions} stripName={id => strips.find(strip => strip.id === id)?.name || id}/>
                     <div className="project-stack-shelf">
                       {savedLooks.filter(saved => saved.label.toLowerCase().includes(stackSearch.toLowerCase())).map(saved => {
                         const summary = summarizeProjectStack(saved, targetsForSavedLook(saved));
@@ -4179,7 +4207,8 @@ function writeSectionDisplayOrder(projectId, ids) {
               </section>
 
               {/* ASIDE */}
-              <aside className="pm-aside">
+              <aside className={`pm-aside${comp ? ' is-comp' : ''}`}>
+                 {comp && <CompTunePane groupings={arrangements} groupingId={compId} comp={arrangements.groupings.find(item => item.id === compId)?.name} player={compPlayer} update={updateArrangements} stripName={compStripName}/>}
                  <div className="pm-instrument" data-testid="pattern-instrument" inert={handoffInvalid ? '' : undefined}>
                 <div className="card pm-pane pm-tune-pane">
                   {/* Every panel in this vocabulary opens with a header bar and

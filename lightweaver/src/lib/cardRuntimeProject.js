@@ -3,7 +3,8 @@ import { DEFAULT_CARD_CONTROLS, DEFAULT_CARD_LED, DEFAULT_CARD_PATTERN_BANK, mak
 import { DEFAULT_STANDALONE_OUTPUTS, deriveStandaloneOutputsFromStrips, normalizeStandaloneOutputs, totalStandalonePixels } from './standaloneController.js';
 import { normalizeCardVisualLook } from './cardVisualLook.js';
 import { getCardPatternById, getCardPatternRuntimeId, orderedCardPatterns } from './cardPatternBank.js';
-import { arrangementCardZones, arrangementCardZoneSets } from './cardArrangement.js';
+import { arrangementCardZones, arrangementCardZoneSets, CardArrangementError, compLookZones, zonesGeometryKey } from './cardArrangement.js';
+import { normalizeGroupings } from './groupings.js';
 import { applySavedLookToPatchBoard, deriveSectionTargets, findSavedSectionLook, normalizeSavedLooks } from './sectionLookModel.js';
 import { chainAddressCount } from './patchBoard.js';
 import { sideFlipped } from './pieceSymmetry.js';
@@ -134,10 +135,14 @@ export function buildCardRuntimePackageFromProject({
   // preview. Without one the card plays the sections exactly as before.
   let arrangement = compiled ? arrangementCardZones({ groupings: groupings ?? compiled.groupings ?? null, zones: sectionZones, compiled, playlist: rawPlaylist || [] }) : null;
   let runtimeZones = arrangement ? arrangement.zones : sectionZones;
+  const arrangementRecord = groupings ?? compiled?.groupings ?? null;
   const playlist = normalizeCardPlaylist(rawPlaylist, {
     savedLooks,
     sequenceAssets,
     fallbackPatternIds: [visualLook.patternId, ...legacyCycleIds],
+    groupingIds: arrangementRecord && typeof arrangementRecord === 'object'
+      ? normalizeGroupings(arrangementRecord).groupings.map(grouping => grouping.id)
+      : [],
   });
   // A playlist whose entries name different arrangements: the card holds a set
   // of zones for each (docs/layout-layers-design.md, "How it plays on the
@@ -183,6 +188,9 @@ export function buildCardRuntimePackageFromProject({
       throw error;
     }
   }
+  const compIds = new Set(playlist.filter(item => item.type === 'comp').map(item => item.id));
+  const compGroupingOf = new Map(playlist.filter(item => item.type === 'comp').map(item => [item.id, item.groupingId]));
+  const compArranged = new Map();
   const playlistTiming = normalizePlaylistTiming(standaloneController?.controls?.playlist);
   const playlistConfig = buildCardPlaylistConfig(playlist, savedLooks, playlistTiming, sequenceAssets);
   const looks = buildRuntimeLooksFromPlaylist({
@@ -200,7 +208,26 @@ export function buildCardRuntimePackageFromProject({
     symSettings,
     symmetry: appliedSymmetry,
     palette,
+    compZonesFor: groupingId => {
+      const arranged = compLookZones({ groupings: arrangementRecord, groupingId, zones: sectionZones, compiled });
+      if (arranged) compArranged.set(groupingId, arranged);
+      return arranged;
+    },
   }).map(look => {
+    if (compIds.has(look.id)) {
+      const setNumber = zoneSetPlan?.setOfEntry.get(look.id) || 0;
+      // Comp zones are the arrangement's own, so on the live set they go as
+      // they are; on another set they carry appearance only.
+      if (!zoneSetPlan && zonesGeometryKey(runtimeZones) !== zonesGeometryKey(compArranged.get(compGroupingOf.get(look.id)))) {
+        throw new CardArrangementError(
+          'This playlist plays more than one arrangement, and this card has not been updated to hold them. Update the card, or keep the playlist to one arrangement.',
+          'arrangement-set-unsupported',
+        );
+      }
+      return setNumber
+        ? { ...look, zones: zoneSetPlan.lookZones(setNumber, look.zones), zoneSet: setNumber }
+        : look;
+    }
     if (zoneSetPlan) {
       const setNumber = zoneSetPlan.setOfEntry.get(look.id) || 0;
       const zones = Array.isArray(look.zones) && look.zones.length ? zoneSetPlan.lookZones(setNumber, look.zones) : null;
@@ -408,6 +435,7 @@ function buildRuntimeLooksFromPlaylist({
   symSettings = null,
   symmetry = null,
   palette = null,
+  compZonesFor = () => null,
 } = {}) {
   const savedLookById = new Map(savedLooks.map(look => [look.id, look]));
   const sequenceAssetById = new Map(sequenceAssets.map(asset => [asset.id, asset]));
@@ -436,6 +464,22 @@ function buildRuntimeLooksFromPlaylist({
           mode: 'sequence', file: asset.file, fps: asset.manifest.fps,
           loop: true, brightness: 1,
           bytes: asset.byteLength, sha256: asset.manifest.lwseqSha256,
+        };
+      }
+      if (item.type === 'comp') {
+        const arranged = compiled ? compZonesFor(item.groupingId) : null;
+        if (!arranged) {
+          throw new Error(`The comp "${item.label}" needs the project wiring and its arrangement. Set up the wiring, or take the comp out of the playlist.`);
+        }
+        if (arranged.some(zone => zone.sourceOnly !== true && isShapePatternId(zone.patternId))) throw shapeSectionError();
+        const drawn = arranged.find(zone => zone.sourceOnly !== true);
+        return {
+          id: item.id,
+          label: item.label,
+          mode: 'combo',
+          preset: drawn?.patternId || getCardPatternRuntimeId(visualLook.patternId) || visualLook.patternId,
+          brightness: 1,
+          zones: zoneLooksFromZones(arranged),
         };
       }
       if (item.type === 'combo') {
