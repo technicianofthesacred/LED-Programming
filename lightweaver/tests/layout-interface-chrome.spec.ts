@@ -25,8 +25,8 @@ test('Layout chrome uses compact UI type and keeps explanations out of the worki
 
   const canvasName = page.locator('.lw-strip-label-name').first();
   await expect(canvasName).toBeVisible();
-  expect(await canvasName.evaluate(element => getComputedStyle(element).fontFamily)).toContain('General Sans');
-  expect(await canvasName.evaluate(element => getComputedStyle(element).fontFamily)).not.toContain('Spline Sans Mono');
+  expect(await canvasName.evaluate(element => getComputedStyle(element).fontFamily)).toContain('Hanken Grotesk');
+  expect(await canvasName.evaluate(element => getComputedStyle(element).fontFamily)).not.toContain('JetBrains Mono');
 });
 
 test('compact inspector keeps units inline and moves selected-strip facts to Specs', async ({ page }) => {

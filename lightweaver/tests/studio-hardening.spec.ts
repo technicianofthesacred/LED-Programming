@@ -3,6 +3,7 @@ import { createDefaultProject, migrateProject } from '../src/lib/projectModel.js
 import { buildCardRuntimePackageFromProject } from '../src/lib/cardRuntimeProject.js';
 import { compileWiring } from '../src/lib/wiringCompiler.js';
 import { projectAction } from './harness/projectActions';
+import { openStudioPlace } from './harness/rooms';
 
 const DEFAULT_PROJECT = migrateProject(createDefaultProject());
 const DEFAULT_RUNTIME = buildCardRuntimePackageFromProject({
@@ -715,7 +716,7 @@ test('Playlist marks a row live only after the card acknowledges it', async ({ p
     await new Promise(resolve => setTimeout(resolve, 300));
     await route.fulfill({ json: { ok: true, cardId, patternId: body.patternId, revision: body.revision } });
   });
-  await page.locator('.rail-item', { hasText: 'Playlist' }).click();
+  await openStudioPlace(page, 'Playlist');
   await page.locator('.pl-chip').first().click();
   const row = page.locator('.pl-row').first();
   await row.getByRole('button', { name: 'Live' }).click();
@@ -778,7 +779,7 @@ test('lazy route shows its fallback while the screen module loads', async ({ pag
     await route.continue();
   });
   await page.goto('/#screen=layout', { waitUntil: 'domcontentloaded' });
-  await page.locator('.rail-item', { hasText: 'Show' }).click();
+  await openStudioPlace(page, 'Show');
   await expect(page.locator('.route-loading')).toHaveText('Loading Studio screen…');
   await expect(page.getByTestId('show-stage')).toBeVisible();
 });
@@ -797,7 +798,7 @@ test('initial Layout route excludes lazy Studio screen modules', async ({ page }
   for (const moduleName of ['lw-pattern.jsx', 'lw-show.jsx', 'lw-playlist.jsx', 'lw-settings.jsx', 'lw-flash.jsx', 'lw-installer.jsx']) {
     expect(initial.some(url => url.includes(moduleName))).toBe(false);
   }
-  await page.locator('.rail-item', { hasText: 'Patterns' }).click();
+  await openStudioPlace(page, 'Patterns');
   await expect(page.locator('.pm')).toBeVisible();
   await expect.poll(() => requested.some(url => url.includes('lw-pattern.jsx'))).toBe(true);
 });
@@ -852,7 +853,7 @@ test('reduced motion disables status and preview animation names', async ({ page
 });
 
 test('installer signoff persists and exposes a ready state', async ({ page }) => {
-  await page.locator('.rail-item', { hasText: 'Card' }).click();
+  await openStudioPlace(page, 'Card');
   await page.getByRole('navigation', { name: 'Card tools' }).getByRole('button', { name: 'Support' }).click();
   await page.getByRole('button', { name: 'GPIO & install guide' }).click();
   const checks = page.locator('.inst-signoff input[type="checkbox"]');
@@ -910,7 +911,7 @@ test('installer invalidates signoff when the installed revision changes', async 
   // the fixture's injected card-edit grant (see `authorize`). Re-issue it so
   // the install below is a real card write and not a disabled button.
   await authorize();
-  await page.locator('.rail-item', { hasText: 'Patterns' }).click();
+  await openStudioPlace(page, 'Patterns');
   // An edit, so the save installs a NEW revision: re-saving the unchanged
   // revision the signoff was taken against rightly leaves it valid.
   await page.getByPlaceholder('Search chip patterns').fill('ocean');
@@ -954,7 +955,7 @@ test('Settings controls expose stable accessible names', async ({ page }) => {
   await expect(page.getByRole('button', { name: /Remove palette color 1/i })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Add palette color' })).toBeVisible();
   // The designer config JSON now lives in Card > Support > Designer JSON.
-  await page.locator('.rail-item', { hasText: 'Card' }).click();
+  await openStudioPlace(page, 'Card');
   await page.getByRole('navigation', { name: 'Card tools' }).getByRole('button', { name: 'Support' }).click();
   await page.getByRole('button', { name: 'Designer JSON' }).click();
   await expect(page.getByRole('textbox', { name: 'Designer config JSON' })).toBeVisible();
@@ -1000,7 +1001,7 @@ test('Daylight is a complete supported theme', async ({ page }) => {
   for (const screen of ['Layout', 'Patterns', 'Show', 'Settings', 'Installer']) {
     if (screen === 'Settings') await openPreferences(page);
     else if (screen === 'Installer') await openInstallerGuide(page);
-    else await page.locator('.rail-item', { hasText: screen }).click();
+    else await openStudioPlace(page, screen);
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'daylight');
     const tokens = await page.locator('.app').evaluate(node => {
       const style = getComputedStyle(node);
@@ -1121,7 +1122,7 @@ test('replacement dialog traps keyboard focus and restores its trigger', async (
 });
 
 test('flash erase requires a final confirmation before starting', async ({ page }) => {
-  await page.locator('.rail-item', { hasText: 'Card' }).click();
+  await openStudioPlace(page, 'Card');
   await page.getByRole('navigation', { name: 'Card tools' }).getByRole('button', { name: 'Support' }).click();
   await page.getByRole('button', { name: 'Technician firmware & logs' }).click();
   await page.getByRole('checkbox', { name: /Wipes the chip first/i }).check();

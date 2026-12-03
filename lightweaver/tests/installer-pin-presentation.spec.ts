@@ -3,6 +3,7 @@ import { draftBoard, REFERENCE_BOARDS } from '../src/lib/boardProfiles.js';
 import { DEFAULT_CARD_CONTROLS } from '../src/lib/cardRuntimeContract.js';
 import { cardState, MATRIX_PROJECT_ID } from './harness/cardStates';
 import { createCardSimulator } from './harness/cardSimulator';
+import { DESKTOP_TAP } from './harness/tapSize';
 
 const CARD_ID = 'lw-d15c0ae00001';
 
@@ -97,7 +98,7 @@ for (const width of [1440, 390]) {
       expect((await power.textContent())?.match(/2000 mA/g)).toHaveLength(1);
       const yes = overlay.getByRole('button', { name: 'Yes', exact: true });
       await expectReachable(yes);
-      expect((await yes.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+      expect((await yes.boundingBox())?.height).toBeGreaterThanOrEqual(width === 390 ? 44 : DESKTOP_TAP);
       await expectReachable(overlay.getByRole('button', { name: 'Try another pin' }));
       const stop = overlay.getByRole('button', { name: 'Stop lights', exact: true });
       await expectReachable(stop);

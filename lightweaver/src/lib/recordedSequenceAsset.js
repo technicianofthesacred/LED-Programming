@@ -88,7 +88,8 @@ export async function verifyStoredSequenceAsset(asset, options = {}) {
 }
 
 export async function createRecordedSequenceAsset({ kind, bakeResult, controller = {}, label = '', sourceSnapshot = null, replaceId = '' } = {}) {
-  if (kind === 'placed-look') return createPlacedLookAsset({ bakeResult, controller, label, replaceId });
+  if (kind === 'placed-look') return createLookRecordingAsset({ bakeResult, controller, label, replaceId, spec: LOOK_RECORDINGS['placed-look'] });
+  if (kind === 'designed-look') return createLookRecordingAsset({ bakeResult, controller, label, replaceId, spec: LOOK_RECORDINGS['designed-look'] });
   if (kind !== 'expression-scene') throw new Error('A supported recording source kind is required.');
   const { bytes, sidecar, sidecarJson, outputs, estimate } = bakeResult || {};
   if (!(bytes instanceof Uint8Array) || bytes.byteLength > MAX_STORED_SEQUENCE_BYTES
@@ -146,39 +147,47 @@ export async function createRecordedSequenceAsset({ kind, bakeResult, controller
   };
 }
 
-// A placed look from Layout (placedLookRecording.js). The look is its own
-// source; `replaceId` names the saved recording it updates, if any.
-async function createPlacedLookAsset({ bakeResult, controller = {}, label = '', replaceId = '' } = {}) {
+// Looks that are their own source: a placed look from Layout
+// (placedLookRecording.js) and a designed look from Looks › Design
+// (designedLookRecording.js). `replaceId` names the saved recording it
+// updates, if any.
+const LOOK_RECORDINGS = Object.freeze({
+  'placed-look': { kind: 'placed-look', format: 'lightweaver-placed-lwseq-sidecar', name: 'placed look', title: 'Placed look',
+    lookOk: look => look?.kind === 'placed' },
+  'designed-look': { kind: 'designed-look', format: 'lightweaver-designed-lwseq-sidecar', name: 'designed look', title: 'Designed look',
+    lookOk: look => Boolean(look && typeof look === 'object' && look.areas && typeof look.areas === 'object') },
+});
+async function createLookRecordingAsset({ bakeResult, controller = {}, label = '', replaceId = '', spec } = {}) {
   const { bytes, sidecar, sidecarJson, outputs, estimate } = bakeResult || {};
   if (!(bytes instanceof Uint8Array) || bytes.byteLength > MAX_STORED_SEQUENCE_BYTES
-    || !sidecar || sidecar.format !== 'lightweaver-placed-lwseq-sidecar' || sidecar.version !== 1
-    || sidecar.look?.kind !== 'placed' || !HASH.test(sidecar.lookSha256) || !HASH.test(sidecar.lwseqSha256)
+    || !sidecar || sidecar.format !== spec.format || sidecar.version !== 1
+    || !spec.lookOk(sidecar.look) || !HASH.test(sidecar.lookSha256) || !HASH.test(sidecar.lwseqSha256)
     || !HASH.test(sidecar.layoutPhysicalOrderSha256)
     || sidecarJson !== canonicalProjectJson(sidecar)
-    || estimate?.totalBytes !== bytes.byteLength) throw new Error('The placed look recording is incomplete or exceeds the 16 MiB project media limit.');
+    || estimate?.totalBytes !== bytes.byteLength) throw new Error(`The ${spec.name} recording is incomplete or exceeds the 16 MiB project media limit.`);
   assertOutputs(outputs, sidecar);
   assertHeader(bytes, sidecar, outputs);
   const [lookHash, mediaHash] = await Promise.all([
     sha256(new TextEncoder().encode(canonicalProjectJson(sidecar.look))), sha256(bytes),
   ]);
   if (lookHash !== sidecar.lookSha256 || mediaHash !== sidecar.lwseqSha256) {
-    throw new Error('The placed look recording does not match its look or media hash.');
+    throw new Error(`The ${spec.name} recording does not match its look or media hash.`);
   }
   const existing = normalizePatternLabSequenceAssets(controller.sequenceAssets);
-  const replacing = replaceId ? existing.find(asset => asset.id === replaceId && asset.source?.kind === 'placed-look') : null;
+  const replacing = replaceId ? existing.find(asset => asset.id === replaceId && asset.source?.kind === spec.kind) : null;
   if (!replacing && existing.length >= MAX_PATTERN_LAB_SEQUENCE_ASSETS) throw new Error('The project recording library is full.');
   if (existing.filter(asset => asset.id !== replacing?.id)
     .reduce((sum, asset) => sum + asset.byteLength, bytes.byteLength) > MAX_STORED_SEQUENCE_TOTAL_BYTES) {
     throw new Error('The project recordings exceed the 48 MiB media limit.');
   }
-  const title = String(label || replacing?.label || 'Placed look').trim().slice(0, 160);
+  const title = String(label || replacing?.label || spec.title).trim().slice(0, 160);
   const id = replacing?.id || uniqueId(title, existing);
   const file = `/sequences/${mediaHash}.lwseq`;
   const media = { encoding: 'base64', bytes: bytes.byteLength, sha256: mediaHash, data: bytesToBase64(bytes) };
   const asset = {
     version: 1, id, label: title, format: 'lwseq', assetRef: `sha256:${mediaHash}`,
     file, sidecarFile: `${file}.json`, byteLength: bytes.byteLength,
-    source: { kind: 'placed-look', payload: structuredClone(sidecar.look), sha256: lookHash },
+    source: { kind: spec.kind, payload: structuredClone(sidecar.look), sha256: lookHash },
     outputs: structuredClone(outputs), manifest: structuredClone(sidecar),
     mediaRef: { kind: 'indexeddb-sha256', byteLength: bytes.byteLength, sha256: mediaHash },
     look: { id, label: title, mode: 'sequence', file, fps: sidecar.fps, loop: true },

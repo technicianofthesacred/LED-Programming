@@ -51,7 +51,7 @@
 :root[data-theme="daylight"] .pm,
 :root[data-theme="daylight"] .sh,
 :root[data-theme="daylight"] .la {
-  --lw-live-ink: oklch(0.520 0.120 62);
+  --lw-live-ink: oklch(0.480 0.070 80);
   --lw-inset: inset 0 1px 3px oklch(0.30 0.010 75 / 0.20);
   --lw-inset-deep: inset 0 1px 4px oklch(0.30 0.010 75 / 0.26);
   --lw-raise: inset 0 1px 0 oklch(1 0 0 / 0.55);

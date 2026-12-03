@@ -20,8 +20,8 @@
   height: 54px;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 4px 10px;
+  gap: var(--space-2);
+  padding: 4px var(--space-2);
   border-bottom: 1px solid var(--border-hair);
   background: var(--bg-app);
   overflow: hidden;
@@ -30,7 +30,7 @@
 .plab-section-index {
   color: var(--text-mid);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--text-caption);
   font-weight: 650;
   letter-spacing: .11em;
   text-transform: uppercase;
@@ -41,7 +41,7 @@
   overflow: hidden;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   flex: 1 1 auto;
 }
 
@@ -61,7 +61,7 @@
   min-width: 0;
   overflow: hidden;
   color: var(--text-hi);
-  font-size: 14px;
+  font-size: var(--text-section);
   font-weight: 640;
   letter-spacing: -.015em;
   line-height: 1.2;
@@ -89,7 +89,7 @@
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: var(--space-1);
   margin-left: auto;
   flex: 0 0 auto;
 }
@@ -102,8 +102,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 0 9px;
+  gap: var(--space-2);
+  padding: 0 var(--space-2);
   border: 1px solid transparent;
   border-radius: var(--r-sm);
   background: transparent;
@@ -113,7 +113,7 @@
 
 .plab-workflow-label {
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: var(--text-micro);
   font-weight: 650;
   letter-spacing: .04em;
   white-space: nowrap;
@@ -163,12 +163,12 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-3);
   min-height: var(--lw-tap, 44px);
-  padding: 0 16px;
+  padding: 0 var(--space-4);
   border-bottom: 1px solid var(--border-hair);
   color: var(--text-mid);
-  font-size: 11px;
+  font-size: var(--text-caption);
   font-weight: 600;
 }
 
@@ -181,7 +181,7 @@
   min-width: 0;
   max-width: 320px;
   min-height: 32px;
-  padding: 4px 8px;
+  padding: 4px var(--space-2);
   border: 1px solid transparent;
   /* A dotted underline is the whole "you can type here" signal at rest. Left
      completely borderless the field reads as a caption and nobody discovers
@@ -190,7 +190,7 @@
   border-radius: var(--r-sm) var(--r-sm) 0 0;
   background: transparent;
   color: var(--text-hi);
-  font: 700 12px/1.3 var(--font-sans);
+  font: 700 var(--text-small)/1.3 var(--font-sans);
   text-overflow: ellipsis;
 }
 
@@ -207,10 +207,10 @@
 .plab-preview-meta {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-3);
   color: var(--text-mid);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--text-caption);
   font-weight: 400;
 }
 
@@ -323,11 +323,11 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  padding: 24px;
+  gap: var(--space-2);
+  padding: var(--space-6);
   text-align: center;
   color: var(--text-mid);
-  font-size: 12px;
+  font-size: var(--text-small);
   line-height: 1.5;
   pointer-events: none;
 }
@@ -342,18 +342,18 @@
 .plab-preview-preparing-message {
   max-width: 320px;
   color: var(--text-hi);
-  font-size: 12.5px;
+  font-size: var(--text-small);
   font-weight: 560;
 }
 
 .plab-preview-retry {
-  min-height: 40px;
-  padding: 0 16px;
+  min-height: var(--control-h);
+  padding: 0 var(--space-4);
   border: 1px solid var(--border-soft);
   border-radius: var(--r-sm);
   background: var(--bg-elev);
   color: var(--text-hi);
-  font: 650 11px/1 var(--font-sans);
+  font: 650 var(--text-caption)/1 var(--font-sans);
   cursor: pointer;
   pointer-events: auto;
 }
@@ -368,9 +368,9 @@
   bottom: 16px;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2);
   max-width: calc(100% - 32px);
-  padding: 7px;
+  padding: var(--space-2);
   border: 1px solid var(--border-soft);
   border-radius: var(--r-md);
   background: color-mix(in srgb, var(--bg-canvas) 91%, transparent);
@@ -379,13 +379,13 @@
 }
 
 .plab-live-preview-action {
-  min-height: 40px;
-  padding: 0 14px;
+  min-height: var(--control-h);
+  padding: 0 var(--space-4);
   border: 1px solid var(--accent);
   border-radius: var(--r-sm);
   background: var(--accent);
   color: var(--bg-canvas);
-  font: 650 11px/1 var(--font-sans);
+  font: 650 var(--text-caption)/1 var(--font-sans);
   cursor: pointer;
 }
 
@@ -398,7 +398,7 @@
 
 .plab-live-preview span {
   color: var(--text-mid);
-  font: 500 11px/1.35 var(--font-mono);
+  font: 500 var(--text-caption)/1.35 var(--font-mono);
 }
 
 .plab-mapped-preview-thumbnail {
@@ -438,16 +438,16 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  padding: 24px;
+  padding: var(--space-6);
   border: 1px solid var(--border-soft);
   border-radius: var(--r-md);
   background: color-mix(in srgb, var(--bg-panel) 94%, transparent);
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text-hi) 6%, transparent);
 }
 
-.plab-empty-rule { width: 38px; height: 2px; margin-bottom: 18px; background: var(--accent); }
-.plab-empty h2 { font-size: 20px; font-weight: 570; letter-spacing: -.025em; }
-.plab-empty p { margin: 8px 0 18px; color: var(--text-mid); line-height: 1.6; }
+.plab-empty-rule { width: 38px; height: 2px; margin-bottom: var(--space-4); background: var(--accent); }
+.plab-empty h2 { font-size: var(--text-title); font-weight: 570; letter-spacing: -.025em; }
+.plab-empty p { margin: var(--space-2) 0 var(--space-4); color: var(--text-mid); line-height: 1.6; }
 
 .plab-controls {
   min-width: 0;
@@ -469,17 +469,17 @@
 .plab-control-heading span:last-child {
   color: var(--text-mid);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--text-caption);
   font-weight: 400;
 }
 
 .plab-control-section,
 .plab-private-library {
-  padding: 19px 18px;
+  padding: 19px var(--space-4);
   border-bottom: 1px solid var(--border-hair);
 }
 
-.plab-control-body .plab-control-section + .plab-control-section:not(.plab-compact-step) { padding-top: 20px; }
+.plab-control-body .plab-control-section + .plab-control-section:not(.plab-compact-step) { padding-top: var(--space-6); }
 
 .plab-control-section.plab-compact-step {
   --plab-step-surface: var(--bg-panel);
@@ -505,8 +505,8 @@
   min-height: 42px;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 7px 18px;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
   border-bottom: 1px solid var(--border-soft);
   background: color-mix(in srgb, var(--bg-elev) 36%, transparent);
   transition:
@@ -553,7 +553,7 @@
 
 .plab-compact-step-heading h2 {
   color: var(--text-hi);
-  font-size: 11.5px;
+  font-size: var(--text-caption);
   font-weight: 640;
   letter-spacing: -.01em;
 }
@@ -564,56 +564,56 @@
   border-radius: var(--r-sm);
 }
 
-.plab-compact-step-body { padding: 14px 18px 18px; }
-.plab-source-field { padding-block: 12px; }
+.plab-compact-step-body { padding: var(--space-4) var(--space-4) var(--space-4); }
+.plab-source-field { padding-block: var(--space-3); }
 .plab-source-field select {
   width: 100%;
   min-height: 40px;
-  padding: 0 10px;
+  padding: 0 var(--space-2);
   border: 1px solid var(--border-soft);
   border-radius: var(--r-sm);
   background: var(--bg-elev);
   color: var(--text-hi);
-  font: 600 11px/1 var(--font-sans);
+  font: 600 var(--text-caption)/1 var(--font-sans);
 }
 
 /* Pattern tile browser — replaces browsing-by-select with a searchable,
    badged grid. Static CSS-gradient previews only; no per-tile worker. */
 .plab-tile-browser {
   display: grid;
-  gap: 16px;
-  margin-top: 12px;
+  gap: var(--space-4);
+  margin-top: var(--space-3);
 }
 
 .plab-tile-search input {
   width: 100%;
   min-height: var(--lw-tap, 44px);
-  padding: 0 12px;
+  padding: 0 var(--space-3);
   border: 1px solid var(--border-soft);
   border-radius: var(--r-sm);
   background: var(--bg-elev);
   color: var(--text-hi);
-  font: 500 13px/1 var(--font-sans);
+  font: 500 var(--text-body)/1 var(--font-sans);
 }
 
 .plab-tile-search input::placeholder { color: var(--text-mid); }
 
 .plab-tile-empty {
-  padding: 16px 4px;
+  padding: var(--space-4) 4px;
   color: var(--text-mid);
-  font-size: 11px;
+  font-size: var(--text-caption);
   line-height: 1.5;
 }
 
 .plab-tile-shelves {
   display: grid;
-  gap: 18px;
+  gap: var(--space-4);
 }
 
 .plab-tile-shelf-title {
-  margin-bottom: 8px;
+  margin-bottom: var(--space-2);
   color: var(--text-hi);
-  font-size: 11px;
+  font-size: var(--text-caption);
   font-weight: 640;
   letter-spacing: -.01em;
 }
@@ -621,7 +621,7 @@
 .plab-tile-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
-  gap: 10px;
+  gap: var(--space-2);
 }
 
 .plab-tile {
@@ -629,7 +629,7 @@
   min-height: var(--lw-tap, 44px);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-2);
   padding: 0;
   border: 1px solid var(--border-soft);
   border-radius: var(--r-md);
@@ -663,7 +663,7 @@
 .plab-preview-status {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
 }
 
 .plab-preview-status.is-working { color: var(--text-hi); }
@@ -747,16 +747,16 @@
   justify-content: center;
   border-radius: 999px;
   background: color-mix(in srgb, var(--bg-canvas) 62%, transparent);
-  font-size: 11px;
+  font-size: var(--text-caption);
   line-height: 1;
 }
 
 .plab-tile-badge.is-native { background: color-mix(in srgb, var(--accent) 32%, var(--bg-canvas)); }
 
 .plab-tile-name {
-  padding: 0 8px 8px;
+  padding: 0 var(--space-2) var(--space-2);
   color: var(--text-hi);
-  font-size: 11px;
+  font-size: var(--text-caption);
   font-weight: 590;
   line-height: 1.3;
 }
@@ -765,24 +765,24 @@
   min-width: 0;
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .plab-step-meta {
   color: var(--text-mid);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--text-caption);
   white-space: nowrap;
 }
 
-.plab-evolution-heading { justify-content: space-between; gap: 12px; }
+.plab-evolution-heading { justify-content: space-between; gap: var(--space-3); }
 .plab-evolution-toggle {
-  min-height: 36px;
+  min-height: var(--control-h);
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   color: var(--text-mid);
-  font-size: 11px;
+  font-size: var(--text-caption);
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
@@ -792,14 +792,14 @@
 .plab-section-heading {
   display: grid;
   grid-template-columns: 24px minmax(0, 1fr);
-  gap: 8px;
-  margin-bottom: 16px;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
 }
 
 .plab-section-heading h2,
 .plab-library-heading h2 {
   color: var(--text-hi);
-  font-size: 12px;
+  font-size: var(--text-small);
   font-weight: 640;
   letter-spacing: -.01em;
 }
@@ -807,24 +807,24 @@
 .plab-section-heading p,
 .plab-private-library > p,
 .plab-advanced > p {
-  margin-top: 3px;
+  margin-top: var(--space-1);
   color: var(--text-mid);
-  font-size: 10.5px;
+  font-size: var(--text-caption);
   line-height: 1.45;
 }
 
 .plab-field {
   display: grid;
-  gap: 7px;
+  gap: var(--space-2);
   color: var(--text-mid);
-  font-size: 11px;
+  font-size: var(--text-caption);
   font-weight: 600;
 }
 
 .plab-field select {
   width: 100%;
-  min-height: 40px;
-  padding: 0 10px;
+  min-height: var(--control-h);
+  padding: 0 var(--space-2);
   border: 1px solid var(--border-soft);
   border-radius: var(--r-sm);
   background: var(--bg-elev);
@@ -838,9 +838,9 @@
    replaced, which only 2 of 130 library patterns ever showed in preview. */
 .plab-piece-color {
   display: grid;
-  gap: 14px;
-  margin-bottom: 16px;
-  padding-bottom: 16px;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+  padding-bottom: var(--space-4);
   border-bottom: 1px solid var(--border-hair);
 }
 
@@ -878,14 +878,14 @@
 
 .plab-piece-palette p {
   color: var(--text-mid);
-  font-size: 11px;
+  font-size: var(--text-caption);
   line-height: 1.4;
 }
 
 .plab-piece-palette-swatches {
   display: flex;
-  gap: 6px;
-  margin-top: 8px;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
 }
 
 .plab-piece-palette-swatch {
@@ -898,7 +898,7 @@
 .plab-macros,
 .plab-evolution-fields {
   display: grid;
-  gap: 16px;
+  gap: var(--space-4);
 }
 
 .plab-evolution-fields {
@@ -912,20 +912,20 @@
 .plab-macro {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 6px;
+  gap: var(--space-2);
 }
 
 .plab-macro-label {
   display: flex;
   justify-content: space-between;
-  gap: 10px;
+  gap: var(--space-2);
   color: var(--text-mid);
-  font-size: 11px;
+  font-size: var(--text-caption);
 }
 
 .plab-macro-label strong { color: var(--text-hi); font-weight: 590; }
-.plab-macro output { font-family: var(--font-mono); font-size: 11px; }
-.plab-macro small { color: var(--text-mid); font-size: 11px; line-height: 1.35; }
+.plab-macro output { font-family: var(--font-mono); font-size: var(--text-caption); }
+.plab-macro small { color: var(--text-mid); font-size: var(--text-caption); line-height: 1.35; }
 
 .plab-macro input,
 .plab-time-range {
@@ -949,21 +949,21 @@
 
 .plab-generator-controls {
   display: grid;
-  gap: 16px;
-  margin-top: 16px;
-  padding-top: 14px;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
   border-top: 1px solid var(--border-hair);
 }
 
 .plab-generator-controls-heading {
   color: var(--text-hi);
-  font-size: 11px;
+  font-size: var(--text-caption);
   font-weight: 590;
 }
 
 .plab-advanced {
-  margin-top: 18px;
-  padding-top: 14px;
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
   border-top: 1px solid var(--border-hair);
 }
 
@@ -972,29 +972,29 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-3);
   color: var(--text-mid);
-  font-size: 10.5px;
+  font-size: var(--text-caption);
   cursor: pointer;
 }
 
 .plab-advanced dl {
   display: grid;
-  gap: 7px;
-  margin-top: 8px;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
 }
 
 .plab-advanced dl div {
   display: flex;
   justify-content: space-between;
   color: var(--text-mid);
-  font-size: 11px;
+  font-size: var(--text-caption);
 }
 
 .plab-advanced dd { color: var(--text-hi); font-family: var(--font-mono); }
 
 .plab-runtime-tools {
-  padding: 0 18px 18px;
+  padding: 0 var(--space-4) var(--space-4);
   border-bottom: 1px solid var(--border-hair);
 }
 
@@ -1003,7 +1003,7 @@
   display: flex;
   align-items: center;
   color: var(--text-hi);
-  font-size: 11px;
+  font-size: var(--text-caption);
   font-weight: 620;
   cursor: pointer;
 }
@@ -1017,25 +1017,25 @@
 }
 
 .plab-runtime-tools-body > .plab-control-section {
-  padding: 16px 14px;
+  padding: var(--space-4) var(--space-4);
   border-bottom: 0;
 }
 
 .plab-compatibility-outcomes {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 5px;
-  padding: 12px 14px 0;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4) 0;
   list-style: none;
 }
 
 .plab-compatibility-outcomes li {
   min-width: 0;
-  padding: 6px 7px;
+  padding: var(--space-2) var(--space-2);
   border: 1px solid var(--border-soft);
   border-radius: var(--r-sm);
   color: var(--text-mid);
-  font-size: 11px;
+  font-size: var(--text-caption);
   text-align: center;
 }
 
@@ -1046,39 +1046,39 @@
 
 .plab-export-status {
   display: grid;
-  gap: 3px;
-  padding: 10px 11px;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--accent);
   border-radius: var(--r-sm);
   color: var(--text-mid);
-  font-size: 11px;
+  font-size: var(--text-caption);
   line-height: 1.45;
 }
 
-.plab-export-status strong { color: var(--text-hi); font-size: 11px; }
+.plab-export-status strong { color: var(--text-hi); font-size: var(--text-caption); }
 .plab-export-status[data-classification="live-on-card"] { border-color: var(--ok); }
 .plab-export-status[data-classification="studio-only"] { border-color: var(--danger); }
 
 .plab-export-audio-status {
-  margin-top: 8px;
+  margin-top: var(--space-2);
   color: var(--text-hi);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--text-caption);
 }
 
 .plab-export-budgets {
   display: grid;
-  gap: 6px;
-  margin-top: 12px;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
 }
 
 .plab-export-budgets > div {
   display: flex;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-3);
   min-width: 0;
   color: var(--text-mid);
-  font-size: 11px;
+  font-size: var(--text-caption);
 }
 
 .plab-export-budgets dd { min-width: 0; color: var(--text-hi); font-family: var(--font-mono); text-align: right; }
@@ -1086,17 +1086,17 @@
 
 .plab-export-reasons,
 .plab-diagnostics section {
-  margin-top: 14px;
+  margin-top: var(--space-4);
   color: var(--text-mid);
-  font-size: 11px;
+  font-size: var(--text-caption);
   line-height: 1.5;
 }
 
 .plab-export-reasons h3,
-.plab-diagnostics h3 { margin-bottom: 5px; color: var(--text-hi); font-size: 10.5px; }
+.plab-diagnostics h3 { margin-bottom: var(--space-1); color: var(--text-hi); font-size: var(--text-caption); }
 
 .plab-export-reasons ul,
-.plab-diagnostics ul { margin-left: 17px; }
+.plab-diagnostics ul { margin-left: var(--space-4); }
 
 .plab-export-actions,
 .plab-diagnostic-playback,
@@ -1104,59 +1104,59 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 7px;
+  gap: var(--space-2);
 }
 
-.plab-export-actions { margin-top: 12px; }
+.plab-export-actions { margin-top: var(--space-3); }
 .plab-export-actions .btn,
-.plab-diagnostic-playback .btn { min-height: 40px; }
+.plab-diagnostic-playback .btn { min-height: var(--control-h); }
 
 .plab-project-handoff {
   display: grid;
-  gap: 10px;
-  margin-top: 16px;
-  padding: 12px;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+  padding: var(--space-3);
   border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--border-soft));
   border-radius: var(--r-sm);
   background: color-mix(in srgb, var(--accent) 5%, var(--bg-elev));
 }
 
 .plab-project-handoff h3,
-.plab-handoff-review strong { color: var(--text-hi); font-size: 11px; }
-.plab-project-handoff p { color: var(--text-mid); font-size: 11px; line-height: 1.5; }
+.plab-handoff-review strong { color: var(--text-hi); font-size: var(--text-caption); }
+.plab-project-handoff p { color: var(--text-mid); font-size: var(--text-caption); line-height: 1.5; }
 .plab-project-handoff > .btn { justify-self: start; width: fit-content; max-width: 100%; min-height: var(--lw-tap, 44px); justify-content: center; }
 
 .plab-handoff-review {
   display: grid;
-  gap: 5px;
-  padding-top: 10px;
+  gap: var(--space-1);
+  padding-top: var(--space-2);
   border-top: 1px solid var(--border-soft);
 }
 
 .plab-runtime-cleanup {
   display: grid;
-  gap: 6px;
-  margin: 0 14px 14px;
+  gap: var(--space-2);
+  margin: 0 var(--space-4) var(--space-4);
 }
 
-.plab-runtime-cleanup .btn { min-height: 40px; justify-content: center; }
-.plab-runtime-cleanup small { color: var(--text-mid); font-size: 11px; line-height: 1.45; }
+.plab-runtime-cleanup .btn { min-height: var(--control-h); justify-content: center; }
+.plab-runtime-cleanup small { color: var(--text-mid); font-size: var(--text-caption); line-height: 1.45; }
 
 .plab-diagnostics {
-  margin: 0 14px 14px;
+  margin: 0 var(--space-4) var(--space-4);
   padding-top: 0;
 }
 
-.plab-diagnostic-playback { justify-content: space-between; color: var(--text-mid); font-size: 11px; }
+.plab-diagnostic-playback { justify-content: space-between; color: var(--text-mid); font-size: var(--text-caption); }
 .plab-diagnostic-playback strong { color: var(--text-hi); font-family: var(--font-mono); }
 
 .plab-evolution-fields .plab-macro { margin-top: 4px; }
 
 .plab-scrub {
   display: grid;
-  gap: 10px;
-  margin-top: 18px;
-  padding-top: 16px;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
   border-top: 1px solid var(--border-hair);
 }
 
@@ -1164,39 +1164,39 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-3);
   color: var(--text-mid);
-  font-size: 10.5px;
+  font-size: var(--text-caption);
 }
 
 .plab-scrub-heading strong { color: var(--text-hi); font-weight: 590; }
-.plab-scrub-heading output { font-family: var(--font-mono); font-size: 11px; }
+.plab-scrub-heading output { font-family: var(--font-mono); font-size: var(--text-caption); }
 
 .plab-position-buttons {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 5px;
+  gap: var(--space-1);
 }
 
 .plab-position-buttons .btn {
   min-width: 0;
-  min-height: 36px;
+  min-height: var(--control-h);
   justify-content: center;
-  padding-inline: 7px;
-  font-size: 11px;
+  padding-inline: var(--space-2);
+  font-size: var(--text-caption);
 }
 
 .plab-library-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 10px;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
 }
 
-.plab-library-heading > div { display: flex; align-items: baseline; gap: 10px; }
-.plab-library-heading > span { color: var(--text-mid); font-family: var(--font-mono); font-size: 11px; }
-.plab-private-library ul { display: grid; gap: 5px; list-style: none; }
+.plab-library-heading > div { display: flex; align-items: baseline; gap: var(--space-2); }
+.plab-library-heading > span { color: var(--text-mid); font-family: var(--font-mono); font-size: var(--text-caption); }
+.plab-private-library ul { display: grid; gap: var(--space-1); list-style: none; }
 
 .plab-private-library li button {
   width: 100%;
@@ -1204,8 +1204,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 8px 10px;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-2);
   border: 1px solid var(--border-soft);
   border-radius: var(--r-sm);
   background: transparent;
@@ -1215,12 +1215,12 @@
   cursor: pointer;
 }
 
-.plab-private-library li small { color: var(--text-mid); font-size: 11px; text-transform: capitalize; }
+.plab-private-library li small { color: var(--text-mid); font-size: var(--text-caption); text-transform: capitalize; }
 
 /* Open on the left, delete on the right. The delete is a real, separately
    labelled control rather than a swipe gesture: a swipe is invisible until
    discovered and impossible with a mouse, and this list is reached on both. */
-.plab-draft-row { display: flex; align-items: stretch; gap: 6px; }
+.plab-draft-row { display: flex; align-items: stretch; gap: var(--space-2); }
 .plab-private-library li.plab-draft-row > button:first-child { flex: 1 1 auto; min-width: 0; }
 .plab-draft-open-flag { color: var(--text-mid); font-weight: 400; }
 
@@ -1252,18 +1252,18 @@
 
 .plab-import-errors,
 .plab-save-status {
-  margin: 12px 18px 0;
-  padding: 10px 12px;
+  margin: var(--space-3) var(--space-4) 0;
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--border-soft);
   border-radius: var(--r-sm);
   color: var(--text-mid);
-  font-size: 11px;
+  font-size: var(--text-caption);
   line-height: 1.5;
 }
 
 .plab-sheet-footer > .plab-save-status {
   margin: 0;
-  padding: 5px 14px;
+  padding: var(--space-1) var(--space-4);
   border-width: 1px 0 0;
   border-radius: 0;
   overflow: hidden;
@@ -1273,7 +1273,7 @@
 
 .plab-import-errors { border-color: var(--danger); }
 .plab-import-errors strong { color: var(--text-hi); }
-.plab-import-errors ul { margin: 4px 0 0 16px; }
+.plab-import-errors ul { margin: 4px 0 0 var(--space-4); }
 
 /* Promoted project-handoff button + honesty badge (Finding B). The badge
    text and the button's own label/enabled-state are both derived from the
@@ -1283,9 +1283,9 @@
   display: grid;
   grid-template-columns: minmax(130px, 1fr) minmax(0, 1fr);
   align-items: center;
-  gap: 4px 10px;
+  gap: 4px var(--space-2);
   margin: 0;
-  padding: 10px 14px;
+  padding: var(--space-2) var(--space-4);
   border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--border-soft));
   border-radius: var(--r-sm);
   background: color-mix(in srgb, var(--accent) 6%, var(--bg-elev));
@@ -1306,7 +1306,7 @@
 
 .plab-compat-badge {
   color: var(--text-hi);
-  font-size: 11.5px;
+  font-size: var(--text-caption);
   font-weight: 590;
   line-height: 1.4;
 }
@@ -1316,7 +1316,7 @@
 
 .plab-compat-hint {
   color: var(--text-mid);
-  font-size: 11px;
+  font-size: var(--text-caption);
   line-height: 1.4;
 }
 
@@ -1328,7 +1328,7 @@
   display: inline-flex;
   align-items: center;
   color: var(--text-mid);
-  font-size: 10.5px;
+  font-size: var(--text-caption);
   cursor: pointer;
 }
 .plab-footer-help > p,
@@ -1339,32 +1339,32 @@
   bottom: calc(100% + 6px);
   width: min(280px, calc(100vw - 32px));
   margin: 0;
-  padding: 10px;
+  padding: var(--space-2);
   border: 1px solid var(--border-soft);
   border-radius: var(--r-sm);
   background: var(--bg-elev);
   box-shadow: 0 12px 32px color-mix(in srgb, #000 38%, transparent);
   color: var(--text-mid);
-  font-size: 10.5px;
+  font-size: var(--text-caption);
   line-height: 1.45;
 }
-.plab-recipe-files > div { display: grid; gap: 7px; }
-.plab-recipe-files .btn { min-height: 36px; }
+.plab-recipe-files > div { display: grid; gap: var(--space-2); }
+.plab-recipe-files .btn { min-height: var(--control-h); }
 
 .plab-context-heading,
 .plab-preview-distinction {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: var(--space-2);
   color: var(--text-mid);
-  font-size: 10px;
+  font-size: var(--text-micro);
 }
 
 .plab-context-heading > b,
 .plab-preview-distinction > span {
   color: var(--text-hi);
-  font-size: 10.5px;
+  font-size: var(--text-caption);
   font-weight: 650;
 }
 
@@ -1377,7 +1377,7 @@
   border: 1px solid var(--border-soft);
   border-radius: 50%;
   color: var(--text-mid);
-  font: 700 10px/1 var(--font-mono);
+  font: 700 var(--text-micro)/1 var(--font-mono);
   cursor: pointer;
   list-style: none;
 }
@@ -1391,19 +1391,19 @@
   left: -8px;
   width: min(270px, calc(100vw - 48px));
   margin: 0;
-  padding: 10px 11px;
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--border-soft);
   border-radius: var(--r-sm);
   background: var(--bg-elev);
   box-shadow: 0 12px 32px color-mix(in srgb, #000 36%, transparent);
   color: var(--text-mid);
-  font-size: 10.5px;
+  font-size: var(--text-caption);
   line-height: 1.45;
 }
 
 .plab-preview-distinction {
   min-height: 32px;
-  padding: 0 8px;
+  padding: 0 var(--space-2);
   border: 1px solid var(--border-hair);
   border-radius: var(--r-sm);
   background: var(--bg-elev);
@@ -1440,17 +1440,17 @@
 .plab-undo-bar {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 10px 18px;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
   border-top: 1px solid var(--border-hair);
   background: color-mix(in srgb, var(--accent) 7%, var(--bg-panel));
   color: var(--text-hi);
-  font-size: 11.5px;
+  font-size: var(--text-caption);
   line-height: 1.4;
 }
 
 .plab-undo-bar > span { flex: 1 1 auto; min-width: 0; }
-.plab-undo-bar .btn { flex: 0 0 auto; min-height: 36px; }
+.plab-undo-bar .btn { flex: 0 0 auto; min-height: var(--control-h); }
 
 .plab-undo-dismiss {
   flex: 0 0 auto;
@@ -1469,8 +1469,8 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 7px;
-  padding: 18px;
+  gap: var(--space-2);
+  padding: var(--space-4);
   border-top: 1px solid var(--border-hair);
   background: var(--bg-panel);
 }
@@ -1511,22 +1511,22 @@
 }
 
 @media (max-width: 720px) {
-  .plab-workflow-step { width: auto; height: var(--lw-tap, 44px); min-width: var(--lw-tap, 44px); min-height: var(--lw-tap, 44px); padding-inline: 7px; }
-  .plab-workflow-label { font-size: 8px; }
+  .plab-workflow-step { width: auto; height: var(--lw-tap, 44px); min-width: var(--lw-tap, 44px); min-height: var(--lw-tap, 44px); padding-inline: var(--space-2); }
+  .plab-workflow-label { font-size: var(--text-micro); }
 }
 
 @media (max-width: 640px) {
   .plab-scroll { display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden; }
-  .plab-toolbar { gap: 6px; padding-inline: 6px; }
+  .plab-toolbar { gap: var(--space-2); padding-inline: var(--space-2); }
   .plab-toolbar-mark { width: 20px; height: 20px; }
   .plab-workflow { gap: 2px; }
   .plab-toolbar-identity { flex: 0 1 auto; }
   .plab-toolbar h1 { display: none; }
-  .plab-workflow-step { gap: 4px; padding-inline: 6px; }
+  .plab-workflow-step { gap: 4px; padding-inline: var(--space-2); }
   .plab-workflow-step:last-child .plab-workflow-label { max-width: 48px; overflow: hidden; text-overflow: ellipsis; }
   .plab-workspace { margin-top: 0; border-radius: 0; }
   .plab-preview { min-height: 0; }
-  .plab-preview-bar { padding-inline: 12px; }
+  .plab-preview-bar { padding-inline: var(--space-3); }
   .plab-preview-meta > span { display: none; }
   /* The bar has no room for a sentence at this width — the whole meta line is
      hidden here — there is no room for a sentence beside the name, Pause and
@@ -1553,7 +1553,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    padding-inline: 12px;
+    padding-inline: var(--space-3);
     border: 1px solid var(--border-soft);
     border-radius: var(--r-sm);
     background: var(--bg-elev);
@@ -1569,7 +1569,7 @@
     background: color-mix(in srgb, var(--bg-canvas) 68%, transparent);
   }
   .plab-stage { min-height: 0; }
-  .plab-empty { width: calc(100% - 24px); padding: 20px; }
+  .plab-empty { width: calc(100% - 24px); padding: var(--space-6); }
   /* --- Three-detent control sheet ----------------------------------
      peek: the play strip. Sliders under a live, fully visible preview.
      half: the same non-modal contract with room for the depth controls.
@@ -1689,10 +1689,10 @@
   .plab-screen[data-sheet-detent="peek"] .plab-macros,
   .plab-screen[data-sheet-detent="half"] .plab-macros {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px 12px;
+    gap: var(--space-2) var(--space-3);
   }
   .plab-screen[data-sheet-detent="peek"] .plab-compact-step-body,
-  .plab-screen[data-sheet-detent="half"] .plab-compact-step-body { padding: 10px 14px 14px; }
+  .plab-screen[data-sheet-detent="half"] .plab-compact-step-body { padding: var(--space-2) var(--space-4) var(--space-4); }
   .plab-screen[data-sheet-detent="peek"] .plab-macro small,
   .plab-screen[data-sheet-detent="half"] .plab-macro small { display: none; }
   /* Keep saving to one compact row at the two live-preview detents. The
@@ -1700,11 +1700,11 @@
   .plab-screen[data-sheet-detent="peek"] .plab-actions,
   .plab-screen[data-sheet-detent="half"] .plab-actions {
     display: flex;
-    padding-block: 10px;
+    padding-block: var(--space-2);
   }
   .plab-screen[data-sheet-detent="peek"] .plab-action-file,
   .plab-screen[data-sheet-detent="half"] .plab-action-file { display: none; }
-  /* Project handoff belongs to the full Add to Patterns step. Keeping its
+  /* Project handoff belongs to the full Add to Looks step. Keeping its
      two-row explanation in the compact play strip leaves no room for the
      live sliders the strip exists to expose. */
   .plab-screen[data-sheet-detent="peek"] .plab-use-in-project-promoted,
@@ -1713,19 +1713,19 @@
   .plab-screen[data-sheet-detent="half"] .plab-actions .btn {
     flex: 0 1 auto;
     min-width: fit-content;
-    padding-inline: 6px;
-    font-size: 11px;
+    padding-inline: var(--space-2);
+    font-size: var(--text-caption);
     text-align: center;
     overflow: hidden;
   }
   .plab-control-section,
-  .plab-private-library { padding: 18px 14px; }
+  .plab-private-library { padding: var(--space-4) var(--space-4); }
   .plab-control-section.plab-compact-step { padding: 0; }
-  .plab-compact-step-heading { padding-inline: 14px; }
-  .plab-compact-step-body { padding: 14px; }
+  .plab-compact-step-heading { padding-inline: var(--space-4); }
+  .plab-compact-step-body { padding: var(--space-4); }
   .plab-source-field select { min-height: var(--lw-tap, 44px); }
-  .plab-runtime-tools { padding-inline: 14px; }
-  .plab-use-in-project-promoted { margin-inline: 14px; }
+  .plab-runtime-tools { padding-inline: var(--space-4); }
+  .plab-use-in-project-promoted { margin-inline: var(--space-4); }
   /* The footer (undo bar + actions) is the sheet's pinned foot at every
      detent, so the undo is reachable from the play strip without opening
      anything. */
@@ -1734,7 +1734,7 @@
     flex: 0 0 auto;
     margin-top: 0;
   }
-  .plab-undo-bar { padding-inline: 14px; }
+  .plab-undo-bar { padding-inline: var(--space-4); }
   .plab-undo-bar .btn,
   .plab-undo-dismiss { min-width: var(--lw-tap, 44px); min-height: var(--lw-tap, 44px); }
   /* On the play strip the undo has to be present without costing the
@@ -1742,7 +1742,7 @@
   .plab-screen[data-sheet-detent="peek"] .plab-undo-bar,
   .plab-screen[data-sheet-detent="half"] .plab-undo-bar {
     padding-block: 4px;
-    font-size: 11px;
+    font-size: var(--text-caption);
   }
   .plab-screen[data-sheet-detent="peek"] .plab-undo-bar > span,
   .plab-screen[data-sheet-detent="half"] .plab-undo-bar > span {
@@ -1831,7 +1831,7 @@
   max-width: 46%;
   overflow: hidden;
   font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 11px;
+  font-size: var(--text-caption);
   letter-spacing: .04em;
   color: var(--text-lo);
   white-space: nowrap;
@@ -1852,7 +1852,7 @@
 
 .plab-journey {
   min-width: 0;
-  padding: 12px 18px 14px;
+  padding: var(--space-3) var(--space-4) var(--space-4);
   border-top: 1px solid var(--border-soft);
   border-right: 1px solid var(--border-soft);
   background: var(--bg-panel);
@@ -1861,17 +1861,17 @@
 .plab-journey-head {
   display: flex;
   align-items: center;
-  gap: 12px;
-  margin-bottom: 10px;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
 }
 .plab-journey-head h2 {
-  font-size: 12px;
+  font-size: var(--text-small);
   font-weight: 700;
   letter-spacing: .14em;
   text-transform: uppercase;
 }
 .plab-journey-meta {
-  font-size: 11px;
+  font-size: var(--text-caption);
   letter-spacing: .06em;
   text-transform: uppercase;
   color: var(--text-lo);
@@ -1880,18 +1880,18 @@
 .plab-journey-clock {
   min-width: 96px;
   font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 12px;
+  font-size: var(--text-small);
   color: var(--accent-hi);
   text-align: right;
 }
 
-.plab-journey-body { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 0 10px; }
+.plab-journey-body { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 0 var(--space-2); }
 .plab-journey-keys { display: grid; grid-template-rows: 20px repeat(3, 34px); }
 .plab-journey-key {
   display: flex;
   align-items: center;
   font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 10px;
+  font-size: var(--text-micro);
   letter-spacing: .1em;
   text-transform: uppercase;
   color: var(--text-lo);
@@ -1913,7 +1913,7 @@
   top: 3px;
   left: 3px;
   font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 9px;
+  font-size: var(--text-micro);
   font-weight: 400;
   color: var(--text-lo);
 }
@@ -1949,7 +1949,7 @@
   height: 8px;
   background: var(--accent-hi);
 }
-.plab-journey-off { margin-top: 8px; font-size: 12px; color: var(--text-lo); }
+.plab-journey-off { margin-top: var(--space-2); font-size: var(--text-small); color: var(--text-lo); }
 
 @media (max-width: 900px) {
   .plab-workspace:has(.plab-journey) { grid-template-rows: none; }
@@ -1980,7 +1980,7 @@
   flex: 0 0 auto;
   margin-right: 2px;
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: var(--text-micro);
   font-weight: 500;
   letter-spacing: .16em;
   text-transform: uppercase;
@@ -1991,8 +1991,8 @@
 .plab-verdict {
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 10px 16px;
+  gap: var(--space-4);
+  padding: var(--space-2) var(--space-4);
   border-bottom: 1px solid var(--border-hair);
   background: var(--bg-canvas);
   box-shadow: inset 0 -2px 0 var(--warn);
@@ -2002,11 +2002,11 @@
 
 .plab-verdict-tag {
   flex: 0 0 auto;
-  padding: 3px 8px;
+  padding: var(--space-1) var(--space-2);
   border: 1px solid var(--warn);
   color: var(--warn);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--text-micro);
   font-weight: 600;
   letter-spacing: .12em;
   text-transform: uppercase;
@@ -2017,12 +2017,12 @@
 .plab-verdict p {
   min-width: 0;
   color: var(--text-mid);
-  font-size: 12.5px;
+  font-size: var(--text-small);
 }
-.plab-verdict-nums { display: flex; gap: 22px; margin-left: auto; flex: 0 0 auto; }
+.plab-verdict-nums { display: flex; gap: var(--space-6); margin-left: auto; flex: 0 0 auto; }
 .plab-verdict-nums dt {
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: var(--text-micro);
   font-weight: 600;
   letter-spacing: .12em;
   text-transform: uppercase;
@@ -2031,14 +2031,14 @@
 .plab-verdict-nums dd {
   margin-top: 2px;
   font-family: var(--font-mono);
-  font-size: 13px;
+  font-size: var(--text-body);
   color: var(--text-hi);
 }
 
 @media (max-width: 900px) {
   .plab-kicker { display: none; }
-  .plab-verdict { flex-wrap: wrap; gap: 8px; }
-  .plab-verdict-nums { margin-left: 0; gap: 16px; }
+  .plab-verdict { flex-wrap: wrap; gap: var(--space-2); }
+  .plab-verdict-nums { margin-left: 0; gap: var(--space-4); }
 }
 
 /* .plab-scroll defines exactly two rows — toolbar, workspace. The verdict is
@@ -2082,11 +2082,11 @@
 .plab-lede {
   flex: 1 1 auto;
   min-width: 0;
-  margin-left: 14px;
-  padding-left: 14px;
+  margin-left: var(--space-4);
+  padding-left: var(--space-4);
   border-left: 1px solid var(--border-hair);
   color: var(--text-lo);
-  font-size: 12px;
+  font-size: var(--text-small);
   line-height: 1.35;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2096,31 +2096,31 @@
 .plab-build-scene {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   flex: 0 0 auto;
   min-height: 32px;
   margin-left: auto;
-  padding: 0 11px;
+  padding: 0 var(--space-3);
   border: 1px solid var(--border-soft);
   border-radius: var(--r-sm);
   background: transparent;
   color: var(--text-mid);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--text-small);
   cursor: pointer;
 }
 .plab-build-scene { min-height: var(--lw-tap, 44px); }
 .plab-build-scene:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .plab-back:hover, .plab-build-scene:hover { color: var(--text-hi); background: var(--bg-elev); }
 .plab-back svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.plab-toolbar .plab-workflow { margin-left: 10px; }
+.plab-toolbar .plab-workflow { margin-left: var(--space-2); }
 @media (max-width: 1200px) { .plab-lede { display: none; } }
 
 /* Effortless color composition ------------------------------------------------ */
 .plab-creative {
   display: grid;
-  gap: 14px;
-  padding: 20px 18px 22px;
+  gap: var(--space-4);
+  padding: var(--space-6) var(--space-4) var(--space-6);
   border-bottom: 1px solid var(--border-soft);
   background:
     radial-gradient(circle at 100% 0, color-mix(in srgb, var(--accent) 10%, transparent), transparent 42%),
@@ -2129,25 +2129,25 @@
 
 .plab-creative-welcome { align-content: start; min-height: 280px; }
 .plab-creative-kicker {
-  margin: 0 0 5px;
+  margin: 0 0 var(--space-1);
   color: var(--text-mid);
-  font: 650 10px/1.2 var(--font-mono);
+  font: 650 var(--text-micro)/1.2 var(--font-mono);
   letter-spacing: .11em;
   text-transform: uppercase;
 }
 .plab-composition-reset { padding: 0; border: 0; background: transparent; cursor: pointer; text-align: left; }
 .plab-composition-reset:hover { color: var(--text-hi); }
-.plab-creative h2 { color: var(--text-hi); font-size: 20px; font-weight: 650; letter-spacing: -.035em; }
-.plab-creative-welcome > p:not(.plab-creative-kicker) { max-width: 38ch; margin: 0; color: var(--text-mid); font-size: 12px; line-height: 1.55; }
+.plab-creative h2 { color: var(--text-hi); font-size: var(--text-title); font-weight: 650; letter-spacing: -.035em; }
+.plab-creative-welcome > p:not(.plab-creative-kicker) { max-width: 38ch; margin: 0; color: var(--text-mid); font-size: var(--text-small); line-height: 1.55; }
 .plab-composition-start,
 .plab-keep-look {
   min-height: 40px;
-  padding: 0 14px;
+  padding: 0 var(--space-4);
   border: 0;
   border-radius: var(--r-md);
   background: var(--text-hi);
   color: var(--bg-app);
-  font: 700 11px/1 var(--font-sans);
+  font: 700 var(--text-caption)/1 var(--font-sans);
   cursor: pointer;
   transition: transform 180ms cubic-bezier(.22, 1, .36, 1), opacity 180ms ease;
 }
@@ -2157,12 +2157,12 @@
 .plab-variation-trigger:active,
 .plab-variations button:active { transform: scale(.98); }
 
-.plab-creative-intro { display: flex; align-items: end; justify-content: space-between; gap: 12px; }
-.plab-creative-save-state { color: var(--text-mid); font: 550 10px/1.3 var(--font-mono); text-align: right; }
+.plab-creative-intro { display: flex; align-items: end; justify-content: space-between; gap: var(--space-3); }
+.plab-creative-save-state { color: var(--text-mid); font: 550 var(--text-micro)/1.3 var(--font-mono); text-align: right; }
 .plab-creative-save-state.is-saved { color: var(--ok); }
 .plab-creative-save-state.is-error { color: var(--danger); }
 
-.plab-color-stage { display: grid; gap: 12px; }
+.plab-color-stage { display: grid; gap: var(--space-3); }
 .plab-color-ribbon {
   position: relative;
   height: 104px;
@@ -2196,14 +2196,14 @@
 .plab-color-stop:hover { transform: scale(1.08); }
 .plab-color-stop:active { cursor: grabbing; transform: scale(.94); }
 .plab-color-stop.is-locked::after { content: ''; width: 7px; height: 7px; border-radius: 50%; background: white; box-shadow: 0 0 0 2px color-mix(in srgb, var(--bg-canvas) 55%, transparent); }
-.plab-color-stops { display: grid; grid-template-columns: repeat(auto-fit, minmax(82px, 1fr)); gap: 8px; }
-.plab-color-editor { min-width: 0; padding: 8px; border-top: 1px solid var(--border-hair); }
-.plab-color-editor > label { display: flex; align-items: center; justify-content: space-between; gap: 6px; color: var(--text-mid); font-size: 10px; }
-.plab-color-editor input[type='color'] { width: 28px; height: 28px; padding: 2px; border: 1px solid var(--border-soft); border-radius: 50%; background: transparent; cursor: pointer; }
-.plab-color-order { display: flex; gap: 3px; margin-top: 7px; }
+.plab-color-stops { display: grid; grid-template-columns: repeat(auto-fit, minmax(82px, 1fr)); gap: var(--space-2); }
+.plab-color-editor { min-width: 0; padding: var(--space-2); border-top: 1px solid var(--border-hair); }
+.plab-color-editor > label { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); color: var(--text-mid); font-size: var(--text-micro); }
+.plab-color-editor input[type='color'] { width: 28px; height: var(--control-h-sm); padding: 2px; border: 1px solid var(--border-soft); border-radius: 50%; background: transparent; cursor: pointer; }
+.plab-color-order { display: flex; gap: var(--space-1); margin-top: var(--space-2); }
 .plab-color-order button {
   min-width: 30px;
-  min-height: 30px;
+  min-height: var(--control-h);
   display: grid;
   place-items: center;
   padding: 0;
@@ -2217,15 +2217,15 @@
 .plab-color-order button.is-locked { color: var(--text-hi); background: var(--bg-elev); }
 .plab-color-order svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.7; }
 
-.plab-palette-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.plab-palette-choices { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
 .plab-palette-choices button {
   min-width: 0;
-  min-height: 36px;
+  min-height: var(--control-h);
   display: grid;
   grid-template-columns: 38px 1fr;
   align-items: center;
-  gap: 8px;
-  padding: 6px;
+  gap: var(--space-2);
+  padding: var(--space-2);
   border: 1px solid var(--border-hair);
   border-radius: var(--r-sm);
   background: transparent;
@@ -2234,98 +2234,98 @@
   cursor: pointer;
 }
 .plab-palette-choices button:hover { border-color: var(--border-soft); background: var(--bg-elev); }
-.plab-palette-choices button > span { width: 38px; height: 24px; border-radius: 7px; }
-.plab-palette-choices b { overflow: hidden; font-size: 10px; font-weight: 620; text-overflow: ellipsis; white-space: nowrap; }
+.plab-palette-choices button > span { width: 38px; height: var(--control-h-sm); border-radius: var(--r-lg); }
+.plab-palette-choices b { overflow: hidden; font-size: var(--text-micro); font-weight: 620; text-overflow: ellipsis; white-space: nowrap; }
 
-.plab-creative-dials { display: grid; gap: 16px; }
-.plab-pace-control { display: grid; gap: 8px; }
-.plab-pace-control > span:first-child { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; color: var(--text-hi); font-size: 11px; }
-.plab-pace-control small { color: var(--text-mid); font: 500 10px/1.2 var(--font-mono); }
+.plab-creative-dials { display: grid; gap: var(--space-4); }
+.plab-pace-control { display: grid; gap: var(--space-2); }
+.plab-pace-control > span:first-child { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); color: var(--text-hi); font-size: var(--text-caption); }
+.plab-pace-control small { color: var(--text-mid); font: 500 var(--text-micro)/1.2 var(--font-mono); }
 .plab-pace-control input { width: 100%; accent-color: var(--text-hi); }
 .plab-range-ends { display: flex; justify-content: space-between; }
 .plab-character-control { margin: 0; padding: 0; border: 0; }
-.plab-character-control legend { margin-bottom: 8px; color: var(--text-hi); font-size: 11px; font-weight: 700; }
+.plab-character-control legend { margin-bottom: var(--space-2); color: var(--text-hi); font-size: var(--text-caption); font-weight: 700; }
 .plab-character-control > div { display: grid; grid-template-columns: repeat(3, 1fr); }
 .plab-character-control button {
   min-width: 0;
-  min-height: 38px;
-  padding: 0 6px;
+  min-height: var(--control-h);
+  padding: 0 var(--space-2);
   border: 1px solid var(--border-soft);
   border-right: 0;
   background: transparent;
   color: var(--text-mid);
-  font: 600 9px/1 var(--font-sans);
+  font: 600 var(--text-micro)/1 var(--font-sans);
   cursor: pointer;
 }
 .plab-character-control button:first-child { border-radius: var(--r-sm) 0 0 var(--r-sm); }
 .plab-character-control button:last-child { border-right: 1px solid var(--border-soft); border-radius: 0 var(--r-sm) var(--r-sm) 0; }
 .plab-character-control button.is-selected { background: var(--text-hi); color: var(--bg-panel); }
 
-.plab-arc-overview { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; color: var(--text-mid); font: 500 9px/1.2 var(--font-mono); }
-.plab-arc-overview span { display: grid; gap: 5px; }
+.plab-arc-overview { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; color: var(--text-mid); font: 500 var(--text-micro)/1.2 var(--font-mono); }
+.plab-arc-overview span { display: grid; gap: var(--space-1); }
 .plab-arc-overview span:nth-child(2) { text-align: center; }
 .plab-arc-overview span:last-child { text-align: right; }
-.plab-arc-overview i { height: 4px; border-radius: 4px; }
+.plab-arc-overview i { height: 4px; border-radius: var(--r-md); }
 .plab-rehearsal {
   width: fit-content;
   min-height: 34px;
-  padding: 0 11px;
+  padding: 0 var(--space-3);
   border: 1px solid var(--border-soft);
   border-radius: var(--r-sm);
   background: transparent;
   color: var(--text-mid);
-  font: 600 10px/1.2 var(--font-sans);
+  font: 600 var(--text-micro)/1.2 var(--font-sans);
   cursor: pointer;
 }
 .plab-rehearsal[aria-pressed='true'] { border-color: var(--accent); color: var(--text-hi); background: color-mix(in srgb, var(--accent) 8%, transparent); }
-.plab-studio-live-note { margin: -8px 0 0; color: var(--text-mid); font: 500 9px/1.45 var(--font-mono); }
-.plab-variation-actions { display: flex; align-items: center; gap: 8px; }
+.plab-studio-live-note { margin: calc(-1 * var(--space-2)) 0 0; color: var(--text-mid); font: 500 var(--text-micro)/1.45 var(--font-mono); }
+.plab-variation-actions { display: flex; align-items: center; gap: var(--space-2); }
 .plab-variation-trigger,
 .plab-creative-undo,
 .plab-save-copy {
   min-height: 36px;
-  padding: 0 11px;
+  padding: 0 var(--space-3);
   border: 1px solid var(--border-soft);
   border-radius: var(--r-sm);
   background: var(--bg-elev);
   color: var(--text-hi);
-  font: 650 10px/1 var(--font-sans);
+  font: 650 var(--text-micro)/1 var(--font-sans);
   cursor: pointer;
 }
 .plab-variation-trigger { flex: 0 0 auto; }
-.plab-variations { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(176px, 82%); gap: 8px; overflow-x: auto; padding: 2px 2px 8px; scroll-snap-type: x mandatory; }
-.plab-variations button { min-height: 94px; display: grid; align-content: start; gap: 6px; padding: 7px; border: 1px solid var(--border-soft); border-radius: var(--r-sm); background: var(--bg-elev); color: var(--text-hi); text-align: left; cursor: pointer; scroll-snap-align: start; }
-.plab-variation-ribbon { height: 36px; border-radius: 9px; }
-.plab-variations b { font-size: 11px; }
-.plab-variations small { color: var(--text-mid); font-size: 9px; line-height: 1.35; }
-.plab-keep-row { display: flex; align-items: center; gap: 8px; }
+.plab-variations { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(176px, 82%); gap: var(--space-2); overflow-x: auto; padding: 2px 2px var(--space-2); scroll-snap-type: x mandatory; }
+.plab-variations button { min-height: 94px; display: grid; align-content: start; gap: var(--space-2); padding: var(--space-2); border: 1px solid var(--border-soft); border-radius: var(--r-sm); background: var(--bg-elev); color: var(--text-hi); text-align: left; cursor: pointer; scroll-snap-align: start; }
+.plab-variation-ribbon { height: 36px; border-radius: var(--r-lg); }
+.plab-variations b { font-size: var(--text-caption); }
+.plab-variations small { color: var(--text-mid); font-size: var(--text-micro); line-height: 1.35; }
+.plab-keep-row { display: flex; align-items: center; gap: var(--space-2); }
 .plab-keep-look { width: fit-content; }
-.plab-save-copy { min-height: 40px; }
-.plab-kept-looks { display: grid; gap: 8px; padding-top: 2px; }
-.plab-kept-looks > span { color: var(--text-mid); font: 600 9px/1 var(--font-mono); text-transform: uppercase; letter-spacing: .08em; }
-.plab-kept-looks > div { display: flex; gap: 7px; overflow-x: auto; padding-bottom: 4px; }
-.plab-kept-looks button { min-width: 116px; display: grid; gap: 6px; padding: 6px; border: 1px solid var(--border-hair); border-radius: var(--r-sm); background: transparent; color: var(--text-hi); text-align: left; cursor: pointer; }
+.plab-save-copy { min-height: var(--control-h); }
+.plab-kept-looks { display: grid; gap: var(--space-2); padding-top: 2px; }
+.plab-kept-looks > span { color: var(--text-mid); font: 600 var(--text-micro)/1 var(--font-mono); text-transform: uppercase; letter-spacing: .08em; }
+.plab-kept-looks > div { display: flex; gap: var(--space-2); overflow-x: auto; padding-bottom: 4px; }
+.plab-kept-looks button { min-width: 116px; display: grid; gap: var(--space-2); padding: var(--space-2); border: 1px solid var(--border-hair); border-radius: var(--r-sm); background: transparent; color: var(--text-hi); text-align: left; cursor: pointer; }
 .plab-kept-looks button.is-open { border-color: var(--accent); }
-.plab-kept-looks i { height: 25px; border-radius: 7px; }
-.plab-kept-looks b { max-width: 112px; overflow: hidden; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.plab-kept-looks i { height: 25px; border-radius: var(--r-lg); }
+.plab-kept-looks b { max-width: 112px; overflow: hidden; font-size: var(--text-micro); text-overflow: ellipsis; white-space: nowrap; }
 .plab-journey-details { border-top: 1px solid var(--border-hair); }
 .plab-journey-details summary,
-.plab-fine-tune > summary { min-height: var(--lw-tap, 44px); display: flex; align-items: center; color: var(--text-mid); font-size: 11px; font-weight: 650; cursor: pointer; }
-.plab-journey-details > div { display: grid; gap: 8px; }
+.plab-fine-tune > summary { min-height: var(--lw-tap, 44px); display: flex; align-items: center; color: var(--text-mid); font-size: var(--text-caption); font-weight: 650; cursor: pointer; }
+.plab-journey-details > div { display: grid; gap: var(--space-2); }
 .plab-journey-policy,
-.plab-journey-loop { min-height: var(--lw-tap, 44px); display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--text-mid); font-size: 10px; }
-.plab-journey-policy select { min-width: 112px; min-height: 34px; padding: 0 28px 0 10px; border: 1px solid var(--border-soft); border-radius: var(--r-sm); background: var(--bg-elev); color: var(--text-hi); font: inherit; }
+.plab-journey-loop { min-height: var(--lw-tap, 44px); display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); color: var(--text-mid); font-size: var(--text-micro); }
+.plab-journey-policy select { min-width: 112px; min-height: var(--control-h); padding: 0 var(--space-8) 0 var(--space-2); border: 1px solid var(--border-soft); border-radius: var(--r-sm); background: var(--bg-elev); color: var(--text-hi); font: inherit; }
 .plab-journey-loop { justify-content: flex-start; }
 .plab-journey-details .plab-journey-loop input[type="checkbox"] { width: 18px; height: 18px; min-height: 18px; margin: 0; accent-color: var(--accent); }
-.plab-journey-restart { margin: 0; color: var(--text-mid); font-size: 9.5px; line-height: 1.45; }
-.plab-journey-details > div > div { display: grid; grid-template-columns: 12px 1fr auto auto; align-items: center; gap: 7px; color: var(--text-mid); font-size: 9px; }
+.plab-journey-restart { margin: 0; color: var(--text-mid); font-size: var(--text-micro); line-height: 1.45; }
+.plab-journey-details > div > div { display: grid; grid-template-columns: 12px 1fr auto auto; align-items: center; gap: var(--space-2); color: var(--text-mid); font-size: var(--text-micro); }
 .plab-journey-details i,
-.plab-journey-details > div > div > span { width: 10px; height: 28px; border-radius: 5px; }
-.plab-journey-details input { width: 48px; min-height: 30px; border: 1px solid var(--border-soft); border-radius: var(--r-sm); background: var(--bg-elev); color: var(--text-hi); }
+.plab-journey-details > div > div > span { width: 10px; height: 28px; border-radius: var(--r-lg); }
+.plab-journey-details input { width: 48px; min-height: var(--control-h); border: 1px solid var(--border-soft); border-radius: var(--r-sm); background: var(--bg-elev); color: var(--text-hi); }
 .plab-fine-tune { border-bottom: 1px solid var(--border-soft); background: var(--bg-app); }
-.plab-fine-tune > summary { padding: 0 18px; color: var(--text-hi); }
+.plab-fine-tune > summary { padding: 0 var(--space-4); color: var(--text-hi); }
 .plab-fine-tune-body { border-top: 1px solid var(--border-hair); }
-.plab-working-copy-error { margin: 0; padding: 10px 18px; color: var(--danger); font-size: 10px; line-height: 1.4; }
+.plab-working-copy-error { margin: 0; padding: var(--space-2) var(--space-4); color: var(--danger); font-size: var(--text-micro); line-height: 1.4; }
 
 /* The physical-preview action sits over the art, so it should read as a
    compact transport control rather than a second page-level call to action. */
@@ -2334,32 +2334,32 @@
   right: auto !important;
   bottom: 16px !important;
   width: min(300px, calc(100% - 32px));
-  padding: 9px !important;
-  gap: 5px !important;
+  padding: var(--space-2) !important;
+  gap: var(--space-1) !important;
   border-radius: var(--r-sm);
 }
 .plab-live-preview.plab-live-preview-headline .plab-live-preview-action {
   align-self: flex-start;
   width: auto !important;
   min-height: 36px !important;
-  padding: 0 12px;
-  font-size: 11px !important;
+  padding: 0 var(--space-3);
+  font-size: var(--text-caption) !important;
   font-weight: 680 !important;
 }
 .plab-live-preview.plab-live-preview-headline > span {
   max-width: 36ch;
-  font-size: 9px;
+  font-size: var(--text-micro);
   line-height: 1.35;
 }
 
 @media (max-width: 640px) {
-  .plab-creative { padding: 18px 16px 20px; }
+  .plab-creative { padding: var(--space-4) var(--space-4) var(--space-6); }
   .plab-color-ribbon { height: 82px; border-radius: 22px; }
   .plab-color-stop { width: 42px; height: 42px; }
-  .plab-color-order button { min-width: 36px; min-height: 36px; }
+  .plab-color-order button { min-width: 36px; min-height: var(--control-h); }
   .plab-palette-choices { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; }
   .plab-palette-choices button { min-width: 146px; scroll-snap-align: start; }
-  .plab-character-control button { min-height: var(--lw-tap, 44px); font-size: 8.5px; }
+  .plab-character-control button { min-height: var(--lw-tap, 44px); font-size: var(--text-micro); }
   .plab-creative-intro { align-items: start; }
   .plab-creative-save-state { max-width: 92px; }
   .plab-composition-start,
@@ -2378,14 +2378,14 @@
     right: auto !important;
     bottom: 10px !important;
     width: min(180px, calc(100% - 20px));
-    padding: 7px !important;
+    padding: var(--space-2) !important;
   }
   .plab-live-preview.plab-live-preview-headline .plab-live-preview-action {
     align-self: flex-start;
     width: fit-content !important;
     max-width: 100%;
     min-height: var(--lw-tap, 44px) !important;
-    font-size: 13px !important;
+    font-size: var(--text-body) !important;
   }
   .plab-live-preview.plab-live-preview-headline > span {
     position: absolute;
@@ -2413,7 +2413,7 @@
 @media (max-width: 640px) {
   .plab-toolbar-mark { display: none; }
   .plab-toolbar-identity { flex: 0 0 auto; }
-  .plab-build-scene { margin-left: 0; padding-inline: 8px; white-space: nowrap; }
+  .plab-build-scene { margin-left: 0; padding-inline: var(--space-2); white-space: nowrap; }
   .plab-toolbar .plab-workflow { gap: 0; margin-left: auto; }
   .plab-workflow-step { width: var(--lw-tap, 44px); padding: 0; }
   .plab-workflow-label { display: none; }
@@ -2422,7 +2422,7 @@
 .plab-private-library.plab-compact-step { padding: 0; }
 .plab-compact-step-heading.plab-library-heading {
   justify-content: flex-start;
-  gap: 8px;
+  gap: var(--space-2);
 }
 .plab-compact-step-heading.plab-library-heading h2 {
   font-size: inherit;
@@ -2439,9 +2439,9 @@
 
 .plab-library-alert {
   margin: 0;
-  padding: 8px 18px;
+  padding: var(--space-2) var(--space-4);
   color: var(--danger);
-  font-size: 12px;
+  font-size: var(--text-small);
 }
 
 /* ── Piece / Strip ────────────────────────────────────────────────────────
@@ -2449,59 +2449,59 @@
    chosen one is named in amber, because it is what you are looking at now. */
 .plab-views {
   display: flex;
-  gap: 3px;
+  gap: var(--space-1);
   margin: 0;
-  padding: 3px;
+  padding: var(--space-1);
   background: var(--bg-canvas);
 }
 .plab-view-controls {
   display: grid;
   grid-template-columns: minmax(180px, auto) minmax(180px, 1fr);
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   min-height: 42px;
-  padding: 4px 8px;
+  padding: 4px var(--space-2);
   border-top: 1px solid var(--border-hair);
   background: var(--bg-canvas);
 }
 .plab-edit-area {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   color: var(--text-lo);
-  font: 600 10px/1 var(--font-mono);
+  font: 600 var(--text-micro)/1 var(--font-mono);
   letter-spacing: .08em;
   text-transform: uppercase;
 }
 .plab-edit-area select {
   min-width: 120px;
-  min-height: 32px;
-  padding: 0 28px 0 9px;
+  min-height: var(--control-h);
+  padding: 0 var(--space-8) 0 var(--space-2);
   border: 1px solid var(--border-soft);
-  border-radius: 3px;
+  border-radius: var(--r-md);
   background: var(--bg-elev);
   color: var(--text-hi);
-  font: 550 11.5px/1 var(--font-sans);
+  font: 550 var(--text-caption)/1 var(--font-sans);
 }
 .plab-target-warning {
   grid-column: 1 / -1;
   margin: 0;
-  padding: 7px 9px;
+  padding: var(--space-2) var(--space-2);
   border: 1px solid color-mix(in srgb, var(--danger) 45%, var(--border-soft));
-  border-radius: 3px;
+  border-radius: var(--r-md);
   color: var(--danger);
-  font-size: 11.5px;
+  font-size: var(--text-caption);
   line-height: 1.4;
 }
 .plab-views button {
   flex: 1;
-  min-height: 32px;
+  min-height: var(--control-h);
   border: 1px solid transparent;
-  border-radius: 2px;
+  border-radius: var(--r-sm);
   background: transparent;
   color: var(--text-mid);
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: var(--text-caption);
   cursor: pointer;
 }
 .plab-views button:hover { color: var(--text-hi); }
@@ -2517,7 +2517,7 @@
 
 @media (max-width: 640px) {
   .plab-view-controls { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 4px; padding-inline: 4px; }
-  .plab-edit-area { gap: 5px; }
+  .plab-edit-area { gap: var(--space-1); }
   .plab-edit-area select { min-width: 0; width: 100%; min-height: var(--lw-tap, 44px); }
   .plab-edit-area > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 }
@@ -2526,17 +2526,17 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-2);
 }
 .plab-strip-calibration button {
   border: 1px solid rgba(255,255,255,0.25);
-  border-radius: 3px;
-  padding: 5px 8px;
+  border-radius: var(--r-md);
+  padding: var(--space-1) var(--space-2);
   background: rgba(12, 14, 18, 0.72);
   color: var(--text-hi);
-  font: 11px var(--font-mono);
+  font: var(--text-caption) var(--font-mono);
   cursor: pointer;
 }
 .plab-strip-calibration button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent-hi); }
-.plab-strip-calibration label { color: var(--text-mid); font: 10px var(--font-mono); white-space: nowrap; }
+.plab-strip-calibration label { color: var(--text-mid); font: var(--text-micro) var(--font-mono); white-space: nowrap; }
 .plab-strip-calibration input[type="range"] { width: 76px; accent-color: var(--accent); }

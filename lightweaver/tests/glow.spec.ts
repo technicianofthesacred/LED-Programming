@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { openStudioPlace } from './harness/rooms';
 
 function writeGlowFixture(tmp: string) {
   const fixture = path.join(tmp, 'glow-layout.svg');
@@ -25,7 +26,7 @@ test('glow has no dark lines — pixel score < 5%', async ({ page }) => {
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.setInputFiles('input[accept=".svg"]', fixture);
   await page.getByTestId('layout-tab-details').click();
-  await page.getByRole('button', { name: 'Patterns', exact: true }).click();
+  await openStudioPlace(page, 'Patterns');
   await page.getByRole('button', { name: /Aurora/, exact: false }).first().click();
   await expect(page.getByTestId('pattern-piece-preview').locator('canvas')).toBeVisible({ timeout: 10_000 });
   await page.waitForTimeout(3000);

@@ -42,7 +42,7 @@ test('a complete layer stack survives Patterns, Lab, reload and update without c
     buffer: Buffer.from(JSON.stringify(recipe)),
   });
   const promoted = page.getByTestId('pattern-lab-use-in-project-promoted');
-  await promoted.getByRole('button', { name: 'Add to Patterns', exact: true }).click();
+  await promoted.getByRole('button', { name: 'Add to Looks', exact: true }).click();
   await expect(page).toHaveURL(/screen=pattern(?:&|$)/);
   await page.getByRole('tab', { name: /Project stacks/ }).click();
   await page.getByTestId('project-stack-card').getByRole('button', { name: `Edit ${recipe.name}` }).click();
@@ -74,7 +74,7 @@ test('a complete layer stack survives Patterns, Lab, reload and update without c
   await openControls(page);
   await expect(page.getByTestId('pattern-lab-draft-name')).toHaveValue(recipe.name);
   await page.getByTestId('pattern-lab-draft-name').fill('Crest after dusk');
-  await promoted.getByRole('button', { name: 'Update in Patterns', exact: true }).click();
+  await promoted.getByRole('button', { name: 'Update in Looks', exact: true }).click();
   await expect(page).toHaveURL(/screen=pattern(?:&|$)/);
   await expect.poll(async () => {
     const value = await page.evaluate(() => JSON.parse(localStorage.getItem('lw_autosave_v3') || '{}'));

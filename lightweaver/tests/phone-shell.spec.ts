@@ -9,7 +9,7 @@ import { cardState } from './harness/cardStates';
 import { guardRealCard } from './ux/journeyRecorder';
 import { bootSetUp } from './ux/journeySeed';
 import { findStrip, settleEndCheck, stopRunAt } from './ux/drivers';
-import { MIN_TAP, DESKTOP_TAP } from './harness/tapSize';
+import { DESKTOP_TAP, PHONE_TAP, TOUCH_TAP } from './harness/tapSize';
 
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
 const DESKTOP = { viewport: { width: 1280, height: 800 } };
@@ -55,7 +55,7 @@ async function publishWarning(page: Page) {
 /** Text or controls off the phone scale: body text above 15px, titles above 17px. */
 function offScale(page: Page) {
   return page.evaluate(() => {
-    const root = document.querySelector('.card-setup-overlay') || document.querySelector('.app > .screen');
+    const root = document.querySelector('.card-setup-overlay') || document.querySelector('.app > .screen, .app > .room-shell, .app > .room-pane > .screen');
     const out: string[] = [];
     for (const el of root!.querySelectorAll('*')) {
       const b = el.getBoundingClientRect();
@@ -72,7 +72,7 @@ function offScale(page: Page) {
 
 /** Heights of the visible .btn controls on the current screen. */
 function buttonHeights(page: Page) {
-  return page.locator('.app > .screen .btn:visible').evaluateAll(all => all.map(b => Math.round(b.getBoundingClientRect().height)));
+  return page.locator(':is(.app > .screen, .app > .room-shell, .app > .room-pane > .screen) .btn:visible').evaluateAll(all => all.map(b => Math.round(b.getBoundingClientRect().height)));
 }
 
 test.describe('phone 390', () => {
@@ -84,19 +84,19 @@ test.describe('phone 390', () => {
     expect(rail.bottom).toBeGreaterThanOrEqual(rail.vh - 1);
     expect(rail.w).toBeGreaterThanOrEqual(rail.vw - 1);
     expect(rail.h).toBeLessThan(80);
-    const screen = await rect(page, '.app > .screen');
+    const screen = await rect(page, '.app > .screen, .app > .room-shell, .app > .room-pane > .screen');
     expect(screen.x).toBe(0);
     expect(screen.w).toBeGreaterThanOrEqual(screen.vw - 1);
     expect(screen.bottom).toBeLessThanOrEqual(rail.y + 1);
     await expect(page.locator('.rail-workshop')).toBeHidden();
-    for (const label of ['Card', 'Layout', 'Patterns', 'Lab', 'Playlist', 'Show']) {
+    for (const label of ['Card', 'Layout', 'Looks', 'Play']) {
       const tab = await rect(page, `.rail-item[aria-label="${label}"]`);
       expect(tab.h, label).toBeGreaterThanOrEqual(44);
       expect(tab.right, label).toBeLessThanOrEqual(tab.vw);
     }
-    await page.locator('.rail-item[aria-label="Patterns"]').click();
+    await page.locator('.rail-item[aria-label="Looks"]').click();
     await expect(page).toHaveURL(/#screen=pattern/);
-    await expect(page.locator('.rail-item[aria-label="Patterns"]')).toHaveAttribute('aria-current', 'page');
+    await expect(page.locator('.rail-item[aria-label="Looks"]')).toHaveAttribute('aria-current', 'page');
   });
 
   test('the footer is one status line under the top bar, build numbers still visible', async ({ page }) => {
@@ -124,13 +124,13 @@ test.describe('phone 390', () => {
       const notice = await rect(page, '.lw-notice-layer');
       const rail = await rect(page, '.rail');
       expect(notice.bottom, screen).toBeLessThanOrEqual(rail.y);
-      const body = await rect(page, '.app > .screen');
+      const body = await rect(page, '.app > .screen, .app > .room-shell, .app > .room-pane > .screen');
       expect(body.bottom, screen).toBeLessThanOrEqual(notice.y);
       expect(await controlsUnderNotices(page), screen).toEqual([]);
       await page.evaluate(async () => (await import('/src/lib/noticeLayer.js')).resetNotices());
       await expect(page.getByTestId('notice-layer')).toHaveCount(0);
       // The ground is given back when the notice goes.
-      const after = await rect(page, '.app > .screen');
+      const after = await rect(page, '.app > .screen, .app > .room-shell, .app > .room-pane > .screen');
       expect(after.bottom, screen).toBeGreaterThan(body.bottom);
     }
   });
@@ -164,7 +164,7 @@ test.describe('phone 390, one scale', () => {
 
   test('no text on Card Home, Patterns, Playlist or Layout is off the phone scale', async ({ page }) => {
     await openInstalled(page);
-    await page.locator('.app > .screen details').evaluateAll(all => all.forEach(d => { (d as HTMLDetailsElement).open = true; }));
+    await page.locator(':is(.app > .screen, .app > .room-shell, .app > .room-pane > .screen) details').evaluateAll(all => all.forEach(d => { (d as HTMLDetailsElement).open = true; }));
     expect(await offScale(page), 'card home').toEqual([]);
     for (const screen of ['pattern', 'playlist', 'layout']) {
       await page.evaluate(h => { location.hash = h; }, `#screen=${screen}`);
@@ -175,11 +175,11 @@ test.describe('phone 390, one scale', () => {
 
   test('buttons are 36px tall, not the 44px desktop size', async ({ page }) => {
     await openInstalled(page);
-    expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--lw-tap').trim())).toBe(`${MIN_TAP}px`);
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--lw-tap').trim())).toBe(`${PHONE_TAP}px`);
     const heights = await buttonHeights(page);
     expect(heights.length).toBeGreaterThan(0);
-    for (const h of heights) expect(h).toBeLessThan(DESKTOP_TAP);
-    expect(Math.min(...heights)).toBeGreaterThanOrEqual(MIN_TAP);
+    for (const h of heights) expect(h).toBeLessThan(TOUCH_TAP);
+    expect(Math.min(...heights)).toBeGreaterThanOrEqual(PHONE_TAP);
   });
 
   test('the LED count box is the same scale as the text around it', async ({ page }) => {
@@ -194,17 +194,17 @@ test.describe('phone 390, one scale', () => {
     await page.getByTestId('discovery-start').click();
     await expect(page.getByTestId('discovery-color-proof')).toBeVisible({ timeout: 20_000 });
     // Colour rows and the end check's − / + follow the phone scale Adrian chose
-    // (36 px, harness/tapSize MIN_TAP): big enough to tap, not oversized.
+    // (36 px, harness/tapSize PHONE_TAP): big enough to tap, not oversized.
     const row = page.getByTestId('discovery-colour-row-rgb');
     const rowBox = (await row.boundingBox())!;
-    expect(rowBox.height).toBeGreaterThanOrEqual(MIN_TAP);
-    expect(rowBox.height).toBeLessThanOrEqual(DESKTOP_TAP);
+    expect(rowBox.height).toBeGreaterThanOrEqual(PHONE_TAP);
+    expect(rowBox.height).toBeLessThanOrEqual(TOUCH_TAP);
     expect(await offScale(page)).toEqual([]);
     await row.click();
     await stopRunAt(page, 41);
     const minusBox = (await page.getByTestId('discovery-end-minus').boundingBox())!;
-    expect(minusBox.height).toBeGreaterThanOrEqual(MIN_TAP);
-    expect(minusBox.height).toBeLessThanOrEqual(DESKTOP_TAP);
+    expect(minusBox.height).toBeGreaterThanOrEqual(PHONE_TAP);
+    expect(minusBox.height).toBeLessThanOrEqual(TOUCH_TAP);
     expect(await offScale(page)).toEqual([]);
   });
 });
@@ -219,8 +219,8 @@ test.describe('desktop 1280 is unchanged', () => {
     expect(rail.w).toBeLessThan(80);
     expect(rail.h).toBeGreaterThan(rail.vh / 2);
     await expect(page.locator('.rail-workshop')).toBeVisible();
-    // Only the phone sheet lowers the tap size; desktop and touch tablets keep 44px.
-    expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--lw-tap').trim())).toBe('');
+    // Desktop tap size follows the 32px control height (Adrian, 2026-12-02); phones 36, touch 44.
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--lw-tap').trim())).toBe(`${DESKTOP_TAP}px`);
     const bar = await rect(page, '.status-bar');
     expect(bar.bottom).toBeGreaterThanOrEqual(bar.vh - 1);
     await publishWarning(page);
@@ -228,7 +228,7 @@ test.describe('desktop 1280 is unchanged', () => {
     expect(notice.x).toBeGreaterThanOrEqual(rail.right);
     expect(notice.bottom).toBeLessThanOrEqual(bar.y);
     // Desktop gives up no ground for a notice.
-    const screen = await rect(page, '.app > .screen');
+    const screen = await rect(page, '.app > .screen, .app > .room-shell, .app > .room-pane > .screen');
     expect(screen.bottom).toBeGreaterThanOrEqual(bar.y - 1);
   });
 

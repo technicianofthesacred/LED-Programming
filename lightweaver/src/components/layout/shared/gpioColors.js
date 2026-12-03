@@ -18,9 +18,11 @@ export function pinTone(pin, lightness) {
 
 // A very dark shade of the pin's hue: the ground of its GPIO row, so everything
 // listed under that row reads as belonging to it.
+const GROUND_LIGHTNESS = 0.30;
+const GROUND_CHROMA = 0.045;
 export function pinGround(pin) {
   const hue = PIN_HUES[pin] ?? Math.round((pin * 137.508) % 360);
-  return `oklch(0.30 0.045 ${hue})`;
+  return `oklch(${GROUND_LIGHTNESS} ${GROUND_CHROMA} ${hue})`;
 }
 
 export function createGpioColors(wiring, strips) {

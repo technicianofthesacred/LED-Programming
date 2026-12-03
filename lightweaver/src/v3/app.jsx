@@ -106,6 +106,9 @@ import {
   isCardSection,
   normalizeStudioView,
   studioViewFromHash,
+  roomForView,
+  STUDIO_ROOMS,
+  studioTabFromHash,
 } from '../lib/studioRoute.js';
 import { canonicalProjectFileName, PROJECT_IMPORT_ACCEPT } from '../lib/projectFiles.js';
 import { clearScreenFailure, rememberScreenFailure } from '../lib/screenRecoveryDiagnostics.js';
@@ -170,6 +173,7 @@ const MapperScreen = __LIGHTWEAVER_BUILD_TARGET__ === 'card-local'
   : lazy(() => import('../mapper/MapperScreen.jsx'));
 const PatternScreen = lazy(() => import('./lw-pattern.jsx').then(module => ({ default: module.PatternScreen })));
 const PatternLabScreen = lazy(() => import('../pattern-lab/PatternLabScreen.jsx'));
+const LookDesignScreen = lazy(() => import('./lw-look-design.jsx'));
 const PlaylistScreen = lazy(() => import('./lw-playlist.jsx').then(module => ({ default: module.PlaylistScreen })));
 const ShowScreen = lazy(() => import('./lw-show.jsx').then(module => ({ default: module.ShowScreen })));
 const CardScreen = lazy(() => import('./lw-card.jsx').then(module => ({ default: module.CardScreen })));
@@ -193,7 +197,7 @@ const STUDIO_SCREENS = [
 // (pattern-lab used to live here too, as a depth door off Patterns. It is in
 //  the rail now: it is where looks are MADE, and burying the making of them
 //  behind a button on another screen meant most people never found it.)
-const SCREEN_KEYS = [...STUDIO_SCREENS.map(screen => screen.id), 'discovery', 'pattern-lab', 'mapper'];
+const SCREEN_KEYS = [...STUDIO_SCREENS.map(screen => screen.id), 'discovery', 'pattern-lab', 'look-design', 'mapper'];
 // Screens that actually render a light preview the short-strip control changes.
 const PREVIEW_SCREENS = new Set(['layout', 'pattern', 'pattern-lab', 'playlist', 'show']);
 // Transports that are on their way to an answer, not out of ideas. A card
@@ -203,6 +207,7 @@ const CARD_LINK_SETTLING_STATES = new Set(['connecting', 'reconnecting', 'reconn
 const SCREEN_BY_ID = {
   ...Object.fromEntries(STUDIO_SCREENS.map(screen => [screen.id, screen.Component])),
   'pattern-lab': PatternLabScreen,
+  'look-design': LookDesignScreen,
   mapper: MapperScreen,
 };
 const PROTECTED_COMMISSIONING_STAGES = new Set(['install-safely', 'set-up-card', 'check-lights']);
@@ -503,16 +508,21 @@ function TopBar({ projectName, lifecycleLabel, onlineStatus, hasUnsavedChanges, 
   );
 }
 
-/* ---------- Left rail ---------- */
+/* ---------- Left rail: four rooms ---------- */
+const ROOM_ICONS = { card: I.card, layout: I.layout, looks: I.pattern, play: I.playlist };
 function Rail({ view, navigate, openCard }) {
-  const item = ({ id, label }) => (
-    <button key={id} aria-label={label} aria-current={view === id ? 'page' : undefined} className={"rail-item" + (view === id ? " active" : "")} onClick={() => id === 'card' ? openCard(FIRST_RUN_CARD_SECTION) : navigate(id)}>
-      <span className="ico">{I[id]}</span><span className="lbl">{label}</span>
-    </button>
-  );
+  const currentRoom = roomForView(view)?.id;
+  const item = ({ id, label, home }) => {
+    const active = currentRoom === id;
+    return (
+      <button key={id} aria-label={label} aria-current={active ? 'page' : undefined} className={"rail-item" + (active ? " active" : "")} onClick={() => id === 'card' ? openCard(FIRST_RUN_CARD_SECTION) : navigate(home)}>
+        <span className="ico">{ROOM_ICONS[id]}</span><span className="lbl">{label}</span>
+      </button>
+    );
+  };
   return (
     <aside className="rail">
-      {STUDIO_SCREENS.map(item)}
+      {STUDIO_ROOMS.map(item)}
       <div className="spring" />
       {/* Workshop entry for manufacturing workers who type the bare domain.
           Kept at the bottom, visually secondary, and NOT part of the normal
@@ -526,6 +536,63 @@ function Rail({ view, navigate, openCard }) {
         <span className="ico">{I.production}</span><span className="lbl">Workshop</span>
       </button>
     </aside>
+  );
+}
+
+/* ---------- Room panes: the room's opened views, one shown at a time ---------- */
+function RoomPanes({ views, activeView, children }) {
+  return views.map(paneView => {
+    const active = paneView === activeView;
+    return (
+      <div key={paneView} className="room-pane" data-room-pane={paneView} hidden={!active} inert={active ? undefined : ''}>
+        {children(paneView, active)}
+      </div>
+    );
+  });
+}
+
+/* ---------- Room header: the tabs of a room that holds more than one job ---------- */
+// Each tab is a route (view + optional tab key), so switching tabs moves the
+// URL and the screen follows, exactly like the rail.
+const ROOM_TABS = {
+  looks: [
+    { id: 'choose', label: 'Choose', view: 'pattern', tab: '' },
+    { id: 'stacks', label: 'Stacks', view: 'pattern', tab: 'stacks' },
+    { id: 'design', label: 'Design', view: 'look-design', tab: '' },
+    { id: 'lab', label: 'Lab', view: 'pattern-lab', tab: '' },
+  ],
+  play: [
+    { id: 'playlist', label: 'Playlist', view: 'playlist', tab: '' },
+    { id: 'scenes', label: 'Scenes', view: 'show', tab: 'scenes' },
+    { id: 'live-sound', label: 'Live sound', view: 'show', tab: '' },
+  ],
+};
+function RoomHeader({ room, view, tab, onSelect }) {
+  const tabs = ROOM_TABS[room.id] || [];
+  return (
+    <div className="room-header" data-testid={`room-header-${room.id}`}>
+      <div className="room-tabs" role="tablist" aria-label={`${room.label} tabs`}>
+        {tabs.map(item => {
+          const selected = item.view === view && item.tab === tab;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              data-testid={`room-tab-${item.id}`}
+              className={`room-tab${selected ? ' on' : ''}`}
+              onClick={() => { if (!selected) onSelect(item.view, item.tab); }}
+            >{item.label}</button>
+          );
+        })}
+      </div>
+      <div className="room-slots">
+        <div className="room-slot room-slot-status" data-room-slot="status" />
+        <div className="room-slot room-slot-secondary" data-room-slot="secondary" />
+        <div className="room-slot room-slot-primary" data-room-slot="primary" />
+      </div>
+    </div>
   );
 }
 
@@ -1175,6 +1242,23 @@ function Shell({ offlineUpdateController = null }) {
     flushProjectAutosave();
     navigateToView(requested);
   }, [flushProjectAutosave, navigateToView, openCardSection]);
+  // A room tab is a route: the same screen with a different `tab`, or the
+  // room's other screen. Same screen → replace (Back skips tab flips); another
+  // screen → push, like a rail move. Blocked while a card write holds the route.
+  const navigateRoomTab = useCallback((nextView, nextTab = '') => {
+    if (installActiveRef.current) return;
+    const target = normalizeStudioView(nextView, viewOptions());
+    const current = routeStore.read();
+    const sameView = studioViewFromHash(current, viewOptions()) === target;
+    const params = new URLSearchParams(sameView ? current.replace(/^#/, '') : '');
+    params.set('screen', target);
+    if (nextTab) params.set('tab', nextTab); else params.delete('tab');
+    const next = canonicalStudioHash(`#${params.toString()}`, target);
+    if (sameView) routeStore.replace(next);
+    else { flushProjectAutosave(); routeStore.push(next); }
+  }, [flushProjectAutosave, routeStore]);
+  const roomTab = studioTabFromHash(routeHash, view);
+  const onRoomTabChange = useCallback(nextTab => navigateRoomTab(view, nextTab), [navigateRoomTab, view]);
 
   const closeCardSetup = useCallback(() => {
     setCardSetupPersistent(false);
@@ -2637,6 +2721,78 @@ function Shell({ offlineUpdateController = null }) {
     ? cardRouteFromHash(cardSetupReturnHashRef.current)
     : cardRoute;
   const Screen = SCREEN_BY_ID[underlyingView];
+  // Looks and Play hold more than one job, so they get a tab row above the
+  // screen. Card and Layout keep their own full-height screens.
+  const currentRoom = roomForView(underlyingView);
+  const roomHasTabs = Boolean(currentRoom && ROOM_TABS[currentRoom.id]);
+  const wrapRoom = content => (roomHasTabs ? (
+    <div className="room-shell" data-room={currentRoom.id}>
+      <RoomHeader room={currentRoom} view={underlyingView} tab={underlyingView === view ? roomTab : ''} onSelect={navigateRoomTab} />
+      <div className="room-body">{content}</div>
+    </div>
+  ) : content);
+  // Every view of the current room that has been opened since the owner
+  // entered the room stays mounted, so a tab switch keeps Lab's undo and
+  // drafts and Show's sound. Leaving the room unmounts them all (RoomPanes is
+  // keyed by room), exactly as a screen change did before the rooms.
+  const roomKey = currentRoom?.id || underlyingView;
+  const [roomVisits, setRoomVisits] = useState({ room: roomKey, views: [underlyingView] });
+  const paneViews = roomVisits.room === roomKey
+    ? (roomVisits.views.includes(underlyingView) ? roomVisits.views : [...roomVisits.views, underlyingView])
+    : [underlyingView];
+  useEffect(() => {
+    setRoomVisits(current => (current.room === roomKey && current.views.includes(underlyingView)
+      ? current
+      : { room: roomKey, views: current.room === roomKey ? [...current.views, underlyingView] : [underlyingView] }));
+  }, [roomKey, underlyingView]);
+  const screenProps = {
+    connected: connected,
+    cardHost: cardLink.host || cardStatus.host,
+    cardLink: cardLink,
+    cardLifecycle: cardLifecycle,
+    onConnectCard: onConnectCard,
+    onOpenConnectionCenter: openConnectionCenter,
+    onOpenInstallerConnection: openInstallerConnection,
+    boardSetupEntry: boardSetupEntry,
+    onReturnToBoardSetup: returnToBoardSetup,
+    onOpenProjects: onLoad,
+    go: navigateStudio,
+    onOpenSection: openCardSection,
+    onReturnFromTool: returnFromCardTool,
+    onOpenSetupTask: openSetupTask,
+    onFirmwareRecoveryState: retainFirmwareRecoveryState,
+    pairingInDialog: connectionCenterOpen && footerSurface === 'pair',
+    onVerifyFirmware: verifyFirmware ? openCardControl : undefined,
+    onVerificationRegion: setVerificationRegion,
+    verificationEntry: verificationEntry,
+    pendingInstallationVerification: pendingInstallationVerification,
+    firmwareStatus: firmwareStatus,
+    firmwareReleaseManifest: firmwareReleaseIdentity.state === 'verified' ? firmwareReleaseIdentity.manifest : null,
+    onRenameProject: setProjectName,
+    replaceProject: replaceProject,
+    currentProject: serializeProject(),
+    projectGeneration: projectLifecycle.generation,
+    activeCloudProjects: cloudLibrary.activeProjects,
+    browserProjects: cloudLibrary.browserProjects,
+    readBrowserProjects: listProjectLibraryRecords,
+    readCloudProject: cloudLibrary.readCardProjectCandidate,
+    openMatchingCardProject: cloudLibrary.openMatchingCardProject,
+    confirmProjectReplacement: requestReplacementConfirmation,
+    saveBeforeCardProjectSwitch: saveBeforeCardProjectSwitch,
+    saveProjectToBrowserGuarded: saveProjectToBrowserGuarded,
+    isProjectSwitchSnapshotCurrent: isProjectSwitchSnapshotCurrent,
+    onMatchedProjectLoaded: onMatchedCardProjectLoaded,
+    onMatchedProjectVerified: onMatchedCardProjectVerified,
+    onStartNewProject: onStartNewProject,
+    onSaveProject: onSave,
+    onInstallExpressionScene: installExpressionScene,
+    expressionInstallationReceipt: expressionInstallationReceipt,
+    onStartExpressionScenePreview: startExpressionScenePreview,
+    onStopExpressionScenePreview: stopExpressionScenePreview,
+    onExpressionSceneEditorOpenChange: setShowSceneEditorOpen,
+    expressionPreviewContextKey: expressionPreviewContextKey,
+    route: underlyingCardRoute,
+  };
   let persistentNotice = null;
   if (cloudLibrary.activeRemoteProject && cloudLibrary.syncState.conflict) {
     persistentNotice = {
@@ -2784,61 +2940,28 @@ function Shell({ offlineUpdateController = null }) {
       <Rail view={underlyingView} navigate={navigateStudio} openCard={openCardSection} />
       <CardPickup cardLink={cardLink} active={underlyingView !== 'card' && cloudLibrary.session.status !== 'loading'} />
 
-      <ScreenErrorBoundary key={underlyingView} onBeforeReload={flushProjectAutosave} onRecover={() => navigateStudio('layout')}>
-        <Suspense fallback={<div className="screen route-loading"><StudioLoader label="Loading Studio screen…" /></div>}>
-          {Screen ? <>
-            <Screen
-              connected={connected}
-              cardHost={cardLink.host || cardStatus.host}
-              cardLink={cardLink}
-              cardLifecycle={cardLifecycle}
-              onConnectCard={onConnectCard}
-              onOpenConnectionCenter={openConnectionCenter}
-              onOpenInstallerConnection={openInstallerConnection}
-              boardSetupEntry={boardSetupEntry}
-              onReturnToBoardSetup={returnToBoardSetup}
-              onOpenProjects={onLoad}
-              go={navigateStudio}
-              onOpenSection={openCardSection}
-              onReturnFromTool={returnFromCardTool}
-              onOpenSetupTask={openSetupTask}
-              onFirmwareRecoveryState={retainFirmwareRecoveryState}
-              pairingInDialog={connectionCenterOpen && footerSurface === 'pair'}
-              onVerifyFirmware={verifyFirmware ? openCardControl : undefined}
-              onVerificationRegion={setVerificationRegion}
-              verificationEntry={verificationEntry}
-              pendingInstallationVerification={pendingInstallationVerification}
-              firmwareStatus={firmwareStatus}
-              firmwareReleaseManifest={firmwareReleaseIdentity.state === 'verified' ? firmwareReleaseIdentity.manifest : null}
-              onRenameProject={setProjectName}
-              replaceProject={replaceProject}
-              currentProject={serializeProject()}
-              projectGeneration={projectLifecycle.generation}
-              activeCloudProjects={cloudLibrary.activeProjects}
-              browserProjects={cloudLibrary.browserProjects}
-              readBrowserProjects={listProjectLibraryRecords}
-              readCloudProject={cloudLibrary.readCardProjectCandidate}
-              openMatchingCardProject={cloudLibrary.openMatchingCardProject}
-              confirmProjectReplacement={requestReplacementConfirmation}
-              saveBeforeCardProjectSwitch={saveBeforeCardProjectSwitch}
-              saveProjectToBrowserGuarded={saveProjectToBrowserGuarded}
-              isProjectSwitchSnapshotCurrent={isProjectSwitchSnapshotCurrent}
-              onMatchedProjectLoaded={onMatchedCardProjectLoaded}
-              onMatchedProjectVerified={onMatchedCardProjectVerified}
-              onStartNewProject={onStartNewProject}
-              onSaveProject={onSave}
-              onInstallExpressionScene={installExpressionScene}
-              expressionInstallationReceipt={expressionInstallationReceipt}
-              onStartExpressionScenePreview={startExpressionScenePreview}
-              onStopExpressionScenePreview={stopExpressionScenePreview}
-              onExpressionSceneEditorOpenChange={setShowSceneEditorOpen}
-              expressionPreviewContextKey={expressionPreviewContextKey}
-              route={underlyingCardRoute}
-            />
-            <ScreenReady />
-          </> : null}
-        </Suspense>
-      </ScreenErrorBoundary>
+      {wrapRoom(
+        <RoomPanes key={currentRoom?.id || underlyingView} views={paneViews} activeView={underlyingView}>
+          {(paneView, active) => {
+            const PaneScreen = SCREEN_BY_ID[paneView];
+            return (
+              <ScreenErrorBoundary key={paneView} onBeforeReload={flushProjectAutosave} onRecover={() => navigateStudio('layout')}>
+                <Suspense fallback={<div className="screen route-loading"><StudioLoader label="Loading Studio screen…" /></div>}>
+                  {PaneScreen ? <>
+                    <PaneScreen
+                      {...screenProps}
+                      active={active}
+                      roomTab={active && underlyingView === view ? roomTab : ''}
+                      onRoomTabChange={active && underlyingView === view ? onRoomTabChange : undefined}
+                    />
+                    {active && <ScreenReady />}
+                  </> : null}
+                </Suspense>
+              </ScreenErrorBoundary>
+            );
+          }}
+        </RoomPanes>
+      )}
 
       <FirstInstallCheckSheet cardHost={cardLink.host || cardStatus.host} />
       {cardSetupOpen && (

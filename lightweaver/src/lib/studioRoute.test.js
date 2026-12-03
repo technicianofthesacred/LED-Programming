@@ -11,7 +11,10 @@ import {
   isBridgeCallbackHash,
   isLayoutSpecsRoute,
   normalizeStudioView,
+  roomForView,
+  STUDIO_ROOMS,
   STUDIO_ROUTE_EVENT,
+  studioTabFromHash,
   studioViewFromHash,
 } from './studioRoute.js';
 
@@ -264,4 +267,41 @@ test('a direct hash assignment reaches subscribers, one task later, with the URL
 
   await new Promise(resolve => queueMicrotask(resolve));
   assert.deepEqual(seen, ['#screen=pattern']);
+});
+
+test('four rooms are derived from the view, and every view belongs to exactly one room', () => {
+  assert.deepEqual(STUDIO_ROOMS.map(room => room.id), ['card', 'layout', 'looks', 'play']);
+  assert.equal(roomForView('pattern').id, 'looks');
+  assert.equal(roomForView('pattern-lab').id, 'looks');
+  assert.equal(roomForView('playlist').id, 'play');
+  assert.equal(roomForView('show').id, 'play');
+  assert.equal(roomForView('card').id, 'card');
+  assert.equal(roomForView('layout').id, 'layout');
+  assert.equal(roomForView('discovery'), null);
+  for (const view of SCREEN_KEYS.filter(view => view !== 'discovery')) {
+    assert.equal(STUDIO_ROOMS.filter(room => room.views.includes(view)).length, 1, view);
+  }
+  assert.equal(roomForView('pattern').home, 'pattern');
+  assert.equal(roomForView('show').home, 'playlist');
+});
+
+test('room names work as screen aliases, and old screen links keep their own screen', () => {
+  assert.equal(normalizeStudioView('looks', options), 'pattern');
+  assert.equal(normalizeStudioView('play', options), 'playlist');
+  assert.equal(studioViewFromHash('#screen=pattern-lab&patternId=aurora', options), 'pattern-lab');
+  assert.equal(studioViewFromHash('#screen=show&tool=microphone', options), 'show');
+});
+
+test('the tab key survives only where it names a real tab of that screen', () => {
+  assert.equal(canonicalStudioHash('#screen=pattern&tab=stacks', 'pattern'), '#screen=pattern&tab=stacks');
+  assert.equal(canonicalStudioHash('#screen=show&tab=scenes', 'show'), '#screen=show&tab=scenes');
+  assert.equal(canonicalStudioHash('#screen=pattern&tab=scenes', 'pattern'), '#screen=pattern');
+  assert.equal(canonicalStudioHash('#screen=playlist&tab=stacks', 'playlist'), '#screen=playlist');
+  assert.equal(canonicalStudioHash('#screen=card&section=overview&tab=stacks', 'card'), '#screen=card&section=overview');
+  assert.equal(canonicalStudioHash('#screen=show&tool=microphone', 'show'), '#screen=show&tool=microphone');
+  const once = canonicalStudioHash('#screen=pattern&tab=stacks&editStack=s1', 'pattern');
+  assert.equal(canonicalStudioHash(once, 'pattern'), once);
+  assert.equal(studioTabFromHash('#screen=pattern&tab=stacks', 'pattern'), 'stacks');
+  assert.equal(studioTabFromHash('#screen=pattern&tab=scenes', 'pattern'), '');
+  assert.equal(studioTabFromHash('#screen=show', 'show'), '');
 });

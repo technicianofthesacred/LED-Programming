@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { createDefaultProject } from '../src/lib/projectModel.js';
 import { prepareCardDeployment } from '../src/lib/cardDeployment.js';
 import { createProjectEnvelope } from '../src/lib/projectRepository.js';
+import { openStudioPlace } from './harness/rooms';
 
 const CARD_ID = 'lw-expression-install';
 const BUILD_ID = 'e'.repeat(40);
@@ -581,7 +582,7 @@ test('navigation cancels rehearsal and restores a playing playlist without proje
   await page.getByTestId('scene-physical-preview').click();
   await expect.poll(async () => (await physicalFramePixels(page, card)).length).toBeGreaterThan(0);
 
-  await page.getByRole('button', { name: 'Patterns', exact: true }).click();
+  await openStudioPlace(page, 'Patterns');
   await expect(page.getByTestId('scene-expression-editor')).toHaveCount(0);
   await expect.poll(() => card.controls.some((body: any) => (body.stopStream || body.cancelStream))).toBe(true);
   await expect.poll(() => card.controls.some((body: any) => body.playlist === 'play')).toBe(true);

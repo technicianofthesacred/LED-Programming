@@ -1,5 +1,6 @@
 import { test, expect, type Route } from '@playwright/test';
 import { projectAction } from './harness/projectActions';
+import { openStudioPlace } from './harness/rooms';
 
 let cardMutations: string[];
 
@@ -60,7 +61,7 @@ test('phone keeps the ordered timeline directly below the live artwork', async (
 test('Show opens the same shared scene source in its editor', async ({ page }) => {
   const sceneId = await page.getByLabel('Scene', { exact: true }).inputValue();
   await page.getByLabel('Scene title').fill('Shared route scene');
-  await page.getByRole('button', { name: 'Show', exact: true }).click();
+  await openStudioPlace(page, 'Scenes');
   const sharedScene = page.locator(`[data-scene-id="${sceneId}"]`);
   await expect(sharedScene).toContainText('Shared route scene');
   await sharedScene.getByRole('button', { name: 'Edit scene' }).click();

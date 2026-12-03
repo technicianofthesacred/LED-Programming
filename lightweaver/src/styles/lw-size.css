@@ -10,7 +10,7 @@
 .lws-panel {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--space-4);
   min-width: 0;
   /* Collapse rules key off the panel width, not the viewport — the panel is
      a fixed ~320px column on desktop (redesign change 20). */
@@ -21,7 +21,7 @@
 
 .lws-eyebrow {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--text-micro);
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--text-faint);
@@ -29,7 +29,7 @@
 }
 
 .lws-title {
-  font-size: 17px;
+  font-size: var(--text-title);
   font-weight: 700;
   color: var(--text-hi);
   margin: 4px 0 2px;
@@ -37,14 +37,14 @@
 }
 
 .lws-sub {
-  font-size: 12.5px;
+  font-size: var(--text-small);
   color: var(--text-mid);
   margin: 0;
   max-width: 52ch;
 }
 
 .lws-hint {
-  font-size: 11.5px;
+  font-size: var(--text-caption);
   color: var(--text-faint);
   margin: 0;
   max-width: 52ch;
@@ -55,38 +55,38 @@
 .lws-scale {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   flex-wrap: wrap;
 }
 
 .lws-num {
   width: 82px;
   min-height: var(--lw-tap, 44px);
-  padding: 8px 10px;
+  padding: var(--space-2) var(--space-2);
   background: var(--bg-elev-2);
   border: 1px solid var(--border-hair);
   border-radius: var(--r-md);
   color: var(--text-hi);
   font-family: var(--font-mono);
-  font-size: 14px;
+  font-size: var(--text-section);
   font-variant-numeric: tabular-nums;
 }
 
 .lws-unit-toggle {
   min-height: var(--lw-tap, 44px);
   min-width: var(--lw-tap, 44px);
-  padding: 8px 12px;
+  padding: var(--space-2) var(--space-3);
   background: var(--bg-elev-2);
   border: 1px solid var(--border);
   border-radius: var(--r-md);
   color: var(--text-mid);
-  font: 600 12.5px var(--font-mono);
+  font: 600 var(--text-small) var(--font-mono);
   cursor: pointer;
 }
 
 .lws-dims {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--text-caption);
   color: var(--text-faint);
   font-variant-numeric: tabular-nums;
 }
@@ -96,12 +96,12 @@
 .lws-density-block {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-2);
 }
 
 .lws-density {
   display: flex;
-  gap: 6px;
+  gap: var(--space-2);
   flex-wrap: wrap;
 }
 
@@ -111,11 +111,11 @@
   border: 1px solid var(--border-hair);
   border-radius: var(--r-md);
   background: var(--bg-elev);
-  padding: 8px 12px;
+  padding: var(--space-2) var(--space-3);
   text-align: center;
   cursor: pointer;
   color: var(--text-mid);
-  font: 600 11.5px var(--font-mono);
+  font: 600 var(--text-caption) var(--font-mono);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -136,11 +136,11 @@
 .lws-strip-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2);
   flex-wrap: wrap;
-  padding: 10px 0;
+  padding: var(--space-2) 0;
   border-top: 1px solid var(--border-hair);
-  font-size: 13px;
+  font-size: var(--text-body);
 }
 
 .lws-strip-row:first-child {
@@ -150,7 +150,7 @@
 
 .lws-strip-idx {
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: var(--text-caption);
   color: var(--text-faint);
   flex: none;
 }
@@ -179,7 +179,7 @@
   gap: 2px;
   background: var(--bg-elev-2);
   border: 1px solid var(--border-hair);
-  border-radius: 8px;
+  border-radius: var(--r-lg);
   padding: 2px;
   min-height: 36px;
   flex: none;
@@ -187,7 +187,7 @@
 
 .lws-count-value {
   font-family: var(--font-mono);
-  font-size: 12.5px;
+  font-size: var(--text-small);
   color: var(--text-hi);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -198,12 +198,12 @@
   border: 0;
   background: transparent;
   color: var(--text-mid);
-  border-radius: 6px;
+  border-radius: var(--r-lg);
   min-width: 30px;
   min-height: 30px;
   cursor: pointer;
   font-family: var(--font-mono);
-  font-size: 14px;
+  font-size: var(--text-section);
   line-height: 1;
 }
 
@@ -222,9 +222,9 @@
   flex-basis: 100%;
   display: flex;
   align-items: flex-end;
-  gap: 14px;
+  gap: var(--space-4);
   flex-wrap: wrap;
-  padding-left: 20px;
+  padding-left: var(--space-6);
 }
 
 .lws-fact {
@@ -234,14 +234,14 @@
 }
 
 .lws-fact-name {
-  font-size: 10.5px;
+  font-size: var(--text-caption);
   color: var(--text-faint);
 }
 
 .lws-fact-ctl {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
 }
 
 .lws-len-input {
@@ -250,13 +250,13 @@
 
 .lws-fact-unit {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--text-caption);
   color: var(--text-faint);
 }
 
 .lws-ft {
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: var(--text-caption);
   color: var(--text-faint);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -264,13 +264,13 @@
 
 .lws-reel {
   min-height: var(--lw-tap, 44px);
-  padding: 8px 10px;
+  padding: var(--space-2) var(--space-2);
   background: var(--bg-elev-2);
   border: 1px solid var(--border-hair);
   border-radius: var(--r-md);
   color: var(--text-hi);
   font-family: var(--font-mono);
-  font-size: 12.5px;
+  font-size: var(--text-small);
   font-variant-numeric: tabular-nums;
 }
 
@@ -279,7 +279,7 @@
   align-items: center;
   gap: 4px;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--text-micro);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--accent);
@@ -293,7 +293,7 @@
   min-width: 28px;
   min-height: 28px;
   cursor: pointer;
-  font-size: 13px;
+  font-size: var(--text-body);
   line-height: 1;
 }
 
@@ -303,11 +303,11 @@
   background: transparent;
   color: var(--text-mid);
   border-radius: var(--r-md);
-  padding: 6px 10px;
+  padding: var(--space-2) var(--space-2);
   min-height: 32px;
   font-family: inherit;
   font-weight: 500;
-  font-size: 11.5px;
+  font-size: var(--text-caption);
   cursor: pointer;
   white-space: nowrap;
 }
@@ -318,7 +318,7 @@
 }
 
 .lws-empty {
-  font-size: 12.5px;
+  font-size: var(--text-small);
   color: var(--text-faint);
   padding: 2px 0;
 }
@@ -329,7 +329,7 @@
   border: 1px solid var(--border-hair);
   border-radius: var(--r-md);
   background: var(--bg-elev);
-  padding: 0 12px 4px;
+  padding: 0 var(--space-3) 4px;
 }
 
 .lws-fold > summary {
@@ -337,9 +337,9 @@
   list-style: none;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   min-height: var(--lw-tap, 44px);
-  font-size: 12.5px;
+  font-size: var(--text-small);
   font-weight: 600;
   color: var(--text-mid);
 }
@@ -350,7 +350,7 @@
 
 .lws-fold > summary::before {
   content: '▸';
-  font-size: 10px;
+  font-size: var(--text-micro);
   color: var(--text-faint);
 }
 
@@ -359,37 +359,37 @@
 }
 
 .lws-fold .lws-hint {
-  margin: 2px 0 8px;
+  margin: 2px 0 var(--space-2);
 }
 
 .lws-fold .lws-scale {
-  padding-bottom: 8px;
+  padding-bottom: var(--space-2);
 }
 
 .lws-cal-list {
   border-top: 1px solid var(--border-hair);
-  padding: 8px 0;
+  padding: var(--space-2) 0;
 }
 
 .lws-cal-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2);
   padding: 4px 0;
-  font-size: 12.5px;
+  font-size: var(--text-small);
 }
 
 .lws-cal-count {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--text-caption);
   color: var(--text-mid);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
 .lws-usbcap {
-  margin: 4px 0 10px;
-  font-size: 11.5px;
+  margin: 4px 0 var(--space-2);
+  font-size: var(--text-caption);
   color: var(--text-faint);
 }
 
@@ -402,16 +402,16 @@
 .lws-power {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .lws-advice {
-  font-size: 12.5px;
+  font-size: var(--text-small);
   line-height: 1.5;
   color: var(--text-mid);
   border-left: 2px solid var(--ok);
-  padding-left: 10px;
-  margin: 12px 0 0;
+  padding-left: var(--space-2);
+  margin: var(--space-3) 0 0;
   max-width: 52ch;
 }
 
@@ -425,7 +425,7 @@
 
 /* quiet collapsed power-supply details card */
 .lws-psu {
-  margin-top: 12px;
+  margin-top: var(--space-3);
   border-top: 1px solid var(--border-hair);
   padding-top: 4px;
 }
@@ -435,9 +435,9 @@
   list-style: none;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   min-height: var(--lw-tap, 44px);
-  font-size: 12.5px;
+  font-size: var(--text-small);
   font-weight: 600;
   color: var(--text-mid);
 }
@@ -448,7 +448,7 @@
 
 .lws-psu summary::before {
   content: '▸';
-  font-size: 10px;
+  font-size: var(--text-micro);
   color: var(--text-faint);
 }
 
@@ -458,23 +458,23 @@
 
 .lws-psu-fields {
   display: flex;
-  gap: 16px;
+  gap: var(--space-4);
   flex-wrap: wrap;
-  padding: 4px 0 8px;
+  padding: 4px 0 var(--space-2);
 }
 
 .lws-psu-field {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  font-size: 11px;
+  font-size: var(--text-caption);
   color: var(--text-faint);
 }
 
 .lws-psu-hint {
-  font-size: 11.5px;
+  font-size: var(--text-caption);
   color: var(--text-faint);
-  margin: 0 0 6px;
+  margin: 0 0 var(--space-2);
   max-width: 52ch;
 }
 

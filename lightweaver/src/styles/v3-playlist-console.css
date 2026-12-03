@@ -13,14 +13,14 @@
 
 /* ── Playlist: the same cells, and beads instead of smears ── */
 
-.pm.pl-workspace .pm-hero { gap: 8px 12px; margin-bottom: 8px; }
+.pm.pl-workspace .pm-hero { gap: var(--space-2) var(--space-3); margin-bottom: var(--space-2); }
 
 .pm .pl-row {
   grid-template-columns: 76px 44px minmax(140px, 1fr) auto;
-  gap: 6px 10px;
+  gap: var(--space-2) var(--space-2);
   min-height: 56px;
-  padding-block: 6px;
-  border-radius: 2px;
+  padding-block: var(--space-2);
+  border-radius: var(--r-sm);
   border-color: var(--border-hair);
 }
 .pm .pl-row.is-live {
@@ -29,7 +29,7 @@
   box-shadow: none;
 }
 .pm .pl-row.is-live .pl-index strong { color: var(--lw-live-ink); }
-.pm .pl-copy strong { font-family: var(--font-mono); font-size: 12.5px; font-weight: 400; }
+.pm .pl-copy strong { font-family: var(--font-mono); font-size: var(--text-small); font-weight: 400; }
 .pm .pl-copy > span { color: var(--text-lo); }
 .pm .sec-h > .t {
   margin: 0;
@@ -48,24 +48,24 @@
      5 x 5   + 4 x 2.5 = 35 <= 40   (.pl-src-art)
      4 x 4   + 3 x 2   = 22 <= 26   (.pl-chip-art)
    Change one without the other and the strand clips again, silently. */
-.pm .pl-art .ledrow { gap: 3px; }
+.pm .pl-art .ledrow { gap: var(--space-1); }
 .pm .pl-art .led { width: 5px; height: 5px; }
 .pm .pl-src-art .ledrow { gap: 2.5px; }
 .pm .pl-src-art .led { width: 5px; height: 5px; }
 .pm .pl-chip-art .ledrow { gap: 2px; }
 .pm .pl-chip-art .led { width: 4px; height: 4px; }
 .pm .pl-src-nm,
-.pm .pl-chip-nm { font-family: var(--font-mono); font-size: 12px; }
+.pm .pl-chip-nm { font-family: var(--font-mono); font-size: var(--text-small); }
 .pm .pl-count,
 .pm .pl-empty { letter-spacing: 0.04em; }
 
 /* ═══ Playlist: the order is a module, the boot look is lit ═══ */
 
 .pm .pl-list {
-  gap: 6px;
-  padding: 0 12px 10px;
+  gap: var(--space-2);
+  padding: 0 var(--space-3) var(--space-2);
   border: 1px solid var(--border-hair);
-  border-radius: 2px;
+  border-radius: var(--r-sm);
   background-color: var(--bg-panel);
   background-image:
     linear-gradient(var(--lw-graph) 1px, transparent 1px),
@@ -75,9 +75,9 @@
 .pm .pl-list > .sec-h {
   justify-content: space-between;
   flex-wrap: nowrap;
-  gap: 8px;
-  margin: 0 -12px;
-  padding: 0 12px;
+  gap: var(--space-2);
+  margin: 0 calc(-1 * var(--space-3));
+  padding: 0 var(--space-3);
   background: var(--bg-elev);
   border-bottom: 1px solid var(--border-hair);
 }
@@ -85,12 +85,12 @@
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
-  gap: 0 8px;
+  gap: 0 var(--space-2);
 }
 .pl-section-cue {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
 }
 .pl-section-cue .pm-input {
   flex: 1 1 0;
@@ -102,9 +102,9 @@
    read as the most important thing on the screen; it is a setting you touch
    once. */
 .pm .pl-hostrow {
-  padding: 8px 12px;
-  margin-bottom: 12px;
-  border-radius: 2px;
+  padding: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-3);
+  border-radius: var(--r-sm);
   border-color: var(--border-hair);
   background: var(--bg-panel);
 }
@@ -112,7 +112,7 @@
 .pm .pl-timing .sf-l,
 .pm .pl-dwell .sf-l {
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: var(--text-caption);
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--text-lo);
@@ -128,20 +128,20 @@
   display: grid;
   grid-template-columns: auto 64px auto;
   align-items: center;
-  gap: 5px;
+  gap: var(--space-1);
   min-width: 0;
 }
 .pm .pl-dwell-input {
   width: 64px;
-  height: 36px;
-  padding: 0 6px;
+  height: var(--control-h);
+  padding: 0 var(--space-2);
   text-align: right;
   font-family: var(--font-mono);
   flex: 0 0 auto;
 }
 .pm.pl-workspace .pl-row .pl-dwell-input {
-  height: 34px;
-  min-height: 34px;
+  height: var(--control-h);
+  min-height: var(--control-h);
   background: linear-gradient(var(--border), var(--border)) center calc(100% - 6px) / calc(100% - 12px) 1px no-repeat;
   border-color: transparent;
   box-shadow: none;
@@ -151,7 +151,7 @@
   outline-offset: -2px;
 }
 .pm .pl-dwell-unit {
-  font-size: 11px;
+  font-size: var(--text-caption);
   color: var(--text-lo);
 }
 .pm .pl-field-help {
@@ -171,40 +171,40 @@
 .pm .pl-timing {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: var(--space-4);
   flex-wrap: wrap;
-  padding: 10px 14px;
-  margin: 2px -12px 0;
+  padding: var(--space-2) var(--space-4);
+  margin: 2px calc(-1 * var(--space-3)) 0;
   background: var(--bg-elev);
   border-top: 1px solid var(--border-hair);
 }
-.pm .pl-timing:last-child { margin-bottom: -10px; }
+.pm .pl-timing:last-child { margin-bottom: calc(-1 * var(--space-2)); }
 .pm .pl-timing-field {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
 }
 .pm .pl-timing-input {
   width: 56px;
-  height: 30px;
-  padding: 0 6px;
+  height: var(--control-h);
+  padding: 0 var(--space-2);
   text-align: right;
   font-family: var(--font-mono);
 }
 .pm .pl-timing-unit {
-  font-size: 11px;
+  font-size: var(--text-caption);
   color: var(--text-faint);
 }
 .pm .pl-timing-switch {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   min-height: var(--lw-tap, 44px);
   padding: 0;
   border: 0;
   background: transparent;
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--text-small);
   color: var(--text-mid);
   text-align: left;
   cursor: pointer;
@@ -214,14 +214,14 @@
   flex: 1 1 240px;
   margin: 0 0 0 auto;
   color: var(--text-lo);
-  font-size: 11.5px;
+  font-size: var(--text-caption);
   line-height: 1.35;
   text-align: right;
 }
 .pm .pl-timing-overflow {
   margin: 0;
-  padding: 8px 14px;
-  font-size: 12px;
+  padding: var(--space-2) var(--space-4);
+  font-size: var(--text-small);
   color: var(--text-faint);
   border-top: 1px solid var(--border-hair);
 }
@@ -232,18 +232,18 @@
 .pm .pl-transport {
   display: flex;
   align-items: center;
-  gap: 10px 14px;
+  gap: var(--space-2) var(--space-4);
   flex-wrap: wrap;
-  padding: 10px 12px;
-  margin-bottom: 12px;
-  border-radius: 2px;
+  padding: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-3);
+  border-radius: var(--r-sm);
   border: 1px solid var(--border-hair);
   background: var(--bg-panel);
 }
 .pm .pl-transport-status {
   flex: 1 1 auto;
   min-width: 0;
-  font-size: 12.5px;
+  font-size: var(--text-small);
   color: var(--text-mid);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -252,13 +252,13 @@
 .pm .pl-transport-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   flex-shrink: 0;
 }
 .pm .pl-transport-error {
   flex: 1 0 100%;
   margin: 0;
-  font-size: 12px;
+  font-size: var(--text-small);
   color: var(--danger);
 }
 
@@ -268,7 +268,7 @@
   display: block;
   width: auto;
   height: auto;
-  font-size: 12px;
+  font-size: var(--text-small);
   color: var(--text-mid);
   background: transparent;
   border: 0;
@@ -280,7 +280,7 @@
 .pm .pl-index span {
   letter-spacing: 0.1em;
   color: var(--text-lo);
-  font-size: 9.5px;
+  font-size: var(--text-micro);
 }
 /* The row's second grid track is 48px, so the window stays inside it: a wider
    .pl-art would simply overflow its own column. Five 5px beads at a 3px gap is
@@ -290,7 +290,7 @@
   display: grid;
   grid-template-columns: auto 144px 52px 36px;
   align-items: center;
-  gap: 5px;
+  gap: var(--space-1);
 }
 /* Tune: one small button; its three sliders open in a panel over the row, so
    a closed row costs no height. */
@@ -338,8 +338,8 @@
   width: 100%;
   min-width: 0;
   height: 34px;
-  padding: 0 6px;
-  font-size: 12px;
+  padding: 0 var(--space-2);
+  font-size: var(--text-small);
   color: var(--text-hi);
   background: var(--bg-canvas);
   border: 1px solid var(--border);
@@ -400,10 +400,10 @@
    this screen cannot stand behind. */
 
 .pm .pl-cardnow {
-  margin-top: 8px;
-  padding: 0 12px 10px;
+  margin-top: var(--space-2);
+  padding: 0 var(--space-3) var(--space-2);
   border: 1px solid var(--border-hair);
-  border-radius: 2px;
+  border-radius: var(--r-sm);
   background-color: var(--bg-panel);
   background-image:
     linear-gradient(var(--lw-graph) 1px, transparent 1px),
@@ -411,8 +411,8 @@
   background-size: var(--lw-graph-step) var(--lw-graph-step);
 }
 .pm .pl-cardnow > .sec-h {
-  margin: 0 -12px 6px;
-  padding: 7px 12px;
+  margin: 0 calc(-1 * var(--space-3)) var(--space-2);
+  padding: var(--space-2) var(--space-3);
   background: var(--bg-elev);
   border-bottom: 1px solid var(--border-hair);
 }
@@ -441,22 +441,22 @@
 .pm .pl-stats {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
+  gap: var(--space-2);
 }
 .pm .pl-stat {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: var(--space-1);
   min-width: 0;
-  padding: 6px 8px;
+  padding: var(--space-2) var(--space-2);
   border: 1px solid var(--border-hair);
-  border-radius: 2px;
+  border-radius: var(--r-sm);
   background: var(--lw-well);
   box-shadow: var(--lw-inset);
 }
 .pm .pl-stat .k {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--text-caption);
   font-weight: 500;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -464,7 +464,7 @@
 }
 .pm .pl-stat .v {
   font-family: var(--font-mono);
-  font-size: 19px;
+  font-size: var(--text-title);
   font-weight: 400;
   line-height: 1.15;
   color: var(--text-hi);
@@ -473,7 +473,7 @@
   white-space: nowrap;
 }
 .pm .pl-stat .n {
-  font-size: 12px;
+  font-size: var(--text-small);
   line-height: 1.35;
   color: var(--text-faint);
 }
@@ -486,7 +486,7 @@
     display: grid;
     grid-template-columns: minmax(84px, 1fr) minmax(0, 1.2fr);
     align-items: baseline;
-    gap: 0 8px;
+    gap: 0 var(--space-2);
   }
   .pm .pl-stat .n { grid-column: 2; }
   .pm .pl-stat .v { white-space: normal; overflow-wrap: anywhere; }
@@ -494,15 +494,15 @@
 
 /* ── Stable canonical pattern grid ─────────────────────────────────────── */
 .pl-pool-help {
-  margin: 0 0 8px;
+  margin: 0 0 var(--space-2);
   color: var(--text-lo);
-  font-size: 11.5px;
+  font-size: var(--text-caption);
   line-height: 1.35;
 }
 .pl-pool.pl-pool {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
+  gap: var(--space-2);
   align-content: flex-start;
 }
 .pl-pool.pl-pool .pl-pattern-tile {
@@ -512,10 +512,10 @@
   display: grid;
   grid-template-columns: 26px minmax(0, 1fr);
   grid-template-rows: auto auto;
-  column-gap: 8px;
+  column-gap: var(--space-2);
   row-gap: 2px;
   align-content: center;
-  padding: 7px 8px;
+  padding: var(--space-2) var(--space-2);
   border: 1px solid var(--border-hair);
   border-radius: var(--r-md);
   background: var(--lw-well);
@@ -553,7 +553,7 @@
   grid-row: 2;
   color: var(--accent);
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: var(--text-micro);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   opacity: 0;
@@ -566,12 +566,12 @@
 @media (max-width: 640px) {
   .pm .pl-row {
     grid-template-columns: 76px 44px minmax(0, 1fr);
-    gap: 8px 10px;
+    gap: var(--space-2) var(--space-2);
   }
   .pm .pl-actions {
     grid-column: 1 / -1;
     grid-template-columns: minmax(0, 1fr) 52px 36px;
-    gap: 3px;
+    gap: var(--space-1);
     width: 100%;
   }
   .pm .pl-dwell { grid-template-columns: auto minmax(58px, 1fr) auto; }

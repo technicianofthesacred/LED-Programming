@@ -10,14 +10,14 @@
 .pl-status {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-3);
   flex-wrap: wrap;
-  padding: 10px 14px;
-  margin-bottom: 14px;
+  padding: var(--space-2) var(--space-4);
+  margin-bottom: var(--space-4);
   background: var(--bg-panel);
   border: 1px solid var(--border-soft);
   border-radius: var(--r-md);
-  font-size: 12.5px;
+  font-size: var(--text-small);
   color: var(--text-mid);
 }
 .pl-status > span { flex: 1; min-width: 0; line-height: 1.45; }
@@ -51,7 +51,7 @@
   display: grid;
   grid-template-columns: 36px minmax(0, 1fr);
   align-items: center;
-  column-gap: 7px;
+  column-gap: var(--space-2);
 }
 .pl-grip {
   width: 36px;
@@ -84,7 +84,7 @@
   min-width: 36px;
   height: 36px;
   padding: 0;
-  font-size: 18px;
+  font-size: var(--text-title);
   line-height: 1;
 }
 .pl-row-menu {
@@ -116,12 +116,12 @@
 .pl-row-menu-item {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   min-height: 36px;
-  padding: 0 10px;
+  padding: 0 var(--space-2);
   border-radius: var(--r-sm);
   color: var(--text-mid);
-  font-size: 12px;
+  font-size: var(--text-small);
   text-align: left;
   white-space: nowrap;
 }
@@ -157,7 +157,7 @@
 .pl-row.is-drop-target { border-color: var(--accent-line); box-shadow: 0 -2px 0 0 var(--accent-line); }
 
 @media (max-width: 640px) {
-  .pl-row { grid-template-columns: 76px 48px minmax(0, 1fr); gap: 10px; }
+  .pl-row { grid-template-columns: 76px 48px minmax(0, 1fr); gap: var(--space-2); }
   .pl-actions { grid-column: 1 / -1; width: 100%; }
   .pl-copy span { display: block; overflow: hidden; text-overflow: ellipsis; }
 }

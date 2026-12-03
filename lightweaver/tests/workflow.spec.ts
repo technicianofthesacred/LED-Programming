@@ -7,6 +7,7 @@ import { cardProjectFingerprint } from '../src/lib/cardProjectResolver.js';
 import { prepareCardDeployment } from '../src/lib/cardDeployment.js';
 import { compileWiring } from '../src/lib/wiringCompiler.js';
 import { projectAction } from './harness/projectActions';
+import { openStudioPlace } from './harness/rooms';
 
 // The save-picker stub this file used to carry inline now arrives with the
 // shared `test` from ./studioTest, which explains the whole trap in one place.
@@ -237,7 +238,7 @@ test('imports SVG, creates strips, saves, reloads, and previews on the Show scre
   // Show must use the reimported geometry. Check the stage's actual
   // frame size because ambient playback may be dark and transport copy varies.
   const totalPixels = projectData.layout.strips.reduce((sum: number, strip: any) => sum + strip.pixels.length, 0);
-  await page.locator('.rail-item', { hasText: 'Show' }).click();
+  await openStudioPlace(page, 'Show');
   const stage = page.getByTestId('show-stage');
   await expect(stage).toHaveAttribute('data-template', 'connected');
   await expect(stage).toHaveAttribute('data-frame-size', String(totalPixels));

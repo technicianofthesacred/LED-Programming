@@ -8,6 +8,7 @@ import { MIN_TAP } from './harness/tapSize';
 import { installHttpsStudio, installPracticeCardPopup, STUDIO_ORIGIN } from './harness/bridgeTransport';
 import { cardState } from './harness/cardStates';
 import { createPracticeCard } from './harness/practiceTiming';
+import { openStudioPlace } from './harness/rooms';
 
 // Every primary Studio destination must retain the shared shell controls.
 // 'Card' is the single card destination — the old 'Setup' and 'Hardware' rail
@@ -157,7 +158,7 @@ test('every primary screen exposes the Lightweaver connection control', async ({
   await page.reload({ waitUntil: 'domcontentloaded' });
 
   for (const label of SCREENS) {
-    await page.locator('.rail-item', { hasText: label }).click();
+    await openStudioPlace(page, label);
     await expect(page.getByRole('button', { name: 'Connect Lightweaver' })).toBeVisible();
   }
 });
@@ -1236,7 +1237,7 @@ for (const viewport of [
     await page.reload({ waitUntil: 'domcontentloaded' });
 
     for (const label of SCREENS) {
-      await page.locator('.rail-item', { hasText: label }).click();
+      await openStudioPlace(page, label);
       await expect(page.locator('.app')).toBeVisible();
       await expect.poll(async () => page.evaluate(() => ({
         scrollW: document.documentElement.scrollWidth,

@@ -9,6 +9,7 @@ import { makeDefaultWiring } from '../src/lib/wiringModel.js';
 import { prepareCardDeployment } from '../src/lib/cardDeployment.js';
 import { createCardSimulator } from './harness/cardSimulator';
 import { projectAction } from './harness/projectActions';
+import { openStudioPlace } from './harness/rooms';
 
 const CARD_ID = 'lw-three-gpio-combo-playlist';
 const BUILD_ID = 'three-gpio-playlist-build';
@@ -159,7 +160,7 @@ test('three GPIO section patterns stay in Layout and a kept combo installs with 
     await expect(gpioGroup).toContainText(`${count} LEDs`);
   }
 
-  await page.getByRole('button', { name: 'Patterns', exact: true }).click();
+  await openStudioPlace(page, 'Patterns');
   await expect(page.locator('.pm')).toBeVisible();
   for (const section of SECTION_PATTERNS) {
     await page.getByTestId(`section-target-${section.id}`).click();
@@ -194,7 +195,7 @@ test('three GPIO section patterns stay in Layout and a kept combo installs with 
   const keptProject = await page.evaluate(() => JSON.parse(localStorage.getItem('lw_autosave_v3') || '{}'));
   expect(keptProject.layout.patchBoard.patches.map(patch => patch.playback.patternId)).toEqual(['fire', 'ocean', 'plasma']);
 
-  await page.getByRole('button', { name: 'Patterns', exact: true }).click();
+  await openStudioPlace(page, 'Patterns');
   const savedLook = await page.evaluate(() => {
     const saved = JSON.parse(localStorage.getItem('lw_autosave_v3') || '{}');
     return saved.devices?.standaloneController?.looks?.find(look => look.label === 'Three-output combo');
@@ -227,7 +228,7 @@ test('three GPIO section patterns stay in Layout and a kept combo installs with 
   await expect(page.locator('.pm')).toBeVisible();
   await page.getByRole('tab', { name: /Project stacks/ }).click();
   await expect(page.getByTestId('project-stack-card').filter({ hasText: 'Three-output combo' })).toBeVisible();
-  await page.getByRole('button', { name: 'Playlist', exact: true }).click();
+  await openStudioPlace(page, 'Playlist');
   await expect(page.getByTestId('playlist-row-combo-' + savedLook.id)).toBeVisible();
   await page.getByTestId('playlist-enabled-toggle').click();
   const configRequest = page.waitForRequest(request => request.url().endsWith('/api/config') && request.method() === 'POST');
