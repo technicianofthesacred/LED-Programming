@@ -12,11 +12,16 @@ import { readCardCommissioningVerification } from '../../lib/cardInstallGate.js'
 import { cardCrashLine, formatCardCrashDetails, parseCardCrashReport } from '../../lib/cardCrashReport.js';
 import { isDevelopmentFirmwareBuildId } from '../../lib/footerFirmwareStatus.js';
 import { formatGpio } from '../../lib/cardPinout.js';
+import { saveCardHomeName } from '../../lib/cardHomeName.js';
+import { CARD_NAME_MAX_BYTES } from '../../lib/cardNameRules.js';
+import { useCardHomeName } from '../../v3/useCardHomeName.js';
 import '../../styles/lw-card-facts.css';
 
 // Card Home's facts: the numbers an owner changes at any moment, without
 // walking a ladder. One module, two columns, and the common edits happen
 // right in the row (surveyed 2026-09-11, round 7):
+//   card name         pencil, then type and Enter: the card's own name when its
+//                     firmware holds one, this browser and the account too
 //   light count       −/+/type, then Set: the same write Setup's "Use this
 //                     count" makes (project parts + the card, then warm
 //                     white so the owner can see the count), supplied by
@@ -50,6 +55,7 @@ const Icon = {
   Clear: () => <Svg><circle cx="12" cy="12" r="9" /><path d="m9 9 6 6M15 9l-6 6" /></Svg>,
   Colors: () => <Svg><circle cx="9" cy="9.5" r="4.5" /><circle cx="15" cy="9.5" r="4.5" /><circle cx="12" cy="15" r="4.5" /></Svg>,
   Chevron: () => <Svg className="lw-ico lw-chev"><path d="m6 9 6 6 6-6" /></Svg>,
+  Pencil: () => <Svg><path d="M4 20h4L19 9l-4-4L4 16v4Z" /><path d="m13.5 6.5 4 4" /></Svg>,
   Go: () => <Svg><path d="m9 6 6 6-6 6" /></Svg>,
 };
 
@@ -166,6 +172,24 @@ export function CardFacts({
         : `Card build ${releaseBuild} is available. Check this card to confirm compatibility.`
       : 'The software the card is running';
 
+  // ── card name, edited in the row ────────────────────────────────────
+  const homeName = useCardHomeName(cardLink);
+  const [nameDraft, setNameDraft] = useState(null);
+  const [nameState, setNameState] = useState({ busy: false, failure: '', notice: '' });
+  const nameSettled = useRef(false);
+  const startNameEdit = () => { nameSettled.current = false; setNameState({ busy: false, failure: '', notice: '' }); setNameDraft(homeName.ownName || (homeName.named ? homeName.title : '')); };
+  const cancelNameEdit = () => { nameSettled.current = true; setNameDraft(null); };
+  const commitNameEdit = async () => {
+    if (nameSettled.current || nameDraft === null) return;
+    nameSettled.current = true;
+    const next = nameDraft.trim();
+    setNameDraft(null);
+    if (!next || next === homeName.title) return;
+    setNameState({ busy: true, failure: '', notice: '' });
+    const result = await saveCardHomeName({ link: cardLink, name: next, cloud: homeName.cloud });
+    setNameState({ busy: false, failure: result.failure, notice: result.notice });
+  };
+
   // ── light count, edited in the row ──────────────────────────────────
   const [countDraft, setCountDraft] = useState(String(count || ''));
   // Follow the project's count only while the owner is not mid-edit: a status
@@ -277,6 +301,39 @@ export function CardFacts({
       </div>
       <div className="lw-facts-grid">
         <div className="lw-facts-col">
+          {homeName.cardId && (
+            <Row
+              label="Name"
+              hint={homeName.named ? '' : homeName.takesName ? 'Not named yet' : 'Saved in this browser'}
+              testId="fact-card-name"
+              action={nameDraft === null ? <button type="button" className="lw-ibtn" data-testid="fact-card-name-edit" aria-label="Rename card" title="Rename card" disabled={nameState.busy} onClick={startNameEdit}><Icon.Pencil /></button> : null}
+              note={nameState.failure
+                ? <p role="alert" className="hh lw-fact-note is-warn" data-testid="fact-card-name-failure">{nameState.failure}</p>
+                : nameState.notice ? <p role="status" className="hh lw-fact-note" data-testid="fact-card-name-notice">{nameState.notice}</p> : null}
+            >
+              {nameDraft !== null ? (
+                <input
+                  className="lw-stepper-input lw-name-input"
+                  data-testid="fact-card-name-input"
+                  aria-label="Card name"
+                  value={nameDraft}
+                  maxLength={CARD_NAME_MAX_BYTES}
+                  placeholder={homeName.title}
+                  autoFocus
+                  autoComplete="off"
+                  onFocus={event => event.target.select()}
+                  onChange={event => setNameDraft(event.target.value)}
+                  onBlur={commitNameEdit}
+                  onKeyDown={event => {
+                    if (event.key === 'Enter') { event.preventDefault(); commitNameEdit(); }
+                    else if (event.key === 'Escape') { event.preventDefault(); cancelNameEdit(); }
+                  }}
+                />
+              ) : (
+                <Readout dim={!homeName.named} testId="fact-card-name-value">{nameState.busy ? 'Saving…' : homeName.title}</Readout>
+              )}
+            </Row>
+          )}
           <Row
             label={designCount ? 'Design lights' : 'Lights'}
             hint={pinEvidence.countHistoryUnknown ? 'Last counted: unknown'

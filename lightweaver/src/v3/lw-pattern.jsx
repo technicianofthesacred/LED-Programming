@@ -21,7 +21,7 @@ import { getCardPatternById } from '../lib/cardPatternBank.js';
 import { getPatternById } from '../lib/patternRegistry.js';
 import { CUSTOM_PATTERNS_EVENT, loadCustomPatterns } from '../lib/customPatterns.js';
 import { compilePattern, normalizePalette, renderPixelFrame } from '../lib/frameEngine.js';
-import { applyLookColorModifiers, LW_DEFAULT_CUSTOM_SATURATION } from '../lib/previewColorModifiers.js';
+import { applyLookColorModifiers, tintPaletteForLook, LW_DEFAULT_CUSTOM_SATURATION } from '../lib/previewColorModifiers.js';
 import {
   LOOK_SPEED_SLIDER_MAX,
   LOOK_SPEED_SLIDER_MIN,
@@ -3865,7 +3865,7 @@ function writeSectionDisplayOrder(projectId, ids) {
                        const labelPrefix = rowLabel.slice(0, rowLabel.length - shortLabel.length);
                        const selected = !handoffInvalid && row.id === selectedTarget?.id;
                        const canReorder = row.id !== ALL_SECTIONS_TARGET_ID;
-                       const palette = REAL_PATTERN_BY_ID.get(row.patternId)?.pal || customPatternById.get(row.patternId)?.pal;
+                       const palette = tintPaletteForLook(REAL_PATTERN_BY_ID.get(row.patternId)?.pal || customPatternById.get(row.patternId)?.pal, row.look);
                        const paletteFill = palette?.length > 1 ? `linear-gradient(90deg, ${palette.join(', ')})` : palette?.[0];
                        return <div
                          key={row.id}
@@ -4017,12 +4017,12 @@ function writeSectionDisplayOrder(projectId, ids) {
                             <LookArtwork segments={patternPreviewSegments} viewBox={viewBox} colorsForTarget={id => {
                               const section = summary.sections.find(item => item.id === id);
                               if (!section || ['off', 'blackout'].includes(section.patternId) || Number(section.look?.brightness) === 0) return null;
-                              return REAL_PATTERN_BY_ID.get(section.patternId)?.pal || adaptPattern(section.patternId)?.pal || null;
+                              return tintPaletteForLook(REAL_PATTERN_BY_ID.get(section.patternId)?.pal || adaptPattern(section.patternId)?.pal || null, section.look);
                             }} />
                           </div>
                           <div className="project-stack-thumbnails" aria-label={`${saved.label} section colors`}>{summary.sections.map(section => {
                             const off = ['off', 'blackout'].includes(section.patternId) || Number(section.look?.brightness) === 0;
-                            const palette = REAL_PATTERN_BY_ID.get(section.patternId)?.pal || adaptPattern(section.patternId)?.pal || ['#8398aa'];
+                            const palette = tintPaletteForLook(REAL_PATTERN_BY_ID.get(section.patternId)?.pal || adaptPattern(section.patternId)?.pal || ['#8398aa'], section.look);
                             const colors = Array.isArray(palette) && palette.length ? palette : ['#8398aa'];
                             const gradient = off ? '#252b30' : `linear-gradient(135deg, ${colors.join(', ')})`;
                             return <span key={section.id} role="img" className={`project-stack-thumbnail${off ? ' is-off' : ''}`} style={{ '--stack-gradient': gradient }} title={`${section.label}: ${off ? 'Off' : patternNameFor(section.patternId)}`} aria-label={`${section.label}: ${off ? 'Off' : patternNameFor(section.patternId)}`} />;

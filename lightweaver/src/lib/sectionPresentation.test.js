@@ -38,3 +38,13 @@ test('All shows the shared effective section look even when its saved default di
   assert.equal(rows[0].lookLabel, 'Ocean');
   assert.equal(rows[0].patternId, 'ocean');
 });
+
+test('rows carry the full look so a colour change reaches the row swatch', () => {
+  const targets = [
+    { id: 'all', kind: 'all', label: 'All sections', pixelCount: 3, look: { patternId: 'fire' } },
+    { id: 'a', kind: 'section', label: 'A', pixelCount: 3, ranges: [{ start: 0, count: 3 }], look: { patternId: 'fire', customHue: 120 } },
+  ];
+  const rows = deriveSectionPresentationRows({ targets });
+  assert.equal(rows[1].look.customHue, 120);
+  assert.equal(rows[0].look.customHue, 120);
+});

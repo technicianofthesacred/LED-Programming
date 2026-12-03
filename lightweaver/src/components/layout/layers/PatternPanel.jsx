@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { customSwatches, setLayerLook, setStripLook, swatchOf } from '../../../lib/groupings.js';
 import { REAL_PATTERNS, REAL_PATTERN_BY_ID } from '../../../v3/v3-data.js';
+import { tintPaletteForLook } from '../../../lib/previewColorModifiers.js';
 import { PLACED_SWATCHES, isPlacedSwatchOn, placedLookGradient } from '../../../lib/placedSwatches.js';
 import {
   LOOK_SPEED_SLIDER_MAX, LOOK_SPEED_SLIDER_MIN, lookSpeedToSliderValue, sliderValueToLookSpeed,
@@ -34,7 +35,7 @@ const clampSwatchH = value => Math.min(SWATCH_H_MAX, Math.max(SWATCH_H_MIN, Math
 
 export const DEFAULT_LOOK = { speed: 1, brightness: 1, hueShift: 0 };
 
-export const patternGradient = pattern => (pattern?.pal?.length ? `linear-gradient(90deg, ${pattern.pal.join(', ')})` : undefined);
+export const patternGradient = (pattern, look) => (pattern?.pal?.length ? `linear-gradient(90deg, ${tintPaletteForLook(pattern.pal, look).join(', ')})` : undefined);
 
 function readCollapsed() {
   try { return window.localStorage.getItem(COLLAPSED_KEY) === '1'; } catch { return false; }
@@ -233,7 +234,7 @@ export function PatternPanel({ groupings, groupingId, target, update, recent = [
     if (!entry) return null;
     return (
       <button key={entry.id} {...swatchProps(entry)} className="ptn-swatch" aria-label={entry.label}
-              data-testid={`pattern-swatch-${entry.id}`} style={{ background: patternGradient(pattern) }}>{marks(entry)}</button>
+              data-testid={`pattern-swatch-${entry.id}`} style={{ background: patternGradient(pattern, entry) }}>{marks(entry)}</button>
     );
   };
   const customSwatch = custom => {
@@ -241,7 +242,7 @@ export function PatternPanel({ groupings, groupingId, target, update, recent = [
     if (!entry) return null;
     return (
       <button key={entry.id} {...swatchProps(entry)} className="ptn-swatch is-custom" aria-label={entry.label}
-              data-testid={`swatch-${entry.id}`} style={{ background: patternGradient(entry.pattern) }}>{marks(entry)}</button>
+              data-testid={`swatch-${entry.id}`} style={{ background: patternGradient(entry.pattern, entry) }}>{marks(entry)}</button>
     );
   };
 
@@ -282,7 +283,7 @@ export function PatternPanel({ groupings, groupingId, target, update, recent = [
             {recentEntries.map(entry => (
               <button key={entry.id} {...swatchProps(entry)} className={`ptn-swatch${entry.custom ? ' is-custom' : ''}`}
                       aria-label={`Recent: ${entry.label}`} data-testid={`pattern-recent-${entry.id}`}
-                      style={{ background: patternGradient(entry.pattern) }}>{marks(entry)}</button>
+                      style={{ background: patternGradient(entry.pattern, entry) }}>{marks(entry)}</button>
             ))}
           </div>
           {placed && (

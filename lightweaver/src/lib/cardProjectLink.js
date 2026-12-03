@@ -51,7 +51,7 @@ function benchLine(outputs) {
  */
 export function deriveCardProjectLink({ card, libraryMatch = null, archivedMatch = null, signedIn = false, libraryReady = false, role = null, openProject, memory, backup = null, account = null } = {}) {
   const open = openProject && text(openProject.id) && openProject.starterPending !== true
-    ? { id: text(openProject.id), name: text(openProject.name) || 'Untitled Project', fingerprint: text(openProject.fingerprint).toLowerCase(), origin: openProject.origin || null }
+    ? { id: text(openProject.id), name: text(openProject.name) || 'Untitled Project', fingerprint: text(openProject.fingerprint).toLowerCase(), origin: openProject.origin || null, draftMoved: openProject.draftMoved === true }
     : null;
   const cardId = text(card?.projectId);
   const cardName = text(card?.projectName) || 'another project';
@@ -94,6 +94,24 @@ export function deriveCardProjectLink({ card, libraryMatch = null, archivedMatch
     // there (see the 2026-08-19 THINKING entry). Two well-formed fingerprints
     // that differ mean the open copy has moved on since the card was written.
     const editsPending = wellFormed(cardFp) && wellFormed(open.fingerprint) && cardFp !== open.fingerprint;
+    // Same project, but the open copy has changes the card does not play yet
+    // (a Layout arrangement, a pattern, a playlist). Saying "matches" here hid
+    // exactly the edits the owner was waiting to see on the wall. Claimed only
+    // on the install record's evidence (openProject.draftMoved): a fingerprint
+    // difference alone cannot tell an edit from a project adopted off a card,
+    // whose fingerprint Studio can never recompute.
+    if (open.draftMoved) {
+      return {
+        state: 'matches',
+        line: `${open.name} is on this card, but your latest changes are not`,
+        hint: 'Save to card to play your current layout and patterns on the lights.',
+        primary: { id: 'save-changes', label: 'Save changes to card' },
+        secondary: null,
+        editsPending,
+        changesNotOnCard: true,
+        ...(libraryReady && !libraryMatch && !archivedMatch && role !== 'customer' ? { notInLibrary: true } : {}),
+      };
+    }
     // The card and the open project agree, but the account's library has no
     // project with this id: other computers would get it without its artwork.
     // Offered, never done by itself, and only once the library is known.

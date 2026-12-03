@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import './layout/layout-workspace.css';
 import { TbIcon } from './layout/shared/InspectorPrimitives.jsx';
 import { svgPt, sampleStripPixels, clampLedCount } from '../lib/layoutGeometry.js';
@@ -38,7 +38,9 @@ import { useKaleidoscopeCalibration } from './layout/hooks/useKaleidoscopeCalibr
 import { estimateWiringFrameTiming } from '../lib/wiringFrameTiming.js';
 import { normalizeCardLedType } from '../lib/cardHardwareContract.js';
 import { DEFAULT_STANDALONE_LED } from '../lib/standaloneController.js';
-import { isLayoutSpecsRoute } from '../lib/studioRoute.js';
+import { createStudioRouteStore, isLayoutSpecsRoute } from '../lib/studioRoute.js';
+import { STRIP_DISCOVERY_ROUTE } from '../lib/cardAction.js';
+import { lifecycleLabel } from '../lib/projectLifecycle.js';
 import { takeLedTotal } from '../lib/ledCountHandoff.js';
 import { displayStripName } from '../lib/stripLabels.js';
 
@@ -130,8 +132,25 @@ function SelectedStripSpecs({ strip, sectionFamilies, wiring, ledType }) {
 export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnectionCenter }) {
   const state = useLayoutState();
   const phone = usePhoneWidth();
-  const setupRoute = new URLSearchParams(window.location.hash.slice(1));
+  // The URL is the only store of the installer guide: read it live and end the
+  // guide by rewriting it through the route store (never a second flag).
+  const routeStore = useMemo(() => createStudioRouteStore(window), []);
+  const routeHash = useSyncExternalStore(routeStore.subscribe, routeStore.read, routeStore.read);
+  const setupRoute = new URLSearchParams(routeHash.slice(1));
   const installerSetup = setupRoute.get('installer') === '1';
+  const installedOnCard = lifecycleLabel(useProject().projectLifecycle || {}) === 'Installed on card';
+  const endInstallerGuide = useCallback(() => {
+    const next = new URLSearchParams(routeStore.read().slice(1));
+    next.delete('installer');
+    next.delete('sheet');
+    routeStore.replace(`#${next.toString()}`);
+  }, [routeStore]);
+  // The handoff route (`next=patterns`) means "continue to Patterns once the
+  // project is on the card". When it already is, the guide has nothing left to
+  // guide, except on the completion sheet, which the owner is still reading.
+  useEffect(() => {
+    if (installerSetup && installedOnCard && setupRoute.get('next') === 'patterns' && setupRoute.get('sheet') !== '1') endInstallerGuide();
+  }); // eslint-disable-line react-hooks/exhaustive-deps
   const saveInToolbar = !phone && !installerSetup;
   const showInstallerSheet = installerSetup && setupRoute.get('sheet') === '1';
   // Card Home's Lights row hands a new total here (lib/ledCountHandoff.js):
@@ -545,7 +564,7 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
 
   const starterStripsSuppressed = state.starterLayoutActive && mode === 'draw';
   // Anything that needs the inspector's own controls shows Details while it lasts.
-  const layersAvailable = !installerSetup && !state.starterLayoutActive && strips.length > 0;
+  const layersAvailable = !state.starterLayoutActive && strips.length > 0;
   // Selected artwork lines and an unmapped artwork layer are shown inside the
   // Layers panel (owners always; the legacy test server once Layers is chosen).
   // Otherwise they still bring up the older inspector, as they always did.
@@ -985,8 +1004,13 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
           </div>
         )}
         <WireHoverDescription className={`la-mode-nav${installerSetup ? ' la-installer-nav' : ''}${saveInToolbar ? ' la-nav-empty' : ''}`}>
-          {installerSetup && <div className="la-installer-title">
-            <InstallerSetupProgress step={showInstallerSheet ? 'done' : 'strips'} compact />
+          {installerSetup && <div className="la-installer-title" data-testid="layout-installer-guide">
+            <span className="la-installer-chip-text"><InstallerSetupProgress step={showInstallerSheet ? 'done' : 'strips'} compact /></span>
+            <a className="la-installer-count-link" href={`#${STRIP_DISCOVERY_ROUTE}&installer=1`}>Count LEDs</a>
+            <button type="button" className="la-installer-dismiss" data-testid="layout-installer-dismiss"
+                    aria-label="Close setup guide" title="Close setup guide" onClick={endInstallerGuide}>
+              <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" fill="none"/></svg>
+            </button>
           </div>}
           <button
             type="button"

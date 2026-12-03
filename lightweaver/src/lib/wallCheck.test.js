@@ -100,7 +100,7 @@ test('the wall check says one sentence, and what is wrong when it is', async () 
   assert.match(bad.sentence, /^The wall does not match: Right does not copy Left/);
 
   const wrongZones = await runWallCheck(readers({ zones: config.zones.slice(0, 2) }));
-  assert.match(wrongZones.sentence, /does not play this arrangement: Rest is missing/);
+  assert.match(wrongZones.sentence, /not playing this layout yet \(Rest is missing from the card\). Save to card/);
 
   const onSet = await runWallCheck(readers({ zoneSet: 1, zones: config.zoneSets[0] }));
   assert.equal(onSet.ok, true, 'the playing set is the frame header\'s');

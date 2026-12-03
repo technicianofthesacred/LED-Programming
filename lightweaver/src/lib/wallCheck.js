@@ -236,7 +236,7 @@ export async function runWallCheck({
       const expected = expectedZonesForSet(expectedConfig, frame.zoneSet);
       if (!expected.length) return fail(`The card is playing zone set ${frame.zoneSet}, which this project does not have.`, { tries: attempt });
       const structure = compareStructure(expected, Array.isArray(zonesBody?.zones) ? zonesBody.zones : []);
-      if (!structure.ok) return fail(`The card does not play this arrangement: ${structure.problem}. Save to the card again.`, { structure, tries: attempt });
+      if (!structure.ok) return fail(`The card is not playing this layout yet (${structure.problem}). Save to card to send it.`, { structure, tries: attempt });
       const mirrors = checkMirrorPixels(frame.pixels, expected);
       if (!mirrors.ok) return fail(`The wall does not match: ${mirrors.problem}.`, { structure, mirrors, tries: attempt });
       const colours = expectedColours ? checkStaticColours(frame.pixels, expected, expectedColours, tolerance) : { ok: true, checked: 0, problem: '' };

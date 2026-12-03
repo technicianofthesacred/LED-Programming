@@ -1016,7 +1016,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
   };
 
   // A swatch is drawn with its base pattern's gradient.
-  const gradientOfSwatch = swatchId => patternGradient(REAL_PATTERN_BY_ID.get(swatchOf(groupings, swatchId)?.patternId));
+  const gradientOfSwatch = swatchId => { const swatch = swatchOf(groupings, swatchId); return patternGradient(REAL_PATTERN_BY_ID.get(swatch?.patternId), swatch); };
 
   // Plays the landing animation on these rows. A second landing on the same row
   // swaps the animation name (a / b), so it restarts even inside the first one.
@@ -1236,7 +1236,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     const walk = (layer, inherited) => {
       let own = inherited;
       if (layer.mirrorOf) { own = null; mirrors.push(layer); }
-      else if (playsOwnLook(layer)) own = { patternId: layer.look.patternId, from: layer.name, ownerId: layer.id };
+      else if (playsOwnLook(layer)) own = { patternId: layer.look.patternId, look: layer.look, from: layer.name, ownerId: layer.id };
       else if (!inherited) {
         // A top layer with no pattern of its own plays what its first strip already had.
         const first = stripIdsIn(layer)[0];
@@ -1247,7 +1247,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
         if (node.stripId) {
           // A strip with a pattern of its own plays it itself, whatever its layer plays.
           const strip = stripLookOf(resolved, node.stripId);
-          map.set(stripRef(node.stripId), strip ? { patternId: strip.patternId, from: '', own: true } : own ? { ...own, own: false } : null);
+          map.set(stripRef(node.stripId), strip ? { patternId: strip.patternId, look: strip, from: '', own: true } : own ? { ...own, own: false } : null);
         } else walk(node, own);
       }
     };
@@ -1255,7 +1255,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     for (const layer of mirrors) {
       const source = findLayer(resolved, layer.mirrorOf);
       const shown = source ? map.get(layerRef(source.id)) : null;
-      const effect = shown ? { patternId: shown.patternId, from: source.name, own: false, mirror: true } : null;
+      const effect = shown ? { patternId: shown.patternId, look: shown.look, from: source.name, own: false, mirror: true } : null;
       const fill = node => {
         if (node.stripId) map.set(stripRef(node.stripId), effect);
         else { map.set(layerRef(node.id), effect); node.children.forEach(fill); }
@@ -1265,7 +1265,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     for (const strip of strips) {
       if (map.has(stripRef(strip.id))) continue;
       const own = stripLookOf(resolved, strip.id);
-      map.set(stripRef(strip.id), { patternId: own ? own.patternId : sectionPattern(strip.id), from: '', own: true });
+      map.set(stripRef(strip.id), { patternId: own ? own.patternId : sectionPattern(strip.id), look: own, from: '', own: true });
     }
     return map;
   }, [resolved, strips, sectionTargets]);
@@ -1279,7 +1279,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
       <span className={`lyr-pixels${selected ? ' is-selected' : ''}`} data-testid={`layer-pixels-${id}`}>{count}</span>
       <span className={`lyr-fx${pattern ? '' : ' is-empty'}${effect?.own ? ' is-own' : ''}`} title={label}
             data-testid={`layer-effect-${id}`} data-pattern={pattern ? effect.patternId : undefined}
-            style={pattern ? { background: patternGradient(pattern) } : undefined}/>
+            style={pattern ? { background: patternGradient(pattern, effect.look) } : undefined}/>
       <span className={`lyr-target${selected ? ' is-on' : ''}`} data-testid={`layer-target-${id}`} title="Select" aria-hidden="true"
             onClick={event => { event.stopPropagation(); if (suppressClickRef.current) return; selectOnly(ref); anchorRef.current = ref; }}><i/></span>
     </>;

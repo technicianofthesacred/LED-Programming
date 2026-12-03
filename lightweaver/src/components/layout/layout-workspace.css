@@ -119,6 +119,13 @@
   gap: 4px var(--space-2);
   padding: 4px var(--space-2);
 }
+.la .la-installer-title { display: flex; align-items: center; gap: 8px; min-width: 0; grid-column: 1 / -1; }
+.la .la-installer-chip-text { min-width: 0; flex: 1 1 auto; }
+.la .la-installer-title .installer-setup-current > span { display: flex; gap: 6px; align-items: baseline; flex-wrap: nowrap; white-space: nowrap; }
+.la .la-installer-title .installer-setup-current small::after { content: ' \00b7'; }
+.la .la-installer-dismiss { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text-mid); cursor: pointer; }
+.la .la-installer-dismiss:hover { background: var(--bg-elev-2); color: var(--text-hi); }
+.la .la-installer-dismiss:focus-visible { outline: 2px solid var(--accent); }
 .la .la-installer-nav .la-install-actions { flex-wrap: nowrap; }
 .la .la-installer-nav .la-install-actions > .btn { white-space: nowrap; }
 .la .la-installer-nav > :is(.la-installer-complete, .la-refresh-warning) { grid-column: 1 / -1; }
@@ -141,7 +148,9 @@
 }
 @media (max-width: 600px) {
   .la.installer-setup.inspector-collapsed { --mobile-sheet-height: 53px; }
-  .la .la-installer-nav .la-installer-title { display: none; }
+  .la .la-installer-nav .la-installer-chip-text { display: none; }
+  .la .la-installer-nav .la-installer-title { grid-column: auto; margin-inline-start: auto; }
+  .la .la-installer-dismiss { width: 44px; height: 44px; }
   .la .la-installer-nav .la-sheet-handle { justify-content: start; min-height: 44px; text-align: left; }
   .la .la-installer-nav .la-sheet-handle::after {
     content: '';

@@ -11,7 +11,7 @@ import { useCloudLibrary } from '../state/CloudLibraryContext.jsx';
 import { useCardActions } from './CardActionsProvider.jsx';
 import { readCardBackupOnce, useOpenCardProject } from './CardPickup.jsx';
 import { deriveCardProjectLink } from '../lib/cardProjectLink.js';
-import { studioFingerprintForCard } from '../lib/cardCapabilityEvidence.js';
+import { studioFingerprintForCard, studioFingerprintsForCard } from '../lib/cardCapabilityEvidence.js';
 import { forgetCardProject, readCardProjectMemory, rememberCardProject } from '../lib/cardProjectMemory.js';
 import { projectFromCardParts } from '../lib/cardPickup.js';
 import { projectSkeletonFromCardStatus } from '../lib/discoveryCommit.js';
@@ -34,7 +34,7 @@ export function nameForCardStrips(cardId) {
 
 export function useCardProjectLink() {
   const cardLink = useSyncExternalStore(subscribeCardLink, getCardLinkState, getCardLinkState);
-  const { projectId, projectName, origin: projectOrigin, starterPending, serializeProject, replaceProject } = useProject();
+  const { projectId, projectName, origin: projectOrigin, starterPending, serializeProject, replaceProject, projectLifecycle } = useProject();
   const library = useLibrarySafely();
   const cardActions = useCardActions();
   const openCardProject = useOpenCardProject();
@@ -54,6 +54,21 @@ export function useCardProjectLink() {
       : ''),
     [connected, projectId, serializeProject, cardLink, readiness?.projectFingerprint],
   );
+  // Has the open project moved on since this browser installed it on (or
+  // adopted it from) this card? Only a record bound to exactly what the card
+  // reports can answer: the card must hold the record's install, and the
+  // project's structure must no longer be the one the record names. Without
+  // such a record the answer is unknown, and nothing is claimed.
+  const installation = projectLifecycle?.installation || null;
+  const draftMoved = useMemo(() => {
+    const cardFp = String(readiness?.projectFingerprint || '').trim().toLowerCase();
+    const recorded = String(installation?.studioFingerprint || '').trim().toLowerCase();
+    if (!connected || !projectId || !installation || !recorded || !cardFp) return null;
+    if (String(installation.cardId || '').trim() !== cardId) return null;
+    if (String(installation.projectFingerprint || '').trim().toLowerCase() !== cardFp) return null;
+    const now = studioFingerprintsForCard(serializeProject(), cardLink).map(value => String(value || '').toLowerCase());
+    return !now.includes(recorded);
+  }, [connected, projectId, installation, readiness?.projectFingerprint, cardId, serializeProject, cardLink]);
   const bootKey = `${cardId}:${readiness?.bootId || ''}`;
   // The offline layout copy, read once per card boot while connected.
   useEffect(() => {
@@ -145,10 +160,10 @@ export function useCardProjectLink() {
       backup,
       account: library?.session?.status === 'authenticated'
         ? { id: library.session.accountId || library.session.id || '', username: library.session.username || '' } : null,
-      openProject: { id: projectId, name: projectName, fingerprint: openFingerprint, starterPending, origin: projectOrigin },
+      openProject: { id: projectId, name: projectName, fingerprint: openFingerprint, starterPending, origin: projectOrigin, draftMoved },
       memory: memory ? { ...memory, name: rememberedMatch?.title || memory.name } : null,
     });
-  }, [archivedMatch, backup, blank, cardId, connected, installedId, library?.session, libraryMatch, libraryReady, memory, openFingerprint, projectId, projectName, projectOrigin, readiness, rememberedMatch, role, signedIn, starterPending]);
+  }, [archivedMatch, backup, blank, cardId, connected, draftMoved, installedId, library?.session, libraryMatch, libraryReady, memory, openFingerprint, projectId, projectName, projectOrigin, readiness, rememberedMatch, role, signedIn, starterPending]);
 
   // Remember the library record beside the card, so another visit can find it.
   const staleCloudId = Boolean(libraryMatch && memory && cardId && memory.projectId === installedId
@@ -242,6 +257,10 @@ export function useCardProjectLink() {
         return { ok: true };
       case 'save-open':
         window.location.hash = REPLACE_ROUTE;
+        return { ok: true };
+      case 'save-changes':
+        // Same project, newer draft: the ordinary install task, not a replace.
+        window.location.hash = INSTALL_ROUTE;
         return { ok: true };
       case 'make-from-strips':
         return makeFromStrips();
