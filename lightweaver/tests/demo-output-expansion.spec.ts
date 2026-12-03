@@ -150,7 +150,8 @@ for (const width of [320, 390, 1280]) test(`the installer chooses, corrects, tes
   const specs = page.getByTestId('layout-specs-trigger');
   const [progressBox, specsBox, saveBox] = await Promise.all([progress.boundingBox(), specs.boundingBox(), save.boundingBox()]);
   if (!progressBox || !specsBox || !saveBox) throw new Error('The installer toolbar and its two controls must be visible.');
-  expect(progressBox.x + progressBox.width).toBeLessThanOrEqual(specsBox.x);
+  // The guide is its own short row above the controls on desktop, or sits left of them on a phone.
+  expect(progressBox.y + progressBox.height <= specsBox.y + 1 || progressBox.x + progressBox.width <= specsBox.x).toBe(true);
   expect(specsBox.x + specsBox.width).toBeLessThanOrEqual(saveBox.x);
   expect(saveBox.x + saveBox.width).toBeLessThanOrEqual(width);
   expect(saveBox.y).toBe(specsBox.y);
