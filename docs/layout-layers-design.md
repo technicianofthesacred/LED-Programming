@@ -237,3 +237,54 @@ on set 0's. Studio works out every line and mirror; the card only plays card zon
   total pixels, uint16 start, uint16 count, uint32 millis, uint16 frame counter;
   then count*3 RGB. No button in Studio runs it yet.
 
+
+## Comps (an arrangement played from the playlist, by reference)
+
+Added 3 Dec 2026. Owner: "the two sections need to reflect each other, the
+pattern and the pattern in the playout. When one is tuned, can it be saved in
+Layout as a comp and show in Patterns?"
+
+A **comp** is an arrangement, not a copy of one. The one source of truth is the
+arrangement record (`layout.groupings`: layers' `look: { swatchId }`,
+`stripLooks`, the global `swatches`). Layout, Patterns and the card save all
+read it, so tuning in either screen is tuning in both.
+
+- **Playlist entry.** `{ id: 'comp-<groupingId>', type: 'comp', groupingId,
+  label, enabled, dwellSeconds, createdAt }`. No `lookId`, no `sectionLooks`.
+  `standaloneController.looks` is untouched. `normalizeCardPlaylist` takes the
+  known arrangement ids and drops a comp whose arrangement is gone; deleting an
+  arrangement also removes its comps (`repointPlaylistArrangement`), and a
+  rename relabels them (`renamePlaylistComps`).
+- **Card compile, no firmware change.** `buildRuntimeLooksFromPlaylist` turns a
+  comp into an ordinary card look, `mode: 'combo'`, whose `zones` are the
+  arrangement's own zone looks (`compLookZones`, the same zones the "Current
+  sections" startup look uses). A comp on another geometry than set 0 takes a
+  zone set through `arrangementCardZoneSets` (`groupingId` on the entry is what
+  that planner already reads). Two comps of one arrangement share its geometry.
+  Without `lookZoneSets` on the card, a comp on a different geometry stops the
+  save with a sentence. The existing limits (16 timed entries, 32 looks, 12
+  parts, 3 sets) and their sentences apply unchanged.
+- **Layout.** One icon at the end of the arrangement tabs opens two items:
+  "Add to playlist" (ticked when present; pressing it again removes the comp)
+  and "Save a copy as..." (a name, then `addGrouping`: a separate arrangement
+  that starts as a copy).
+- **Patterns.** In the Project stacks tab, a chip per arrangement that asks for
+  something on the card. Selecting one previews it with
+  `applyGroupingToPreviewSegments`, the function Layout uses. Under the open
+  chip, a row per layer or strip that plays its own pattern: a pattern picker
+  (`setLayerLook` / `setStripLook`) and Tune sliders (`updateSwatch`, shared by
+  everything that plays that pattern, as in Layout).
+- **Playlist.** A comp row shows the arrangement's name and a Comp tag, and has
+  no arrangement dropdown. "Live" opens the arrangement in Layout.
+- **No migration.** A project without comps posts a byte-identical config
+  (`tests/fixtures/no-comp-config-golden.json`, `src/lib/cardComp.test.js`).
+  One deliberate fix rode along: when the playlist names the arrangement, its
+  swatches are now resolved, so a swatch's own speed, brightness and hue reach
+  the card (before, only the defaults did).
+
+Known limits. Zone ids come from layer ids, so two arrangements made by "Save a
+copy as..." are two geometries even when they look alike, and each takes a card
+zone set (a card holds three beyond the live one). Merging copies with equal
+structure into one set needs the look zone ids remapped by position; not done.
+An older Studio build that opens a project with comps drops the `type: 'comp'`
+entries when it normalises the playlist, because it does not know the type.

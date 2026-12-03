@@ -98,6 +98,9 @@
 .arr-menu { position: absolute; top: 100%; right: 0; z-index: 20; display: flex; flex-direction: column; min-width: 150px; max-width: 100%; padding: 2px 0; border: 1px solid var(--border); background: var(--bg-elev-2); }
 .arr-item { display: block; box-sizing: border-box; width: 100%; min-height: 26px; padding: 0 var(--space-2); overflow: hidden; border: 0; border-radius: 0; background: transparent; color: var(--text-hi); font-size: var(--text-small); text-align: left; text-overflow: ellipsis; white-space: nowrap; }
 .arr-item:hover, .arr-item:focus-visible { background: var(--bg-sel); outline: none; }
+.arr-item-edit { display: flex; align-items: center; padding: 2px 6px; }
+.arr-item-edit:hover { background: transparent; }
+.arr-btn[data-on="true"] { color: var(--accent-hi); }
 .arr-item[aria-disabled="true"] { color: var(--text-lo); cursor: default; }
 .arr-item[aria-disabled="true"]:hover { background: transparent; }
 

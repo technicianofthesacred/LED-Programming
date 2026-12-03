@@ -13,7 +13,7 @@ import { deriveCardAccess } from '../lib/cardAccess.js';
 import { openCardFlow } from '../lib/cardFlowEntry.js';
 import { useProject } from '../state/ProjectContext.jsx';
 import { REAL_PATTERN_BY_ID, adaptPattern, adaptSavedLook } from './v3-data.js';
-import { normalizeGroupings, selectGrouping } from '../lib/groupings.js';
+import { normalizeGroupings, resolveGrouping, selectGrouping } from '../lib/groupings.js';
 import { entryArrangementId, stampArrangement } from '../lib/playlistArrangements.js';
 import { normalizePlaylistTuning, PLAYLIST_TUNING_LIMITS } from '../lib/cardPlaylist.js';
 import { CARD_PATTERN_BANK, getCardPatternById } from '../lib/cardPatternBank.js';
@@ -183,6 +183,18 @@ async function ensureTestStripLayoutOnCard(host, runtimePackage, length, transpo
 
 // Adapt one real pattern id into the mockup pattern shape ({id,label,grad,...}).
 // The .pl-art box in the exact JSX paints a single gradient, so we hand it grad.
+// A comp row's artwork and summary come from its arrangement: the first look
+// a layer plays, and how many layers there are.
+function compPatternId(grouping, state) {
+  const resolved = grouping ? resolveGrouping(state, grouping) : null;
+  const find = layers => (layers || []).map(layer => layer.look?.patternId || find(layer.children?.filter(node => !node.stripId))).find(Boolean);
+  return find(resolved?.layers) || 'aurora';
+}
+function compSummary(grouping) {
+  const count = (grouping?.layers || []).length;
+  return count ? `${count} ${count === 1 ? 'layer' : 'layers'} from Layout` : 'The strips as wired';
+}
+
 function realPatternShape(patternId) {
   return REAL_PATTERN_BY_ID.get(patternId) || adaptPattern(patternId);
 }
@@ -222,6 +234,7 @@ function realPatternShape(patternId) {
     const stripIdKey = (strips || []).map(strip => strip.id).join('|');
     const arrangements = useMemo(() => normalizeGroupings(layoutGroupings, strips), [layoutGroupings, stripIdKey]); // eslint-disable-line react-hooks/exhaustive-deps
     const hasArrangements = arrangements.groupings.length >= 2;
+    const arrangementIds = arrangements.groupings.map(grouping => grouping.id);
     const stampNew = (entry) => stampArrangement(entry, arrangements, layoutGroupings);
     // Entries a bulk add created, as opposed to the ones already in the playlist.
     const stampAdded = (list) => {
@@ -312,7 +325,7 @@ function realPatternShape(patternId) {
     const rawPlaylist = isImplicitDefaultPatternPlaylist(standaloneController?.playlist)
       ? []
       : standaloneController?.playlist;
-    const playlist = normalizeCardPlaylist(rawPlaylist, { savedLooks, sequenceAssets, allowEmpty: true });
+    const playlist = normalizeCardPlaylist(rawPlaylist, { savedLooks, sequenceAssets, allowEmpty: true, groupingIds: arrangementIds });
     const selectedStacksInLibraryOrder = savedLooks.filter(look => selectedStackIds.includes(look.id));
     const stackPlaylistPositions = new Map();
     playlist.forEach((item, index) => {
@@ -384,7 +397,7 @@ function realPatternShape(patternId) {
 
     // ── live playlist write-back to the standalone controller ─────────────
     const writePlaylist = (nextItems, nextLooks) => {
-      const normalized = normalizeCardPlaylist(nextItems, { savedLooks: nextLooks ?? savedLooks, sequenceAssets, allowEmpty: true });
+      const normalized = normalizeCardPlaylist(nextItems, { savedLooks: nextLooks ?? savedLooks, sequenceAssets, allowEmpty: true, groupingIds: arrangementIds });
       // Entries the owner took out of the playlist leave the card too (L1).
       const removed = derivePlaylistLookIds(playlist).length - derivePlaylistLookIds(normalized).length;
       if (removed > 0) noteLooksRemovedByOwner(removed);
@@ -660,6 +673,12 @@ function realPatternShape(patternId) {
 
     const setLiveItem = async (item) => {
       if (!item || item.type === 'sequence' || recoveryPendingRef.current) return;
+      if (item.type === 'comp') {
+        // A comp IS its arrangement: open it, and Layout and Patterns show it.
+        setLive(item.id);
+        if (arrangements.activeId !== item.groupingId) updateLayoutGroupings(selectGrouping(arrangements, item.groupingId), { history: false });
+        return;
+      }
       latestLiveItem.current = item;
       const confirmed = item.type === 'combo'
         ? await previewSavedLookOnCard(savedLookById.get(item.lookId))
@@ -1377,12 +1396,15 @@ function realPatternShape(patternId) {
                   {repeatFeedback && <p className="pl-repeat-feedback" role="status" data-testid="playlist-repeat-feedback">{repeatFeedback}</p>}
                   {playlist.map((item, i) => {
                     const savedLook = item.type === 'combo' ? savedLookById.get(item.lookId) : null;
-                    const displayLabel = savedLook?.label || item.label;
+                    const compArrangement = item.type === 'comp' ? arrangements.groupings.find(grouping => grouping.id === item.groupingId) : null;
+                    const displayLabel = compArrangement?.name || savedLook?.label || item.label;
                     const stackSummary = savedLook ? stackSummaries.get(savedLook.id) : null;
                     const staleSections = stackSummary && stackNeedsSectionReview(savedLook, stackSummary);
                     const recorded = item.type === 'sequence' ? sequenceAssetById.get(item.sequenceAssetId) : null;
                     const p = item.type === 'sequence'
                       ? realPatternShape('aurora')
+                      : item.type === 'comp'
+                      ? realPatternShape(compPatternId(compArrangement, arrangements))
                       : item.type === 'combo'
                       ? { ...adaptSavedLook(savedLook), label: displayLabel }
                       : realPatternShape(item.patternId);
@@ -1422,12 +1444,12 @@ function realPatternShape(patternId) {
                         </div>
                         {stackSummary ? <StackArtwork summary={stackSummary} /> : <span className="pl-art"><LedRow pal={p.pal} n={5} /></span>}
                         <div className="pl-copy">
-                          <strong>{displayLabel}{item.type === 'combo' && <span className="mixtag pl-look-kind">Look</span>}{item.type === 'sequence' && <span className="mixtag">recording</span>}</strong>
-                          {item.type !== 'pattern' && <span className="pl-row-summary">{item.type === 'sequence' ? `${recorded?.manifest?.fps || 24} fps recorded playback${recordingStore ? ` · ${recordingStore}` : ''}` : `${stackSummary?.sectionCount || 0} ${stackSummary?.sectionCount === 1 ? 'section' : 'sections'}`}</span>}
+                          <strong>{displayLabel}{item.type === 'combo' && <span className="mixtag pl-look-kind">Look</span>}{item.type === 'sequence' && <span className="mixtag">recording</span>}{item.type === 'comp' && <span className="mixtag" title="Plays a Layout arrangement. Tune it in Layout or Patterns.">Comp</span>}</strong>
+                          {item.type !== 'pattern' && <span className="pl-row-summary">{item.type === 'comp' ? compSummary(compArrangement) : item.type === 'sequence' ? `${recorded?.manifest?.fps || 24} fps recorded playback${recordingStore ? ` · ${recordingStore}` : ''}` : `${stackSummary?.sectionCount || 0} ${stackSummary?.sectionCount === 1 ? 'section' : 'sections'}`}</span>}
                           {recorded && <RecordedSequenceChoice asset={recorded} />}
                         </div>
                         <div className={"pl-actions" + (hasArrangements ? " pl-actions--arr" : "")}>
-                          {hasArrangements && <select
+                          {hasArrangements && item.type !== 'comp' && <select
                             className="pl-arrangement"
                             value={entryArrangementId(item, arrangements)}
                             onChange={(e) => setItemArrangement(item.id, e.target.value)}
