@@ -12,6 +12,7 @@ import { PinTestButton } from '../modes/PinTestButton.jsx';
 import { useProject } from '../../../state/ProjectContext.jsx';
 import { useCardStatus } from '../../../hooks/useCardStatus.js';
 import { wiringMarkerPhysicalFrame } from '../../../lib/wiringMarker.js';
+import { CardWiringDiffersLine, useCardWiringGuard } from './CardWiringGuard.jsx';
 import { claimLiveStream, releaseLiveStream, useLiveFrameStream, useLiveStreamOwner } from '../hooks/useLiveFrameStream.js';
 
 // The Wiring mode of the Layers panel: the physical truth, one group per GPIO
@@ -294,6 +295,8 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
   const { compiledWiring, projectId } = useProject();
   const card = useCardStatus({ enabled: true });
   const cardId = card.status?.cardId;
+  // Frames here follow this project's wiring: hold them back while the card holds different pins or counts.
+  const wiringGuard = useCardWiringGuard(card);
   const [liveWanted, setLiveWanted] = useState(false);
   const [liveProblem, setLiveProblem] = useState('');
   const streamOwner = useLiveStreamOwner();
@@ -315,7 +318,7 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
     selected: guide ? [guide.current] : testIds || (checkAll ? allStripIds : [...new Set([...(selectedStripIds || []), selStripId].filter(Boolean))]),
   };
   const live = useLiveFrameStream({
-    running: liveWanted && card.connected && Boolean(compiledWiring?.ok),
+    running: liveWanted && card.connected && Boolean(compiledWiring?.ok) && !wiringGuard.blocked,
     host: card.host || '', cardId, projectId,
     getFrame: () => wiringMarkerPhysicalFrame(markerRef.current.strips, markerRef.current.compiledWiring, { selectedIds: markerRef.current.selected }),
   });
@@ -487,6 +490,7 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
       setCheckAll(false);
       return;
     }
+    if (wiringGuard.blocked) { wiringGuard.noteTry(); return; }
     autoLiveOn();
     setCheckAll(true);
   };
@@ -494,6 +498,7 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
   useEffect(() => { if (!checkAll) autoLiveOff(); }, [checkAll]); // eslint-disable-line react-hooks/exhaustive-deps
   const startPinTest = (pin, ids, walk) => {
     if (!ids.length) return;
+    if (wiringGuard.blocked) { wiringGuard.noteTry(); return; }
     autoLiveOn();
     setPinTest({ pin, ids, step: walk ? 0 : null });
   };
@@ -981,6 +986,7 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
       </div>
 
       {message && <p className="lyr-foot-error" role="alert">{message}</p>}
+      {wiringGuard.showLine(liveWanted) && <CardWiringDiffersLine guard={wiringGuard}/>}
 
       <div className="lyr-foot">
         {/* Only while a strip is dragged, and floating over the list, so no row moves. */}

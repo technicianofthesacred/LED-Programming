@@ -33,6 +33,7 @@ import { LiveSwitch, liveStreamProblem, NameField, WiringPanel, useTimedMessage 
 import { useCardStatus } from '../../../hooks/useCardStatus.js';
 import { hasArtworkPaths, isCardPlaceholderStrip } from '../../../lib/cardPlaceholderStrip.js';
 import { layoutPhysicalFrame } from '../../../lib/layoutLiveFrame.js';
+import { CardWiringDiffersLine, useCardWiringGuard } from './CardWiringGuard.jsx';
 import { claimLiveStream, releaseLiveStream, useLiveFrameStream, useLiveStreamOwner } from '../hooks/useLiveFrameStream.js';
 
 // The Layers panel, laid out like Illustrator's.
@@ -196,13 +197,15 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
   // Wiring return, so `running` keeps the stream to Arrange.
   const card = useCardStatus({ enabled: true });
   const cardId = card.status?.cardId;
+  // Frames follow this project's wiring: pause them while the card holds different pins or counts.
+  const wiringGuard = useCardWiringGuard(card);
   const [liveWanted, setLiveWanted] = useState(false);
   const streamOwner = useLiveStreamOwner();
   const liveNow = useRef({ strips, compiledWiring });
   liveNow.current = { strips, compiledWiring };
   const liveAllowed = card.connected && Boolean(compiledWiring?.ok);
   const live = useLiveFrameStream({
-    running: liveWanted && mode !== 'wiring' && liveAllowed,
+    running: liveWanted && mode !== 'wiring' && liveAllowed && !wiringGuard.blocked,
     host: card.host || '', cardId, projectId,
     getFrame: () => layoutPhysicalFrame(liveFrameRef?.current, liveNow.current.strips, liveNow.current.compiledWiring),
   });
@@ -1745,6 +1748,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
       </div>}
 
       {ledError && <p className="lyr-foot-error" role="alert">{ledError}</p>}
+      {mode !== 'wiring' && wiringGuard.showLine(liveWanted) && <CardWiringDiffersLine guard={wiringGuard}/>}
 
       <div className="lyr-foot lyr-foot-arrange">
         <span className="lyr-foot-count" data-testid="layer-totals" title="Every LED in the project">
