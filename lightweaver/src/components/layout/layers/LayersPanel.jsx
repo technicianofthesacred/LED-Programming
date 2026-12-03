@@ -15,7 +15,11 @@ import { REAL_PATTERN_BY_ID } from '../../../v3/v3-data.js';
 import { svgLayerStripId } from '../../../lib/svgLayerWiring.js';
 import { parsedVb } from '../../../lib/layoutGeometry.js';
 import { isPlacedSwatchOn, placedFitStrips, placedLookFromSwatch } from '../../../lib/placedSwatches.js';
-import { setPlacedLookPreview, usePlacedLookPreview } from '../canvas/mirrorEcho.js';
+import { setPlacedLookPreview, setPlacedLookSavedAs, usePlacedLookPreview, usePlacedLookSavedAs } from '../canvas/mirrorEcho.js';
+import { addOverlay, overlayDefaultName, removeOverlay, updateOverlay } from '../../../lib/overlays.js';
+import { legacyInspectorDefault } from '../../../lib/layoutSideTab.js';
+import { OverlaysSection } from './OverlaysSection.jsx';
+import { overlayHistoryStep, selectOverlay, selectedOverlayIn, useSelectedOverlay } from './overlayStore.js';
 import { getLookDesigner, setLookDesigner } from '../canvas/lookDesignerStore.js';
 import { schematicStripColor } from '../shared/gpioColors.js';
 import { useGroupings } from '../hooks/useGroupings.js';
@@ -162,7 +166,10 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
   const [editingPlaced, setEditingPlaced] = useState(false); // while Placed look options is open
   const [editingSymmetry, setEditingSymmetry] = useState(false); // while Symmetry options is open
   const focusSymmetryAfter = useRef(false); // hand focus back to the Symmetry button once the box closes
-  const placedLook = usePlacedLookPreview();
+  // A placed swatch adds an overlay to the open arrangement (lib/overlays.js);
+  // the one selected is what the swatches, Edit and Off work on.
+  const selectedOverlay = selectedOverlayIn(grouping, useSelectedOverlay());
+  const placedLook = selectedOverlay?.picture || null;
   const key = closedKey(projectId, grouping.id);
   const [closedStore, setClosedStore] = useState(() => ({ key, set: readClosed(key) }));
   const closed = closedStore.key === key ? closedStore.set : readClosed(key);
@@ -1164,16 +1171,50 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     if (liveLayerSel.length) return [...new Set(liveLayerSel.flatMap(id => stripIdsIn(findLayer(grouping, id))))];
     return [...selectedIds].filter(id => stripById.has(id));
   };
-  const placePlaced = (swatch, { ids = null, refit = false } = {}) => {
+  // With an overlay selected a swatch changes its picture; otherwise (and
+  // always for a drop, `fresh`) it adds a new overlay on top.
+  const addPicture = (picture, palette = '') => {
+    let made = null;
+    update(current => {
+      const result = addOverlay(current, grouping.id, { picture }, { palette });
+      made = result.overlayId;
+      return result.state;
+    });
+    if (made) selectOverlay(grouping.id, made);
+    else showLedError('An arrangement holds up to 4 overlays. Remove one first.');
+    return made;
+  };
+  const placePlaced = (swatch, { ids = null, refit = false, fresh = false } = {}) => {
     const fit = placedFitStrips({ strips, hidden, targetIds: ids ?? placedFitIds() });
     // The look designer and a placed look both colour the LEDs: the later one wins.
     if (getLookDesigner().look) setLookDesigner(null);
-    setPlacedLookPreview(placedLookFromSwatch(placedLook, swatch, fit, { refit }));
+    const current = fresh ? null : selectedOverlay;
+    const picture = placedLookFromSwatch(current?.picture || null, swatch, fit, { refit });
+    if (!current) { addPicture(picture, swatch.palette); return; }
+    const named = current.name === overlayDefaultName(current.picture) || /^(Ember|Tide|Moss) (sweep|rings)$/.test(current.name);
+    update(state => updateOverlay(state, grouping.id, current.id, { picture, ...(named ? { name: overlayDefaultName(picture, swatch.palette) } : {}) }));
+  };
+  const removeSelectedOverlay = () => {
+    if (!selectedOverlay) return;
+    selectOverlay(null);
+    update(current => removeOverlay(current, grouping.id, selectedOverlay.id));
   };
   const placedToggled = swatch => {
-    if (isPlacedSwatchOn(placedLook, swatch)) setPlacedLookPreview(null);
+    if (isPlacedSwatchOn(placedLook, swatch)) removeSelectedOverlay();
     else placePlaced(swatch);
   };
+  // A placed look opened from somewhere else (a recording in Pattern Lab)
+  // becomes an overlay of the open arrangement, so there is one way to place
+  // a look. The older inspector (a build switch) keeps its own try-out.
+  const tryOut = usePlacedLookPreview();
+  const tryOutSavedAs = usePlacedLookSavedAs();
+  const legacyInspector = useMemo(() => legacyInspectorDefault(import.meta.env), []);
+  useEffect(() => {
+    if (!tryOut || legacyInspector) return;
+    const savedAs = tryOutSavedAs;
+    setPlacedLookPreview(null);
+    if (addPicture(tryOut)) setPlacedLookSavedAs(savedAs);
+  }, [tryOut]); // eslint-disable-line react-hooks/exhaustive-deps
   // A double-click is two clicks first, which leave it off: turn it on, then open its options.
   const placedEdited = swatch => {
     if (!isPlacedSwatchOn(placedLook, swatch)) placePlaced(swatch);
@@ -1192,7 +1233,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     openSymmetryOptions();
   }); // eslint-disable-line react-hooks/exhaustive-deps
   const dropPlaced = (hit, swatch) => {
-    placePlaced(swatch, { ids: hit.stripIds, refit: true });
+    placePlaced(swatch, { ids: hit.stripIds, refit: true, fresh: true });
     land(landingRefsOf(hit.effective), null, swatch.gradient);
     if (hit.effective.kind === 'layer') selectLayer(hit.effective.id, false); else selectStripRow(hit.effective.id, false);
   };
@@ -1588,7 +1629,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
       <PatternPanel groupings={groupings} groupingId={grouping.id} target={patternTarget} update={update}
                     recent={recent} onPicked={patternClicked} onEditSwatch={setEditingSwatch}
                     swatchDrag={{ handlers: swatchHandlers, suppressClickRef: swatchSuppressClick, draggingId: swatchDrag?.swatchId }}
-                    placed={{ look: placedLook, onToggle: placedToggled, onEdit: placedEdited, onOpen: openPlacedOptions, onOff: () => setPlacedLookPreview(null),
+                    placed={{ look: placedLook, onToggle: placedToggled, onEdit: placedEdited, onOpen: openPlacedOptions, onOff: removeSelectedOverlay,
                               handlers: placedHandlers, draggingId: swatchDrag?.swatchId }}/>
 
       <div className="pnl-bar" data-testid="layers-titlebar" title="Double-click to fold or unfold"
@@ -1707,6 +1748,8 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
         </div>}
       </div>}
 
+      {!treeCollapsed && <OverlaysSection grouping={grouping} update={update} selectedId={selectedOverlay?.id || null} onOpen={openPlacedOptions}/>}
+
       {!treeCollapsed && <div className="lyr-scroll" id="lyr-scroll"
                               onClick={event => {
                                 if (suppressClickRef.current || event.target.closest('[data-layer-ref], button, input, select, textarea')) return;
@@ -1785,9 +1828,14 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
         <SwatchOptions groupings={groupings} update={update} swatchId={editingSwatch} onSwitch={setEditingSwatch} onClose={closeSwatchOptions}/>
       )}
 
-      {editingPlaced && (
+      {editingPlaced && selectedOverlay && (
         <PlacedOptions strips={strips} hidden={hidden} symmetry={layoutSymmetry || null} compiledWiring={compiledWiring}
-                       artworkCentre={artworkCentre} onClose={closePlacedOptions}/>
+                       artworkCentre={artworkCentre} onClose={closePlacedOptions}
+                       overlay={{
+                         id: selectedOverlay.id, look: selectedOverlay.picture, title: `${selectedOverlay.name} options`,
+                         onChange: picture => update(current => updateOverlay(current, grouping.id, selectedOverlay.id, { picture }),
+                           { history: overlayHistoryStep(selectedOverlay.id) }),
+                       }}/>
       )}
 
       {editingSymmetry && (

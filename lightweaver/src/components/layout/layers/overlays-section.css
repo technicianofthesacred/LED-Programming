@@ -1,0 +1,32 @@
+/* The Overlays group at the top of an arrangement's layers. One line per
+   overlay; one slim line when there are none. Tokens only (v3-styles.css). */
+
+.ovl { border-bottom: 1px solid var(--border-hair); font-size: var(--text-small); color: var(--text-mid); }
+.ovl svg { width: 14px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+
+.ovl-head, .ovl-empty { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-h-sm); padding: 0 var(--space-2); }
+.ovl-k { display: inline-flex; align-items: center; gap: var(--space-1); flex: none; color: var(--text-lo); font-size: var(--text-caption); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
+.ovl-hint, .ovl-rule { flex: 1; min-width: 0; overflow: hidden; color: var(--text-faint); font-size: var(--text-caption); white-space: nowrap; text-overflow: ellipsis; }
+.ovl-count { flex: none; color: var(--text-faint); font-size: var(--text-caption); font-variant-numeric: tabular-nums; }
+
+.ovl-list { margin: 0; padding: 0; list-style: none; }
+.ovl-row { display: flex; align-items: center; gap: var(--space-1); min-height: var(--control-h-sm); padding: 0 var(--space-1) 0 0; border-top: 1px solid var(--border-hair); cursor: default; }
+.ovl-row:hover { background: var(--bg-elev); }
+.ovl-row.is-selected { background: var(--bg-sel); color: var(--text-hi); }
+.ovl-row.is-hidden .ovl-thumb, .ovl-row.is-hidden .ovl-name { opacity: 0.45; }
+
+.ovl-eye, .ovl-icon { display: inline-grid; place-items: center; flex: none; width: 22px; align-self: stretch; padding: 0; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text-lo); }
+.ovl-eye { width: 24px; border-right: 1px solid var(--border-hair); border-radius: 0; color: var(--text-mid); }
+.ovl-eye:hover, .ovl-icon:hover:not(:disabled) { background: var(--bg-elev-2); color: var(--text-hi); }
+.ovl-icon:disabled { opacity: 0.3; }
+.ovl-eye:focus-visible, .ovl-icon:focus-visible, .ovl-thumb:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+
+.ovl-thumb { flex: none; width: 22px; aspect-ratio: 1; padding: 0; border: 1px solid var(--border-soft); border-radius: var(--r-sm); background-size: 100% 100%; }
+.ovl-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ovl-name .lyr-name-field { width: 100%; }
+
+.ovl-amount { flex: none; width: 44px; padding: 0 var(--space-1); border: 1px solid var(--control-edge); border-radius: var(--r-sm); background: var(--control-fill); color: var(--text-hi); font: inherit; font-variant-numeric: tabular-nums; }
+.ovl-blend { flex: none; width: 82px; padding: 0; border: 1px solid var(--control-edge); border-radius: var(--r-sm); background: var(--control-fill); color: var(--text-hi); font: inherit; }
+.ovl-order { display: inline-flex; flex: none; align-self: stretch; }
+.ovl-row:not(:hover):not(:focus-within):not(.is-selected) .ovl-order { visibility: hidden; }
+@media (pointer: coarse) { .ovl-row .ovl-order { visibility: visible; } }
