@@ -176,16 +176,20 @@ test('Wiring: when the card still holds earlier wiring, Check wiring holds the l
   // Matching wiring shows no warning.
   await expect(page.getByTestId('wiring-card-differs')).toHaveCount(0);
 
-  // Add LEDs to the first pin without saving: the card now holds fewer than the project.
-  const total = page.locator('[data-testid^="wire-pin-total-"]').first();
-  const before = Number(await total.inputValue());
-  await total.fill(String(before + 5));
-  await total.press('Enter');
-  expect(card.frames.length).toBe(0);
-  await page.getByTestId('wire-check').click();
+  // The card is found holding a second data wire this project does not have:
+  // a frame laid out for one wire would spill onto the other.
+  const held = (await card.handleBridge('status', {})).response.outputs[0];
+  card.state.explicitOutputs = [
+    { ...held },
+    { id: 'out2', pin: held.pin === 17 ? 18 : 17, pixels: 12, segments: [{ id: 'run-extra', count: 12, direction: 'forward' }] },
+  ];
   const line = page.getByTestId('wiring-card-differs');
-  await expect(line).toBeVisible();
-  await expect(line).toContainText(`${before} LEDs on the card and ${before + 5} here`);
+  await expect.poll(async () => {
+    if (!(await line.isVisible())) await page.getByTestId('wire-check').click();
+    return line.isVisible();
+  }, { timeout: 20_000 }).toBe(true);
+  expect(card.frames.length).toBe(0);
+  await expect(line).toContainText('is on the card but not in this project');
   await expect(page.getByTestId('wiring-card-save')).toBeVisible();
   await page.waitForTimeout(800);
   expect(card.frames.length).toBe(0);

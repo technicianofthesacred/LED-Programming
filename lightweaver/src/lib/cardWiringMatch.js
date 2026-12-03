@@ -153,7 +153,11 @@ export function wiringGuardFor(order, cardOutputs, projectConfigOutputs) {
   }
   const result = compareCardWiring(cardOutputs, projectConfigOutputs);
   if (result.matches) return { state: 'match', blocks: false, differences: [], sentence: result.sentence };
-  const matters = differencesFor(order, result.differences);
+  // One data wire on each side: a physical-order frame runs down that wire
+  // from its first LED whatever the pin is called, so nothing can land wrong.
+  const live = list => list.filter(output => Number(output?.pixels ?? output?.count) > 0);
+  const oneWire = order === 'physical' && live(cardOutputs).length === 1 && live(projectConfigOutputs).length === 1;
+  const matters = oneWire ? [] : differencesFor(order, result.differences);
   return {
     state: 'differs',
     blocks: matters.length > 0,

@@ -151,3 +151,11 @@ test('a different count on the last pin does not hold a physical-order stream ba
   assert.equal(wiringGuardFor('physical', card, firstPin).blocks, true);
   assert.equal(wiringGuardFor('logical', card, lastPin).blocks, true);
 });
+
+test('one data wire on each side never holds a physical-order stream back, whatever the pin', () => {
+  const card = [{ id: 'out1', pin: 18, pixels: 41 }];
+  const project = [{ id: 'out1', pin: 16, pixels: 60 }];
+  assert.equal(wiringGuardFor('physical', card, project).blocks, false);
+  assert.equal(wiringGuardFor('physical', card, project).state, 'differs');
+  assert.equal(wiringGuardFor('logical', card, project).blocks, true);
+});
