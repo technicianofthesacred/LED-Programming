@@ -160,6 +160,8 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
   const [advancedReveal, setAdvancedReveal] = useState(0);
   // A GPIO chip in Arrange sends the owner to that strip's row in Wiring.
   const [wiringReveal, setWiringReveal] = useState(null); // { id, n }
+  // A GPIO selected in Wiring: its settings take the place of the strip's Advanced fold.
+  const [selectedPin, setSelectedPin] = useState(null);
   const showInWiring = stripId => {
     selectStrip?.(stripId);
     setWiringReveal(current => ({ id: stripId, n: (current?.n || 0) + 1 }));
@@ -1700,7 +1702,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
       <section ref={shellRef} className="lyr lyr-shell" data-testid="layers-panel" aria-label="Layers">
         {tabRow}
         <SelectionSection state={state}/>
-        <WiringPanel state={state} actionsRef={actionsRef} locked={wiringLocked} reveal={wiringReveal} liveSlot={liveSlot} livePhone={livePhone} onGuideStrip={onGuideStrip}
+        <WiringPanel state={state} actionsRef={actionsRef} locked={wiringLocked} reveal={wiringReveal} selectedPin={selectedPin} onSelectPin={setSelectedPin} liveSlot={liveSlot} livePhone={livePhone} onGuideStrip={onGuideStrip}
                      onLock={onLockWiring} onUnlock={onUnlockWiring}
                      onOpenOptions={revealStripAdvanced}
                      onCombine={stripIds => {
@@ -1721,8 +1723,8 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
                        }));
                        return '';
                      }}/>
-        <StripAdvanced strip={advancedStrip} selectionCount={selectedIds.size} actionsRef={actionsRef} update={update}
-                       wiringLocked={wiringLocked} onCutPreview={onCutPreview} reveal={advancedReveal}/>
+        {selectedPin == null && <StripAdvanced strip={advancedStrip} selectionCount={selectedIds.size} actionsRef={actionsRef} update={update}
+                       wiringLocked={wiringLocked} onCutPreview={onCutPreview} reveal={advancedReveal}/>}
         {optionsTarget && (
           <LayerOptions groupings={groupings} resolved={resolved} onEditSwatch={editSwatchFromOptions}
                         target={optionsTarget} onClose={closeOptions} grouping={grouping} groupingId={grouping.id} update={update}

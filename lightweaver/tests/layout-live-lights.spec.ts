@@ -74,7 +74,9 @@ test('Wiring: On the lights streams the marker, and leaving Wiring hands the car
 test('Wiring: Test on a pin lights that pin on the card and stopping hands the card back', async ({ page }) => {
   const { card, status } = await openLayoutWithCard(page);
   await page.getByTestId('mode-wiring').click();
-  const test = page.locator('[data-testid^="wire-pin-test-"]').first();
+  // Select a GPIO, then Test lights scopes to that pin.
+  await page.locator('[data-wire-pin-head]').first().click();
+  const test = page.getByTestId('wire-check');
   await expect(test).toBeVisible();
   await expect(page.getByTestId('wire-live')).toBeEnabled({ timeout: 15_000 });
   expect(card.frames.length).toBe(0);
@@ -124,10 +126,13 @@ test('Wiring: Check wiring lights every strip blue to red on the card, follows a
   expect(count('dark')).toBe(0);
   expect(await status()).toMatchObject({ streaming: true });
 
-  // Cut a strip in two: the new end lights at once, and picking a row does not narrow the check.
+  // Cut a strip in two: the new end lights at once. Picking a row narrows the test to that strip,
+  // and clearing the selection (Escape) widens it to the whole piece again.
   await rows.first().click();
   await page.getByTestId('wire-split').click();
   await expect(rows).toHaveCount(2);
+  await page.locator('body').press('Escape');
+  await expect(page.getByTestId('wire-test-scope')).toHaveText('whole piece');
   await expect.poll(() => count(BLUE)).toBe(2);
   expect(count(RED)).toBe(2);
   expect(count('dark')).toBe(0);
@@ -150,7 +155,8 @@ test('Wiring: Check wiring lights every strip blue to red on the card, follows a
   await check.click();
   await expect(check).toHaveAttribute('aria-pressed', 'false');
   // A pin test straight after the check needs no new start: the stream is still up.
-  const pinTest = page.locator('[data-testid^="wire-pin-test-"]').first();
+  await page.locator('[data-wire-pin-head]').first().click();
+  const pinTest = page.getByTestId('wire-check');
   const framesBefore = card.frames.length;
   const clicked = Date.now();
   await pinTest.click();
