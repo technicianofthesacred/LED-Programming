@@ -10,13 +10,16 @@ import React, { useCallback, useEffect, useId, useMemo, useReducer, useRef, useS
 import { useOpenCardProject } from './CardPickup.jsx';
 import { shouldClearRecoveryGate, shouldRetryAfterTransientFailure, cardChangedSinceSeen } from '../lib/patternGate.js';
 import { I, LedRow, PATTERN_CATS, SWATCHES, GEOMETRY } from './lw-shared.jsx';
+import PatternShapeTile from './PatternShapeTile.jsx';
+import { tileShapePoints, tileShapeHash } from '../lib/patternTileShape.js';
 import { SetupJourneyChip } from '../components/SetupJourneyChip.jsx';
 import { REAL_PATTERNS, REAL_PATTERN_BY_ID, adaptPattern, adaptSavedLook, defaultWarmPatternId } from './v3-data.js';
 import { useProject } from '../state/ProjectContext.jsx';
+import ListenToggle, { cardLacksCapability } from './ListenToggle.jsx';
 import { useCloudLibrary } from '../state/CloudLibraryContext.jsx';
 import { getCardPatternById } from '../lib/cardPatternBank.js';
 import { getPatternById } from '../lib/patternRegistry.js';
-import { loadCustomPatterns } from '../lib/customPatterns.js';
+import { CUSTOM_PATTERNS_EVENT, loadCustomPatterns } from '../lib/customPatterns.js';
 import { compilePattern, normalizePalette, renderPixelFrame } from '../lib/frameEngine.js';
 import { applyLookColorModifiers, LW_DEFAULT_CUSTOM_SATURATION } from '../lib/previewColorModifiers.js';
 import {
@@ -587,18 +590,27 @@ function writeSectionDisplayOrder(projectId, ids) {
     // rendering choice, not two sets of artwork. Remembered per browser
     // because it is a preference about how you read the bank, not a property
     // of the project.
-    const [ledMode, setLedMode] = useState(() => {
-      // Gradient is the default because it is what the board draws — the
-      // bank reads as colour you scan across, and at 132 cells that is the
-      // job. Beads stay one click away for anyone who wants to see the
-      // individual lights.
-      try { return localStorage.getItem('lw_led_mode') === 'beads' ? 'beads' : 'gradient'; }
-      catch { return 'gradient'; }
+    const tileShapePts = useMemo(
+      () => tileShapePoints(projectPreviewStrip?.pts, { offIndexes: projectPreviewStrip?.offIndexes }),
+      [projectPreviewStrip],
+    );
+    const tileShapeKey = useMemo(() => tileShapeHash(tileShapePts), [tileShapePts]);
+    const hasPlacedLights = tileShapePts.length > 0;
+    const [storedLedMode, setStoredLedMode] = useState(() => {
+      // An explicit choice is remembered. With none, tiles follow the piece:
+      // its own shape when lights are placed, else the gradient the board draws.
+      try {
+        const saved = localStorage.getItem('lw_led_mode');
+        return saved === 'beads' || saved === 'gradient' || saved === 'shape' ? saved : '';
+      } catch { return ''; }
     });
+    const ledMode = storedLedMode === 'shape' && !hasPlacedLights ? 'gradient'
+      : storedLedMode || (hasPlacedLights ? 'shape' : 'gradient');
     const chooseLedMode = mode => {
-      setLedMode(mode);
+      setStoredLedMode(mode);
       try { localStorage.setItem('lw_led_mode', mode); } catch { /* private mode */ }
     };
+    const [hoverTileId, setHoverTileId] = useState('');
     const [tileShape, setTileShape] = useState(() => {
       try { return localStorage.getItem('lw_pattern_tile_shape') === 'square' ? 'square' : 'horizontal'; }
       catch { return 'horizontal'; }
@@ -1247,6 +1259,14 @@ function writeSectionDisplayOrder(projectId, ids) {
     const playlist = normalizeCardPlaylist(rawPlaylist, { savedLooks, allowEmpty: true });
 
     // Saved arrangements are browsed in Project stacks; this bank is reusable patterns.
+    // Opening a project can restore custom patterns this browser lacked; the
+    // bank has to follow that without leaving the screen.
+    const [customPatternsTick, setCustomPatternsTick] = useState(0);
+    useEffect(() => {
+      const bump = () => setCustomPatternsTick(tick => tick + 1);
+      window.addEventListener(CUSTOM_PATTERNS_EVENT, bump);
+      return () => window.removeEventListener(CUSTOM_PATTERNS_EVENT, bump);
+    }, []);
     const customPatterns = useMemo(() => (
       workspaceAssets.ready
         ? loadCustomPatterns().map(pattern => adaptPattern({
@@ -1255,7 +1275,7 @@ function writeSectionDisplayOrder(projectId, ids) {
           description: pattern.description || 'Custom pattern',
         }))
         : []
-    ), [workspaceAssets.generation, workspaceAssets.ready]);
+    ), [workspaceAssets.generation, workspaceAssets.ready, customPatternsTick]);
     const customPatternById = useMemo(
       () => new Map(customPatterns.map(pattern => [pattern.id, pattern])),
       [customPatterns],
@@ -3571,6 +3591,7 @@ function writeSectionDisplayOrder(projectId, ids) {
                 )}
               </div>
               <div className="pm-actions">
+                <ListenToggle pattern={sel} connected={connected} cardLink={cardLink} cardHost={cardHost} />
                 <button
                   className={`btn${cardBlackedOut ? '' : ' primary'}`}
                   aria-describedby={stackInstallBlockerIds?.length ? 'pattern-install-blockers' : undefined}
@@ -4020,6 +4041,10 @@ function writeSectionDisplayOrder(projectId, ids) {
                   </div>
                   <div className="sec-h"><span className="m">{playlistSize} in playlist</span>
                     <div className="pm-ledmode" role="group" aria-label="Swatch style">
+                      {hasPlacedLights && <button type="button" aria-pressed={ledMode === 'shape'}
+                              className={ledMode === 'shape' ? 'on' : undefined}
+                              data-testid="led-mode-shape"
+                              onClick={() => chooseLedMode('shape')}>Shape</button>}
                       <button type="button" aria-pressed={ledMode === 'beads'}
                               className={ledMode === 'beads' ? 'on' : undefined}
                               onClick={() => chooseLedMode('beads')}>Beads</button>
@@ -4092,10 +4117,16 @@ function writeSectionDisplayOrder(projectId, ids) {
                             as a caption on the pattern, not a label on the picture, so it
                             sits with the name alongside the mood the pattern is filed
                             under — the two facts you sort by. */}
-                        <div className="pmcard-led"><LedRow pal={p.pal} n={11} mode={ledMode} /></div>
+                        <div className="pmcard-led" data-led-mode={ledMode}
+                             onMouseEnter={() => setHoverTileId(p.id)} onMouseLeave={() => setHoverTileId(id => (id === p.id ? '' : id))}>
+                          {ledMode === 'shape'
+                            ? <PatternShapeTile patternId={p.id} palette={p.pal} points={tileShapePts} geometryHash={tileShapeKey} live={p.id === selId || p.id === hoverTileId} fallback={<LedRow pal={p.pal} n={11} mode="gradient" />} />
+                            : <LedRow pal={p.pal} n={11} mode={ledMode} />}
+                        </div>
                         <div className="pmcard-row">
                           <span className="pmcard-nm">{p.label}</span>
                           {p.mix && <span className="mixtag">{p.projectOnly ? 'Lab only' : 'mix'}</span>}
+                          {cardLacksCapability(p.requiresCapability, connected, cardLink) && <span className="mixtag" data-testid="pattern-needs-card-update">Needs card update</span>}
                           <span className="pmcard-index" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
                         </div>
                         <div className="pmcard-sub"><span className="pmcard-sp">{p.sp}</span><span className="pmcard-dot" aria-hidden="true">·</span><span className="pmcard-cat">{String(p.cat || '').toUpperCase()}</span></div>

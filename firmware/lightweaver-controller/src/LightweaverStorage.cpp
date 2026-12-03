@@ -8,6 +8,9 @@
 #include "LightweaverProjectRepository.h"
 #include "LightweaverCrashRecorder.h"
 #include "LightweaverMedia.h"
+#include "LightweaverMediaStorePolicy.h"
+#include "LightweaverShapeMap.h"
+#include "LightweaverShapeMapStore.h"
 #include "LightweaverOwnerCapability.h"
 #include "LightweaverExactWritePolicy.h"
 #include "LightweaverRecipe.h"
@@ -321,6 +324,9 @@ void resetLook(LookConfig& look) {
 }
 
 void synchronizeNativeRecipes(const RuntimeConfig& config) {
+  // Shape looks read the position table the config names; have the loader
+  // look for it (it runs from loop(), once the media store is up).
+  lightweaverShapeMapConfigChanged();
   lightweaver::clearNativeRecipes();
   for (uint8_t index = 0; index < config.lookCount; index++) {
     const LookConfig& look = config.looks[index];
@@ -340,17 +346,9 @@ void synchronizeNativeRecipes(const RuntimeConfig& config) {
 void mapColorJourneyPhasesToLogical(const RuntimeConfig& config,
                                     lightweaver::NativeRecipe& recipe) {
   if (recipe.kind != lightweaver::NativeRecipeKind::ColorJourney) return;
-  for (uint8_t outputIndex = 0; outputIndex < config.outputCount; outputIndex++) {
-    const OutputConfig& output = config.outputs[outputIndex];
-    uint16_t segmentStart = output.start;
-    for (uint8_t segmentIndex = 0; segmentIndex < output.segmentCount; segmentIndex++) {
-      const OutputSegmentConfig& segment = output.segments[segmentIndex];
-      if (segment.reversed && segment.count > 1) {
-        lightweaver::reverseColorJourneyPhaseSpan(recipe, segmentStart, segment.count);
-      }
-      segmentStart += segment.count;
-    }
-  }
+  lightweaver::forEachReversedSegment(config, [&](uint16_t start, uint16_t count) {
+    lightweaver::reverseColorJourneyPhaseSpan(recipe, start, count);
+  });
 }
 
 void resetWifi(WifiConfig& wifi) {
@@ -420,6 +418,8 @@ void resetConfig(RuntimeConfig& config) {
   config.wiringRevision = 0;
   config.wiringDigest = "";
   config.startupLookId = "";
+  config.shapeMapSha = "";
+  config.shapeMapCount = 0;
   config.configDigest = "";
   config.ledType = "WS2812B";
   config.ledColorOrder = "";
@@ -949,6 +949,23 @@ void applyJsonToConfig(JsonDocument& doc, RuntimeConfig& config, RuntimeSource s
 
   parseZoneSets(doc, config, totalPixels);
 
+  // Optional position table for shape looks: {"sha": 64 lowercase hex, "n": count}.
+  // A malformed entry is ignored here; the strict half rejects it.
+  config.shapeMapSha = "";
+  config.shapeMapCount = 0;
+  {
+    JsonObjectConst shapeMap = doc["shapeMap"].as<JsonObjectConst>();
+    if (!shapeMap.isNull()) {
+      const String sha = String(shapeMap["sha"] | "");
+      const uint32_t count = shapeMap["n"] | 0U;
+      if (sha.length() == 64 && lwMediaIsLowerHex64(sha.c_str()) && count >= 1 &&
+          count <= lightweaver::kShapeMapMaxPixels) {
+        config.shapeMapSha = sha;
+        config.shapeMapCount = static_cast<uint16_t>(count);
+      }
+    }
+  }
+
   JsonArray looks = doc["looks"].as<JsonArray>();
   if (looks.isNull()) looks = doc["patterns"].as<JsonArray>();
   for (JsonVariant lookValue : looks) {
@@ -1390,6 +1407,32 @@ bool validateKaleidoscopeMappingsStrict(JsonDocument& doc,
   return true;
 }
 
+// Strict half of the shape-map contract: an absent shapeMap is fine; a present
+// one is {"sha": 64 lowercase hex, "n": whole number} and n is exactly the
+// piece's pixel total (a table for another count could never be played).
+static bool validateShapeMapStrict(JsonDocument& doc, uint32_t totalPixels, String& message) {
+  JsonVariantConst value = doc["shapeMap"];
+  if (value.isNull()) return true;
+  if (!value.is<JsonObjectConst>()) {
+    message = "shapeMap must be an object";
+    return false;
+  }
+  JsonVariantConst sha = value["sha"];
+  if (!sha.is<const char*>() || strlen(sha.as<const char*>()) != 64 ||
+      !lwMediaIsLowerHex64(sha.as<const char*>())) {
+    message = "shapeMap.sha must be 64 lowercase hex characters";
+    return false;
+  }
+  JsonVariantConst count = value["n"];
+  if (!count.is<uint32_t>() || count.as<uint32_t>() < 1 ||
+      count.as<uint32_t>() > lightweaver::kShapeMapMaxPixels ||
+      count.as<uint32_t>() != totalPixels) {
+    message = "shapeMap.n must equal the piece's pixel total, at most 16384";
+    return false;
+  }
+  return true;
+}
+
 bool validateRuntimeConfigJsonStrict(const String& json,
                                      RuntimeConfig& parsed,
                                      String& message,
@@ -1708,6 +1751,7 @@ bool validateRuntimeConfigJsonStrict(const String& json,
   }
 
   if (!validateZoneSetsStrict(doc, totalPixels, message)) return false;
+  if (!validateShapeMapStrict(doc, totalPixels, message)) return false;
 
   for (JsonVariant value : looks) {
     JsonArray lookZones = value["zones"].as<JsonArray>();
@@ -2249,6 +2293,8 @@ void applyDefaultRuntimeConfig(RuntimeConfig& config) {
   config.wiringRevision = 0;
   config.wiringDigest = "";
   config.startupLookId = "";
+  config.shapeMapSha = "";
+  config.shapeMapCount = 0;
   config.configDigest = "";
   config.ledType = "WS2812B";
   config.ledColorOrder = "";
@@ -3820,6 +3866,8 @@ String runtimeStatusJson(const RuntimeConfig& config, ErrorCode errorCode, uint1
   doc["capabilities"]["layerArrangements"] = LW_LAYER_ARRANGEMENTS_VERSION;
   doc["capabilities"]["lookZoneSets"] = LW_LOOK_ZONE_SETS_VERSION;
   doc["capabilities"]["frameReadback"] = LW_FRAME_READBACK_VERSION;
+  doc["capabilities"]["shapePatterns"] = LW_SHAPE_PATTERNS_VERSION;
+  doc["capabilities"]["soundLevels"] = LW_SOUND_LEVELS_VERSION;
   doc["capabilities"]["cardName"] = lightweaver::kCardNameVersion;
   doc["cardName"] = runtimeCardName();
   doc["capabilities"]["warmFade"] = 1;
@@ -3837,6 +3885,11 @@ String runtimeStatusJson(const RuntimeConfig& config, ErrorCode errorCode, uint1
   doc["source"] = config.source == SOURCE_SD ? "sd" : config.source == SOURCE_NVS ? "internal-flash" : "defaults";
   doc["runtimeSource"] = config.source == SOURCE_SD ? "sd" : config.source == SOURCE_NVS ? "internal-flash" : "defaults";
   doc["projectId"] = config.pieceId;
+  // "none" = the project names no position table, "ready" = loaded, else
+  // "missing" (shape looks then play a calm 1D drift).
+  doc["shapeMap"] = lightweaver::shapeMapStatusName(
+      lightweaver::shapeMapStatusFor(config.shapeMapSha.c_str()));
+  doc["shapeRenderMicros"] = lightweaver::shapeMapState().renderMicros;
   doc["resetReason"] = static_cast<uint8_t>(esp_reset_reason());
   doc["projectRevision"] = config.projectRevision;
   doc["projectFingerprint"] = config.projectFingerprint;

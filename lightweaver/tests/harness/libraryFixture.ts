@@ -118,6 +118,14 @@ export class LibraryFixture {
   updateRequestIds: string[] = [];
   updateCount = 0;
   assetWriteCount = 0;
+  // Share links: token -> official project id. A revoked token answers 404.
+  shareTokens = new Map<string, string>();
+  revokedShares = new Set<string>();
+  shareCreates: string[] = [];
+  redeemRequests: string[] = [];
+  // When set, /api/account/methods offers Google and the Google start signs this customer in.
+  googleSignInAs: string | null = null;
+  googleStarts: string[] = [];
   assetRequestCount = 0;
   promotionBodies: Array<{ officialBaseRevision: number; draftBaseRevision: number }> = [];
   assetWriteFailures: number[] = [];
@@ -354,6 +362,19 @@ export class LibraryFixture {
           } });
           return;
         }
+        if (accountPath === 'methods' && method === 'GET' && this.googleSignInAs) {
+          await json(route, { enabled: true, google: true, email: false });
+          return;
+        }
+        if (accountPath === 'google/start' && method === 'GET' && this.googleSignInAs) {
+          this.googleStarts.push(url.search);
+          const guest = this.accounts.get(this.googleSignInAs)!;
+          this.username = guest.username;
+          this.role = guest.role;
+          this.email = guest.displayName;
+          await route.fulfill({ status: 302, headers: { location: '/?lwSignIn=success', 'cache-control': 'no-store' } });
+          return;
+        }
         if (accountPath === 'login' && method === 'POST') {
           const body = request.postDataJSON();
           const account = this.accounts.get(String(body.username || '').toLowerCase());
@@ -432,6 +453,75 @@ export class LibraryFixture {
             message: 'Change the temporary password before using the library.',
           },
         }, 403);
+        return;
+      }
+
+      if (segments[0] === 'projects' && segments[2] === 'share' && segments.length === 3 && method === 'POST') {
+        const official = this.projects.get(segments[1]);
+        if (!official || official.draftOfProjectId) {
+          await json(route, { error: { code: 'not_found', message: 'Project not found.' } }, 404);
+          return;
+        }
+        if (this.role === 'customer') {
+          await json(route, { error: { code: 'forbidden', message: 'Only owners and workers may share projects.' } }, 403);
+          return;
+        }
+        const token = `${this.shareTokens.size}`.padStart(43, 'S');
+        this.shareTokens.set(token, official.id);
+        this.shareCreates.push(official.id);
+        await json(route, {
+          share: {
+            id: `share-${this.shareTokens.size}`,
+            projectId: official.id,
+            revision: official.revision,
+            createdBy: this.email,
+            createdAt: '2026-12-02T00:00:00.000Z',
+            expiresAt: '2027-01-01T00:00:00.000Z',
+            revokedAt: null,
+            redeemCount: 0,
+            status: 'active',
+          },
+          url: `${url.origin}/?share=${token}`,
+        }, 201);
+        return;
+      }
+      if (segments[0] === 'projects' && segments[2] === 'shares' && segments.length === 4 && method === 'DELETE') {
+        const token = [...this.shareTokens.keys()].find((_, index) => `share-${index + 1}` === segments[3]);
+        if (token) this.revokedShares.add(token);
+        await json(route, { share: {
+          id: segments[3], projectId: segments[1], revision: 1, createdBy: this.email,
+          createdAt: '2026-12-02T00:00:00.000Z', expiresAt: '2027-01-01T00:00:00.000Z',
+          revokedAt: '2026-12-02T01:00:00.000Z', redeemCount: 0, status: 'revoked',
+        } });
+        return;
+      }
+      if (segments[0] === 'shares' && segments[2] === 'redeem' && segments.length === 3 && method === 'POST') {
+        const redeemer = this.username ? this.accounts.get(this.username) : null;
+        if (!redeemer) {
+          await json(route, { error: { code: 'unauthenticated', message: 'Authentication is required.' } }, 401);
+          return;
+        }
+        this.redeemRequests.push(segments[1]);
+        const officialId = this.shareTokens.get(segments[1]);
+        if (redeemer.role !== 'customer') {
+          await json(route, { error: { code: 'forbidden', message: 'Sign in with your own Google account to open a shared copy.' } }, 403);
+          return;
+        }
+        if (!officialId || this.revokedShares.has(segments[1])) {
+          await json(route, { error: { code: 'share_unavailable', message: 'This share link is not available.' } }, 404);
+          return;
+        }
+        const official = this.projects.get(officialId)!;
+        let copy = [...this.projects.values()].find(project => project.draftOfProjectId === officialId && project.draftOwnerAccountId === redeemer.id);
+        const created = !copy;
+        if (!copy) {
+          copy = this.assignCustomer(redeemer.username, official);
+          copy.document = { ...structuredClone(official.document), id: `lwproj-copy-${copy.id}` };
+          copy.revisions[0].document = structuredClone(copy.document);
+          delete (copy.document as { cardBinding?: unknown }).cardBinding;
+        }
+        const { draftOfProjectId, draftOwnerAccountId, officialTitle, createdBy, lastEditor, ...visible } = metadata(copy);
+        await json(route, { project: visible }, created ? 201 : 200);
         return;
       }
 

@@ -83,6 +83,13 @@ export function useCardProjectLink() {
   const memory = boundMatch ? { ...(localMemory || {}), ...boundMatch } : localMemory;
   const signedIn = library?.session?.status === 'authenticated';
   const active = library?.activeProjects;
+  // "Not in the library" is only true once the library has said so: a signed-in
+  // list that has finished loading (and a role that has a library), or a
+  // session known to be signed out. Never while either is still loading.
+  const role = library?.session?.role || null;
+  const libraryReady = Boolean(library) && (signedIn
+    ? library.librarySettled === true && (role === 'owner' || role === 'worker')
+    : library.session?.status === 'unauthenticated');
   const libraryMatch = useMemo(() => {
     const found = installedId && Array.isArray(active)
       ? active.find(project => project.embeddedProjectId === installedId) : null;
@@ -133,13 +140,15 @@ export function useCardProjectLink() {
       libraryMatch,
       archivedMatch,
       signedIn,
+      libraryReady,
+      role,
       backup,
       account: library?.session?.status === 'authenticated'
         ? { id: library.session.accountId || library.session.id || '', username: library.session.username || '' } : null,
       openProject: { id: projectId, name: projectName, fingerprint: openFingerprint, starterPending, origin: projectOrigin },
       memory: memory ? { ...memory, name: rememberedMatch?.title || memory.name } : null,
     });
-  }, [archivedMatch, backup, blank, cardId, connected, installedId, library?.session, libraryMatch, memory, openFingerprint, projectId, projectName, projectOrigin, readiness, rememberedMatch, signedIn, starterPending]);
+  }, [archivedMatch, backup, blank, cardId, connected, installedId, library?.session, libraryMatch, libraryReady, memory, openFingerprint, projectId, projectName, projectOrigin, readiness, rememberedMatch, role, signedIn, starterPending]);
 
   // Remember the library record beside the card, so another visit can find it.
   const staleCloudId = Boolean(libraryMatch && memory && cardId && memory.projectId === installedId
@@ -214,6 +223,20 @@ export function useCardProjectLink() {
       case 'sign-in':
         library?.signIn?.();
         return { ok: true };
+      case 'save-online': {
+        // The open document already carries the card's project id, so the
+        // library record keeps it and other computers recognise the card.
+        const saved = await library?.createProject?.(projectName);
+        if (saved?.ok) {
+          report?.({ status: 'saved', message: 'Saved online. Other computers will now open it with its artwork.' });
+          return { ok: true };
+        }
+        report?.({ status: 'error', message: 'Studio could not save this project online. Nothing was changed. Try again.' });
+        return { ok: false, reason: saved?.reason || 'save-online-failed' };
+      }
+      case 'sign-in-to-save':
+        library?.signIn?.();
+        return { ok: true };
       case 'keep-and-save':
         window.location.hash = REPLACE_ROUTE;
         return { ok: true };
@@ -232,7 +255,7 @@ export function useCardProjectLink() {
       default:
         return { ok: false, reason: 'unknown-action' };
     }
-  }, [backup, cardId, libraryMatch, library, makeFromStrips, openCardProject, restoreArchived, restoreRemembered]);
+  }, [backup, cardId, libraryMatch, library, makeFromStrips, projectName, openCardProject, restoreArchived, restoreRemembered]);
 
   return { link, run, cardId, installedId };
 }

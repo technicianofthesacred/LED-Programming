@@ -41,11 +41,15 @@ function benchLine(outputs) {
  *                                   saw), fingerprint (well-formed, of the library copy)
  * @param {object|null} input.backup the card's layout-only offline backup, when it holds one:
  *                                   { projectId, revision, owner: { accountId, name }|null }
+ * @param {boolean} input.libraryReady whether "not in the library" can be trusted: signed in
+ *                                   with the library list loaded, or known to be signed out.
+ *                                   False while the session or the list is still loading.
+ * @param {string|null} input.role   the signed-in account's role; a customer is never offered a save
  * @param {object|null} input.account the signed-in account: { id }
  * @param {object|null} input.memory this browser's note for this card; or a library record bound to it:
  *                                   { projectId, name, cloudId? }
  */
-export function deriveCardProjectLink({ card, libraryMatch = null, archivedMatch = null, signedIn = false, openProject, memory, backup = null, account = null } = {}) {
+export function deriveCardProjectLink({ card, libraryMatch = null, archivedMatch = null, signedIn = false, libraryReady = false, role = null, openProject, memory, backup = null, account = null } = {}) {
   const open = openProject && text(openProject.id) && openProject.starterPending !== true
     ? { id: text(openProject.id), name: text(openProject.name) || 'Untitled Project', fingerprint: text(openProject.fingerprint).toLowerCase(), origin: openProject.origin || null }
     : null;
@@ -90,6 +94,24 @@ export function deriveCardProjectLink({ card, libraryMatch = null, archivedMatch
     // there (see the 2026-08-19 THINKING entry). Two well-formed fingerprints
     // that differ mean the open copy has moved on since the card was written.
     const editsPending = wellFormed(cardFp) && wellFormed(open.fingerprint) && cardFp !== open.fingerprint;
+    // The card and the open project agree, but the account's library has no
+    // project with this id: other computers would get it without its artwork.
+    // Offered, never done by itself, and only once the library is known.
+    if (libraryReady && !libraryMatch && !archivedMatch && role !== 'customer') {
+      return {
+        state: 'matches',
+        line: `${open.name} is on this card`,
+        hint: signedIn
+          ? 'It is not in your online library yet. Other computers open it without its artwork.'
+          : 'Sign in to keep it online, so other computers open it with its artwork.',
+        primary: signedIn
+          ? { id: 'save-online', label: 'Save this project online' }
+          : { id: 'sign-in-to-save', label: 'Sign in to save this project online' },
+        secondary: null,
+        editsPending,
+        notInLibrary: true,
+      };
+    }
     return {
       state: 'matches',
       line: `${open.name} is on this card`,

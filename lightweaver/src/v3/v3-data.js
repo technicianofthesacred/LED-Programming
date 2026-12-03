@@ -12,8 +12,10 @@ import {
 const TEMPO_TO_SP = { Slow: 'SLOW', Medium: 'MED', Fast: 'FAST' };
 
 // category bucket from a pattern's fingerprint tags / id, mapped to the
-// mockup's category ids: calm | water | warm | spark | motion | electric
+// mockup's category ids: calm | water | warm | spark | motion | electric, plus
+// 'shape' for pattern pack 1 (patterns that use the shape of the piece)
 function categoryFor(id, fp) {
+  if (typeof id === 'string' && id.startsWith('shape-')) return 'shape';
   const tags = (fp.tags || []).map(t => String(t).toLowerCase());
   const tempo = String(fp.tempoLabel || '').toLowerCase();
   const hay = `${id} ${tags.join(' ')}`;
@@ -44,6 +46,10 @@ export function adaptPattern(patternOrId) {
     grad: pattern?.preview || `linear-gradient(110deg, ${pal.join(',')})`,
     pal,
     desc: pattern?.description || '',
+    // Pack 1 (shape patterns): what the card needs to play it, and which band of
+    // sound it answers to (drives the Patterns "Listen" control).
+    ...(pattern?.requiresCapability ? { requiresCapability: pattern.requiresCapability } : {}),
+    ...(pattern?.listens ? { listens: pattern.listens } : {}),
   };
 }
 

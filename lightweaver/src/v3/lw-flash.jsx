@@ -4,7 +4,7 @@ import { I } from './lw-shared.jsx';
 import { connectESP, disconnectESP, espCanReportFirmwareIdentity, flashFirmware, inspectConnectedESP, readConnectedEspFirmwareIdentity, writeApplicationWithoutReset } from '../lib/flash.js';
 import { selectEspSerialPort } from '../lib/serialPortSelection.js';
 import { helloUsbCard } from '../lib/usbCardHello.js';
-import { connectHelloCardOverWifi, describeUsbHello, usbHelloNextStep, usbWifiSetupMessage } from '../lib/usbCardHelloFollowUp.js';
+import { CHANGE_WIFI_OVER_USB_LABEL, canChangeWifiOverUsb, connectHelloCardOverWifi, describeUsbHello, usbHelloNextStep, usbWifiSetupMessage } from '../lib/usbCardHelloFollowUp.js';
 import {
   FLASH_COMPLETE_RELEASED_LOG,
   FLASH_COMPLETE_RELEASED_STATUS,
@@ -40,9 +40,8 @@ import {
   selectCardCommissioningStage,
   writeCardCommissioning,
 } from '../lib/cardCommissioningFlow.js';
+import { takeUsbWifiChange } from '../lib/usbWifiChangeEntry.js';
 import { openUsbWifiSession, usbWifiErrorMessage } from '../lib/usbWifiProvisioning.js';
-import { peekUsbWifiChange, takeUsbWifiChange, useUsbWifiChange } from '../lib/usbWifiHeld.js';
-import { ChangeWifiOverUsbButton } from '../components/card/ChangeWifiOverUsbButton.jsx';
 import {
   cardSupportsSoftwareFirmwareUpdateGrant,
   describeFirmwareUpdate,
@@ -1509,15 +1508,10 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
     const [wifiPasswordVisible, setWifiPasswordVisible] = useState(false);
     const [wifiOpenNetwork, setWifiOpenNetwork] = useState(false);
     const [wifiStatus, setWifiStatus] = useState({ state: 'idle', message: '' });
-    const [usbHelloNote, setUsbHelloNote] = useState(() => {
-      const handed = peekUsbWifiChange();
-      return handed ? describeUsbHello(handed.hello) : '';
-    });
+    const [usbHelloNote, setUsbHelloNote] = useState('');
     // The card the USB hello just identified, kept so a card that is already on
     // Wi-Fi can offer "Change Wi-Fi over USB" without asking the cable again.
-    const { held: usbHelloCard, hold: holdUsbHello, clear: clearUsbHello } = useUsbWifiChange(peekUsbWifiChange);
-    // A card handed over from the Connection Center is taken once, here.
-    useEffect(() => { takeUsbWifiChange(); }, []);
+    const [usbHelloCard, setUsbHelloCard] = useState(null);
     const [wifiPageError, setWifiPageError] = useState('');
     const [wifiNetworks, setWifiNetworks] = useState([]);
     const [preservingUsbStationHost, setPreservingUsbStationHost] = useState('');
@@ -1967,6 +1961,21 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
       };
     }, [installState]);
 
+    // The Connection Center hands over the card its USB hello identified when the
+    // owner chose "Change Wi-Fi over USB" there. Take it once and run the same
+    // flow as the entry below, without asking the cable again.
+    const changeWifiHandoffRef = useRef(null);
+    const [handoffRun, setHandoffRun] = useState(false);
+    useEffect(() => {
+      const handoff = takeUsbWifiChange();
+      if (handoff) { setUsbHelloCard(handoff); setHandoffRun(true); }
+    }, []);
+    useEffect(() => {
+      if (!handoffRun || !usbHelloCard || !changeWifiHandoffRef.current) return;
+      setHandoffRun(false);
+      void changeWifiHandoffRef.current();
+    }, [handoffRun, usbHelloCard]);
+
     const launchBridge = operation => launchBridgeOperation(operation, {
       persistProject: async () => {
         await persistProject();
@@ -2006,7 +2015,7 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
           throw new Error('Studio could not save the card setup recovery step. Nothing was sent over USB.');
         }
         setUsbHelloNote(note.join(' '));
-        clearUsbHello();
+        setUsbHelloCard(null);
         setCardState({ state: 'ready', hardware: { cardId: hello.cardId, ...session.identity, source: 'usb-runtime' }, error: '' });
         setUsbFirmwareRead({ state: 'done', progress: 1, bytesRead: 0, totalBytes: 0 });
         setUsbInspectionReleasedForSetup(true);
@@ -2040,6 +2049,8 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
       }
     };
 
+    changeWifiHandoffRef.current = changeWifiOverUsb;
+
     const findCard = async () => {
       if (findingRef.current || installingRef.current) return;
       findingRef.current = true;
@@ -2068,7 +2079,7 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
         // flash-read inspection below runs exactly as before.
         let helloPort = null;
         setUsbHelloNote('');
-        clearUsbHello();
+        setUsbHelloCard(null);
         if (!testFindCard && !factoryReset && !uncertainUsbRecovery && !preservingMode
           && !readPersistedCardIdentity()?.id && navigator.serial?.requestPort) {
           helloPort = await selectEspSerialPort();
@@ -2081,7 +2092,7 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
               const joined = await connectHelloCardOverWifi(hello);
               if (!joined.ok && joined.message) note.push(joined.message);
               setUsbHelloNote(note.join(' '));
-              holdUsbHello(hello, helloPort);
+              setUsbHelloCard(canChangeWifiOverUsb(hello) ? { hello, port: helloPort } : null);
               setCardState({ state: 'idle', hardware: null, error: '' });
               return;
             }
@@ -2093,7 +2104,7 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
               note.push(`Join ${setupNetworkLabelForCardId(hello.cardId)} to set it up.`);
             }
             setUsbHelloNote(note.join(' '));
-            holdUsbHello(hello, helloPort);
+            setUsbHelloCard(canChangeWifiOverUsb(hello) ? { hello, port: helloPort } : null);
             setCardState({ state: 'idle', hardware: null, error: '' });
             return;
           }
@@ -3089,7 +3100,9 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
               {cardState.state !== 'ready' && <p>Select the USB card to check its identity.</p>}
               {usbHelloNote && <p role="status" data-testid="usb-hello-result">{usbHelloNote}</p>}
               {usbHelloCard && cardState.state !== 'finding' && (
-                <ChangeWifiOverUsbButton onClick={changeWifiOverUsb} />
+                <button className="btn" type="button" data-testid="usb-hello-change-wifi" onClick={changeWifiOverUsb}>
+                  {CHANGE_WIFI_OVER_USB_LABEL}
+                </button>
               )}
             </div>
             <button className="btn-lg" type="button" onClick={findCard} disabled={!releaseReady || cardState.state === 'finding' || installState === 'installing' || installState === 'observing'}>

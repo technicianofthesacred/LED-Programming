@@ -1,6 +1,7 @@
 #include <ArduinoJson.h>
 
 #include "LightweaverRecipe.h"
+#include "LightweaverShapePatterns.h"
 
 #include <cmath>
 #include <cstring>
@@ -277,6 +278,76 @@ bool parseColorJourney(JsonObjectConst object, uint16_t expectedPixels,
   return true;
 }
 
+// The palette every non-journey recipe carries: 2 to 8 "#RRGGBB" colours.
+bool parsePalette(JsonObjectConst object, NativeRecipe& parsed, RecipeParseError& error) {
+  JsonArrayConst palette = object["palette"].as<JsonArrayConst>();
+  if (palette.isNull() || palette.size() < LW_RECIPE_MIN_PALETTE_COLORS ||
+      palette.size() > LW_RECIPE_MAX_PALETTE_COLORS) {
+    return fail(error, RecipeParseErrorCode::InvalidValue,
+                "recipe.palette", "must contain 2 to 8 colors");
+  }
+  for (JsonVariantConst value : palette) {
+    if (!value.is<const char*>() ||
+        !parseColor(value.as<const char*>(), parsed.palette[parsed.paletteCount])) {
+      return fail(error, RecipeParseErrorCode::InvalidValue,
+                  "recipe.palette[]", "must be a #RRGGBB color");
+    }
+    parsed.paletteCount++;
+  }
+  return true;
+}
+
+// {"version":1,"kind":"shape","id":..,"shape":"petal-bloom","params":[a,b],
+//  "palette":[..]}. params is optional (missing entries take the pattern's
+// defaults); a value outside the pattern's range is refused, not clamped, so
+// the wall can never differ from what Studio previewed.
+bool parseShape(JsonObjectConst object, NativeRecipe& parsed, RecipeParseError& error) {
+  for (JsonPairConst field : object) {
+    if (!fieldIsOneOf(field.key().c_str(), {"version", "kind", "id", "shape", "params", "palette"})) {
+      return fail(error, RecipeParseErrorCode::InvalidValue, "recipe.kind",
+                  "shape recipes cannot include layered or unknown fields");
+    }
+  }
+  if (!object["shape"].is<const char*>()) {
+    return fail(error, RecipeParseErrorCode::InvalidType, "recipe.shape", "must be a string");
+  }
+  const uint8_t shapeId = shapePatternIdFromName(object["shape"].as<const char*>());
+  if (shapeId == kShapePatternInvalid) {
+    return fail(error, RecipeParseErrorCode::UnsupportedNode, "recipe.shape",
+                "is not a shape pattern this card plays");
+  }
+  ShapeRecipe shape;
+  shape.shapeId = shapeId;
+  for (uint8_t index = 0; index < LW_SHAPE_RECIPE_PARAMS; index++) {
+    shape.params[index] = shapePatternParamDefault(shapeId, index);
+  }
+  if (hasField(object, "params")) {
+    JsonArrayConst params = object["params"].as<JsonArrayConst>();
+    if (params.isNull() || params.size() > LW_SHAPE_RECIPE_PARAMS) {
+      return fail(error, RecipeParseErrorCode::InvalidType, "recipe.params",
+                  "must be an array of at most 2 numbers");
+    }
+    uint8_t index = 0;
+    for (JsonVariantConst value : params) {
+      if (!value.is<float>()) {
+        return fail(error, RecipeParseErrorCode::InvalidType, "recipe.params[]", "must be a number");
+      }
+      const float number = value.as<float>();
+      if (!std::isfinite(number) || number < shapePatternParamMin(shapeId, index) ||
+          number > shapePatternParamMax(shapeId, index)) {
+        return fail(error, RecipeParseErrorCode::InvalidValue, "recipe.params[]",
+                    "is outside this pattern's range");
+      }
+      shape.params[index++] = number;
+    }
+  }
+  if (!parsePalette(object, parsed, error)) return false;
+  parsed.kind = NativeRecipeKind::Shape;
+  parsed.shape = shape;
+  parsed.layerCount = 0;
+  return true;
+}
+
 bool parseSourceNode(const char* node, RecipeSourceNode& parsed,
                      RecipeParseError& error) {
   if (std::strcmp(node, "solid") == 0) parsed = RecipeSourceNode::Solid;
@@ -530,6 +601,7 @@ bool parseNativeRecipeV1(JsonVariantConst value, size_t serializedBytes,
   }
 
   bool isColorJourney = false;
+  bool isShape = false;
   if (hasField(object, "kind")) {
     if (!object["kind"].is<const char*>()) {
       return fail(error, RecipeParseErrorCode::InvalidType,
@@ -537,6 +609,7 @@ bool parseNativeRecipeV1(JsonVariantConst value, size_t serializedBytes,
     }
     const char* kind = object["kind"].as<const char*>();
     if (std::strcmp(kind, "color-journey") == 0) isColorJourney = true;
+    else if (std::strcmp(kind, "shape") == 0) isShape = true;
     else return fail(error, RecipeParseErrorCode::UnsupportedNode,
                      "recipe.kind", "unsupported recipe kind");
   }
@@ -559,23 +632,15 @@ bool parseNativeRecipeV1(JsonVariantConst value, size_t serializedBytes,
     destination = parsed;
     return true;
   }
+  if (isShape) {
+    if (!parseShape(object, parsed, error)) return false;
+    destination = parsed;
+    return true;
+  }
   if (!readUint32(object, "seed", "recipe.seed", UINT32_MAX, parsed.seed,
                   RecipeParseErrorCode::InvalidValue, error)) return false;
 
-  JsonArrayConst palette = object["palette"].as<JsonArrayConst>();
-  if (palette.isNull() || palette.size() < LW_RECIPE_MIN_PALETTE_COLORS ||
-      palette.size() > LW_RECIPE_MAX_PALETTE_COLORS) {
-    return fail(error, RecipeParseErrorCode::InvalidValue,
-                "recipe.palette", "must contain 2 to 8 colors");
-  }
-  for (JsonVariantConst value : palette) {
-    if (!value.is<const char*>() ||
-        !parseColor(value.as<const char*>(), parsed.palette[parsed.paletteCount])) {
-      return fail(error, RecipeParseErrorCode::InvalidValue,
-                  "recipe.palette[]", "must be a #RRGGBB color");
-    }
-    parsed.paletteCount++;
-  }
+  if (!parsePalette(object, parsed, error)) return false;
 
   JsonObjectConst estimates = object["estimates"].as<JsonObjectConst>();
   if (!object["estimates"].isNull() && estimates.isNull()) {
@@ -704,7 +769,33 @@ bool restartNativeRecipe(const char* routeId, uint32_t nowMs) {
   return false;
 }
 
+// Shape recipes read back as they were written, so Studio can compare them.
+static bool writeShapeRecipeJson(JsonObject destination, const NativeRecipe& recipe) {
+  if (recipe.paletteCount < LW_RECIPE_MIN_PALETTE_COLORS ||
+      recipe.paletteCount > LW_RECIPE_MAX_PALETTE_COLORS ||
+      shapePatternName(recipe.shape.shapeId) == nullptr) return false;
+  destination.clear();
+  destination["version"] = LW_RECIPE_SCHEMA_VERSION;
+  destination["kind"] = "shape";
+  destination["id"] = recipe.id;
+  destination["shape"] = shapePatternName(recipe.shape.shapeId);
+  JsonArray params = destination["params"].to<JsonArray>();
+  for (uint8_t index = 0; index < LW_SHAPE_RECIPE_PARAMS; index++) params.add(recipe.shape.params[index]);
+  JsonArray palette = destination["palette"].to<JsonArray>();
+  constexpr char hex[] = "0123456789abcdef";
+  for (uint8_t index = 0; index < recipe.paletteCount; ++index) {
+    const RecipeColor& color = recipe.palette[index];
+    char text[8] = {'#', hex[color.red >> 4], hex[color.red & 0x0f], hex[color.green >> 4],
+                    hex[color.green & 0x0f], hex[color.blue >> 4], hex[color.blue & 0x0f], '\0'};
+    palette.add(text);
+  }
+  return true;
+}
+
 bool writeNativeRecipeJson(JsonObject destination, const NativeRecipe& recipe) {
+  if (recipe.version == LW_RECIPE_SCHEMA_VERSION && recipe.kind == NativeRecipeKind::Shape) {
+    return writeShapeRecipeJson(destination, recipe);
+  }
   if (recipe.version != LW_RECIPE_SCHEMA_VERSION ||
       recipe.kind != NativeRecipeKind::ColorJourney ||
       recipe.colorJourney.stopCount < LW_COLOR_JOURNEY_MIN_STOPS ||

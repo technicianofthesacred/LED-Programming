@@ -86,6 +86,10 @@ export type CardStateSpec = {
   lookZoneSets?: boolean;
   /** Firmware 1.2.18+: GET /api/frame reads the logical pixels (capabilities.frameReadback). */
   frameReadback?: boolean;
+  /** Firmware 1.3.0+: shape patterns play natively from a recipe and an LED position table (capabilities.shapePatterns). */
+  shapePatterns?: boolean;
+  /** Firmware 1.3.0+: POST /api/sound/levels takes the room's loudness (capabilities.soundLevels). */
+  soundLevels?: boolean;
   /** Firmware 1.2.21+: the card keeps its own name (capabilities.cardName), apart from the project's. */
   cardNameSupported?: boolean;
   cardName?: string;

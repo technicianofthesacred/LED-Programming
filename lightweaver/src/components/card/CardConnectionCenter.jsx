@@ -34,9 +34,8 @@ import { getActiveUsbInspection, releaseActiveUsbInspection } from '../../lib/us
 import { findPairedCardUsbAddress } from '../../lib/cardUsbReconnect.js';
 import { usbWifiErrorMessage } from '../../lib/usbWifiProvisioning.js';
 import { helloUsbCard } from '../../lib/usbCardHello.js';
-import { stashUsbWifiChange, useUsbWifiChange } from '../../lib/usbWifiHeld.js';
-import { ChangeWifiOverUsbButton } from './ChangeWifiOverUsbButton.jsx';
-import { connectHelloCardOverWifi, describeUsbHello } from '../../lib/usbCardHelloFollowUp.js';
+import { CHANGE_WIFI_OVER_USB_LABEL, connectHelloCardOverWifi, describeUsbHello } from '../../lib/usbCardHelloFollowUp.js';
+import { holdUsbWifiChange, offersWifiChangeOverUsb, usbUnavailableNote, usbWifiChangeHint } from '../../lib/usbWifiChangeEntry.js';
 import { BridgeResumePanel } from './BridgeResumePanel.jsx';
 import { ConnectedBoardSetup } from './ConnectedBoardSetup.jsx';
 import { CardLoadingStatus } from './CardLoadingStatus.jsx';
@@ -112,11 +111,15 @@ export function CardConnectionCenter({
   const [usbLocateBusy, setUsbLocateBusy] = useState(false);
   const [usbLocatedHost, setUsbLocatedHost] = useState('');
   const [usbHelloNote, setUsbHelloNote] = useState('');
-  const { held: usbWifiChange, hold: holdUsbWifiChange, clear: clearUsbWifiChange } = useUsbWifiChange();
+  // The card the last USB hello identified, with its port, for the quiet
+  // "Change Wi-Fi over USB" entry. Only a hello that says usbWifiChange keeps it.
+  const [usbHelloHeld, setUsbHelloHeld] = useState(null);
   const capabilities = useMemo(platformCapabilities, [open]);
   const rememberedCard = readPersistedCardIdentity();
   const exactPairing = Boolean(rememberedCard?.id && cardRequiresExactWrites(rememberedCard.id));
   const hasKnownCard = Boolean(link.card?.id || link.expectedCard?.id || rememberedCard?.id);
+  const usbNoSerialNote = usbUnavailableNote({
+    hasSerial: typeof navigator !== 'undefined' && Boolean(navigator.serial), hasKnownCard });
   const hasSetupHost = [host, link.host, setupEvidence.host].includes(SETUP_HOST);
   const setupNetworkRequested = connectIntent === 'setup-network';
   const installerSetup = connectIntent === 'installer';
@@ -329,19 +332,21 @@ export function CardConnectionCenter({
     try {
       const port = await navigator.serial.requestPort();
       setUsbHelloNote('');
-      clearUsbWifiChange();
-      // No saved card identity on this computer: ask the running card who it is.
-      if (!readPersistedCardIdentity()?.id) {
-        const hello = await helloUsbCard({ port });
-        if (hello) {
-          const note = [describeUsbHello(hello, firmwareRelease?.buildNumber)];
-          const joined = await connectHelloCardOverWifi(hello);
-          if (joined.ok) { setHost(joined.host); setUsbLocatedHost(joined.host); }
-          else if (joined.message) note.push(joined.message);
-          setUsbHelloNote(note.join(' '));
-          holdUsbWifiChange(hello, port);
-          return;
-        }
+      setUsbHelloHeld(null);
+      // Ask the running card who it is. A card that answers as the paired card
+      // (or any card, when none is saved) is described here; anything else falls
+      // through to the read-only address recovery below.
+      const testHello = import.meta.env.DEV ? window.__LW_HELLO_USB_CARD_FOR_TEST__ : null;
+      const hello = typeof testHello === 'function' ? await testHello({ port }) : await helloUsbCard({ port });
+      const savedId = readPersistedCardIdentity()?.id;
+      if (hello && (!savedId || hello.cardId === savedId)) {
+        const note = [describeUsbHello(hello, firmwareRelease?.buildNumber)];
+        if (offersWifiChangeOverUsb(hello)) setUsbHelloHeld({ hello, port });
+        const joined = await connectHelloCardOverWifi(hello);
+        if (joined.ok) { setHost(joined.host); setUsbLocatedHost(joined.host); }
+        else if (joined.message) note.push(joined.message);
+        setUsbHelloNote(note.join(' '));
+        return;
       }
       const address = await findPairedCardUsbAddress({ port, pairedCard: readPersistedCardIdentity() });
       setHost(address);
@@ -352,6 +357,14 @@ export function CardConnectionCenter({
         : error?.code ? usbWifiErrorMessage(error.code)
           : error?.message || 'USB could not read this card’s Wi-Fi address.');
     } finally { setUsbLocateBusy(false); }
+  };
+
+  // Hands the held hello and its port to the flash screen, which already runs
+  // the whole flow: scan, choose a network, provision, roll back on failure.
+  const changeWifiOverUsb = () => {
+    if (!usbHelloHeld || !holdUsbWifiChange(usbHelloHeld)) return;
+    onClose?.();
+    window.location.hash = 'screen=flash&mode=install';
   };
 
   const connect = async (rawHost = '', { bridge = false, exactHost = bridge } = {}) => {
@@ -898,16 +911,15 @@ export function CardConnectionCenter({
             {usbLocateBusy ? 'Reading card over USB…' : 'Find this card over USB'}
           </button>
           {usbHelloNote && <p role="status" data-testid="usb-hello-result">{usbHelloNote}</p>}
-          {usbWifiChange && (
-            <ChangeWifiOverUsbButton
-              hint
-              onClick={() => { stashUsbWifiChange(usbWifiChange); window.location.hash = 'screen=flash&mode=install'; }}
-            />
-          )}
           {usbLocatedHost && <button type="button" className="btn primary" onClick={() => connectCardLink(usbLocatedHost)}>
             Open card at {usbLocatedHost}
           </button>}
+          {usbHelloHeld && <button type="button" className="btn" data-testid="connection-change-wifi-usb"
+            title={usbWifiChangeHint(usbHelloHeld.hello)} onClick={changeWifiOverUsb}>{CHANGE_WIFI_OVER_USB_LABEL}</button>}
         </div>
+      )}
+      {!usbInspection && !directAttempt?.connected && usbNoSerialNote && (
+        <p className="card-connection-choice-note" role="status" data-testid="usb-needs-chrome">{usbNoSerialNote}</p>
       )}
 
       {usbInspection ? null : bridgeResult ? (

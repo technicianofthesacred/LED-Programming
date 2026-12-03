@@ -68,6 +68,7 @@ import { ensureLibraryRecordFor, rememberCardProject } from '../lib/cardProjectM
 import { saveAutosaveProjectSnapshot } from '../lib/projectAutosaveRepository.js';
 import { applyExpressionScenesUpdate } from '../lib/sceneExpressionProject.js';
 import { migrateRunSectionReferences } from '../lib/sectionRunConversion.js';
+import { embedCustomPatterns, restoreEmbeddedCustomPatterns } from '../lib/embeddedCustomPatterns.js';
 import {
   addDesignedLook, designedLooksProjectFields, normalizeDesignedLooks, removeDesignedLook,
   renameDesignedLook, replaceDesignedLook,
@@ -880,6 +881,8 @@ export function ProjectProvider({ children, repository = null, initialProjectEnv
   const applyProject = useCallback((rawProject) => {
     const data = migrateProject(rawProject);
     if (!data) return false;
+    // Bring back custom patterns this browser lacks; existing ones are never replaced.
+    restoreEmbeddedCustomPatterns(data.embeddedCustomPatterns);
     const { layout, pattern, show, live, devices } = data;
     const shouldSeedDefaultLayout = !layout.svgText && !(layout.layers || []).length && !(layout.strips || []).length;
     const sourceStrips = shouldSeedDefaultLayout ? defaults.layout.strips : (layout.strips || []);
@@ -1098,7 +1101,9 @@ export function ProjectProvider({ children, repository = null, initialProjectEnv
       }
     }
 
-    return project;
+    // Carry a copy of each custom pattern this project uses, so it opens
+    // elsewhere with its looks intact. Absent when it uses none.
+    return embedCustomPatterns(project);
   }, [
     projectId, projectName, origin, cardBinding, expressionScenes, designedLooks, strips, starterPending, viewBox, svgText, hidden, projectWarnings, patchBoard, wiring,
     layoutLayers, layoutDensity, layoutPxPerMm, layoutEditCounts, layoutStripCountOverrides, layoutStripDensities, layoutLayerGroups, layoutGroupings, layoutSymmetry, layoutSymmetryOfferDismissed, sectionFamilies, layoutLayerOrder,
