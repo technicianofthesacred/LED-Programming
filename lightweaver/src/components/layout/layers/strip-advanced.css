@@ -1,0 +1,28 @@
+/* Advanced: the strip settings fold at the foot of the side panel (StripAdvanced.jsx). */
+.sadv { flex: none; display: flex; flex-direction: column; max-height: calc(100% / 2); min-height: 0; background: var(--bg-panel); }
+.sadv > #sadv-content { min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+.sadv-body { display: flex; flex-direction: column; gap: 3px; padding: var(--space-1) var(--space-2) var(--space-2); font-size: var(--text-small); }
+.sadv-empty { margin: 0; padding: var(--space-2); color: var(--text-lo); font-size: var(--text-caption); }
+.sadv-row { display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; gap: var(--space-2); min-height: var(--space-6); }
+.sadv-label { color: var(--text-mid); font-size: var(--text-caption); white-space: nowrap; }
+.sadv-row .lopt-input { height: var(--space-6); }
+.sadv-controls { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.sadv-num { width: 62px; flex: none; }
+.sadv-unit { color: var(--text-lo); font-size: var(--text-caption); }
+.sadv-icon { width: var(--space-6); height: var(--space-6); }
+.sadv-icon.is-danger:hover:not(:disabled) { color: color-mix(in oklch, var(--danger) 75%, var(--text-hi)); }
+.sadv-icon-gap { width: var(--space-6); flex: none; }
+.sadv-tools { display: flex; align-items: center; gap: 2px; padding-top: var(--space-1); border-top: 1px solid var(--border-hair); margin-top: 2px; }
+.sadv-spacer { flex: 1; }
+.sadv-note { margin: 0 0 0 72px; color: var(--text-lo); font-size: var(--text-caption); }
+.sadv-error { margin: 0; color: color-mix(in oklch, var(--danger) 70%, var(--text-hi)); font-size: var(--text-caption); }
+.sadv-parts { display: flex; flex-direction: column; gap: 2px; padding-top: var(--space-1); border-top: 1px solid var(--border-hair); }
+.sadv-part { display: flex; align-items: center; gap: 4px; }
+.sadv-part-name { flex: 1; min-width: 0; overflow: hidden; color: var(--text-hi); text-overflow: ellipsis; white-space: nowrap; }
+.sadv-link { align-self: flex-start; padding: var(--space-1) 0; border: 0; background: transparent; color: var(--accent-hi); font: inherit; font-size: var(--text-caption); cursor: pointer; }
+.sadv-link:hover:not(:disabled) { text-decoration: underline; }
+.sadv-link:disabled { color: var(--text-lo); cursor: default; }
+@media (max-width: 600px) {
+  .sadv-row .lopt-input, .sadv-icon { height: var(--control-h); }
+  .sadv-icon { width: var(--control-h); }
+}
