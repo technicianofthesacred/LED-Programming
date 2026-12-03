@@ -28,6 +28,7 @@
 #include "LightweaverCrashRecorder.h"
 #include "LightweaverMedia.h"
 #include "LightweaverShapeMapStore.h"
+#include "LightweaverSoundLevels.h"
 #include "LightweaverOwnerCapability.h"
 #include "LightweaverExactWritePolicy.h"
 #include "LightweaverCardNamePolicy.h"
@@ -2017,6 +2018,10 @@ bool renderCurrentLook(bool force) {
   nextProceduralAt = now + (1000 / DEFAULT_RENDER_FPS);
 
   if (runtimeConfig.zoneCount == 0) return false;
+
+  // Room sound for shape looks: ease toward the last levels Studio sent, once
+  // per rendered frame. Levels scale what a shape draws; no clock reads them.
+  lightweaver::soundLevels().tick(now);
 
   // Two passes: every zone that plays its own pattern first, then every
   // mirroring zone copies its (already drawn) source. resolveActiveZoneMirrors

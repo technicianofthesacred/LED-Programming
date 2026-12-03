@@ -21,6 +21,7 @@
 //    shape renderer (ShapeFrame is a function of time and params alone).
 
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 
 #include "LightweaverShapePatterns.h"
@@ -78,6 +79,38 @@ inline SoundLevels& soundLevels() {
 inline bool soundLevelsAcceptFrame(const uint8_t* data, uint32_t length, uint32_t nowMs) {
   if (data == nullptr || length != 8 || data[0] != 'L' || data[1] != 'S' || data[2] != 1) return false;
   soundLevels().accept(data[4], data[5], data[6], nowMs);
+  return true;
+}
+
+// HTTP fallback body: {"l":[bass,mid,hi]} with three whole numbers 0..255 and
+// nothing else (the route caps the body at 64 bytes before it is read). A tiny
+// fixed-grammar parser, so the 10 Hz fallback allocates nothing.
+constexpr size_t kSoundLevelsHttpMaxBodyBytes = 64;
+
+inline bool soundLevelsParseJson(const char* text, size_t length, uint8_t out[3]) {
+  if (text == nullptr || length == 0 || length > kSoundLevelsHttpMaxBodyBytes) return false;
+  size_t at = 0;
+  auto space = [&]() { while (at < length && (text[at] == ' ' || text[at] == '\t' || text[at] == '\r' || text[at] == '\n')) at++; };
+  auto take = [&](char c) { space(); if (at < length && text[at] == c) { at++; return true; } return false; };
+  auto number = [&](uint8_t& value) {
+    space();
+    uint32_t digits = 0, total = 0;
+    while (at < length && text[at] >= '0' && text[at] <= '9') {
+      total = total * 10 + static_cast<uint32_t>(text[at] - '0');
+      at++;
+      if (++digits > 3) return false;
+    }
+    if (digits == 0 || total > 255) return false;
+    value = static_cast<uint8_t>(total);
+    return true;
+  };
+  uint8_t values[3] = {0, 0, 0};
+  if (!take('{') || !take('"') || !take('l') || !take('"') || !take(':') || !take('[')) return false;
+  if (!number(values[0]) || !take(',') || !number(values[1]) || !take(',') || !number(values[2])) return false;
+  if (!take(']') || !take('}')) return false;
+  space();
+  if (at != length) return false;
+  out[0] = values[0]; out[1] = values[1]; out[2] = values[2];
   return true;
 }
 
