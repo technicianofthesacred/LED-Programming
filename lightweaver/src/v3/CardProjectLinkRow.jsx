@@ -12,7 +12,7 @@ export function CardProjectLinkRow() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   // A matching card stays quiet, except to offer the online save and to say it worked.
-  const quiet = !link || (QUIET_STATES.has(link.state) && !link.notInLibrary);
+  const quiet = !link || (QUIET_STATES.has(link.state) && !link.notInLibrary && !link.editsPending);
   if (quiet && !message) return null;
   if (quiet) {
     return (

@@ -53,3 +53,13 @@ test('leaves out what is still unknown', () => {
   );
   assert.deepEqual(deriveCardHealthLine({ firmwareStatus: { state: 'update-available', actionable: false } }), []);
 });
+
+test('the same project with changes the card does not play says so, never "matches"', () => {
+  const facts = deriveCardHealthLine({
+    link: { state: 'matches', editsPending: true },
+    firmwareStatus: { state: 'current' },
+    sessionStatus: 'authenticated',
+  });
+  assert.deepEqual(facts.map(fact => fact.text), ['Changes not on card', 'Firmware current']);
+  assert.equal(facts[0].tone, 'attention');
+});

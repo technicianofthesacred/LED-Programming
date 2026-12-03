@@ -20,6 +20,9 @@ test('same id with a different well-formed fingerprint still matches but has edi
   const link = deriveCardProjectLink({ card: { projectId: 'strip-proj', projectFingerprint: FP_B }, openProject: testStrip });
   assert.equal(link.state, 'matches');
   assert.equal(link.editsPending, true);
+  // Changes the card does not play yet are said, with the save as the action.
+  assert.equal(link.line, 'Test Strip is on this card, but your latest changes are not');
+  assert.deepEqual(link.primary, { id: 'save-changes', label: 'Save changes to card' });
 });
 
 test('a legacy card with no fingerprint matches on id alone', () => {

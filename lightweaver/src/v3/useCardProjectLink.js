@@ -243,6 +243,10 @@ export function useCardProjectLink() {
       case 'save-open':
         window.location.hash = REPLACE_ROUTE;
         return { ok: true };
+      case 'save-changes':
+        // Same project, newer draft: the ordinary install task, not a replace.
+        window.location.hash = INSTALL_ROUTE;
+        return { ok: true };
       case 'make-from-strips':
         return makeFromStrips();
       case 'restore-remembered':

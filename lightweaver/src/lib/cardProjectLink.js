@@ -94,6 +94,20 @@ export function deriveCardProjectLink({ card, libraryMatch = null, archivedMatch
     // there (see the 2026-08-19 THINKING entry). Two well-formed fingerprints
     // that differ mean the open copy has moved on since the card was written.
     const editsPending = wellFormed(cardFp) && wellFormed(open.fingerprint) && cardFp !== open.fingerprint;
+    // Same project, but the open copy has changes the card does not play yet
+    // (a Layout arrangement, a pattern, a playlist). Saying "matches" here hid
+    // exactly the edits the owner was waiting to see on the wall.
+    if (editsPending) {
+      return {
+        state: 'matches',
+        line: `${open.name} is on this card, but your latest changes are not`,
+        hint: 'Save to card to play your current layout and patterns on the lights.',
+        primary: { id: 'save-changes', label: 'Save changes to card' },
+        secondary: null,
+        editsPending,
+        ...(libraryReady && !libraryMatch && !archivedMatch && role !== 'customer' ? { notInLibrary: true } : {}),
+      };
+    }
     // The card and the open project agree, but the account's library has no
     // project with this id: other computers would get it without its artwork.
     // Offered, never done by itself, and only once the library is known.

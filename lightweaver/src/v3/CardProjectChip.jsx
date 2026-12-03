@@ -17,7 +17,7 @@ const DIFFERS = new Set(['different-in-library', 'different-not-in-library', 're
 
 function chipName(link) {
   if (!link) return '';
-  return link.state === 'matches' ? link.line.replace(/ is on this card$/, '')
+  return link.state === 'matches' ? link.line.replace(/ is on this card(, but your latest changes are not)?$/, '')
     : (link.state === 'different-in-library' || link.state === 'revision-differs' || link.state === 'in-archive') ? link.title
       : (link.state === 'different-not-in-library' || link.state === 'another-account' || link.state === 'removed-from-library' || link.state === 'copy-pending') ? link.cardName
         : (link.state === 'bench-with-project' || link.state === 'bench-starter') ? 'Strip-finding setup' : '';
