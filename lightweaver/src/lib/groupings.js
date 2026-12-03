@@ -35,6 +35,8 @@
 //
 // Every function is pure and returns new objects.
 
+import { copyOverlays, normalizeOverlays, overlaysField } from './overlays.js';
+
 export const GROUPINGS_VERSION = 3;
 
 const text = value => (typeof value === 'string' ? value.trim() : '');
@@ -368,6 +370,7 @@ export function normalizeGroupings(value, strips = null) {
   const live = Array.isArray(strips) ? new Set(strips.map(strip => strip.id)) : null;
   const groupingIds = new Set();
   const layerIds = new Set();
+  const overlayIds = new Set();
   const groupings = [];
   for (const grouping of Array.isArray(value?.groupings) ? value.groupings : []) {
     const id = text(grouping?.id);
@@ -380,6 +383,9 @@ export function normalizeGroupings(value, strips = null) {
       seeded: grouping.seeded === true,
       layers: cleanMirrors(layersFromGrouping(grouping, ctx)),
       stripLooks: normalizeStripLooks(grouping.stripLooks, live),
+      // Pictures over the strip patterns (lib/overlays.js). The key is only
+      // there when the arrangement has one, so older projects save unchanged.
+      ...overlaysField(normalizeOverlays(grouping.overlays, overlayIds)),
     });
   }
   if (!groupings.length) groupings.push({ id: 'g1', name: 'By GPIO', seeded: false, layers: [], stripLooks: {} });
@@ -433,6 +439,7 @@ export function addGrouping(state, name = '') {
       seeded: source.seeded,
       layers: copied,
       stripLooks: Object.fromEntries(Object.entries(source.stripLooks || {}).map(([stripId, own]) => [stripId, { ...own }])),
+      ...overlaysField(copyOverlays(state, source.overlays)),
     }],
   };
 }
@@ -1025,7 +1032,7 @@ export function compileGroupingMap(grouping, strips) {
 
 // ---- saving in the project
 
-// A record that carries no choice: one grouping, no layers, no strip looks, no swatch settings. Its
+// A record that carries no choice: one grouping, no layers, no strip looks, no overlays, no swatch settings. Its
 // name and `seeded` flag do not count. Such a record is never stored in the
 // project, so a project that never used layers saves exactly as it did before.
 export function groupingsAreEmpty(state) {
@@ -1033,7 +1040,7 @@ export function groupingsAreEmpty(state) {
   const list = state?.groupings;
   if (!Array.isArray(list) || list.length !== 1) return !Array.isArray(list) || list.length === 0;
   const [only] = list;
-  return !(only?.layers?.length) && !Object.keys(only?.stripLooks || {}).length;
+  return !(only?.layers?.length) && !Object.keys(only?.stripLooks || {}).length && !(only?.overlays?.length);
 }
 
 // What the project stores for a record: the normalised record, or undefined
