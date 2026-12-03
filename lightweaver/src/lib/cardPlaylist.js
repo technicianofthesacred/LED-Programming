@@ -305,6 +305,31 @@ export function makeCompPlaylistItem(grouping = {}) {
   };
 }
 
+// The standalone controller with a comp for `grouping` added to (present) or
+// taken out of (not present) its playlist. The untouched default patterns are
+// not an authored playlist, so the first comp starts a new one. The dial cycle
+// follows, as every playlist write does. Same object when nothing changes.
+export function withCompInController(controller, grouping, present, { groupingIds = null } = {}) {
+  const current = controller || {};
+  const has = playlistContainsComp(current.playlist, grouping?.id);
+  if (Boolean(present) === has) return controller;
+  const base = isImplicitDefaultPatternPlaylist(current.playlist) ? [] : (Array.isArray(current.playlist) ? current.playlist : []);
+  const item = present ? makeCompPlaylistItem(grouping) : null;
+  if (present && !item) return controller;
+  const next = normalizeCardPlaylist(
+    present ? [...base, item] : base.filter(entry => !(entry?.type === 'comp' && entry.groupingId === grouping.id)),
+    { allowEmpty: true, groupingIds, savedLooks: current.looks, sequenceAssets: current.sequenceAssets },
+  );
+  return {
+    ...current,
+    playlist: next,
+    controls: {
+      ...(current.controls || {}),
+      encoder: { ...(current.controls?.encoder || {}), patternCycleIds: derivePlaylistLookIds(next) },
+    },
+  };
+}
+
 export function makeSequencePlaylistItem(asset = {}, { groupingId } = {}) {
   const sequenceAssetId = sanitizeId(asset.id);
   if (!sequenceAssetId || asset?.mediaRef?.sha256 !== asset?.manifest?.lwseqSha256) return null;

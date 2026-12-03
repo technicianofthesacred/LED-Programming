@@ -293,6 +293,19 @@
 .pm.pm-workspace.pm-studio .project-stack-card-actions > .project-stack-use-section { grid-column: 1 / -1; grid-row: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pm.pm-workspace.pm-studio .project-stack-card > :is(.project-stack-card-warning, .project-stack-review, [data-testid="stack-card-section-fix"], [role="status"], [role="alert"]) { order: 4; margin-inline: 9px; }
 .pm.pm-workspace.pm-studio .project-stack-empty { grid-column: 1 / -1; }
+.pm.pm-workspace.pm-studio .comp-shelf { margin: 0 0 8px; }
+.pm.pm-workspace.pm-studio .comp-chip.is-active { grid-column: 1 / -1; }
+.pm.pm-workspace.pm-studio .comp-chip > .project-stack-card-actions { grid-template-columns: minmax(0, 1fr); }
+.comp-players { order: 5; display: grid; gap: 4px; margin: 0; padding: 6px 9px 8px; list-style: none; border-top: 1px solid var(--border-hair, rgba(255,255,255,.08)); }
+.comp-player { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) auto; align-items: center; gap: 6px; font-size: 12px; }
+.comp-player-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.comp-player select { min-width: 0; height: 24px; padding: 0 4px; border: 1px solid var(--border, rgba(255,255,255,.14)); border-radius: 3px; background: var(--bg-elev-2, #1b1f25); color: var(--text-hi); font-size: 12px; }
+.comp-tune { grid-column: 1 / -1; }
+.comp-tune > summary { display: inline-block; cursor: pointer; color: var(--text-lo); font-size: 11px; }
+.comp-tune[open] > summary { color: var(--text-hi); }
+.comp-slider { display: grid; grid-template-columns: 72px minmax(0, 1fr) 44px; align-items: center; gap: 6px; margin-top: 3px; }
+.comp-slider-value { text-align: right; font-variant-numeric: tabular-nums; }
+.comp-note { order: 5; margin: 0; padding: 6px 9px 8px; color: var(--text-lo); font-size: 12px; }
 
 .pm.pm-workspace.pm-studio .pm-bank-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 10px; margin-bottom: 6px; padding-bottom: 6px; }
 .pm.pm-workspace.pm-studio .pm-bank-context { grid-column: 1 / -1; flex: none; padding: 2px 0; }

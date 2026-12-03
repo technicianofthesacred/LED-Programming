@@ -6,7 +6,8 @@ import {
   compileGroupingMap, duplicateLayer, moveNodes, playsOwnLook, releaseNodes, removeGrouping, removeLayer, renameGrouping, renameLayer, seedGrouping,
   resolveGrouping, selectGrouping, setLayerLook, setLayerLookOn, setStripLook, stripIdsIn, stripLookOf, stripRef, swatchOf, unsortedStripIds,
 } from '../../../lib/groupings.js';
-import { arrangementUseCounts, repointPlaylistArrangement } from '../../../lib/playlistArrangements.js';
+import { arrangementUseCounts, renamePlaylistComps, repointPlaylistArrangement } from '../../../lib/playlistArrangements.js';
+import { playlistContainsComp, withCompInController } from '../../../lib/cardPlaylist.js';
 import { arrangementCardFit } from '../../../lib/cardArrangement.js';
 import { mirrorNeedsFlip } from '../../../lib/mirrorDirection.js';
 import { splitHalves } from '../../../lib/mirrorHalves.js';
@@ -46,12 +47,28 @@ import { claimLiveStream, releaseLiveStream, useLiveFrameStream, useLiveStreamOw
 //   pixel count; every other action lives in the options dialog (double-click).
 // - The switch at the top picks which grouping is shown and played.
 
+// The name for "Save a copy as...": Enter keeps what is typed (the suggestion
+// too), Escape drops it. It never saves by losing focus.
+function CopyNameField({ value, onCommit, onDone }) {
+  const [draft, setDraft] = useState(value);
+  const ref = useRef(null);
+  useEffect(() => { ref.current?.select(); }, []);
+  return <input ref={ref} className="lyr-name-field" value={draft} aria-label="Name for the copy"
+    onChange={event => setDraft(event.target.value)}
+    onKeyDown={event => {
+      event.stopPropagation();
+      if (event.key === 'Enter') { event.preventDefault(); onCommit(draft.trim() || value); onDone(); }
+      if (event.key === 'Escape') { event.preventDefault(); onDone(); }
+    }}/>;
+}
+
 const Icon = {
   chevron: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg>,
   flip: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 5.5h10m-2.5-2.5 2.5 2.5-2.5 2.5M13.5 10.5h-10m2.5-2.5-2.5 2.5 2.5 2.5"/></svg>,
   mirror: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v12M5.500 5 2.500 8l3 3zM10.500 5l3 3-3 3z"/></svg>,
   symmetry: <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.500"/><path d="M8 2.500v11M2.500 8h11M4.100 4.100l7.800 7.800M11.900 4.100l-7.800 7.800"/></svg>,
   plus: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>,
+  comp: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.500 4h7M2.500 8h5M2.500 12h4M11 7.500v5l3.500-2.500z"/></svg>,
   more: <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3.500" cy="8" r="0.800"/><circle cx="8" cy="8" r="0.800"/><circle cx="12.500" cy="8" r="0.800"/></svg>,
   eye: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.500 8S4 3.500 8 3.500 14.500 8 14.500 8 12 12.500 8 12.500 1.500 8 1.500 8z"/><circle cx="8" cy="8" r="2"/></svg>,
   eyeOff: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.500 8S4 3.500 8 3.500c.9 0 1.700.2 2.400.5M14.500 8s-2.500 4.500-6.500 4.500c-.9 0-1.700-.2-2.400-.5M2.500 2.500l11 11"/></svg>,
@@ -235,7 +252,15 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
   const useCounts = useMemo(() => arrangementUseCounts(playlistEntries, groupings), [playlistEntries, groupings]);
   const usesKey = arrangements.map(item => useCounts.get(item.id) || 0).join(',');
   const [hideUses, setHideUses] = useState(false);
-  const [menu, setMenu] = useState(null); // null | 'more' | 'overflow'
+  const [menu, setMenu] = useState(null); // null | 'more' | 'overflow' | 'comp'
+  const [savingCopy, setSavingCopy] = useState(false);
+  // A comp is the open arrangement played from the playlist, by reference: the
+  // entry holds only the arrangement's id, so tuning it here tunes the comp.
+  const inPlaylist = playlistContainsComp(playlistEntries, grouping.id);
+  const toggleComp = () => {
+    setMenu(null);
+    setStandaloneController(previous => withCompInController(previous, grouping, !inPlaylist, { groupingIds: arrangements.map(item => item.id) }));
+  };
   const tabsRef = useRef(null);
   const menuListRef = useRef(null);
   const tabFocusRef = useRef(null);
@@ -1576,7 +1601,14 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
               if (renaming?.kind === 'grouping' && renaming.id === item.id) {
                 return <span key={item.id} className={`arr-tab arr-tab-edit${open ? ' is-open' : ''}`}>
                   <NameField value={item.name} label={`New name for ${item.name}`}
-                             onCommit={name => update(current => renameGrouping(current, item.id, name))} onDone={() => setRenaming(null)}/>
+                             onCommit={name => {
+                               update(current => renameGrouping(current, item.id, name));
+                               setStandaloneController(previous => {
+                                 const list = previous?.playlist;
+                                 const renamed = renamePlaylistComps(list, item.id, name);
+                                 return renamed === list ? previous : { ...previous, playlist: renamed };
+                               });
+                             }} onDone={() => setRenaming(null)}/>
                 </span>;
               }
               return <button key={item.id} type="button" role="tab" className={`arr-tab${open ? ' is-open' : ''}`} aria-selected={open}
@@ -1618,16 +1650,32 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
                                     onClick={() => setMenu(menu === 'overflow' ? null : 'overflow')}>{'»'}{hiddenN}</button>}
             <button type="button" className="arr-btn" data-arr-fixed data-testid="grouping-add" aria-label="New arrangement"
                     title="New arrangement, a copy of this one" onClick={duplicateArrangement}>{Icon.plus}</button>
+            <button type="button" className="arr-btn" data-arr-fixed data-arr-menu data-arr-menu-button="comp" data-testid="grouping-comp"
+                    data-on={inPlaylist ? 'true' : undefined} aria-haspopup="menu" aria-expanded={menu === 'comp'}
+                    aria-label="Comp: play this arrangement from the playlist" title={inPlaylist ? 'In the playlist as a comp' : 'Play this arrangement from the playlist'}
+                    onClick={() => { setSavingCopy(false); setMenu(menu === 'comp' ? null : 'comp'); }}>{Icon.comp}</button>
             <button type="button" className="arr-btn" data-arr-fixed data-arr-menu data-arr-menu-button="more" data-testid="grouping-menu"
                     aria-haspopup="menu" aria-expanded={menu === 'more'} aria-label="Arrangement actions" title="Arrangement actions"
                     onClick={() => setMenu(menu === 'more' ? null : 'more')}>{Icon.more}</button>
           </div>
         </div>
         {menu && menu !== 'ctx' && <div className="arr-menu" ref={menuListRef} role="menu" data-arr-menu
-                      data-testid={menu === 'more' ? 'grouping-menu-list' : 'grouping-overflow-list'}
-                      aria-label={menu === 'more' ? 'Arrangement actions' : 'More arrangements'}
+                      data-testid={menu === 'more' ? 'grouping-menu-list' : menu === 'comp' ? 'grouping-comp-list' : 'grouping-overflow-list'}
+                      aria-label={menu === 'more' ? 'Arrangement actions' : menu === 'comp' ? 'Comp' : 'More arrangements'}
                       onKeyDown={menuKeyDown}>
-          {menu === 'more' ? <>
+          {menu === 'comp' ? <>
+            <button type="button" role="menuitem" className="arr-item" data-testid="comp-add-to-playlist" aria-checked={inPlaylist}
+                    title={inPlaylist ? 'Taken out of the playlist when you press this' : 'Plays this arrangement from the playlist, with whatever you tune here'}
+                    onClick={toggleComp}>{inPlaylist ? '\u2713 ' : ''}Add to playlist</button>
+            {savingCopy
+              ? <span className="arr-item arr-item-edit" data-testid="comp-copy-name">
+                  <CopyNameField value={`${grouping.name} copy`}
+                                 onCommit={name => update(current => addGrouping(current, name))}
+                                 onDone={() => { setSavingCopy(false); setMenu(null); }}/>
+                </span>
+              : <button type="button" role="menuitem" className="arr-item" data-testid="comp-save-copy"
+                        title="A separate arrangement that starts as a copy of this one" onClick={() => setSavingCopy(true)}>Save a copy as{'\u2026'}</button>}
+          </> : menu === 'more' ? <>
             <button type="button" role="menuitem" className="arr-item" data-testid="grouping-duplicate" onClick={duplicateArrangement}>Duplicate "{grouping.name}"</button>
             <button type="button" role="menuitem" className="arr-item" data-testid="grouping-from-pins" onClick={arrangementFromPins}>New from GPIO pins</button>
             <button type="button" role="menuitem" className="arr-item" data-testid="arrange-symmetry"
