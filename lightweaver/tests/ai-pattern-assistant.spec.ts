@@ -27,6 +27,6 @@ test('Pattern Lab is the supported custom-pattern authoring surface', async ({ p
   await expect(workflow.getByRole('button', { name: 'Choose' })).toBeVisible();
   await expect(workflow.getByRole('button', { name: 'Edit' })).toBeVisible();
   await expect(workflow.getByRole('button', { name: 'Evolve' })).toBeVisible();
-  await expect(workflow.getByRole('button', { name: 'Add to Patterns' })).toBeVisible();
+  await expect(workflow.getByRole('button', { name: 'Add to Looks' })).toBeVisible();
   await expect(page.locator('.lw-ai-assistant')).toHaveCount(0);
 });

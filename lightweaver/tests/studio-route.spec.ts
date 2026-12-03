@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { roomForPlace } from './harness/rooms';
 
 // The URL and the screen it names must never disagree. They used to be two
 // separate states reconciled by an effect, and every way that reconciliation
@@ -24,7 +25,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 function railItem(page: Page, label: string) {
-  return page.locator(`.rail-item[aria-label="${label}"]`);
+  return page.locator(`.rail-item[aria-label="${roomForPlace(label)}"]`);
 }
 
 async function routeHash(page: Page) {

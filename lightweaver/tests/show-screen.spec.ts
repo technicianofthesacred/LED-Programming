@@ -199,7 +199,11 @@ async function installMatchingShowCardProject(page: any, project: any) {
 async function readCanonicalShowProject(page: any) {
   await projectAction(page, 'Export project');
   await expect.poll(async () => page.evaluate(() => Boolean((window as any).__showProjectBlob))).toBe(true);
-  return page.evaluate(async () => JSON.parse(await (window as any).__showProjectBlob.text()));
+  const project = await page.evaluate(async () => JSON.parse(await (window as any).__showProjectBlob.text()));
+  // Close the Projects panel the export opened, so it cannot cover the Show controls.
+  const close = page.getByRole('button', { name: 'Close Projects' });
+  if (await close.isVisible()) await close.click();
+  return project;
 }
 
 async function connectMatchingShowCard(page: any) {
@@ -547,7 +551,7 @@ test('mobile Show uses one document column with the inspector below the canvas',
   await page.setViewportSize({ width: 390, height: 844 });
   await openShow(page);
 
-  await expect(page.getByText('Live sound', { exact: true })).toBeVisible();
+  await expect(page.locator('.room-body').getByText('Live sound', { exact: true })).toBeVisible();
   await expect(page.getByText('Keep this Studio tab visible during playback')).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole('button', { name: 'Play on the lights' })).toBeInViewport({ ratio: 1 });
   await page.mouse.move(5, 75);
@@ -728,4 +732,29 @@ test('one strip of the design can be sent to the card while the screen shows the
     const frame = await page.evaluate(() => (window as any).__streamedFrames().at(-1));
     return frame.filter((pixel: string) => pixel !== '000000').length;
   }).toBe(5);
+});
+
+// Play is one room: Playlist, Scenes, Live sound. Show stays loaded behind
+// the other two tabs, so the music the owner started keeps playing.
+test('a song keeps playing across the Play room tabs and stops when the owner leaves the room', async ({ page }) => {
+  await openShow(page);
+  await loadSong(page);
+
+  await page.getByTestId('room-tab-playlist').click();
+  await expect(page).toHaveURL(/#screen=playlist/);
+  await expect(page.locator('[data-room-pane="show"]')).toBeHidden();
+  await page.getByTestId('room-tab-scenes').click();
+  await expect(page.getByTestId('show-scenes-tab')).toBeVisible();
+  await page.getByTestId('room-tab-live-sound').click();
+  await expect(page.getByTestId('show-stage')).toBeVisible();
+  await expect(page.getByTestId('show-transport-state')).toHaveText('playing');
+
+  // Leaving Play unmounts Show, which closes the sound exactly as before.
+  await page.locator('.rail-item[aria-label="Layout"]').click();
+  await expect(page.locator('[data-room-pane="show"]')).toHaveCount(0);
+
+  // Visiting Playlist loads its pattern previews in sandboxed frames, where the
+  // spec's init stubs cannot reach storage. Those are the stubs, not Show.
+  const errors = capturedPageErrors.get(page) || [];
+  errors.splice(0, errors.length, ...errors.filter(text => !/sandboxed and lacks the 'allow-same-origin'/.test(text)));
 });

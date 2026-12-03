@@ -83,7 +83,7 @@ const WORKFLOW = [
   ['Choose', 'Pick the pattern you want to begin with.', 'Choose a starting pattern', <svg viewBox="0 0 24 24"><path d="M4 7h6l2 2h8v10H4z"/><path d="M12 12v4M10 14h4"/></svg>],
   ['Edit', 'Shape it with controls that apply to this pattern.', 'Edit color, movement, brightness, and speed', <svg viewBox="0 0 24 24"><path d="M4 7h7M15 7h5M4 12h3M11 12h9M4 17h10M18 17h2"/><circle cx="13" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="16" cy="17" r="2"/></svg>],
   ['Evolve', 'Build a five-to-fifteen-minute journey.', 'Build a long-changing journey', <svg viewBox="0 0 24 24"><path d="M4 14c2-5 4-5 6 0s4 5 6 0 3-4 4-2"/><path d="M4 8h16"/></svg>],
-  ['Add to Patterns', 'Add or update this look in the project.', 'Finish in Patterns', <svg viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v6h7V3M8 15h8v6H8z"/></svg>],
+  ['Add to Looks', 'Add or update this look in the project.', 'Finish in Patterns', <svg viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v6h7V3M8 15h8v6H8z"/></svg>],
 ];
 const COMPATIBILITY_OUTCOMES = [
   ['live-on-card', 'Live on card'],
@@ -128,7 +128,7 @@ function compatibilityBadge(compatibility, recipe = null) {
 
 function promotedActionLabel(compatibility, updating = false) {
   if (!compatibility) return 'Use in Project';
-  return updating ? 'Update in Patterns' : 'Add to Patterns';
+  return updating ? 'Update in Looks' : 'Add to Looks';
 }
 
 function promotedActionHint(compatibility, recipe = null) {
@@ -524,6 +524,7 @@ export default function PatternLabScreen({
   expressionInstallationReceipt,
   onStartExpressionScenePreview,
   expressionPreviewContextKey,
+  active = true,
 }) {
   const project = useProject();
   const liveAudio = useLiveAudioBands();
@@ -748,6 +749,29 @@ export default function PatternLabScreen({
     project.standaloneController?.defaultLook,
   ]);
 
+  // Looks keeps Lab loaded behind the Choose and Stacks tabs, so the first-
+  // mount autoload above runs once. When the owner comes back to Lab with a
+  // new "Sculpt in Lab" from Choose, take that handoff too, and keep the work
+  // it replaces one Undo away.
+  const wasActiveRef = useRef(active);
+  useEffect(() => {
+    const cameBack = active && !wasActiveRef.current;
+    wasActiveRef.current = active;
+    if (!cameBack || !didAutoloadRef.current || !workspaceAssets.ready) return;
+    const handoff = consumePatternLabEditHandoff(project.projectId);
+    if (!handoff) return;
+    const recipe = recipeFromLook(handoff, { palette: project.palette });
+    if (!recipe) return;
+    const selected = handoff.patternLabRecipe ? normalizePatternLabRecipe(recipe) : withEvolutionDisabled(recipe);
+    const previous = captureWorkingState();
+    setPendingPatternId(String(recipe.base?.patternId || ''));
+    setSourceRecipe({ ...selected, sourcePalette: cloneRecipe(selected.sourcePalette || selected.palette) });
+    setDraft(cloneRecipe(selected));
+    setPreviewTime(0);
+    setActiveWorkflowStep(selected.base?.kind === 'color-journey' ? 1 : 0);
+    offerWorkingStateUndo(previous ? `Opened ${sanitizeDraftName(selected.name)} from Choose. Your work on ${sanitizeDraftName(previous.draft.name)} was set aside.` : '', previous);
+  }, [active, workspaceAssets.ready, project.projectId, project.palette]);
+
   useEffect(() => {
     if (!draft || !workspaceAssets.ready) return;
     const result = writePatternEditSession(project.projectId, 'lab', {
@@ -781,7 +805,7 @@ export default function PatternLabScreen({
   }, [pendingProjectSave, project.projectId, project.standaloneController, project.flushProjectAutosave]);
 
   useEffect(() => {
-    if (!playing || !previewRecipe) return undefined;
+    if (!active || !playing || !previewRecipe) return undefined;
     let frame = 0;
     let lastCommit = performance.now();
     const advance = now => {
@@ -794,7 +818,7 @@ export default function PatternLabScreen({
     };
     frame = requestAnimationFrame(advance);
     return () => cancelAnimationFrame(frame);
-  }, [playing, previewDuration, rehearsal, Boolean(previewRecipe)]);
+  }, [active, playing, previewDuration, rehearsal, Boolean(previewRecipe)]);
 
   useEffect(() => {
     if (!mobileDrawer || !drawerOpen) return undefined;
@@ -1529,7 +1553,7 @@ export default function PatternLabScreen({
   function openWorkflowStep(index) {
     setActiveWorkflowStep(index);
     if (index <= 2) setOpenInspectorStep(index);
-    // Choose and Add to Patterns own the browser/library and project action,
+    // Choose and Add to Looks own the browser/library and project action,
     // which need the full sheet. Sculpt and Evolve stay at the owner's current
     // detent so tapping either from the play strip does not swallow the art.
     if (mobileDrawer) {
@@ -1640,6 +1664,13 @@ export default function PatternLabScreen({
         const { normalizePlacedLook } = await import('../lib/placedLook.js');
         setPlacedLookPreview(normalizePlacedLook(asset.source.payload), { savedAs: { id: asset.id, label: asset.label } });
         window.location.hash = '#screen=layout';
+        return;
+      }
+      // A designed look opens back in Looks › Design, on the kept look it belongs to.
+      if (asset?.source?.kind === 'designed-look') {
+        const { setLookDesigner } = await import('../components/layout/canvas/lookDesignerStore.js');
+        setLookDesigner({ pendingOpenKeptId: asset.manifest?.keptId || '' });
+        window.location.hash = '#screen=look-design';
         return;
       }
       if (asset?.source?.kind === 'expression-scene') {
@@ -2212,7 +2243,7 @@ export default function PatternLabScreen({
                     playing={playing}
                     geometry={geometry}
                     displayGeometry={shownGeometry}
-                    livePreviewEnabled={livePreviewEnabled}
+                    livePreviewEnabled={livePreviewEnabled && active}
                     onLivePreviewChange={setLivePreviewEnabled}
                     fallbackLook={project.standaloneController?.defaultLook}
                     onRenderStatus={handlePreviewRenderStatus}

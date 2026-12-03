@@ -159,6 +159,8 @@ import { CompSections, CompShelf, CompTunePane, compPlayers, compPreviewSegments
 import './patterns-workspace.css';
 import '../styles/project-stacks.css';
 import './patterns-studio.css';
+import { STUDIO_ROUTE_EVENT } from '../lib/studioRoute.js';
+import { RoomSlot } from '../components/RoomSlot.jsx';
 
 // Opening a saved look writes its section looks onto the patch board. A side is
 // not a patch, so its look is written through the symmetry, the way the look
@@ -494,7 +496,7 @@ function writeSectionDisplayOrder(projectId, ids) {
     return { needsBridge: !connected, directProbeReady: connected };
   }
 
-  function PatternScreen({ connected, cardLink, cardLifecycle, currentProject, go }) {
+  function PatternScreen({ connected, cardLink, cardLifecycle, currentProject, go, roomTab = '', onRoomTabChange, active = true }) {
     const { workspaceAssets } = useCloudLibrary();
     // F16: the shared journey is the one place that knows whether the card's
     // zones report a blackout — read here so the hero status line can say so
@@ -558,7 +560,16 @@ function writeSectionDisplayOrder(projectId, ids) {
     // ── browse / ui state ───────────────────────────────────────────────
     const [q, setQ] = useState("");
     const [cat, setCat] = useState("all");
-    const [libraryTab, setLibraryTab] = useState('patterns');
+    // Looks › Choose / Stacks is part of the URL (&tab=stacks), so reload, Back and
+    // bookmarks land on the same list. Without a room shell (tests that mount
+    // the screen alone) it falls back to local state.
+    const [localLibraryTab, setLocalLibraryTab] = useState('patterns');
+    const libraryTab = onRoomTabChange ? (roomTab === 'stacks' ? 'stacks' : 'patterns') : localLibraryTab;
+    const setLibraryTab = useCallback(next => {
+      const value = typeof next === 'function' ? next(libraryTab) : next;
+      if (onRoomTabChange) onRoomTabChange(value === 'stacks' ? 'stacks' : '');
+      else setLocalLibraryTab(value === 'stacks' ? 'stacks' : 'patterns');
+    }, [libraryTab, onRoomTabChange]);
     const [expandedStackId, setExpandedStackId] = useState(null);
     const [newStackResumeMessage, setNewStackResumeMessage] = useState('');
     const workspaceScrollRef = useRef(null);
@@ -938,6 +949,9 @@ function writeSectionDisplayOrder(projectId, ids) {
       dispatchPreviewAction({ type: 'reset' });
       setPreviewFailure(null);
     }, []);
+    // Looks keeps Patterns loaded behind the Lab tab. A hidden Patterns must
+    // not keep a preview in flight: Lab owns the card preview while it shows.
+    useEffect(() => { if (!active) invalidatePendingPreview(); }, [active, invalidatePendingPreview]);
 
     // True only when the current refusal was raised while the card was NOT
     // ready. A refusal raised while access reads 'ready' (stale authority,
@@ -1792,12 +1806,18 @@ function writeSectionDisplayOrder(projectId, ids) {
       const stale = getProjectStackReview(saved, targetsForSavedLook(saved)).needsReview;
       focusSectionFixRef.current = stale;
       selectSavedStack(saved, stale, 'edit');
-      params.delete('editStack');
-      window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#${params.toString()}`);
+      // Re-read the hash: opening the stack just moved the URL to the Stacks
+      // tab, and writing the copy read above would put the old tab back.
+      const after = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+      after.delete('editStack');
+      window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#${after.toString()}`);
+      window.dispatchEvent(new Event(STUDIO_ROUTE_EVENT));
     }, [savedLooks, scratchScope, pendingLookSave]);
 
     useEffect(() => {
-      if (cardReturnConsumed.current || typeof window === 'undefined') return;
+      // The card handoff (?editPattern / ?editLook) is claimed by the Patterns
+      // the owner is looking at, never by one kept loaded behind another tab.
+      if (!active || cardReturnConsumed.current || typeof window === 'undefined') return;
       const params = new URLSearchParams(window.location.search);
       const requestedPatternValue = String(params.get('editPattern') || '').trim();
       const requestedLookValue = String(params.get('editLook') || '').trim();
@@ -1875,7 +1895,7 @@ function writeSectionDisplayOrder(projectId, ids) {
       params.delete('editLook');
       const search = params.toString();
       window.history.replaceState(null, '', `${window.location.pathname}${search ? `?${search}` : ''}${window.location.hash}`);
-    }, [blockPatternCardEffect, board, cardLink, go, invalidatePendingPreview, projectId, savedGlobalLook, layoutSymmetry, savedLooks, setPatchBoard, setStandaloneController, strips]);
+    }, [active, blockPatternCardEffect, board, cardLink, go, invalidatePendingPreview, projectId, savedGlobalLook, layoutSymmetry, savedLooks, setPatchBoard, setStandaloneController, strips]);
 
     // "Use on every section": the selected section's look becomes every
     // section's draft and the piece's default in one tap, and the whole piece
@@ -3598,6 +3618,7 @@ function writeSectionDisplayOrder(projectId, ids) {
             <span className="sr-only" role="status">{sectionFixFeedback?.projectId === projectId ? sectionFixFeedback.message : ''}</span>
             {/* hero */}
             <header className="pm-hero">
+              <RoomSlot name="status" active={active}>
               <div className="pm-title">
                 <strong className="pm-artwork-name" data-testid="patterns-artwork-name" title={projectName || undefined}>{projectName || 'Untitled piece'}</strong>
                 <h1 tabIndex={-1}>Patterns &amp; Looks</h1>
@@ -3613,6 +3634,8 @@ function writeSectionDisplayOrder(projectId, ids) {
                   <SetupJourneyChip cardLink={cardLink} cardLifecycle={cardLifecycle} project={currentProject} />
                 )}
               </div>
+              </RoomSlot>
+              <RoomSlot name="primary" active={active}>
               <div className="pm-actions">
                 <ListenToggle pattern={sel} connected={connected} cardLink={cardLink} cardHost={cardHost} />
                 <button
@@ -3695,6 +3718,7 @@ function writeSectionDisplayOrder(projectId, ids) {
                   }
                 </div>
               </div>
+              </RoomSlot>
               {(stackInstallBlockerIds?.length > 0 || (sectionFixFeedback?.projectId === projectId && sectionFixFeedback.source === 'install')) &&
                 <div className="project-stack-install-fixes" id="pattern-install-blockers" data-testid="pattern-install-blockers">
                   {stackInstallBlockerIds?.length > 0 && !installWarningDismissed && <div className="project-stack-fix-title">

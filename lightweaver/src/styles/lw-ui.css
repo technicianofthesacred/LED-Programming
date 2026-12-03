@@ -11,7 +11,7 @@
 .lwui-tile-row {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 /* Container query, not viewport: the panels live in a fixed ~320px desktop
@@ -23,20 +23,20 @@
      (Typography compacts live at the end of this file so they win the cascade.) */
   .lwui-tile-row {
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 6px;
+    gap: var(--space-2);
   }
 }
 
 .lwui-tile {
   background: var(--bg-elev);
   border: 1px solid var(--border-hair);
-  border-radius: 12px;
-  padding: 10px 12px;
+  border-radius: var(--r-lg);
+  padding: var(--space-2) var(--space-3);
   min-width: 0;
 }
 
 .lwui-tile-label {
-  font-size: 11px;
+  font-size: var(--text-caption);
   color: var(--text-faint);
   margin-bottom: 2px;
   white-space: nowrap;
@@ -45,7 +45,7 @@
 }
 
 .lwui-tile-value {
-  font-size: 17px;
+  font-size: var(--text-title);
   font-weight: 700;
   color: var(--text-hi);
   font-variant-numeric: tabular-nums;
@@ -61,7 +61,7 @@
 }
 
 .lwui-tile-unit {
-  font-size: 11px;
+  font-size: var(--text-caption);
   font-weight: 500;
   color: var(--text-mid);
 }
@@ -70,9 +70,9 @@
 
 .lwui-rail {
   display: flex;
-  gap: 6px;
+  gap: var(--space-2);
   align-items: stretch;
-  margin: 4px 0 14px;
+  margin: 4px 0 var(--space-4);
 }
 
 .lwui-rail-step {
@@ -82,8 +82,8 @@
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 6px;
-  padding: 6px 2px 4px;
+  gap: var(--space-2);
+  padding: var(--space-2) 2px 4px;
   border: none;
   background: none;
   border-radius: var(--r-md);
@@ -100,7 +100,7 @@
 .lwui-rail-seg {
   display: block;
   height: 4px;
-  border-radius: 2px;
+  border-radius: var(--r-sm);
   background: var(--border);
 }
 
@@ -117,7 +117,7 @@
 }
 
 .lwui-rail-label {
-  font-size: 10.5px;
+  font-size: var(--text-caption);
   line-height: 1.3;
   color: var(--text-faint);
   white-space: nowrap;
@@ -166,24 +166,24 @@
   background: var(--bg-elev);
   border: 1px solid var(--border-hair);
   border-radius: 14px;
-  padding: 16px;
+  padding: var(--space-4);
 }
 
 .lwui-card + .lwui-card {
-  margin-top: 12px;
+  margin-top: var(--space-3);
 }
 
 .lwui-card-title {
   margin: 0 0 4px;
-  font-size: 15px;
+  font-size: var(--text-section);
   font-weight: 600;
   color: var(--text-hi);
   text-wrap: balance;
 }
 
 .lwui-card-desc {
-  margin: 0 0 12px;
-  font-size: 12.5px;
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-small);
   line-height: 1.5;
   color: var(--text-mid);
   max-width: 52ch;
@@ -192,27 +192,27 @@
 .lwui-card-footer {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   flex-wrap: wrap;
-  margin-top: 12px;
+  margin-top: var(--space-3);
 }
 
 /* Amber blocking-banner look (mockup .banner) */
 .lwui-card-warning {
   background: color-mix(in srgb, var(--warn) 14%, var(--bg-elev));
   border-color: color-mix(in srgb, var(--warn) 40%, transparent);
-  border-radius: 12px;
-  padding: 11px 14px;
+  border-radius: var(--r-lg);
+  padding: var(--space-3) var(--space-4);
 }
 
 .lwui-card-warning .lwui-card-title {
   color: var(--warn);
-  font-size: 13px;
+  font-size: var(--text-body);
   margin: 0 0 2px;
 }
 
 .lwui-card-warning .lwui-card-desc {
-  font-size: 13px;
+  font-size: var(--text-body);
   margin: 0;
 }
 
@@ -224,16 +224,16 @@
 
 .lwui-meter {
   height: 8px;
-  border-radius: 4px;
+  border-radius: var(--r-md);
   background: var(--bg-elev-2);
   position: relative;
-  margin: 10px 0 6px;
+  margin: var(--space-2) 0 var(--space-2);
 }
 
 .lwui-meter-fill {
   position: absolute;
   inset: 0 auto 0 0;
-  border-radius: 4px;
+  border-radius: var(--r-md);
   background: var(--accent);
 }
 
@@ -247,16 +247,16 @@
   bottom: -2px;
   width: 2px;
   margin-left: -1px;
-  border-radius: 1px;
+  border-radius: var(--r-sm);
   background: var(--danger);
 }
 
 .lwui-meter-caps {
   display: flex;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-3);
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: var(--text-caption);
   color: var(--text-faint);
   font-variant-numeric: tabular-nums;
 }
@@ -269,9 +269,9 @@
 
 /* ── Narrow-container compacts (must follow base rules to win the cascade) ── */
 @container (max-width: 480px) {
-  .lwui-tile { padding: 6px 8px; border-radius: 10px; }
-  .lwui-tile-label { font-size: 9px; letter-spacing: .02em; }
-  .lwui-tile-value { font-size: 14px; }
+  .lwui-tile { padding: var(--space-2) var(--space-2); border-radius: var(--r-lg); }
+  .lwui-tile-label { font-size: var(--text-micro); letter-spacing: .02em; }
+  .lwui-tile-value { font-size: var(--text-section); }
 }
 
 /* ---------- ProgressRail ----------
@@ -281,7 +281,7 @@
 
 .lwui-rail {
   display: grid;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
 }
 
@@ -289,14 +289,14 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--space-4);
   min-width: 0;
 }
 
 .lwui-rail-label {
   min-width: 0;
   color: var(--text-hi);
-  font-size: 12.5px;
+  font-size: var(--text-small);
   line-height: 1.4;
 }
 
@@ -304,7 +304,7 @@
 .lwui-rail-pct {
   flex: 0 0 auto;
   font-family: var(--font-mono);
-  font-size: 12.5px;
+  font-size: var(--text-small);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   color: var(--accent-hi);
@@ -345,7 +345,7 @@
 .lwui-rail-caption {
   margin: 0;
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: var(--text-caption);
   line-height: 1.45;
   letter-spacing: .02em;
   color: var(--text-lo);

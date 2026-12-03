@@ -3,6 +3,7 @@ import { createDefaultProject } from '../src/lib/projectModel.js';
 import { cardState } from './harness/cardStates';
 import { seedKnownCard, waitForCardProject } from './harness/falseFailureWatch';
 import { createPracticeCard } from './harness/practiceTiming';
+import { openStudioPlace } from './harness/rooms';
 
 // Connect is one action: you either reach the card or you don't. The LED
 // triage ("look at the lights and choose what you see") was a second connect
@@ -119,7 +120,7 @@ test('an already-set-up card offers installed control and opens Patterns from St
   await expect(installed.getByRole('button', { name: 'Open installed project', exact: true })).toHaveCount(0);
   await expect(page.locator('[data-testid^="setup-phase-"]')).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Patterns', exact: true }).click();
+  await openStudioPlace(page, 'Patterns');
   await expect(page).toHaveURL(/#screen=pattern/);
   await expect(page.getByRole('heading', { name: 'Patterns & Looks', exact: true })).toBeVisible();
   await waitForCardProject(page, card.state.projectId);

@@ -8,7 +8,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   box-sizing: border-box;
   max-width: calc(100% - 180px);
   padding: 4px;
@@ -17,7 +17,7 @@
   background: var(--bg-panel);
   color: var(--text-hi);
   font-family: var(--font-ui);
-  font-size: 12px;
+  font-size: var(--text-small);
 }
 .la .add-strip-tools { display: flex; gap: 2px; }
 .la .add-strip-tool {
@@ -28,7 +28,7 @@
   height: 28px;
   padding: 0;
   border: 1px solid transparent;
-  border-radius: 3px;
+  border-radius: var(--r-md);
   background: transparent;
   color: var(--text-mid);
 }
@@ -38,27 +38,27 @@
 .la .add-strip-tool:focus-visible,
 .la .add-strip-done:focus-visible,
 .la .add-strip-field select:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
-.la .add-strip-field { display: inline-flex; align-items: center; gap: 6px; color: var(--text-lo); }
+.la .add-strip-field { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--text-lo); }
 .la .add-strip-field select {
-  height: 28px;
+  height: var(--control-h-sm);
   max-width: 150px;
-  padding: 0 6px;
+  padding: 0 var(--space-2);
   border: 1px solid var(--border-soft);
-  border-radius: 3px;
+  border-radius: var(--r-md);
   background: var(--bg-elev);
   color: var(--text-hi);
   font-family: var(--font-ui);
-  font-size: 12px;
+  font-size: var(--text-small);
 }
 .la .add-strip-done {
   height: 28px;
-  padding: 0 12px;
+  padding: 0 var(--space-3);
   border: 1px solid var(--accent-line);
-  border-radius: 3px;
+  border-radius: var(--r-md);
   background: transparent;
   color: var(--accent-hi);
   font-family: var(--font-ui);
-  font-size: 12px;
+  font-size: var(--text-small);
 }
 .la .add-strip-done:hover { background: var(--bg-sel); }
 
@@ -69,13 +69,13 @@
 .la .add-strip-readout {
   position: absolute;
   z-index: 12;
-  padding: 3px 7px;
+  padding: var(--space-1) var(--space-2);
   border: 1px solid var(--border);
-  border-radius: 3px;
+  border-radius: var(--r-md);
   background: var(--bg-panel);
   color: var(--text-hi);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--text-caption);
   white-space: nowrap;
   pointer-events: none;
   user-select: none;

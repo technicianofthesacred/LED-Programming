@@ -55,7 +55,7 @@ async function passThroughLab(page: Page, name: string) {
   await openControls(page);
   await expect(page.getByTestId('pattern-lab-draft-name')).toHaveValue(name);
   await expect(page.getByTestId('pattern-lab-compat-badge')).toHaveAttribute('data-classification', 'live-on-card');
-  await page.getByTestId('pattern-lab-use-in-project-promoted').getByRole('button', { name: 'Update in Patterns', exact: true }).click();
+  await page.getByTestId('pattern-lab-use-in-project-promoted').getByRole('button', { name: 'Update in Looks', exact: true }).click();
   await expect(page).toHaveURL(/screen=pattern(?:&|$)/);
   await expect(page.getByTestId('look-name')).toHaveValue(name);
 }
@@ -135,8 +135,8 @@ test('a new Lab creation is added to Patterns, selected, and reopens as the same
   await page.getByTestId('pattern-lab-draft-name').fill('Gallery sunrise');
 
   const handoff = page.getByTestId('pattern-lab-use-in-project-promoted');
-  await expect(handoff.getByRole('button', { name: 'Add to Patterns', exact: true })).toBeVisible();
-  await handoff.getByRole('button', { name: 'Add to Patterns', exact: true }).click();
+  await expect(handoff.getByRole('button', { name: 'Add to Looks', exact: true })).toBeVisible();
+  await handoff.getByRole('button', { name: 'Add to Looks', exact: true }).click();
   await expect(page).toHaveURL(/screen=pattern(?:&|$)/);
   await expect(page.getByTestId('look-name')).toHaveValue('Gallery sunrise');
 
@@ -146,7 +146,7 @@ test('a new Lab creation is added to Patterns, selected, and reopens as the same
   await expect(page).toHaveURL(/screen=pattern-lab/);
   await openControls(page);
   await expect(page.getByTestId('pattern-lab-draft-name')).toHaveValue('Gallery sunrise');
-  await expect(page.getByTestId('pattern-lab-use-in-project-promoted').getByRole('button', { name: 'Update in Patterns', exact: true })).toBeVisible();
+  await expect(page.getByTestId('pattern-lab-use-in-project-promoted').getByRole('button', { name: 'Update in Looks', exact: true })).toBeVisible();
 });
 
 test('a Studio-only Lab creation enters Patterns and reopens without changing card-ready project state', async ({ page }) => {
@@ -184,8 +184,8 @@ test('a Studio-only Lab creation enters Patterns and reopens without changing ca
 
   const handoff = page.getByTestId('pattern-lab-use-in-project-promoted');
   await expect(page.getByTestId('pattern-lab-compat-badge')).toHaveAttribute('data-classification', 'studio-only');
-  await expect(handoff.getByRole('button', { name: 'Add to Patterns', exact: true })).toBeEnabled();
-  await handoff.getByRole('button', { name: 'Add to Patterns', exact: true }).click();
+  await expect(handoff.getByRole('button', { name: 'Add to Looks', exact: true })).toBeEnabled();
+  await handoff.getByRole('button', { name: 'Add to Looks', exact: true }).click();
   await expect(page).toHaveURL(/screen=pattern(?:&|$)/);
   await expect(page.getByTestId('look-name')).toHaveValue('Reactive gallery wash');
   await expect(page.getByTestId('look-save-status')).toContainText('Studio only');
@@ -218,5 +218,5 @@ test('a Studio-only Lab creation enters Patterns and reopens without changing ca
   await openControls(page);
   await expect(page.getByTestId('pattern-lab-draft-name')).toHaveValue('Reactive gallery wash');
   await expect(page.getByTestId('pattern-lab-compat-badge')).toHaveAttribute('data-classification', 'studio-only');
-  await expect(page.getByTestId('pattern-lab-use-in-project-promoted').getByRole('button', { name: 'Update in Patterns', exact: true })).toBeEnabled();
+  await expect(page.getByTestId('pattern-lab-use-in-project-promoted').getByRole('button', { name: 'Update in Looks', exact: true })).toBeEnabled();
 });

@@ -11,6 +11,7 @@ import { GRID_PATTERNS, LookPatternGrid } from './LookPatternGrid.jsx';
 import { LookPin, PIN_HEIGHT } from './LookPin.jsx';
 import { KeptLooks, LookKeep } from './LookKeep.jsx';
 import { restoreDesignedLook } from '../../../lib/designedLooks.js';
+import { useProject } from '../../../state/ProjectContext.jsx';
 import '../look-designer.css';
 
 const STILL_SECONDS = 2.6;
@@ -191,6 +192,16 @@ export function LookDesignerControl({ strips, hidden = {}, symmetry = null, artw
       keepSay: '',
     });
   };
+  // A recording opened from Lab or the Playlist asks for its kept look here.
+  const { designedLooks = [] } = useProject();
+  useEffect(() => {
+    const wanted = state.pendingOpenKeptId;
+    if (!wanted) return;
+    const record = designedLooks.find(entry => entry.id === wanted);
+    setLookDesigner({ pendingOpenKeptId: '' });
+    if (record) openKept(record);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.pendingOpenKeptId, designedLooks]);
   const ids = model ? model.derived.areas.map(area => area.id) : [];
   const sel = state.selected && ids.includes(state.selected) ? state.selected : ids[0];
   const rec = look && sel ? look.areas[sel] : null;
@@ -253,15 +264,15 @@ export function LookDesignerControl({ strips, hidden = {}, symmetry = null, artw
                 onClick={() => setLookDesigner(null)}>None</button>
         <button type="button" className="btn" aria-pressed={on} data-testid="look-designer-on" onClick={turnOn}>Design a look</button>
       </div>
-      {!on && <p className="la-symmetry-note">Six living versions of your own piece to pick from, then bend, then touch. A try-out for now.</p>}
+      {!on && <p className="la-symmetry-note">Six living versions of your own piece to pick from, then bend, then touch. Save one as a look to play it on the card.</p>}
       <KeptLooks onOpen={openKept}/>
       {on && model && (
         <div className="ld-body">
           <p className="la-symmetry-note" data-testid="look-designer-session-note">
-            Changes here are a try-out until you keep the look.
+            Changes here are a try-out until you save the look.
           </p>
           <p className="la-symmetry-note" data-testid="look-designer-card-note">
-            It plays in Studio only until a card update: the card cannot play it yet.
+            Saving records it as a loop the card plays: add it to the Playlist to send it.
           </p>
 
           <div className="ld-field">
@@ -310,7 +321,7 @@ export function LookDesignerControl({ strips, hidden = {}, symmetry = null, artw
             {state.say || 'Tap a shape on the artwork to change its pattern. Drag across shapes to set the order they play in.'}
           </p>
 
-          <LookKeep model={model} fold={fold}/>
+          <LookKeep model={model} fold={fold} centre={centre}/>
 
           <details className="ld-tune" data-testid="look-designer-tune" open={state.tuneOpen}
                    onToggle={event => { if (event.currentTarget.open !== state.tuneOpen) setLookDesigner({ tuneOpen: event.currentTarget.open }); }}>

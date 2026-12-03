@@ -111,5 +111,5 @@ test('drawing a strip stays on Layout; other screens are unaffected', async ({ p
   const sections = page.getByTestId('pattern-section-list');
   await expect(sections).toBeVisible();
   await expect(sections.getByRole('button').first()).toBeVisible();
-  await expect(page.locator('.rail-item.active')).toContainText('Patterns');
+  await expect(page.locator('.rail-item.active')).toContainText('Looks');
 });

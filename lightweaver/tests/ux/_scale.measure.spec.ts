@@ -11,7 +11,7 @@ async function audit(page: Page, name: string) {
   await page.waitForTimeout(1000);
   const r = await page.evaluate(() => {
     const out: string[] = [];
-    const root = document.querySelector('.card-setup-overlay') || document.querySelector('.app > .screen');
+    const root = document.querySelector('.card-setup-overlay') || document.querySelector('.app > .screen, .app > .room-shell, .app > .room-pane > .screen');
     for (const el of root!.querySelectorAll('*')) {
       const b = el.getBoundingClientRect(); if (b.width < 2 || b.height < 2) continue;
       if (el.closest('svg,canvas')) continue;

@@ -26,10 +26,7 @@ import { symmetryEchoes } from '../../../lib/symmetryTurns.js';
 import { requestSymmetryReveal, setSymmetryFocus, useMirrorEchoFocus, usePlacedLookPreview, useSymmetryFocus } from './mirrorEcho.js';
 import { placedLookFrame } from '../../../lib/placedLook.js';
 import { PlacedLookFrame, PlacedLookPicture, usePlacedLookClock } from './PlacedLookOverlay.jsx';
-import { LookDesignerTouch, useLookDesignerClock } from './LookDesignerTouch.jsx';
 import { SvgJumperLines, SvgWirePorts } from './SvgLayerWiringOverlay.jsx';
-import { useLookDesigner } from './lookDesignerStore.js';
-import { frameByStrip } from '../../../lib/lookEngine/index.js';
 import { LedStyleStrip, readLedStyle } from './LedStyles.jsx';
 import { AddStripReadout } from './AddStripTray.jsx';
 import './symmetry-offer.css';
@@ -172,18 +169,11 @@ export function LayoutCanvas({
     () => (placedActive ? placedLookFrame(placedLook, strips.filter(strip => !hidden[strip.id]), placedTime, { symmetry }).byStrip : null),
     [placedActive, placedLook, strips, hidden, placedTime, symmetry],
   );
-  // The look designer colours the dots the same way (lib/lookEngine).
-  const designer = useLookDesigner();
-  const designerActive = Boolean(designer.look && designer.model) && draw.mode === 'draw' && !draw.drawMode;
-  const designerTime = useLookDesignerClock(designerActive);
-  const designerFrame = useMemo(
-    () => (designerActive ? frameByStrip(designer.look, designer.model, designerTime) : null),
-    [designerActive, designer.look, designer.model, designerTime],
-  );
-  const litActive = placedActive || designerActive;
+  // (The look designer used to colour these dots too; it lives in Looks › Design now.)
+  const litActive = placedActive;
   const effectiveShowLight = litActive || lightShown;
   const showLeds = litActive || ledsShown;
-  const layoutPatternFrame = placedFrame || designerFrame || patternFrame;
+  const layoutPatternFrame = placedFrame || patternFrame;
   // The Arrange "On the lights" stream reads this very frame, so the strip shows what the artwork shows.
   if (liveFrameRef) liveFrameRef.current = layoutPatternFrame;
   const {
@@ -337,8 +327,7 @@ export function LayoutCanvas({
     }
     return Number.isFinite(minX) ? { x: (minX + maxX) / 2, y: (minY + maxY) / 2 } : null;
   }, [strips, hidden]);
-  // The look designer hides the name callouts and flow numbers: they would cover the piece.
-  const labelsShown = (!isEditingGesture || movingStripIds.length > 0) && showLeds && !designerActive;
+  const labelsShown = (!isEditingGesture || movingStripIds.length > 0) && showLeds;
 
   // ── Symmetry by eye ────────────────────────────────────────────────────────
   // After a number of sides is chosen, side 1's strips are drawn again on
@@ -572,8 +561,8 @@ export function LayoutCanvas({
               return glowPaths.filter(p => p.d).map(p => (
                 <g key={p.id} style={{ pointerEvents: 'none' }}>
                   <path d={p.d} stroke={gpioColors.pathColors.get(p.id) || gpioColors.layerColors.get(selLayer.layerId) || selLayer._color} strokeWidth="2" strokeOpacity={0.5} fill="none" strokeLinecap="round"/>
-                  <path d={p.d} stroke="oklch(0.553 0.109 56)" strokeWidth="7" strokeOpacity={0.14} fill="none" strokeLinecap="round"/>
-                  <path d={p.d} stroke="oklch(0.615 0.112 57)" strokeWidth="3" strokeOpacity={0.6} fill="none" strokeLinecap="round"/>
+                  <path d={p.d} style={{ stroke: 'var(--accent)' }} strokeWidth="7" strokeOpacity={0.14} fill="none" strokeLinecap="round"/>
+                  <path d={p.d} style={{ stroke: 'var(--accent-hi)' }} strokeWidth="3" strokeOpacity={0.6} fill="none" strokeLinecap="round"/>
                   <path d={p.d} stroke="white"   strokeWidth="1"  strokeOpacity={0.85} fill="none" strokeLinecap="round"/>
                 </g>
               ));
@@ -631,7 +620,7 @@ export function LayoutCanvas({
                        ?? (l.layerId === hoveredSubPathId ? { pathData: l.pathData } : null);
                 if (t?.pathData) return (
                   <path key="hover-sp" d={t.pathData} fill="none"
-                        stroke="oklch(0.615 0.112 57)" strokeWidth="3" strokeOpacity={0.55}
+                        style={{ stroke: 'var(--accent-hi)' }} strokeWidth="3" strokeOpacity={0.55}
                         strokeLinecap="round" pointerEvents="none"/>
                 );
               }
@@ -644,11 +633,11 @@ export function LayoutCanvas({
               const midPt = p.midpoint;
               return (
                 <g key={'sel-' + p.pathId} style={{ pointerEvents: 'none' }}>
-                  <path d={p.pathData} stroke="oklch(0.615 0.112 57)" strokeWidth="8" fill="none" opacity={0.16} strokeLinecap="round"/>
-                  <path className="lw-selected-path-march" d={p.pathData} stroke="oklch(0.615 0.112 57)" strokeWidth="2.5" fill="none" opacity={0.95}
+                  <path d={p.pathData} style={{ stroke: 'var(--accent-hi)' }} strokeWidth="8" fill="none" opacity={0.16} strokeLinecap="round"/>
+                  <path className="lw-selected-path-march" d={p.pathData} strokeWidth="2.5" fill="none" opacity={0.95}
                         strokeDasharray="10 5" strokeLinecap="round"
-                        style={{ animation: 'lw-march 0.5s linear infinite' }}/>
-                  <circle cx={midPt.x} cy={midPt.y} r={vbScale * 9} fill="oklch(0.615 0.112 57)" opacity={0.95}/>
+                        style={{ stroke: 'var(--accent-hi)', animation: 'lw-march 0.5s linear infinite' }}/>
+                  <circle cx={midPt.x} cy={midPt.y} r={vbScale * 9} style={{ fill: 'var(--accent-hi)' }} opacity={0.95}/>
                   <text x={midPt.x} y={midPt.y + vbScale * 4} textAnchor="middle" fill="oklch(0.190 0.018 52)" fontSize={vbScale * 9}
                         fontWeight="bold" style={{ userSelect: 'none' }}>{p.order}</text>
                 </g>
@@ -1144,13 +1133,6 @@ export function LayoutCanvas({
               <PlacedLookFrame look={placedLook} svgRef={svgRef} scale={annotationScale} spaceRef={spaceRef}/>
             )}
 
-            {/* ── Look designer: tap a shape to step its pattern, drag across
-                   shapes to set their order. Mounted only while it is on. ── */}
-            {designerActive && !isEditingGesture && (
-              <LookDesignerTouch svgRef={svgRef} scale={annotationScale} spaceRef={spaceRef}
-                                 model={designer.model} look={designer.look} selected={designer.selected}/>
-            )}
-
             {/* ── Symmetry by eye: side 1 copied onto the other sides, the
                    side the pulse is on, and the centre mark. Shown only while
                    the owner is choosing; none of it takes a click from a strip. ── */}
@@ -1382,7 +1364,7 @@ export function LayoutCanvas({
 
             {/* ── Draw mode ghost ── */}
             {drawMode && ghostD && (
-              <path d={ghostD} stroke="oklch(0.615 0.112 57)" strokeWidth="1.5" fill="none"
+              <path d={ghostD} style={{ stroke: 'var(--accent-hi)' }} strokeWidth="1.5" fill="none"
                     strokeDasharray="5 3" strokeLinecap="round" pointerEvents="none"/>
             )}
             {drawMode && waypoints.filter(pt => Number.isFinite(pt.hx)).map((pt, i) => (
@@ -1393,7 +1375,7 @@ export function LayoutCanvas({
               </g>
             ))}
             {drawMode && waypoints.map((pt, i) => (
-              <circle key={i} cx={pt.x} cy={pt.y} r={vbScale * 4} fill="oklch(0.615 0.112 57)"
+              <circle key={i} cx={pt.x} cy={pt.y} r={vbScale * 4} style={{ fill: 'var(--accent-hi)' }}
                       opacity={0.9} pointerEvents="none"/>
             ))}
             {/* The shape being dragged out by the Add strip tool */}
@@ -1409,7 +1391,7 @@ export function LayoutCanvas({
             {/* Draw cursor dot before first waypoint */}
             {drawMode && ghostPt && waypoints.length === 0 && (
               <circle cx={ghostPt.x} cy={ghostPt.y} r={vbScale * 3}
-                      fill="oklch(0.615 0.112 57)" opacity={0.5} pointerEvents="none"/>
+                      style={{ fill: 'var(--accent-hi)' }} opacity={0.5} pointerEvents="none"/>
             )}
 
             {/* ── Empty state (hidden while the starter ghost previews a shape) ── */}

@@ -20,6 +20,7 @@ import { seedFirmwareUpdate } from './ux/updateSeed';
 import { seedCompleteProject, seedKnownCard } from './ux/_seed';
 import { MATRIX_PATTERNS } from './harness/cardStates';
 import { bootSetUp } from './ux/journeySeed';
+import { roomForPlace } from './harness/rooms';
 
 const PHONE = { width: 390, height: 844, isMobile: true, hasTouch: true };
 const DESKTOP = { width: 1280, height: 800, isMobile: false, hasTouch: false };
@@ -294,7 +295,7 @@ test.describe('[G2] Back stays in Studio', () => {
     await guardRealCard(page);
     await page.goto('/#screen=card&section=setup', { waitUntil: 'domcontentloaded' });
     const studioOrigin = new URL(page.url()).origin;
-    const rail = (name: string) => page.locator('.rail').getByRole('button', { name, exact: true }).or(page.getByRole('button', { name, exact: true })).first();
+    const rail = (name: string) => page.locator('.rail').getByRole('button', { name: roomForPlace(name), exact: true }).or(page.getByRole('button', { name: roomForPlace(name), exact: true })).first();
     await expect(rail('Patterns')).toBeVisible({ timeout: 20_000 });
     await rail('Patterns').tap();
     await expect.poll(() => page.evaluate(() => window.location.hash)).toBe('#screen=pattern');
