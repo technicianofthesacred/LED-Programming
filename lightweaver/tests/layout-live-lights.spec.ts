@@ -184,10 +184,11 @@ test('Wiring: when the card still holds earlier wiring, Check wiring holds the l
     { id: 'out2', pin: held.pin === 17 ? 18 : 17, pixels: 12, segments: [{ id: 'run-extra', count: 12, direction: 'forward' }] },
   ];
   const line = page.getByTestId('wiring-card-differs');
-  await expect.poll(async () => {
-    if (!(await line.isVisible())) await page.getByTestId('wire-check').click();
-    return line.isVisible();
-  }, { timeout: 20_000 }).toBe(true);
+  // Studio reads the card's wiring on its 5 second status poll; let one pass
+  // so the press below is judged against what the card holds now.
+  await page.waitForTimeout(7000);
+  await page.getByTestId('wire-check').click();
+  await expect(line).toBeVisible();
   expect(card.frames.length).toBe(0);
   await expect(line).toContainText('is on the card but not in this project');
   await expect(page.getByTestId('wiring-card-save')).toBeVisible();
