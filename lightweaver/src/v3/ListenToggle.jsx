@@ -67,6 +67,9 @@ export default function ListenToggle({ pattern, connected, cardLink, cardHost })
 
   if (!listens) return null;
   const needsUpdate = live.listening && connected && cardLink?.readiness && !hears;
+  // A card with its own microphone hears the room with no tab open. Listen
+  // here still takes over while it runs.
+  const cardListens = connected && cardLink?.readiness?.cardMic === 'listening';
   return (
     <>
       <button
@@ -78,6 +81,7 @@ export default function ListenToggle({ pattern, connected, cardLink, cardHost })
         onClick={live.toggle}
       >{MIC}Listen</button>
       {live.error && <span className="pm-listen-note" role="status">{live.error}</span>}
+      {!live.error && !live.listening && cardListens && <span className="pm-listen-note" role="status" data-testid="pattern-listen-card-mic">The card is listening through its own microphone.</span>}
       {!live.error && needsUpdate && <span className="pm-listen-note" role="status" data-testid="pattern-listen-update">{SOUND_LEVELS_UPDATE_MESSAGE}</span>}
     </>
   );

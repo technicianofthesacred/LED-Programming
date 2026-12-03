@@ -492,6 +492,7 @@ function statusBody(state: CardSimulator['state']) {
     // Firmware 1.2.21+: the card's own name, apart from the project's. Only a
     // card that advertises capabilities.cardName reports it.
     ...(state.cardNameSupported ? { cardName: state.cardName || '' } : {}),
+    ...(state.cardMic ? { mic: state.cardMic } : {}),
     projectId: state.projectId,
     projectRevision: state.projectRevision,
     projectFingerprint: state.projectFingerprint,
@@ -510,6 +511,7 @@ function statusBody(state: CardSimulator['state']) {
       ...(state.frameReadback ? { frameReadback: 1 } : {}),
       ...(state.shapePatterns ? { shapePatterns: 1 } : {}),
       ...(state.soundLevels ? { soundLevels: 1 } : {}),
+      ...(state.cardMic ? { cardMic: 1 } : {}),
       ...(state.cardNameSupported ? { cardName: 1 } : {}),
       ...(state.cardNameSupported && state.cardNameBridgeSupported ? { cardNameBridge: 1 } : {}),
       ...(state.outputTopology &&!state.omitOutputTopology && {

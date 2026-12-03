@@ -28,6 +28,7 @@
 #include "LightweaverCrashRecorder.h"
 #include "LightweaverMedia.h"
 #include "LightweaverShapeMapStore.h"
+#include "LightweaverMic.h"
 #include "LightweaverSoundLevels.h"
 #include "LightweaverOwnerCapability.h"
 #include "LightweaverExactWritePolicy.h"
@@ -550,6 +551,11 @@ void setup() {
       if (loadResult.bootedCandidate) rollbackCandidateBeforeRestart("candidate LED output setup failed");
       return;
     }
+    // The card's own microphone: only on a card playing its project (the
+    // blank-card beacon and safe discovery drive every approved pin), and only
+    // when no LED output or control uses its pins. Nothing wired reports
+    // "absent" and the card plays as before.
+    lightweaverMicBegin(runtimeConfig);
     currentLookIndex = findStartupLook();
     fadeScale = 0.0f;
 
@@ -2020,7 +2026,9 @@ bool renderCurrentLook(bool force) {
   if (runtimeConfig.zoneCount == 0) return false;
 
   // Room sound for shape looks: ease toward the last levels Studio sent, once
-  // per rendered frame. Levels scale what a shape draws; no clock reads them.
+  // per rendered frame, or toward the card's own microphone when no Studio tab
+  // is sending. Levels scale what a shape draws; no clock reads them.
+  lightweaverMicPoll(now);
   lightweaver::soundLevels().tick(now);
 
   // Two passes: every zone that plays its own pattern first, then every
@@ -3099,6 +3107,7 @@ String runtimeFirmwareInfo() {
   doc["capabilities"]["frameReadback"] = LW_FRAME_READBACK_VERSION;
   doc["capabilities"]["shapePatterns"] = LW_SHAPE_PATTERNS_VERSION;
   doc["capabilities"]["soundLevels"] = LW_SOUND_LEVELS_VERSION;
+  doc["capabilities"]["cardMic"] = LW_CARD_MIC_VERSION;
   doc["capabilities"]["cardName"] = lightweaver::kCardNameVersion;
   doc["capabilities"]["cardNameBridge"] = lightweaver::kCardNameBridgeVersion;
   doc["capabilities"]["powerSavesDirectly"] = 1;

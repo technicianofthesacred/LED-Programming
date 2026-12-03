@@ -155,6 +155,9 @@ export function normalizeCardReadiness(raw = {}) {
       ...(supportsCardNameBridge(source) ? { cardNameBridgeSupported: true } : {}),
       ...(cardNameFromStatus(source) ? { cardName: cardNameFromStatus(source) } : {}),
     } : {}),
+    // Firmware 1.3.2+: the card's own microphone (INMP441 on GPIO 39, 40, 42).
+    // Written only when the card advertises it, so an older card keeps its shape.
+    ...(Number(source.capabilities?.cardMic) >= 1 ? { cardMic: cardMicState(source.mic) } : {}),
     // Reported separately from `commandReady` by the firmware. Playback is
     // entirely on-card, so it stays admitted while the radio reassociates.
     // Firmware from before that split omits the field, which normalizes to
@@ -225,6 +228,13 @@ function classifiedResult(state, normalized, reason, additions = {}) {
 // differs from the note Studio wrote down, which happens every time a card is
 // updated. Callers that treated all three the same told owners "A different
 // Lightweaver card answered at this address" about the card in front of them.
+const CARD_MIC_STATES = new Set(['off', 'pins-in-use', 'failed', 'starting', 'listening', 'absent']);
+
+/** The card's microphone state from /api/status `mic`; anything unknown reads as 'off'. */
+export function cardMicState(value) {
+  return CARD_MIC_STATES.has(value) ? value : 'off';
+}
+
 export function isDifferentCardMismatch(readiness) {
   return readiness?.state === 'identity-mismatch' && readiness.reason === 'unexpected-card';
 }

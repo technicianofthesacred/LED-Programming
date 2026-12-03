@@ -670,3 +670,11 @@ test('normalized readiness carries the whole firmware identity, build number inc
   assert.equal(normalizeCardReadiness({ buildNumber: -4 }).buildNumber, 0);
   assert.equal(normalizeCardReadiness({ buildNumber: '1548' }).buildNumber, 1548);
 });
+
+test('reports the card microphone only when the card advertises it', () => {
+  assert.equal('cardMic' in normalizeCardReadiness(readyEnvelope({ mic: 'listening' })), false);
+  assert.equal(normalizeCardReadiness(readyEnvelope({ capabilities: { cardMic: 1 }, mic: 'listening' })).cardMic, 'listening');
+  assert.equal(normalizeCardReadiness(readyEnvelope({ capabilities: { cardMic: 1 }, mic: 'absent' })).cardMic, 'absent');
+  assert.equal(normalizeCardReadiness(readyEnvelope({ capabilities: { cardMic: 1 }, mic: 'loud' })).cardMic, 'off');
+  assert.equal(normalizeCardReadiness(readyEnvelope({ capabilities: { cardMic: 1 } })).cardMic, 'off');
+});
