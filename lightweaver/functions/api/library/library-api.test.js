@@ -92,7 +92,7 @@ test('account login verifies credentials and issues a strict host-only session c
   });
   assert.match(
     response.headers.get('set-cookie'),
-    /^__Host-lightweaver_session=[A-Za-z0-9_-]{43}; Path=\/; Secure; HttpOnly; SameSite=Strict; Max-Age=604800$/,
+    /^__Host-lightweaver_session=[A-Za-z0-9_-]{43}; Path=\/; Secure; HttpOnly; SameSite=Strict; Max-Age=7776000$/,
   );
 });
 

@@ -151,6 +151,11 @@ Three tools, each for one kind of question. Full guide: `docs/practice-card.md`.
   or the power cap while the strip runs from the Mac's USB port.** Save a full
   copy of the card's project before writing and restore it after.
 
+**Test station.** Creation is set up so Claude runs physical-card, USB,
+signed-in and camera checks itself. Start with `npm run station:check`; it says
+what is ready. Writes and flashes go only to a card named in
+`~/.lightweaver-test-station/approval.json`. Full guide: `docs/test-station.md`.
+
 A green Fast run is not evidence about timing. A fix for a real-card fault is
 not done until Real-timing reproduces the fault red and then passes.
 

@@ -194,7 +194,17 @@ async function handleAccountRequest(context, accountStore, options) {
     const token = readSessionCookie(request);
     const identity = token ? await accountStore.authenticateSession(token) : null;
     if (!identity) return errorResponse(401, 'unauthenticated', 'Authentication is required.');
-    return jsonResponse({ session: publicSession(identity) });
+    // Checking the session keeps it alive: renewal is what lets an owner stay
+    // signed in for as long as they keep using Studio.
+    let renewal = null;
+    try {
+      renewal = typeof accountStore.renewSession === 'function' ? await accountStore.renewSession(token) : null;
+    } catch {
+      renewal = null;
+    }
+    return jsonResponse({ session: publicSession(identity) }, 200, renewal?.renewed
+      ? { 'set-cookie': serializeSessionCookie(token, { maxAgeSeconds: accountStore.sessionTtlSeconds }) }
+      : undefined);
   }
 
   if (segments.length === 1 && segments[0] === 'password') {
