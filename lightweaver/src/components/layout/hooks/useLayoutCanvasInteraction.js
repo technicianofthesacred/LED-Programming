@@ -26,6 +26,7 @@ import {
   pathIntersectsRect,
 } from '../../../lib/layoutGeometry.js';
 import { isClosedPathData } from '../../../lib/pathClosure.js';
+import { flattenPenPath, penPathCurves, polylinePathData } from '../../../lib/penCurve.js';
 import { useProject } from '../../../state/ProjectContext.jsx';
 import { normalizeProjectRenderStrips } from '../../../lib/renderGeometry.js';
 import { buildPatternPreviewSegments, resolvePreviewPatternId } from '../../../lib/patternPiecePreview.js';
@@ -38,6 +39,13 @@ import { useGroupings } from './useGroupings.js';
 // Wire drawing — deep-linked via `#screen=layout&mode=draw`.
 // Old `mode=wire` is a Card install entrance, not a Layout mode.
 const LAYOUT_MODES = ['draw'];
+
+// The path for the waypoints a pen has placed. Plain clicks stay the straight
+// polyline they have always been; a point dragged out carries a curve handle,
+// and the curve is flattened to a dense polyline so a drawn strip is always M/L.
+function pointsToPathData(pts) {
+  return penPathCurves(pts) ? polylinePathData(flattenPenPath(pts)) : ptsToD(pts);
+}
 
 function parseModeFromHash() {
   if (typeof window === 'undefined') return 'draw';
@@ -461,7 +469,7 @@ export function useLayoutCanvasInteraction(ctx, deps) {
   // ── Draw tool ──────────────────────────────────────────────────────────────
   const finishDraw = useCallback((pts) => {
     if (pts.length < 2) return;
-    const pathData = ptsToD(pts);
+    const pathData = pointsToPathData(pts);
     const tempPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
     tempPath.setAttribute('d', pathData);
     const svgLength = tempPath.getTotalLength ? tempPath.getTotalLength() : 0;
@@ -1016,7 +1024,7 @@ export function useLayoutCanvasInteraction(ctx, deps) {
     if (!drawMode) return null;
     const pts = ghostPt ? [...waypoints, ghostPt] : waypoints;
     if (pts.length < 1) return null;
-    return ptsToD(pts.length === 1 ? [pts[0], pts[0]] : pts);
+    return pointsToPathData(pts.length === 1 ? [pts[0], pts[0]] : pts);
   }, [drawMode, waypoints, ghostPt]);
 
   // Live physical readout while drawing: path length so far + the LED count
@@ -1026,7 +1034,7 @@ export function useLayoutCanvasInteraction(ctx, deps) {
   const drawStats = useMemo(() => {
     if (!drawMode || waypoints.length < 1) return null;
     if (waypoints.length < 2) return { meters: 0, leds: 0 };
-    const len = measurePathLen(ptsToD(waypoints));
+    const len = measurePathLen(pointsToPathData(waypoints));
     const scale = Number.isFinite(pxPerMm) && pxPerMm > 0 ? pxPerMm : 3.7795;
     const meters = len / scale / 1000;
     return { meters, leds: Math.max(1, Math.round(meters * density)) };

@@ -508,7 +508,7 @@ export function LayoutCanvas({
             onDoubleClick={handleSvgDblClick}
             onPointerMove={handleSvgMouseMove}
             onPointerDown={firstLedPicker ? undefined : handleCanvasPointerDown}
-            onPointerDownCapture={firstLedPicker ? handleCanvasPointerDown : addStrip?.shapeToolActive ? addStrip.onPointerDownCapture : placedActive ? event => {
+            onPointerDownCapture={firstLedPicker ? handleCanvasPointerDown : addStrip?.pointerToolActive ? addStrip.onPointerDownCapture : placedActive ? event => {
               // The placed look leaves strip paths exposed. Space-drag through
               // its frame still belongs to the camera, even over a strip.
               if (!spaceRef.current) return;
@@ -1354,6 +1354,13 @@ export function LayoutCanvas({
               <path d={ghostD} stroke="oklch(0.615 0.112 57)" strokeWidth="1.5" fill="none"
                     strokeDasharray="5 3" strokeLinecap="round" pointerEvents="none"/>
             )}
+            {drawMode && waypoints.filter(pt => Number.isFinite(pt.hx)).map((pt, i) => (
+              <g key={`handle-${i}`} pointerEvents="none" stroke="oklch(0.615 0.112 57)" strokeWidth={vbScale * 1}>
+                <line x1={2 * pt.x - pt.hx} y1={2 * pt.y - pt.hy} x2={pt.hx} y2={pt.hy} opacity={0.7}/>
+                <circle cx={pt.hx} cy={pt.hy} r={vbScale * 2.5} fill="var(--bg-panel, #111)"/>
+                <circle cx={2 * pt.x - pt.hx} cy={2 * pt.y - pt.hy} r={vbScale * 2.5} fill="var(--bg-panel, #111)"/>
+              </g>
+            ))}
             {drawMode && waypoints.map((pt, i) => (
               <circle key={i} cx={pt.x} cy={pt.y} r={vbScale * 4} fill="oklch(0.615 0.112 57)"
                       opacity={0.9} pointerEvents="none"/>
@@ -1362,6 +1369,12 @@ export function LayoutCanvas({
             {addStrip?.preview?.paths.map((d, index) => (
               <path key={index} className="add-strip-preview" data-testid="add-strip-preview" d={d}/>
             ))}
+            {/* The point the pen or line would snap to */}
+            {addStrip?.snapMarker && (
+              <circle className="add-strip-snap" data-testid="add-strip-snap" cx={addStrip.snapMarker.x} cy={addStrip.snapMarker.y}
+                      r={vbScale * 5} fill="none" stroke="oklch(0.615 0.112 57)" strokeWidth={vbScale * 1.5}
+                      pointerEvents="none"/>
+            )}
             {/* Draw cursor dot before first waypoint */}
             {drawMode && ghostPt && waypoints.length === 0 && (
               <circle cx={ghostPt.x} cy={ghostPt.y} r={vbScale * 3}

@@ -69,6 +69,7 @@ import '../divide-strip.css';
 import '../symmetry-by-eye.css';
 import { PlacedLookControl } from './PlacedLookControl.jsx';
 import { LookDesignerControl } from './LookDesignerControl.jsx';
+import { PinTestButton } from './PinTestButton.jsx';
 
 // Metres formatter for the physical readouts: 2 decimals under 10 m, 1 above.
 function startedFromDragHandle(e) {
@@ -2375,6 +2376,9 @@ export function DrawModePanel({
                               </select>
                             </span>
                           </label>
+                          {!connectedFamily && !isSplit && !pinEditLocked && outputForStrip(s.id)?.id && (
+                            <PinTestButton outputId={outputForStrip(s.id).id} chosenPin={stripPin} cardHost={cardHost}/>
+                          )}
                           {!installerSetup && <a className="btn la-strip-count-action" href={countRoute}>Count LEDs</a>}
                           {(pinEditLocked || pinChoiceProblem) && <p className="la-strip-pin-help" id={`strip-pin-help-${s.id}`}>
                             {pinEditLocked ? (wiring.locked ? 'Unlock wiring in Test & Install to change this part.' : 'Fix or detach the sections to change this pin.') : pinChoiceProblem}

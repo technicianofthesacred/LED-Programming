@@ -419,7 +419,8 @@ export function CardFacts({
               <span className="lw-unit">A</span>
             </label>
           </Row>
-          <Row label="Brightness" hint="Max firmware output for sellable pieces" testId="fact-brightness">
+          <Row label="Brightness" hint="Max firmware output for sellable pieces" testId="fact-brightness"
+               note={<p className="hh lw-fact-note" data-testid="fact-brightness-usb">Running the lights from a computer's USB port? Keep brightness low, around 30% or less.</p>}>
             <input
               className="lw-fader"
               type="range"
