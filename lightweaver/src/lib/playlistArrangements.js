@@ -27,10 +27,22 @@ export function arrangementUseCounts(playlist, groupingsState) {
 
 // After an arrangement is deleted, its entries move to `fallbackId`. Returns the
 // very same array when nothing used it.
+// A comp entry IS its arrangement, so it goes with it instead of moving.
 export function repointPlaylistArrangement(playlist, removedId, fallbackId) {
   const list = Array.isArray(playlist) ? playlist : [];
   if (!list.some(entry => entry?.groupingId === removedId)) return playlist;
-  return list.map(entry => (entry?.groupingId === removedId ? { ...entry, groupingId: fallbackId } : entry));
+  return list
+    .filter(entry => !(entry?.type === 'comp' && entry.groupingId === removedId))
+    .map(entry => (entry?.groupingId === removedId ? { ...entry, groupingId: fallbackId } : entry));
+}
+
+// A comp entry's label follows its arrangement's name. Same array when nothing
+// changed.
+export function renamePlaylistComps(playlist, groupingId, name) {
+  const list = Array.isArray(playlist) ? playlist : [];
+  const label = String(name || '').trim();
+  if (!label || !list.some(entry => entry?.type === 'comp' && entry.groupingId === groupingId && entry.label !== label)) return playlist;
+  return list.map(entry => (entry?.type === 'comp' && entry.groupingId === groupingId ? { ...entry, label } : entry));
 }
 
 // A new entry remembers the arrangement that is open, but only for a project

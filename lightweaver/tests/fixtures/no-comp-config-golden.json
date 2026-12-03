@@ -1,0 +1,833 @@
+{
+ "plain": {
+  "version": 1,
+  "mode": "website-flash",
+  "piece": {
+   "id": "piece",
+   "name": "Lightweaver Piece"
+  },
+  "led": {
+   "type": "WS2812B",
+   "pixels": 16,
+   "outputs": [
+    {
+     "id": "out1",
+     "name": "Output 1",
+     "pin": 16,
+     "pixels": 16,
+     "direction": "forward",
+     "segments": [
+      {
+       "id": "run-a",
+       "count": 6,
+       "direction": "forward"
+      },
+      {
+       "id": "run-b",
+       "count": 6,
+       "direction": "forward"
+      },
+      {
+       "id": "run-c",
+       "count": 4,
+       "direction": "forward"
+      }
+     ]
+    }
+   ],
+   "colorOrder": "RGB",
+   "brightnessLimit": 0.65,
+   "maxMilliamps": 1500,
+   "outputGammaEnabled": false,
+   "outputGammaValue": 2.2,
+   "calibration": {
+    "red": 1,
+    "green": 1,
+    "blue": 1
+   }
+  },
+  "controls": {
+   "encoder": {
+    "a": 4,
+    "b": 5,
+    "press": 0,
+    "alternatePress": 6,
+    "rotateDirection": "clockwise-brighter",
+    "brightnessStep": 18,
+    "patternCycleIds": [
+     "x",
+     "y"
+    ]
+   },
+   "previous": 7,
+   "next": 8,
+   "blackout": 9,
+   "brightness": -1,
+   "statusLed": 2
+  },
+  "patterns": [
+   {
+    "id": "aurora",
+    "label": "Aurora",
+    "mode": "procedural"
+   },
+   {
+    "id": "ocean",
+    "label": "Ocean",
+    "mode": "procedural"
+   },
+   {
+    "id": "fire",
+    "label": "Fire",
+    "mode": "procedural"
+   }
+  ],
+  "looks": [
+   {
+    "id": "x",
+    "label": "x",
+    "mode": "procedural",
+    "preset": "ocean",
+    "fps": 24,
+    "loop": true,
+    "fadeOutMs": 320,
+    "fadeInMs": 420,
+    "brightness": 1
+   },
+   {
+    "id": "y",
+    "label": "y",
+    "mode": "procedural",
+    "preset": "fire",
+    "fps": 24,
+    "loop": true,
+    "fadeOutMs": 320,
+    "fadeInMs": 420,
+    "brightness": 1
+   },
+   {
+    "id": "lightweaver-section-layout",
+    "label": "Current sections",
+    "mode": "combo",
+    "preset": "aurora",
+    "fps": 24,
+    "loop": true,
+    "fadeOutMs": 320,
+    "fadeInMs": 420,
+    "brightness": 1,
+    "zones": [
+     {
+      "id": "layer-l3",
+      "label": "Line",
+      "patternId": "aurora",
+      "brightness": 1,
+      "speed": 1,
+      "hueShift": 0,
+      "customHue": 32,
+      "customSaturation": 230,
+      "customBreathe": false,
+      "breatheLowerPct": 85,
+      "breatheUpperPct": 100,
+      "breatheCycleSeconds": 9,
+      "customDrift": false
+     },
+     {
+      "id": "b",
+      "label": "Strip b",
+      "patternId": "aurora",
+      "brightness": 1,
+      "speed": 1,
+      "hueShift": 0,
+      "customHue": 32,
+      "customSaturation": 230,
+      "customBreathe": false,
+      "breatheLowerPct": 85,
+      "breatheUpperPct": 100,
+      "breatheCycleSeconds": 9,
+      "customDrift": false
+     }
+    ]
+   }
+  ],
+  "startupPatternId": "lightweaver-section-layout",
+  "zones": [
+   {
+    "id": "layer-l3",
+    "label": "Line",
+    "patternId": "aurora",
+    "brightness": 1,
+    "speed": 1,
+    "hueShift": 0,
+    "customHue": 32,
+    "customSaturation": 230,
+    "customBreathe": false,
+    "breatheLowerPct": 85,
+    "breatheUpperPct": 100,
+    "breatheCycleSeconds": 9,
+    "customDrift": false,
+    "continuous": true,
+    "ranges": [
+     {
+      "start": 12,
+      "count": 4
+     },
+     {
+      "start": 0,
+      "count": 6
+     }
+    ]
+   },
+   {
+    "id": "b",
+    "label": "Strip b",
+    "patternId": "aurora",
+    "brightness": 1,
+    "speed": 1,
+    "hueShift": 0,
+    "customHue": 32,
+    "customSaturation": 230,
+    "customBreathe": false,
+    "breatheLowerPct": 85,
+    "breatheUpperPct": 100,
+    "breatheCycleSeconds": 9,
+    "customDrift": false,
+    "ranges": [
+     {
+      "start": 6,
+      "count": 6
+     }
+    ]
+   }
+  ],
+  "syncZones": false
+ },
+ "oneArrangement": {
+  "version": 1,
+  "mode": "website-flash",
+  "piece": {
+   "id": "piece",
+   "name": "Lightweaver Piece"
+  },
+  "led": {
+   "type": "WS2812B",
+   "pixels": 16,
+   "outputs": [
+    {
+     "id": "out1",
+     "name": "Output 1",
+     "pin": 16,
+     "pixels": 16,
+     "direction": "forward",
+     "segments": [
+      {
+       "id": "run-a",
+       "count": 6,
+       "direction": "forward"
+      },
+      {
+       "id": "run-b",
+       "count": 6,
+       "direction": "forward"
+      },
+      {
+       "id": "run-c",
+       "count": 4,
+       "direction": "forward"
+      }
+     ]
+    }
+   ],
+   "colorOrder": "RGB",
+   "brightnessLimit": 0.65,
+   "maxMilliamps": 1500,
+   "outputGammaEnabled": false,
+   "outputGammaValue": 2.2,
+   "calibration": {
+    "red": 1,
+    "green": 1,
+    "blue": 1
+   }
+  },
+  "controls": {
+   "encoder": {
+    "a": 4,
+    "b": 5,
+    "press": 0,
+    "alternatePress": 6,
+    "rotateDirection": "clockwise-brighter",
+    "brightnessStep": 18,
+    "patternCycleIds": [
+     "x",
+     "y"
+    ]
+   },
+   "previous": 7,
+   "next": 8,
+   "blackout": 9,
+   "brightness": -1,
+   "statusLed": 2
+  },
+  "patterns": [
+   {
+    "id": "aurora",
+    "label": "Aurora",
+    "mode": "procedural"
+   },
+   {
+    "id": "ocean",
+    "label": "Ocean",
+    "mode": "procedural"
+   },
+   {
+    "id": "fire",
+    "label": "Fire",
+    "mode": "procedural"
+   }
+  ],
+  "looks": [
+   {
+    "id": "x",
+    "label": "x",
+    "mode": "procedural",
+    "preset": "ocean",
+    "fps": 24,
+    "loop": true,
+    "fadeOutMs": 320,
+    "fadeInMs": 420,
+    "brightness": 1
+   },
+   {
+    "id": "y",
+    "label": "y",
+    "mode": "procedural",
+    "preset": "fire",
+    "fps": 24,
+    "loop": true,
+    "fadeOutMs": 320,
+    "fadeInMs": 420,
+    "brightness": 1
+   },
+   {
+    "id": "lightweaver-section-layout",
+    "label": "Current sections",
+    "mode": "combo",
+    "preset": "aurora",
+    "fps": 24,
+    "loop": true,
+    "fadeOutMs": 320,
+    "fadeInMs": 420,
+    "brightness": 1,
+    "zones": [
+     {
+      "id": "layer-l1",
+      "label": "Left",
+      "patternId": "aurora",
+      "brightness": 1,
+      "speed": 1,
+      "hueShift": 0,
+      "customHue": 32,
+      "customSaturation": 230,
+      "customBreathe": false,
+      "breatheLowerPct": 85,
+      "breatheUpperPct": 100,
+      "breatheCycleSeconds": 9,
+      "customDrift": false
+     },
+     {
+      "id": "c",
+      "label": "Strip c",
+      "patternId": "aurora",
+      "brightness": 1,
+      "speed": 1,
+      "hueShift": 0,
+      "customHue": 32,
+      "customSaturation": 230,
+      "customBreathe": false,
+      "breatheLowerPct": 85,
+      "breatheUpperPct": 100,
+      "breatheCycleSeconds": 9,
+      "customDrift": false
+     },
+     {
+      "id": "layer-l2",
+      "label": "Right",
+      "patternId": "aurora",
+      "brightness": 1,
+      "speed": 1,
+      "hueShift": 0,
+      "customHue": 32,
+      "customSaturation": 230,
+      "customBreathe": false,
+      "breatheLowerPct": 85,
+      "breatheUpperPct": 100,
+      "breatheCycleSeconds": 9,
+      "customDrift": false,
+      "mirrorOf": "layer-l1",
+      "mirrorFlip": true
+     }
+    ]
+   }
+  ],
+  "startupPatternId": "lightweaver-section-layout",
+  "zones": [
+   {
+    "id": "layer-l1",
+    "label": "Left",
+    "patternId": "aurora",
+    "brightness": 1,
+    "speed": 1,
+    "hueShift": 0,
+    "customHue": 32,
+    "customSaturation": 230,
+    "customBreathe": false,
+    "breatheLowerPct": 85,
+    "breatheUpperPct": 100,
+    "breatheCycleSeconds": 9,
+    "customDrift": false,
+    "ranges": [
+     {
+      "start": 0,
+      "count": 6
+     }
+    ]
+   },
+   {
+    "id": "c",
+    "label": "Strip c",
+    "patternId": "aurora",
+    "brightness": 1,
+    "speed": 1,
+    "hueShift": 0,
+    "customHue": 32,
+    "customSaturation": 230,
+    "customBreathe": false,
+    "breatheLowerPct": 85,
+    "breatheUpperPct": 100,
+    "breatheCycleSeconds": 9,
+    "customDrift": false,
+    "ranges": [
+     {
+      "start": 12,
+      "count": 4
+     }
+    ]
+   },
+   {
+    "id": "layer-l2",
+    "label": "Right",
+    "patternId": "aurora",
+    "brightness": 1,
+    "speed": 1,
+    "hueShift": 0,
+    "customHue": 32,
+    "customSaturation": 230,
+    "customBreathe": false,
+    "breatheLowerPct": 85,
+    "breatheUpperPct": 100,
+    "breatheCycleSeconds": 9,
+    "customDrift": false,
+    "mirrorOf": "layer-l1",
+    "mirrorFlip": true,
+    "ranges": [
+     {
+      "start": 6,
+      "count": 6
+     }
+    ]
+   }
+  ],
+  "syncZones": false
+ },
+ "twoArrangementsWithSets": {
+  "version": 1,
+  "mode": "website-flash",
+  "piece": {
+   "id": "piece",
+   "name": "Lightweaver Piece"
+  },
+  "led": {
+   "type": "WS2812B",
+   "pixels": 16,
+   "outputs": [
+    {
+     "id": "out1",
+     "name": "Output 1",
+     "pin": 16,
+     "pixels": 16,
+     "direction": "forward",
+     "segments": [
+      {
+       "id": "run-a",
+       "count": 6,
+       "direction": "forward"
+      },
+      {
+       "id": "run-b",
+       "count": 6,
+       "direction": "forward"
+      },
+      {
+       "id": "run-c",
+       "count": 4,
+       "direction": "forward"
+      }
+     ]
+    }
+   ],
+   "colorOrder": "RGB",
+   "brightnessLimit": 0.65,
+   "maxMilliamps": 1500,
+   "outputGammaEnabled": false,
+   "outputGammaValue": 2.2,
+   "calibration": {
+    "red": 1,
+    "green": 1,
+    "blue": 1
+   }
+  },
+  "controls": {
+   "encoder": {
+    "a": 4,
+    "b": 5,
+    "press": 0,
+    "alternatePress": 6,
+    "rotateDirection": "clockwise-brighter",
+    "brightnessStep": 18,
+    "patternCycleIds": [
+     "x",
+     "y"
+    ]
+   },
+   "previous": 7,
+   "next": 8,
+   "blackout": 9,
+   "brightness": -1,
+   "statusLed": 2
+  },
+  "patterns": [
+   {
+    "id": "aurora",
+    "label": "Aurora",
+    "mode": "procedural"
+   },
+   {
+    "id": "ocean",
+    "label": "Ocean",
+    "mode": "procedural"
+   }
+  ],
+  "looks": [
+   {
+    "id": "x",
+    "label": "x",
+    "mode": "procedural",
+    "preset": "ocean",
+    "fps": 24,
+    "loop": true,
+    "fadeOutMs": 320,
+    "fadeInMs": 420,
+    "brightness": 1
+   },
+   {
+    "id": "y",
+    "label": "y",
+    "mode": "procedural",
+    "preset": "ocean",
+    "fps": 24,
+    "loop": true,
+    "fadeOutMs": 320,
+    "fadeInMs": 420,
+    "brightness": 1,
+    "zoneSet": 1
+   },
+   {
+    "id": "lightweaver-section-layout",
+    "label": "Current sections",
+    "mode": "combo",
+    "preset": "aurora",
+    "fps": 24,
+    "loop": true,
+    "fadeOutMs": 320,
+    "fadeInMs": 420,
+    "brightness": 1,
+    "zones": [
+     {
+      "id": "layer-l3",
+      "label": "Line",
+      "patternId": "aurora",
+      "brightness": 1,
+      "speed": 1,
+      "hueShift": 0,
+      "customHue": 32,
+      "customSaturation": 230,
+      "customBreathe": false,
+      "breatheLowerPct": 85,
+      "breatheUpperPct": 100,
+      "breatheCycleSeconds": 9,
+      "customDrift": false
+     },
+     {
+      "id": "b",
+      "label": "Strip b",
+      "patternId": "aurora",
+      "brightness": 1,
+      "speed": 1,
+      "hueShift": 0,
+      "customHue": 32,
+      "customSaturation": 230,
+      "customBreathe": false,
+      "breatheLowerPct": 85,
+      "breatheUpperPct": 100,
+      "breatheCycleSeconds": 9,
+      "customDrift": false
+     }
+    ]
+   }
+  ],
+  "startupPatternId": "lightweaver-section-layout",
+  "zones": [
+   {
+    "id": "layer-l3",
+    "label": "Line",
+    "patternId": "aurora",
+    "brightness": 1,
+    "speed": 1,
+    "hueShift": 0,
+    "customHue": 32,
+    "customSaturation": 230,
+    "customBreathe": false,
+    "breatheLowerPct": 85,
+    "breatheUpperPct": 100,
+    "breatheCycleSeconds": 9,
+    "customDrift": false,
+    "continuous": true,
+    "ranges": [
+     {
+      "start": 12,
+      "count": 4
+     },
+     {
+      "start": 0,
+      "count": 6
+     }
+    ]
+   },
+   {
+    "id": "b",
+    "label": "Strip b",
+    "patternId": "aurora",
+    "brightness": 1,
+    "speed": 1,
+    "hueShift": 0,
+    "customHue": 32,
+    "customSaturation": 230,
+    "customBreathe": false,
+    "breatheLowerPct": 85,
+    "breatheUpperPct": 100,
+    "breatheCycleSeconds": 9,
+    "customDrift": false,
+    "ranges": [
+     {
+      "start": 6,
+      "count": 6
+     }
+    ]
+   }
+  ],
+  "zoneSets": [
+   [
+    {
+     "id": "layer-l1",
+     "label": "Left",
+     "ranges": [
+      {
+       "start": 0,
+       "count": 6
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "label": "Strip c",
+     "ranges": [
+      {
+       "start": 12,
+       "count": 4
+      }
+     ]
+    },
+    {
+     "id": "layer-l2",
+     "label": "Right",
+     "mirrorOf": "layer-l1",
+     "mirrorFlip": true,
+     "ranges": [
+      {
+       "start": 6,
+       "count": 6
+      }
+     ]
+    }
+   ]
+  ],
+  "syncZones": false
+ },
+ "noGroupings": {
+  "version": 1,
+  "mode": "website-flash",
+  "piece": {
+   "id": "piece",
+   "name": "Lightweaver Piece"
+  },
+  "led": {
+   "type": "WS2812B",
+   "pixels": 16,
+   "outputs": [
+    {
+     "id": "out1",
+     "name": "Output 1",
+     "pin": 16,
+     "pixels": 16,
+     "direction": "forward",
+     "segments": [
+      {
+       "id": "run-a",
+       "count": 6,
+       "direction": "forward"
+      },
+      {
+       "id": "run-b",
+       "count": 6,
+       "direction": "forward"
+      },
+      {
+       "id": "run-c",
+       "count": 4,
+       "direction": "forward"
+      }
+     ]
+    }
+   ],
+   "colorOrder": "RGB",
+   "brightnessLimit": 0.65,
+   "maxMilliamps": 1500,
+   "outputGammaEnabled": false,
+   "outputGammaValue": 2.2,
+   "calibration": {
+    "red": 1,
+    "green": 1,
+    "blue": 1
+   }
+  },
+  "controls": {
+   "encoder": {
+    "a": 4,
+    "b": 5,
+    "press": 0,
+    "alternatePress": 6,
+    "rotateDirection": "clockwise-brighter",
+    "brightnessStep": 18,
+    "patternCycleIds": [
+     "x"
+    ]
+   },
+   "previous": 7,
+   "next": 8,
+   "blackout": 9,
+   "brightness": -1,
+   "statusLed": 2
+  },
+  "patterns": [
+   {
+    "id": "aurora",
+    "label": "Aurora",
+    "mode": "procedural"
+   },
+   {
+    "id": "ocean",
+    "label": "Ocean",
+    "mode": "procedural"
+   }
+  ],
+  "looks": [
+   {
+    "id": "x",
+    "label": "x",
+    "mode": "procedural",
+    "preset": "ocean",
+    "fps": 24,
+    "loop": true,
+    "fadeOutMs": 320,
+    "fadeInMs": 420,
+    "brightness": 1
+   }
+  ],
+  "startupPatternId": "x",
+  "zones": [
+   {
+    "id": "a",
+    "label": "Strip a",
+    "patternId": "aurora",
+    "brightness": 1,
+    "speed": 1,
+    "hueShift": 0,
+    "customHue": 32,
+    "customSaturation": 230,
+    "customBreathe": false,
+    "breatheLowerPct": 85,
+    "breatheUpperPct": 100,
+    "breatheCycleSeconds": 9,
+    "customDrift": false,
+    "ranges": [
+     {
+      "start": 0,
+      "count": 6
+     }
+    ]
+   },
+   {
+    "id": "b",
+    "label": "Strip b",
+    "patternId": "aurora",
+    "brightness": 1,
+    "speed": 1,
+    "hueShift": 0,
+    "customHue": 32,
+    "customSaturation": 230,
+    "customBreathe": false,
+    "breatheLowerPct": 85,
+    "breatheUpperPct": 100,
+    "breatheCycleSeconds": 9,
+    "customDrift": false,
+    "ranges": [
+     {
+      "start": 6,
+      "count": 6
+     }
+    ]
+   },
+   {
+    "id": "c",
+    "label": "Strip c",
+    "patternId": "aurora",
+    "brightness": 1,
+    "speed": 1,
+    "hueShift": 0,
+    "customHue": 32,
+    "customSaturation": 230,
+    "customBreathe": false,
+    "breatheLowerPct": 85,
+    "breatheUpperPct": 100,
+    "breatheCycleSeconds": 9,
+    "customDrift": false,
+    "ranges": [
+     {
+      "start": 12,
+      "count": 4
+     }
+    ]
+   }
+  ],
+  "syncZones": false
+ }
+}

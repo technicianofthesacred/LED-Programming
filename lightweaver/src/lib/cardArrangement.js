@@ -115,7 +115,8 @@ export function cardArrangementOf(groupings, playlist = []) {
   if (enabled.some(entry => typeof entry.groupingId === 'string')) {
     const id = entryArrangementId(enabled[0], state);
     const chosen = state.groupings?.find(grouping => grouping.id === id);
-    if (chosen) return chosen;
+    // Resolved, so a swatch's own speed, brightness and hue reach the card.
+    if (chosen) return resolveGrouping(state, chosen);
   }
   return resolvedActiveGrouping(state);
 }
@@ -124,6 +125,19 @@ export function cardArrangementOf(groupings, playlist = []) {
 export function groupingPlays(grouping) {
   if (!grouping) return false;
   return Boolean(grouping.layers?.length) || Object.keys(grouping.stripLooks || {}).length > 0;
+}
+
+// The zones a COMP plays: the named arrangement's own zones, swatches resolved,
+// exactly what Layout shows. A comp is a reference to the arrangement, so there
+// is no copy to keep in step. Null when the arrangement or the wiring is
+// missing. An arrangement that asks for nothing plays the plain section zones.
+export function compLookZones({ groupings, groupingId, zones = [], compiled, capabilities = CARD_HARDWARE_CAPABILITIES } = {}) {
+  if (!groupings || typeof groupings !== 'object' || !compiled?.ok) return null;
+  const state = normalizeGroupings(groupings);
+  const grouping = state.groupings?.find(item => item.id === groupingId);
+  if (!grouping) return null;
+  const built = arrangementCardZonesForGrouping({ grouping: resolveGrouping(state, grouping), zones, compiled, capabilities });
+  return built ? built.zones : zones;
 }
 
 export function arrangementPlays(groupings, playlist = []) {
@@ -374,7 +388,8 @@ function setZoneOf(zone) {
     ...(zone.sourceOnly === true ? { sourceOnly: true } : {}),
   };
 }
-const geometryKey = zones => JSON.stringify(zones.map(setZoneOf));
+export const zonesGeometryKey = zones => JSON.stringify(zones.map(setZoneOf));
+const geometryKey = zonesGeometryKey;
 
 /**
  * zones: the section zones Studio would send without an arrangement, as for
