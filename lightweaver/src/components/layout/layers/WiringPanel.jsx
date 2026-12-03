@@ -119,7 +119,7 @@ function PinTotal({ pin, total, readOnly, title, onCommit }) {
   };
   return (
     <input type="number" className="lyr-wire-px lyr-wire-total" data-no-drag data-testid={`wire-pin-total-${pin}`}
-           aria-label={`LEDs on GPIO ${pin}`} title={title} readOnly={readOnly}
+           aria-label={`LEDs on ${pinName(pin)}`} title={title} readOnly={readOnly}
            min={1} step={1} inputMode="numeric" value={draft ?? String(total)}
            onClick={event => event.stopPropagation()}
            onFocus={event => event.target.select()}
