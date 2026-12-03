@@ -858,7 +858,7 @@
 /* The project the card plays, quiet beside the card's own name. */
 .card-workspace-screen .card-workspace-playing {
   min-width: 0;
-  font-size: 12px;
+  font-size: var(--text-small);
   color: var(--text-lo);
   overflow-wrap: anywhere;
 }
