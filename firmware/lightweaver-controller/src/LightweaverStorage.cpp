@@ -3448,7 +3448,11 @@ bool runtimeConfigJsonChangesWiring(const String& json, const RuntimeConfig& cur
     return true;
   }
   // Topology is a rewire: GPIO, output identity, added/removed outputs,
-  // chipset, segment splits, and direction. The current ceiling is not: it
+  // chipset, and segment splits. Direction is not: a flipped run changes
+  // which end a pattern starts from on LEDs that are already proven, so it
+  // saves and restarts like a length change (capability directionSavesDirectly).
+  // Staging it sent every flip through a light test, and an unconfirmed test
+  // quietly restored the old direction. The current ceiling is not either: it
   // changes how bright the card may drive, not where pixels are or what
   // colour they show, so a light check proves nothing new about it. It saves
   // and restarts like a length change (capability powerSavesDirectly). Pixel count on
@@ -3463,8 +3467,7 @@ bool runtimeConfigJsonChangesWiring(const String& json, const RuntimeConfig& cur
     changes = next.id != active.id || next.pin != active.pin ||
               next.segmentCount != active.segmentCount;
     for (uint8_t segment = 0; !changes && segment < next.segmentCount; segment++) {
-      changes = next.segments[segment].id != active.segments[segment].id ||
-                next.segments[segment].reversed != active.segments[segment].reversed;
+      changes = next.segments[segment].id != active.segments[segment].id;
     }
   }
   delete parsed;
@@ -3876,6 +3879,7 @@ String runtimeStatusJson(const RuntimeConfig& config, ErrorCode errorCode, uint1
   doc["capabilities"]["cardName"] = lightweaver::kCardNameVersion;
   doc["capabilities"]["cardNameBridge"] = lightweaver::kCardNameBridgeVersion;
   doc["capabilities"]["powerSavesDirectly"] = 1;
+  doc["capabilities"]["directionSavesDirectly"] = 1;
   doc["cardName"] = runtimeCardName();
   doc["capabilities"]["warmFade"] = 1;
   lightweaverReportRecordedMedia(doc["capabilities"].as<JsonObject>());

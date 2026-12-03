@@ -9,18 +9,33 @@
 // (`resolveGrouping`): a look is read as its swatch's pattern and settings.
 import { groupingLines, lookWithPattern, mirrorSource, playsOwnLook } from './groupings.js';
 
-// A segment's pixels in the order the pattern reaches them. `playbackOrder`
-// says "pixel i shows engine position order[i]"; undo that into a plain line.
-function playLine(segment) {
-  const pixels = segment.pixels || [];
-  const order = segment.playbackOrder;
-  if (!Array.isArray(order) || order.length !== pixels.length) return pixels;
-  const line = Array(pixels.length);
-  order.forEach((position, index) => { line[position] = pixels[index]; });
-  return line.every(Boolean) ? line : pixels;
+const pixelKey = pixel => `${pixel.stripId}:${pixel.sourceLed}`;
+
+// Flipped strips play the way the card plays them. The card renders a line in
+// its LOGICAL order (each strip from its first LED), then copies every reversed
+// run onto the LEDs back to front. A segment says the same with `playbackOrder`:
+// "pixel i shows the colour rendered for pixel order[i]". So a new line keeps
+// the pixels in logical order and carries each strip's flip as its own order,
+// applied to the finished colours. Reordering the pixels instead would move
+// index patterns but leave every x/y pattern (aurora, plasma...) unflipped.
+function showsMap(segments) {
+  const shows = new Map();
+  for (const segment of segments) {
+    const pixels = segment.pixels || [];
+    const order = segment.playbackOrder;
+    if (!Array.isArray(order) || order.length !== pixels.length) continue;
+    order.forEach((from, index) => {
+      if (pixels[index] && pixels[from] && from !== index) shows.set(pixelKey(pixels[index]), pixelKey(pixels[from]));
+    });
+  }
+  return shows;
 }
 
-const pixelKey = pixel => `${pixel.stripId}:${pixel.sourceLed}`;
+function orderFor(line, shows) {
+  const at = new Map(line.map((pixel, index) => [pixelKey(pixel), index]));
+  const order = line.map((pixel, index) => at.get(shows.get(pixelKey(pixel))) ?? index);
+  return order.some((from, index) => from !== index) ? order : undefined;
+}
 
 // A look laid over a segment: the same way for a layer and for a single strip.
 function giveLook(segment, template, look, { paletteForPattern, resolvePatternId }) {
@@ -44,11 +59,12 @@ export function applyGroupingToPreviewSegments(segments, grouping, { paletteForP
   // Strips with their own look leave their segment even when they sit in no layer.
   for (const { stripId } of ownStrips) placed.add(stripId);
 
+  const shows = showsMap(segments);
   const lineByStrip = new Map();
   const segmentByStrip = new Map();
   const kept = [];
   for (const segment of segments) {
-    const line = playLine(segment);
+    const line = segment.pixels || [];
     for (const pixel of line) {
       if (!placed.has(pixel.stripId)) continue;
       if (!lineByStrip.has(pixel.stripId)) { lineByStrip.set(pixel.stripId, []); segmentByStrip.set(pixel.stripId, segment); }
@@ -56,7 +72,7 @@ export function applyGroupingToPreviewSegments(segments, grouping, { paletteForP
     }
     const rest = line.filter(pixel => !placed.has(pixel.stripId));
     if (rest.length === line.length) kept.push(segment);
-    else if (rest.length) kept.push({ ...segment, pixels: rest.map((pixel, index) => ({ ...pixel, index })), playbackOrder: undefined });
+    else if (rest.length) kept.push({ ...segment, pixels: rest.map((pixel, index) => ({ ...pixel, index })), playbackOrder: orderFor(rest, shows) });
   }
 
   const lineOf = stripIds => stripIds.flatMap(stripId => lineByStrip.get(stripId) || []);
@@ -74,7 +90,7 @@ export function applyGroupingToPreviewSegments(segments, grouping, { paletteForP
       layerId: layer.id,
       run: { before: 0, length: line.length },
       pixels: line.map((pixel, index) => ({ ...pixel, index })),
-      playbackOrder: undefined,
+      playbackOrder: orderFor(line, shows),
       echo: undefined,
     };
     if (look) giveLook(segment, template, look, { paletteForPattern, resolvePatternId });
@@ -91,7 +107,7 @@ export function applyGroupingToPreviewSegments(segments, grouping, { paletteForP
       label: template.label,
       run: { before: 0, length: line.length },
       pixels: line.map((pixel, index) => ({ ...pixel, index })),
-      playbackOrder: undefined,
+      playbackOrder: orderFor(line, shows),
       echo: undefined,
     };
     giveLook(segment, template, look, { paletteForPattern, resolvePatternId });
@@ -99,12 +115,18 @@ export function applyGroupingToPreviewSegments(segments, grouping, { paletteForP
     return [segment];
   });
 
+  // A mirror copies its source's LOGICAL colours (before any flip), and then
+  // its own flipped strips reverse on their LEDs, as on the card. An echo's
+  // `ledIndex` therefore names the source pixel in render order; the frame
+  // mapper reads it before the segment's playbackOrder moves the colours.
   for (const { stripIds, sourceStripIds, flip } of mirrors) {
     const copy = lineOf(stripIds);
     const source = lineOf(sourceStripIds);
-    copy.forEach((pixel, position) => {
+    const position = new Map(copy.map((pixel, index) => [pixelKey(pixel), index]));
+    copy.forEach(pixel => {
+      const p = position.get(shows.get(pixelKey(pixel))) ?? position.get(pixelKey(pixel));
       // A flipped mirror plays from its other end: a reflection, not a copy.
-      const from = source[mirrorSource(flip ? copy.length - 1 - position : position, copy.length, source.length)];
+      const from = source[mirrorSource(flip ? copy.length - 1 - p : p, copy.length, source.length)];
       const hit = from && rendered.get(pixelKey(from));
       if (!hit) return;
       if (!echoes.has(hit.segment)) echoes.set(hit.segment, []);

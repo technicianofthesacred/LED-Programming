@@ -11,7 +11,7 @@ import { LayersPanel, LayersLockIcon } from './layout/layers/LayersPanel.jsx';
 import { useGroupings } from './layout/hooks/useGroupings.js';
 import { activeGrouping } from '../lib/groupings.js';
 import { arrangeTints, wiringTints } from './layout/layers/layerTints.js';
-import { wiringMarkerColours, wiringMarkerWithCut } from '../lib/wiringMarker.js';
+import { wiringMarkerColours, wiringMarkerOnArtwork, wiringMarkerWithCut } from '../lib/wiringMarker.js';
 import { WireHoverDescription } from './layout/shared/WireHoverDescription.jsx';
 import { DrawModePanel } from './layout/modes/DrawModePanel.jsx';
 import { SIDE_TAB_STORAGE_KEY, advancedBackLabel, canLeaveDetailsFlow, detailsFlowName, initialSideTab, legacyInspectorDefault, selectionInLayersPanel, shouldRememberSideTab } from '../lib/layoutSideTab.js';
@@ -646,11 +646,12 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
       if (cut) return cut;
     }
     if (!tintsActive || layersMode !== 'wiring') return null;
-    // One strip (the guide's) or several (a pin under test).
+    // One strip (the guide's), several (a pin under test), or every strip (Check wiring).
+    // Drawn as the real strip shows it, so a flipped strip's blue moves to its other end.
     const marked = (Array.isArray(guideStripId) ? guideStripId : guideStripId ? [guideStripId] : []).filter(id => strips.some(strip => strip.id === id));
-    if (marked.length) return wiringMarkerColours(strips, { selectedIds: new Set(marked) });
-    return wiringMarkerColours(strips, { selectedIds: new Set([...(selectedStripIds || []), selStripId].filter(Boolean)) });
-  }, [tintsActive, layersMode, strips, selectedStripIds, selStripId, guideStripId, cutPreview]);
+    if (marked.length) return wiringMarkerOnArtwork(wiringMarkerColours(strips, { selectedIds: new Set(marked) }), compiledWiring);
+    return wiringMarkerOnArtwork(wiringMarkerColours(strips, { selectedIds: new Set([...(selectedStripIds || []), selStripId].filter(Boolean)) }), compiledWiring);
+  }, [tintsActive, layersMode, strips, selectedStripIds, selStripId, guideStripId, cutPreview, compiledWiring]);
   const canvasStrips = starterStripsSuppressed ? [] : strips;
   const canvasProps = {
     liveFrameRef,
