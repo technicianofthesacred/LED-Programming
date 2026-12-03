@@ -270,3 +270,79 @@ test('Fireflies wake about eight lights in silence and all of them at full highs
   assert.equal(awake(1), count);
   assert.ok(awake(0.5) > awake(0) && awake(0.5) < count);
 });
+
+// ── Card-portable hash ─────────────────────────────────────────────────────
+
+test('pack sources use only the portable hash: no noise(, fbm( or randomF(', () => {
+  for (const pattern of PATTERN_PACK) {
+    const code = stripComments(pattern.code);
+    for (const forbidden of ['noise', 'fbm', 'randomF']) {
+      assert.ok(!new RegExp(`\\b${forbidden}\\s*\\(`).test(code), `${pattern.id} must not call ${forbidden}()`);
+    }
+  }
+  const used = new Set(PATTERN_PACK.flatMap(p => stripComments(p.code).match(/\bh(?:noise|fbm|rand)\b/g) || []));
+  assert.deepEqual([...used].sort(), ['hfbm', 'hnoise', 'hrand']);
+});
+
+// The same numbers are asserted by the card's parity harness. Do not change a
+// value here without changing the C++ side: they pin the integer algorithm
+// documented above BUILTINS in patterns.js.
+const builtin = expression => {
+  const { fn, error } = compile(`return [${expression}];`);
+  assert.equal(error, null);
+  return fn(0, 0, 0, 0, 0, 1, [{ r: 1, g: 1, b: 1 }], 0, 0, {}, 's', 0, 0, 0, 0)[0];
+};
+
+const HASH_VECTORS = [
+  ['hrand(0)', 0],
+  ['hrand(1)', 0.9670309601351619],
+  ['hrand(0.5)', 0.8754366040229797],
+  ['hrand(-3.25)', 0.8605854567140341],
+  ['hrand(1234.567)', 0.9971692806575447],
+  ['hrand(3000000)', 0.15663938666693866],
+  ['hnoise(0, 0)', 0],
+  ['hnoise(0.5, 0)', 0.21351787634193897],
+  ['hnoise(1.25, 2.75)', 0.7714951440727873],
+  ['hnoise(-1.5, -0.25)', 0.29993380428277305],
+  ['hnoise(37.1, -12.9)', 0.4644496199174001],
+  ['hnoise(2)', 0.6726807311642915],
+  ['hfbm(0.3, 0.7)', 0.49526818247729165],
+  ['hfbm(1.25, 2.75, 2)', 0.4569195335865288],
+  ['hfbm(-4.2, 9.1, 3)', 0.6542920189371854],
+  ['hfbm(0.3, 0.7, 9)', 0.49526818247729165], // octaves are capped at 4
+];
+
+test('hrand, hnoise and hfbm match the fixed card test vectors exactly', () => {
+  for (const [expression, expected] of HASH_VECTORS) {
+    assert.equal(builtin(expression), expected, expression);
+  }
+});
+
+test('the hash matches an independent BigInt implementation of lowbias32', () => {
+  const M = 0xffffffffn;
+  const ref = value => {
+    let x = BigInt(value) & M;
+    x ^= x >> 16n; x = (x * 0x7feb352dn) & M;
+    x ^= x >> 15n; x = (x * 0x846ca68bn) & M;
+    x ^= x >> 16n;
+    return Number(x) / 4294967296;
+  };
+  for (const seed of [1, 0.5, -3.25, 1234.567, 7]) {
+    assert.equal(builtin(`hrand(${seed})`), ref(BigInt(Math.round(seed * 1024) | 0)), `hrand(${seed})`);
+  }
+  const lattice = (ix, iy) => ref(Number((BigInt.asUintN(32, BigInt(ix) * 0x9E3779B1n)) ^ (BigInt.asUintN(32, BigInt(iy) * 0x85EBCA77n))));
+  assert.equal(builtin('hnoise(3, -2)'), lattice(3, -2), 'hnoise on a lattice point is the lattice value');
+});
+
+test('hnoise and hfbm stay in range and are deterministic', () => {
+  for (let i = 0; i < 400; i++) {
+    const x = Math.sin(i * 12.9898) * 50, y = Math.cos(i * 4.1414) * 50;
+    const n = builtin(`hnoise(${x}, ${y})`), f = builtin(`hfbm(${x}, ${y}, 4)`);
+    assert.ok(n >= 0 && n < 1 && f >= 0 && f < 0.9375 + 1e-9);
+    assert.equal(builtin(`hnoise(${x}, ${y})`), n);
+  }
+});
+
+test('the pack passes the compile-time denylist', () => {
+  for (const pattern of PATTERN_PACK) assert.equal(compile(pattern.code).error, null, pattern.id);
+});
