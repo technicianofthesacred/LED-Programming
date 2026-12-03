@@ -223,7 +223,7 @@ test('Mirror puts two selected layers in a Mirror group: the top one plays, the 
   await expect(group).toHaveCount(1);
   const tag = group.locator('[data-testid^="layer-fx-mirror-"]');
   await expect(tag).toHaveText('Mirror');
-  await expect(tag).toHaveCSS('background-color', 'rgb(255, 230, 0)');
+  await expect(tag).toHaveCSS('background-color', 'oklch(0.92 0.19 103)');
   const source = page.locator('.lyr-scroll [data-testid^="layer-row-"]').filter({ has: page.locator('[data-testid^="layer-side-"][data-role="source"]') });
   const copy = page.locator('.lyr-scroll [data-testid^="layer-row-"]').filter({ has: page.locator('[data-testid^="layer-side-"][data-role="copy"]') });
   await expect(source).toHaveCount(1);

@@ -434,11 +434,11 @@
 .lyr-mark-mirror { padding: 1px 4px; border-radius: var(--r-md); background: var(--accent-soft); color: var(--text-hi); }
 .lyr-mark-mirror svg { stroke: var(--accent-hi); }
 /* A Mirror group: a yellow effect tag after its name. Its sides carry an A badge (filled plays, outlined copies). */
-.lyr-fxtag { display: inline-flex; align-items: center; flex: 0 1 auto; gap: 3px; min-width: 0; height: 18px; margin-left: var(--space-1); padding: 0 6px 0 4px; border-radius: 4px; background: #ffe600; color: #1a1a1a; font-size: var(--text-caption); font-weight: 600; line-height: 1; white-space: nowrap; }
-.lyr-fxtag svg { flex: none; width: 12px; height: 12px; stroke: currentColor; }
-.lyr-side { display: inline-grid; place-items: center; flex: none; width: 16px; height: 16px; margin-right: 2px; border: 1px solid var(--text-mid); border-radius: 3px; color: var(--text-mid); font: 600 10px/1 var(--font-mono); }
+.lyr-fxtag { display: inline-flex; align-items: center; flex: 0 1 auto; gap: 3px; min-width: 0; height: var(--tag-h); margin-left: var(--space-1); padding-inline: var(--space-1); border-radius: var(--r-md); background: var(--effect-tag); color: var(--effect-tag-ink); font-size: var(--text-caption); font-weight: 600; white-space: nowrap; }
+.lyr-fxtag svg { flex: none; width: var(--tag-icon); height: var(--tag-icon); stroke: currentColor; }
+.lyr-side { display: inline-grid; place-items: center; flex: none; width: var(--badge-h); height: var(--badge-h); margin-right: 2px; border: 1px solid var(--text-mid); border-radius: 3px; color: var(--text-mid); font: 600 10px/1 var(--font-mono); }
 .lyr-side.is-source { border-color: var(--text-hi); background: var(--text-hi); color: var(--bg-canvas); }
-.lyr-side-flip { display: inline-grid; place-items: center; flex: none; width: 18px; height: 18px; margin-left: var(--space-1); padding: 0; border: 1px solid transparent; border-radius: var(--r-md); background: transparent; color: var(--text-mid); font-size: var(--text-small); line-height: 1; }
+.lyr-side-flip { display: inline-grid; place-items: center; flex: none; width: var(--tag-h); height: var(--tag-h); margin-left: var(--space-1); padding: 0; border: 1px solid transparent; border-radius: var(--r-md); background: transparent; color: var(--text-mid); font-size: var(--text-small); }
 .lyr-side-flip:hover { background: var(--bg-elev-2); color: var(--text-hi); }
 .lyr-side-flip[aria-pressed="true"] { border-color: var(--accent-hi); background: var(--accent-soft); color: var(--text-hi); }
 .lyr-side-flip:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }

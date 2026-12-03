@@ -67,6 +67,9 @@
   --idle:   oklch(0.545 0.013 88);
   --physical-start-marker: oklch(0.690 0.170 255);
   --physical-end-marker: oklch(0.665 0.190 28);
+  /* A layer effect tag (Mirror): safety yellow, dark ink, in both themes. */
+  --effect-tag: oklch(0.920 0.190 103);
+  --effect-tag-ink: oklch(0.200 0.010 100);
 
   /* --- layer identity colours (earth tones, distinct). layer-1 is "live". --- */
   --layer-1: oklch(0.765 0.075 80);   /* ochre  */
@@ -76,6 +79,9 @@
   /* --- shared scales (the next pass moves screens onto these) --- */
   --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-6: 24px; --space-8: 32px; --space-12: 48px;
   --control-h-sm: 28px;
+  --tag-h: 18px;
+  --badge-h: 16px;
+  --tag-icon: 12px;
   --control-h: 32px;
   --control-h-touch: 44px;
   --lw-tap: var(--control-h);   /* every "tap-size" rule follows the control height: 32 desktop, 36 phone, 44 touch */
