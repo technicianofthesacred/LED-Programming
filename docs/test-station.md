@@ -52,10 +52,8 @@ the missing one blocks. Treat that output as the truth about what may run.
 
 ## What stays human, and why
 
-- **Signing in again when the session ends.** Studio sessions last 7 days and
-  Google refuses sign-in from an automated browser. `npm run station:signin`
-  opens a plain Chrome window for it. Making sessions renew while in use would
-  remove this chore; that is a product decision, not done here.
+- **Signing in again after a long break.** Studio sessions last 90 days and renew whenever Studio is opened, so a profile used at least once in that time stays signed in. Google refuses sign-in from an automated browser, so
+  `npm run station:signin` opens a plain Chrome window for it.
 - **A real iPhone.** Claude tests Safari's engine with Playwright WebKit on the
   Mac. A real phone in the hand is still a person's check, unless iPhone
   Mirroring on Creation is turned on and Claude is allowed to use it.
