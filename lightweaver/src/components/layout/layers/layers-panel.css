@@ -843,7 +843,7 @@ button.lopt-pin:hover, button.lopt-pin:focus-visible { border-color: var(--accen
 .lyr-wire-lock[aria-pressed="true"] { color: var(--text-hi); }
 /* Flip sits first, beside the minus, split off by a hairline. On when the strip plays from its other end. */
 .lyr-wire-flip { border-inline-end: 1px solid var(--border); color: var(--text-lo); }
-.lyr-wire-flip svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.lyr-wire-flip svg { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
 .lyr-wire-flip.is-on { color: var(--accent, var(--text-hi)); background: var(--bg-elev-2); }
 @media (pointer: coarse) { .lyr-wire-stepper { grid-template-columns: 34px 34px 40px 34px; height: var(--control-h); } }
 
