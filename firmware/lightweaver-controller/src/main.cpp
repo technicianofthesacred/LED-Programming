@@ -3100,6 +3100,8 @@ String runtimeFirmwareInfo() {
   doc["capabilities"]["shapePatterns"] = LW_SHAPE_PATTERNS_VERSION;
   doc["capabilities"]["soundLevels"] = LW_SOUND_LEVELS_VERSION;
   doc["capabilities"]["cardName"] = lightweaver::kCardNameVersion;
+  doc["capabilities"]["cardNameBridge"] = lightweaver::kCardNameBridgeVersion;
+  doc["capabilities"]["powerSavesDirectly"] = 1;
   doc["cardName"] = runtimeCardName();
   doc["capabilities"]["warmFade"] = 1;
   lightweaverReportRecordedMedia(doc["capabilities"].as<JsonObject>());

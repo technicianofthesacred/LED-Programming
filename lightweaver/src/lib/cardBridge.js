@@ -52,6 +52,9 @@ const PRIVILEGED_BRIDGE_TYPES = new Set([
   'beacon-ports',
   'beacon-port',
   'owner-capability',
+  // The owner-level card name write, relayed by the card page on the Studio
+  // opener's footing; never part of the limited client path.
+  'card-name',
   'media-begin',
   'media-chunk',
   'media-commit',

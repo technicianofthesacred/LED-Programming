@@ -16,7 +16,7 @@ import {
 } from '../../lib/cardPicker.js';
 import { getCardLinkState, subscribeCardLink } from '../../lib/cardLink.js';
 import {
-  cardKnownToTakeName, cardRenameNotice, supportsCardName, writeCardName,
+  cardKnownToTakeName, cardNameWriteRoute, cardRenameNotice, writeCardName, writeCardNameViaBridge,
 } from '../../lib/cardName.js';
 import { useOptionalCloudLibrary } from '../../state/CloudLibraryContext.jsx';
 import './card-picker.css';
@@ -230,13 +230,14 @@ export function CardPicker({ activeCardId = '', defaultCard = null, activeProjec
   }
 
   // The connected card takes the name itself when its firmware can hold one and
-  // the link is direct (the write path every card write uses). A card on older
-  // firmware, a bridge link or a card that is not connected keeps the name in
-  // this browser and the account only, exactly as before.
-  function cardCanTakeName(card) {
-    return card.id === activeCardId && link?.state === 'connected-direct' && link.card?.id === card.id
-      && link.readiness?.cardId === card.id && supportsCardName(link.readiness);
+  // the link is direct (the write path every card write uses), or the link is
+  // the card-page bridge and the card advertises the bridge write. A card on
+  // older firmware, a bridge link to a card without it, or a card that is not
+  // connected keeps the name in this browser and the account only.
+  function cardNameRoute(card) {
+    return cardNameWriteRoute({ link, card, activeCardId });
   }
+  const cardCanTakeName = card => cardNameRoute(card) !== '';
 
   async function saveName(event, card) {
     event.preventDefault();
@@ -247,10 +248,15 @@ export function CardPicker({ activeCardId = '', defaultCard = null, activeProjec
     }
     let cardNameOnCard = card.cardName || '';
     let cardFailure = '';
-    const attempted = cardCanTakeName(card);
+    const route = cardNameRoute(card);
+    const attempted = route !== '';
     if (attempted) {
       try {
-        cardNameOnCard = (await writeCardName({ host: link.host, name: label })).cardName;
+        cardNameOnCard = (route === 'bridge'
+          ? await writeCardNameViaBridge({
+            host: link.host, name: label, cardId: link.card.id, bootId: link.validatedBootId,
+          })
+          : await writeCardName({ host: link.host, name: label })).cardName;
       } catch (error) {
         cardFailure = error?.reason === 'too-long' || error?.reason === 'not-printable'
           ? error.message
