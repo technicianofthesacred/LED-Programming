@@ -1,9 +1,9 @@
 {
   "master": "src/v3/v3-styles.css",
   "totals": {
-    "colors": 780,
-    "sizes": 1280,
-    "fonts": 146
+    "colors": 783,
+    "sizes": 1285,
+    "fonts": 150
   },
   "files": {
     "card.html": {
@@ -93,7 +93,7 @@
     },
     "src/components/layout/layers/layers-panel.css": {
       "colors": 7,
-      "sizes": 134,
+      "sizes": 135,
       "fonts": 0
     },
     "src/components/layout/layout-workspace.css": {
@@ -442,9 +442,9 @@
       "fonts": 21
     },
     "src/v3/patterns-studio.css": {
-      "colors": 9,
-      "sizes": 42,
-      "fonts": 0
+      "colors": 12,
+      "sizes": 46,
+      "fonts": 4
     },
     "src/v3/patterns-workspace.css": {
       "colors": 0,
