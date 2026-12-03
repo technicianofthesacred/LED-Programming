@@ -60,6 +60,7 @@ function firmwareRow({ firmwareVersion, buildId, firmwareStatus, tooOld, tooOldT
 /**
  * @param {object} input
  * @param {string} input.cardId
+ * @param {string} [input.cardName]            the card's own name, when it reports one
  * @param {string} [input.bootId]
  * @param {string} [input.firmwareVersion]
  * @param {string} [input.buildId]
@@ -73,10 +74,10 @@ function firmwareRow({ firmwareVersion, buildId, firmwareStatus, tooOld, tooOldT
  * @param {Storage} [input.storage]
  */
 export function deriveCardSummary({
-  cardId = '', firmwareVersion = '', buildId = '', firmwareStatus = null, tooOld = false, tooOldText = '',
+  cardId = '', cardName = '', firmwareVersion = '', buildId = '', firmwareStatus = null, tooOld = false, tooOldText = '',
   link = null, updateDismissed = false, onCardScreen = false, alreadyAutoOpened = false, storage,
 } = {}) {
-  const name = cardDisplayName(cardId, storage);
+  const name = cardDisplayName(cardId, storage, { cardName });
   const firmware = firmwareRow({ firmwareVersion, buildId, firmwareStatus, tooOld, tooOldText, updateDismissed });
   const project = link ? {
     id: 'project',

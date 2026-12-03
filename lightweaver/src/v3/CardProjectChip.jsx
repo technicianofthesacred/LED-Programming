@@ -12,6 +12,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSy
 import { cardLinkReasonText, getCardLinkState, isCardLinkConnected, subscribeCardLink } from '../lib/cardLink.js';
 import { cardSummaryAutoOpened, deriveCardSummary, markCardSummaryAutoOpened } from '../lib/cardSummary.js';
 import { useCardProjectLink } from './useCardProjectLink.js';
+import { useCardHomeName } from './useCardHomeName.js';
 
 const DIFFERS = new Set(['different-in-library', 'different-not-in-library', 'revision-differs', 'another-account', 'in-archive', 'removed-from-library', 'bench-with-project']);
 
@@ -35,6 +36,7 @@ export function CardProjectChip({
 }) {
   const cardLink = useSyncExternalStore(subscribeCardLink, getCardLinkState, getCardLinkState);
   const { link, run, cardId: linkCardId } = useCardProjectLink();
+  const homeName = useCardHomeName(cardLink);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -52,6 +54,7 @@ export function CardProjectChip({
     firmwareVersion: cardLink?.card?.firmwareVersion || cardLink?.readiness?.firmwareVersion || '',
     buildId: cardLink?.card?.buildId || '',
     firmwareStatus,
+    cardName: homeName.ownName,
     tooOld,
     tooOldText: tooOld ? cardLinkReasonText(cardLink?.reason === 'firmware-too-old' ? 'firmware-too-old' : 'identity-missing') : '',
     link,
@@ -139,7 +142,8 @@ export function CardProjectChip({
 
   const differs = link && DIFFERS.has(link.state);
   const projectName = chipName(link);
-  const label = projectName || summary.name;
+  // A named card shows its name; a differing project still says which project.
+  const label = (homeName.named && !differs ? homeName.title : projectName) || summary.name;
   const toggle = () => {
     if (open) { close(false); return; }
     autoOpenedRef.current = false;
