@@ -198,13 +198,12 @@ test('Done and Escape each close the tool', async ({ page }) => {
   await expect(page.getByTestId('layout-add-strip')).toHaveAttribute('aria-pressed', 'false');
 });
 
-test('a strip added to a pin that already has strips starts after the last LED on that wire, and dragging a row renumbers', async ({ page }) => {
+test('a strip added to a pin that already has strips goes last on that wire, and dragging a row reorders', async ({ page }) => {
   await openOwnerLayout(page);
   await page.getByTestId('mode-wiring').click();
-  const ranges = () => page.locator('[data-testid^="wire-range-"]').allTextContents();
-  const before = await ranges();
-  expect(before[0]).toMatch(/^1-\d+$/);
-  const lastEnd = Number(before[before.length - 1].split('-')[1]);
+  // Rows show counts only (no LED ranges): read them in wire order.
+  const counts = () => page.locator('[data-testid^="wire-pixels-"]').evaluateAll(nodes => nodes.map(node => (node as HTMLInputElement).value));
+  const before = await counts();
 
   await page.getByTestId('layout-add-strip').click();
   await page.getByTestId('add-strip-tool-line').click();
@@ -215,22 +214,21 @@ test('a strip added to a pin that already has strips starts after the last LED o
   await page.mouse.up();
   await page.getByTestId('add-strip-done').click();
 
-  // The new strip is last on the wire and begins at the next LED.
-  await expect.poll(async () => (await ranges()).length).toBe(before.length + 1);
-  const after = await ranges();
+  // The new strip is last on the wire; the strips before it are unchanged.
+  await expect.poll(async () => (await counts()).length).toBe(before.length + 1);
+  const after = await counts();
   expect(after.slice(0, before.length)).toEqual(before);
-  expect(Number(after[after.length - 1].split('-')[0])).toBe(lastEnd + 1);
 
   // Carry the first row below the second: the two swap and their LED numbers follow.
   const rows = page.locator('[data-testid^="wire-strip-"]');
+  const firstName = await rows.nth(0).locator('.lyr-name').textContent();
   const from = (await rows.nth(0).boundingBox())!;
   const to = (await rows.nth(1).boundingBox())!;
-  await page.mouse.move(from.x + 70, from.y + from.height / 2);
+  await page.mouse.move(from.x + 40, from.y + from.height / 2);
   await page.mouse.down();
-  await page.mouse.move(from.x + 76, from.y + from.height / 2 + 8, { steps: 3 });
-  await page.mouse.move(to.x + 76, to.y + to.height * 0.8, { steps: 8 });
+  await page.mouse.move(from.x + 46, from.y + from.height / 2 + 8, { steps: 3 });
+  await page.mouse.move(to.x + 46, to.y + to.height * 0.8, { steps: 8 });
   await page.mouse.up();
-  const firstSize = Number(before[0].split('-')[1]);
-  const secondSize = Number(before[1].split('-')[1]) - firstSize;
-  await expect.poll(ranges).toEqual([`1-${secondSize}`, `${secondSize + 1}-${secondSize + firstSize}`, ...after.slice(2)]);
+  await expect.poll(() => rows.nth(1).locator('.lyr-name').textContent()).toBe(firstName);
+  await expect.poll(counts).toEqual([after[1], after[0], ...after.slice(2)]);
 });
