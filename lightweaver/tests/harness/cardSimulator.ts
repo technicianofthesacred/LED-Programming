@@ -145,15 +145,29 @@ function configOutputs(value: unknown): SimulatedOutput[] {
   }));
 }
 
-function outputWiringKey(outputs: SimulatedOutput[], directionSavesDirectly = false): string {
+type DirectSaves = { direction?: boolean; segments?: boolean };
+
+function outputWiringKey(outputs: SimulatedOutput[], direct: DirectSaves = {}): string {
+  // A card that reports segmentsSaveDirectly stages only a moved data wire:
+  // output count and the GPIO of each output. Names, cuts, joins, order and
+  // direction save directly there.
+  if (direct.segments) return JSON.stringify(outputs.map(output => ({ pin: output.pin })));
   return JSON.stringify(outputs.map(output => ({
     id: output.id, pin: output.pin,
     // Firmware compares segment identity and direction, but deliberately
     // excludes pixel/segment lengths from the wiring-candidate decision.
     // From 1.3.3 (capability directionSavesDirectly) direction saves directly too.
-    segments: output.segments.map(segment => (directionSavesDirectly
+    segments: output.segments.map(segment => (direct.direction
       ? { id: segment.id } : { id: segment.id, direction: segment.direction })),
   })));
+}
+
+function directSavesOf(state: unknown): DirectSaves {
+  const flags = state as { directionSavesDirectly?: boolean; segmentsSaveDirectly?: boolean };
+  return {
+    direction: Boolean(flags.directionSavesDirectly || flags.segmentsSaveDirectly),
+    segments: Boolean(flags.segmentsSaveDirectly),
+  };
 }
 
 export type CardRequest = { method: string; path: string; body: unknown; at: number };
@@ -517,6 +531,9 @@ function statusBody(state: CardSimulator['state']) {
       ...(state.cardNameSupported ? { cardName: 1 } : {}),
       // Opt-in: firmware 1.3.3 saves a flipped run without staging it.
       ...((state as { directionSavesDirectly?: boolean }).directionSavesDirectly ? { directionSavesDirectly: 1 } : {}),
+      // Opt-in: the next card update saves cuts, joins and reordering without staging them.
+      ...((state as { segmentsSaveDirectly?: boolean }).segmentsSaveDirectly
+        ? { segmentsSaveDirectly: 1, directionSavesDirectly: 1, powerSavesDirectly: 1 } : {}),
       ...(state.cardNameSupported && state.cardNameBridgeSupported ? { cardNameBridge: 1 } : {}),
       ...(state.outputTopology &&!state.omitOutputTopology && {
         outputTopology: {
@@ -1675,8 +1692,8 @@ export function createCardSimulator(
           if (error) return { body: { ok: false, error }, status: 400 };
         }
         const wiringChanged = state.pixels > 0 && (state.explicitOutputs || outputs.length > 1
-          ? outputWiringKey(outputs, Boolean((state as { directionSavesDirectly?: boolean }).directionSavesDirectly))
-            !== outputWiringKey(reportedOutputs(state), Boolean((state as { directionSavesDirectly?: boolean }).directionSavesDirectly))
+          ? outputWiringKey(outputs, directSavesOf(state))
+            !== outputWiringKey(reportedOutputs(state), directSavesOf(state))
           : nextPin !== state.pin);
         const pixelCountChanged = state.pixels > 0 && nextPixels !== state.pixels;
 
