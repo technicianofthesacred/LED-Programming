@@ -110,18 +110,82 @@ inline bool lwFlashMediaEvictable(bool playedByRunningProject, bool declaredByTh
   return !playedByRunningProject && !declaredByThisSave;
 }
 
-// Only this folder is ever read or written in the built-in filesystem, so a
-// recording can never name, overwrite or read a project-store file.
-inline bool lwMediaPathInSequences(const char* path) {
-  static const char prefix[] = "/sequences/";
+// Only these two folders are ever read or written in the built-in filesystem,
+// so an upload can never name, overwrite or read a project-store file.
+// /sequences holds recordings (.lwseq); /positions holds the LED position
+// tables shape patterns read (.lwpos, format LWPOS1).
+inline bool lwMediaPathInFolder(const char* path, const char* prefix, size_t prefixLength) {
   if (path == nullptr) return false;
-  for (size_t index = 0; index < sizeof(prefix) - 1; index++) {
+  for (size_t index = 0; index < prefixLength; index++) {
     if (path[index] != prefix[index]) return false;
   }
-  for (const char* cursor = path + sizeof(prefix) - 1; *cursor; cursor++) {
+  for (const char* cursor = path + prefixLength; *cursor; cursor++) {
     if (*cursor == '/') return false;
   }
-  return path[sizeof(prefix) - 1] != 0;
+  return path[prefixLength] != 0;
+}
+
+inline bool lwMediaPathInSequences(const char* path) {
+  static const char prefix[] = "/sequences/";
+  return lwMediaPathInFolder(path, prefix, sizeof(prefix) - 1);
+}
+
+inline bool lwMediaPathInPositions(const char* path) {
+  static const char prefix[] = "/positions/";
+  return lwMediaPathInFolder(path, prefix, sizeof(prefix) - 1);
+}
+
+enum class LwMediaKind : uint8_t { None, Sequence, Positions };
+
+inline bool lwMediaIsLowerHex64(const char* text) {
+  for (size_t index = 0; index < 64; index++) {
+    const char c = text[index];
+    if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
+  }
+  return true;
+}
+
+// The only two file names an upload may declare: "/sequences/<64 lowercase
+// hex>.lwseq" and "/positions/<64 lowercase hex>.lwpos". Anything else,
+// including a folder-crossing or differently-suffixed name, is None.
+inline LwMediaKind lwMediaKindOfPath(const char* path) {
+  if (path == nullptr) return LwMediaKind::None;
+  static const char sequences[] = "/sequences/";
+  static const char positions[] = "/positions/";
+  static const char lwseq[] = ".lwseq";
+  static const char lwpos[] = ".lwpos";
+  const bool inSequences = lwMediaPathInSequences(path);
+  const bool inPositions = lwMediaPathInPositions(path);
+  if (!inSequences && !inPositions) return LwMediaKind::None;
+  const char* folder = inSequences ? sequences : positions;
+  const char* suffix = inSequences ? lwseq : lwpos;
+  const size_t folderLength = (inSequences ? sizeof(sequences) : sizeof(positions)) - 1;
+  const size_t suffixLength = sizeof(lwseq) - 1;
+  size_t length = 0;
+  while (path[length]) length++;
+  if (length != folderLength + 64 + suffixLength) return LwMediaKind::None;
+  if (!lwMediaIsLowerHex64(path + folderLength)) return LwMediaKind::None;
+  for (size_t index = 0; index < suffixLength; index++) {
+    if (path[folderLength + 64 + index] != suffix[index]) return LwMediaKind::None;
+  }
+  (void)folder;
+  return inSequences ? LwMediaKind::Sequence : LwMediaKind::Positions;
+}
+
+// A position table is a 32-byte header plus 4 bytes per light, 1..16384 lights.
+static constexpr size_t LW_POSITIONS_MEDIA_HEADER_BYTES = 32;
+static constexpr size_t LW_POSITIONS_MEDIA_MIN_BYTES = LW_POSITIONS_MEDIA_HEADER_BYTES + 4;
+static constexpr size_t LW_POSITIONS_MEDIA_MAX_BYTES = LW_POSITIONS_MEDIA_HEADER_BYTES + 4u * 16384u;
+static constexpr size_t LW_SEQUENCE_MEDIA_MIN_BYTES = 64;
+
+// Size bounds for a declared file. `sequenceMaxBytes` is the microSD limit
+// (LW_SEQUENCE_MEDIA_MAX_BYTES), passed in so this header needs no Arduino.
+inline bool lwMediaBytesValid(LwMediaKind kind, size_t bytes, size_t sequenceMaxBytes) {
+  if (kind == LwMediaKind::Sequence) return bytes >= LW_SEQUENCE_MEDIA_MIN_BYTES && bytes <= sequenceMaxBytes;
+  if (kind == LwMediaKind::Positions) {
+    return bytes >= LW_POSITIONS_MEDIA_MIN_BYTES && bytes <= LW_POSITIONS_MEDIA_MAX_BYTES;
+  }
+  return false;
 }
 
 // The three file steps of an upload, shared by microSD and built-in flash.

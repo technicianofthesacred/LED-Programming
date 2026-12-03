@@ -9,6 +9,7 @@
 #include "LightweaverControlTransaction.h"
 #include "LightweaverRecipe.h"
 #include "LightweaverColorJourney.h"
+#include "LightweaverShapeMap.h"
 #include "LightweaverConnectivityOrchestrator.h"
 #include "LightweaverHardwareContract.h"
 #include "LightweaverWifiChannelPolicy.h"
@@ -3280,17 +3281,9 @@ void handlePatterns() {
       // v1 phases were mapped into logical framebuffer order at config load.
       // Undo that reversible mapping for card readback. Affine v2/v3 recipes
       // remain in physical order, so reverseColorJourneyPhaseSpan is a no-op.
-      for (uint8_t outputIndex = 0; outputIndex < cfg.outputCount; ++outputIndex) {
-        const OutputConfig& output = cfg.outputs[outputIndex];
-        uint16_t segmentStart = output.start;
-        for (uint8_t segmentIndex = 0; segmentIndex < output.segmentCount; ++segmentIndex) {
-          const OutputSegmentConfig& segment = output.segments[segmentIndex];
-          if (segment.reversed && segment.count > 1) {
-            lightweaver::reverseColorJourneyPhaseSpan(readback, segmentStart, segment.count);
-          }
-          segmentStart += segment.count;
-        }
-      }
+      lightweaver::forEachReversedSegment(cfg, [&](uint16_t start, uint16_t count) {
+        lightweaver::reverseColorJourneyPhaseSpan(readback, start, count);
+      });
       if (!lightweaver::writeNativeRecipeJson(p["nativeRecipe"].to<JsonObject>(), readback)) {
         p.remove("nativeRecipe");
       }

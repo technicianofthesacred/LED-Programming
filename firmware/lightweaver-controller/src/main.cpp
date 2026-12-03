@@ -27,6 +27,7 @@
 #include "LightweaverProjectRepository.h"
 #include "LightweaverCrashRecorder.h"
 #include "LightweaverMedia.h"
+#include "LightweaverShapeMapStore.h"
 #include "LightweaverOwnerCapability.h"
 #include "LightweaverExactWritePolicy.h"
 #include "LightweaverCardNamePolicy.h"
@@ -663,6 +664,7 @@ void loop() {
   bool recoveryHoldActive = int32_t(recoveryHoldUntilMs - now) > 0;
   handleLightweaverWeb();
   handleLightweaverFirmwareBootHealth();
+  lightweaverShapeMapService(runtimeConfig);
   // A web request can arm recovery inside handleLightweaverWeb(). Re-read the
   // deadline in this same loop tick so no stale stream/error/AP frame can
   // overwrite the recovery frame before the user sees it.
@@ -2839,6 +2841,9 @@ void initializeBootIdentity() {
 // True while any look of the running project plays this recording. Built-in
 // memory never clears a recording this returns true for.
 bool runtimeSequenceFileInUse(const String& file) {
+  // The position table the running project names is never cleared either.
+  if (runtimeConfig.shapeMapSha.length() &&
+      file == String("/positions/") + runtimeConfig.shapeMapSha + ".lwpos") return true;
   for (uint8_t index = 0; index < lookCount; index++) {
     if (looks[index].mode == "sequence" && looks[index].file == file) return true;
   }
@@ -3087,6 +3092,8 @@ String runtimeFirmwareInfo() {
   doc["capabilities"]["layerArrangements"] = LW_LAYER_ARRANGEMENTS_VERSION;
   doc["capabilities"]["lookZoneSets"] = LW_LOOK_ZONE_SETS_VERSION;
   doc["capabilities"]["frameReadback"] = LW_FRAME_READBACK_VERSION;
+  doc["capabilities"]["shapePatterns"] = LW_SHAPE_PATTERNS_VERSION;
+  doc["capabilities"]["soundLevels"] = LW_SOUND_LEVELS_VERSION;
   doc["capabilities"]["cardName"] = lightweaver::kCardNameVersion;
   doc["cardName"] = runtimeCardName();
   doc["capabilities"]["warmFade"] = 1;

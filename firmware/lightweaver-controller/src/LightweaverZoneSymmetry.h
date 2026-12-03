@@ -66,6 +66,13 @@ constexpr uint8_t LW_FRAME_READBACK_VERSION = 1;
 constexpr uint16_t LW_FRAME_READBACK_MAX_COUNT = 2048;
 constexpr uint8_t LW_FRAME_READBACK_HEADER_BYTES = 20;
 
+// Shape patterns (LightweaverShapePatterns.h) and the sound levels they can
+// listen to (LightweaverSoundLevels.h). Reported as capabilities.shapePatterns
+// and capabilities.soundLevels; Studio only emits a shape look or sends levels
+// to a card that reports them.
+constexpr uint8_t LW_SHAPE_PATTERNS_VERSION = 1;
+constexpr uint8_t LW_SOUND_LEVELS_VERSION = 1;
+
 // Stored as a zone INDEX plus flag bits, never as strings: ZoneConfig and
 // LookZoneConfig live inside RuntimeConfig, which is copied several times.
 constexpr uint8_t LW_ZONE_NO_MIRROR = 0xFF;
