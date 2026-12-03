@@ -169,3 +169,31 @@ export function applyLookColorModifiers(pixels, tMs, look = {}) {
   }
   return pixels;
 }
+
+function hexToPixel(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '').trim());
+  if (!m) return null;
+  const n = Number.parseInt(m[1], 16);
+  return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+}
+
+function pixelToHex({ r, g, b }) {
+  return `#${[r, g, b].map(v => clamp8(v).toString(16).padStart(2, '0')).join('')}`;
+}
+
+/**
+ * The pattern's swatch colours as the look will actually play them: the same
+ * hue/saturation pass the card runs, applied once (static, no drift or breathe)
+ * to a list of `#rrggbb` colours. Section rows and saved-look thumbnails use
+ * this so a colour change shows there too, not only in the main preview.
+ * Anything that is not a 6-digit hex passes through untouched.
+ */
+export function tintPaletteForLook(palette, look) {
+  if (!Array.isArray(palette) || !look) return palette;
+  return palette.map(color => {
+    const px = hexToPixel(color);
+    if (!px) return color;
+    applyLookColorModifiers([px], 0, { ...look, customDrift: false, customBreathe: false });
+    return pixelToHex(px);
+  });
+}

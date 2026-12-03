@@ -43,6 +43,7 @@ export function deriveSectionPresentationRows({ targets = [], compiledWiring = n
       spans: target.ranges || [],
       routeLabel: pins.length ? pins.map(pin => `GPIO ${pin}`).join(' · ') : '',
       patternId: mixed ? '' : (shownLook?.patternId || ''),
+      look: mixed ? null : (shownLook || null),
       lookLabel: mixed ? 'Mixed' : patternNameFor(shownLook?.patternId || ''),
     };
   });

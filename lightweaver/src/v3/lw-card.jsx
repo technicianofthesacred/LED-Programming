@@ -3,6 +3,7 @@ import { AutomaticInstallScreen, TechnicianFlashScreen } from './lw-flash.jsx';
 import { InstallerScreen } from './lw-installer.jsx';
 import { FirstRunGuide } from '../components/card/FirstRunGuide.jsx';
 import { CardFacts } from '../components/card/CardFacts.jsx';
+import { useCardHomeName } from './useCardHomeName.js';
 import { IconHardware, IconRecovery, IconSupport } from '../components/card/CardIcons.jsx';
 import { deriveStudioArrivalReadiness } from '../lib/studioArrivalReadiness.js';
 import { BoardManager, BoardManagerEntry } from '../components/card/BoardManager.jsx';
@@ -940,6 +941,7 @@ function CardSupport({ tool, cardProps, onOpenConnectionCenter, onOpenSection })
 
 export function CardScreen({ connected, cardHost, cardLink, cardLifecycle, onConnectCard, onOpenConnectionCenter, onOpenInstallerConnection = onOpenConnectionCenter, boardSetupEntry, onReturnToBoardSetup, onOpenProjects, onOpenSection, onReturnFromTool, onOpenSetupTask, onFirmwareRecoveryState, pairingInDialog, onVerifyFirmware, onVerificationRegion, verificationEntry, pendingInstallationVerification, firmwareStatus = null, firmwareReleaseManifest = null, onRenameProject = null, go, replaceProject, currentProject, projectGeneration, activeCloudProjects, browserProjects, readBrowserProjects, readCloudProject, openMatchingCardProject, confirmProjectReplacement, saveBeforeCardProjectSwitch, saveProjectToBrowserGuarded, isProjectSwitchSnapshotCurrent, onMatchedProjectLoaded, onMatchedProjectVerified, onStartNewProject, onSaveProject, route = { section: DEFAULT_CARD_SECTION, supportTool: '' } }) {
   const headingRef = useRef(null);
+  const homeName = useCardHomeName(cardLink);
   // Where the header's connection chip mounts: SetupScreen owns the connection
   // facts, the header owns the place, so the chip is portalled into this slot.
   const [chipSlot, setChipSlot] = useState(null);
@@ -1214,7 +1216,9 @@ export function CardScreen({ connected, cardHost, cardLink, cardLifecycle, onCon
   else content = <SettingsScreen embedded mode="preferences" {...cardProps} />;
 
   const workshop = route.section === 'workshop';
-  const cardName = cardLink?.card?.name || cardLink?.card?.id || cardLink?.readiness?.cardId || cardLink?.host || cardHost || '';
+  // The title is the card's name (its own, else a label, else "Card 1b44"),
+  // never the project's: every project is "Untitled Project" until renamed.
+  const cardName = homeName.title || cardLink?.card?.name || cardLink?.readiness?.cardId || cardLink?.host || cardHost || '';
   const heading = home
     ? (showPublicWorkerStart ? 'Start Lightweaver' : (cardName || 'Lightweaver card'))
     : SUPPORT_TOOLS.find(([id]) => id === route.supportTool)?.[1] || SECTION_HEADINGS[route.section];
@@ -1239,6 +1243,9 @@ export function CardScreen({ connected, cardHost, cardLink, cardLifecycle, onCon
                 a single fact. Workshop keeps its mode label. */}
             {workshop && <span className="card-workspace-kicker">Manufacturing mode</span>}
             <h1 ref={headingRef} tabIndex={-1} data-testid="card-workspace-heading" data-home={home ? 'true' : undefined}>{heading}</h1>
+            {home && !showPublicWorkerStart && homeName.title && homeName.project && (
+              <span className="card-workspace-playing" data-testid="card-workspace-playing">Playing: {homeName.project}</span>
+            )}
             {home && <span className="card-workspace-chip" ref={setChipSlot} />}
             {home && (
               <nav className="card-tools-nav" aria-label="Card tools">
