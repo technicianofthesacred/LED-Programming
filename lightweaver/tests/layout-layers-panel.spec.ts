@@ -962,6 +962,7 @@ test('New GPIO adds an empty pin to Wiring, and the selected strips move onto it
 });
 
 test('a strip dragged onto an empty new GPIO moves there, and an unused new GPIO can be removed', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 560 });
   await arrangeFourLayers(page);
   await page.getByTestId('mode-wiring').click();
   const addPin = async () => {
@@ -977,6 +978,10 @@ test('a strip dragged onto an empty new GPIO moves there, and an unused new GPIO
   await page.getByTestId(`wire-pin-remove-${second}`).click();
   await expect(page.getByTestId(`wire-pin-${second}`)).toHaveCount(0);
 
+  // Advanced sits under the list. Folded, the list has the whole column, so the
+  // new pin is not near the list's bottom edge, where a drag scrolls the list.
+  await page.getByTestId('strip-advanced-fold').click();
+  await expect(page.getByTestId('strip-advanced-body')).toHaveCount(0);
   const row = (await page.locator('[data-testid^="wire-strip-"]').first().boundingBox())!;
   const head = (await page.getByTestId(`wire-pin-${first}`).boundingBox())!;
   await page.mouse.move(row.x + 70, row.y + row.height / 2);
