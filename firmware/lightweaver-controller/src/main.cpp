@@ -1864,9 +1864,16 @@ bool renderZoneSlice(const ZoneConfig& zone, const LookConfig* look,
 // lurch rather than speed up, and a drag across the slider looked like a scrub.
 // Integrating instead keeps the pattern exactly where it is and only changes how
 // fast it moves from that instant on.
+//
+// The sub-millisecond part of each step is carried forward in remainderQ10.
+// Dropping it (the old `>> 10` per frame) cost a slow look most of its motion
+// and made what was left uneven: at Speed 0.05 a 33 ms frame is worth 1.65 ms
+// of pattern time, and truncation paid out 1 ms every frame, so the pattern
+// ran at 61% of its speed. At a 16 ms frame it would have paid out nothing.
 struct ZoneAnimationClock {
   uint32_t virtualMs = 0;
   uint32_t lastNow = 0;
+  uint32_t remainderQ10 = 0;
   bool started = false;
 };
 static ZoneAnimationClock zoneAnimationClocks[LW_MAX_ZONES];
@@ -1891,7 +1898,9 @@ static uint32_t advanceZoneAnimationClock(uint8_t zoneIndex, uint32_t now, float
   if (speed > 0.0f && elapsed) {
     uint32_t speedQ10 = static_cast<uint32_t>(speed * 1024.0f + 0.5f);
     if (speedQ10 == 0) speedQ10 = 1;
-    clock.virtualMs += static_cast<uint32_t>((static_cast<uint64_t>(elapsed) * speedQ10) >> 10);
+    const uint64_t advanceQ10 = static_cast<uint64_t>(elapsed) * speedQ10 + clock.remainderQ10;
+    clock.virtualMs += static_cast<uint32_t>(advanceQ10 >> 10);
+    clock.remainderQ10 = static_cast<uint32_t>(advanceQ10 & 1023U);
   }
   return clock.virtualMs;
 }

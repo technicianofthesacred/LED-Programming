@@ -37,24 +37,75 @@ static inline uint8_t shiftHue(uint8_t base, int16_t shift) {
   return static_cast<uint8_t>(v);
 }
 
+// ── Smooth slow motion ──────────────────────────────────────────────────────
+// The built-in patterns step their phase as `t / N` in whole units. At a slow
+// Speed that unit arrives only every few frames, and since every LED shares
+// the same clock the whole strip ticks forward at once: smooth motion turns
+// into a slideshow. These helpers keep the fraction of the step and blend
+// toward the next one, so a slow look glides instead of ticking. At a whole
+// step (fraction 0) each one returns exactly the old value.
+
+// Q8 time phase: the high byte is exactly the old `uint8_t(t / divisor)`; the
+// low byte is how far the clock has come toward the next step.
+static inline uint16_t timePhase16(uint32_t t, uint32_t divisor) {
+  return static_cast<uint16_t>((static_cast<uint64_t>(t) << 8) / divisor);
+}
+
+static inline uint8_t stepFraction(uint32_t t, uint32_t divisor) {
+  return static_cast<uint8_t>(((t % divisor) << 8) / divisor);
+}
+
+// sin8 of a Q8 phase, interpolated between the two neighbouring steps.
+static inline uint8_t sinFine8(uint16_t phase16) {
+  const uint8_t whole = static_cast<uint8_t>(phase16 >> 8);
+  const int16_t a = sin8(whole);
+  const int16_t b = sin8(static_cast<uint8_t>(whole + 1));
+  return static_cast<uint8_t>(a + (((b - a) * int16_t(phase16 & 0xff) + 128) >> 8));
+}
+
+static inline uint8_t mixChannelQ8(uint8_t a, uint8_t b, uint8_t amount) {
+  return static_cast<uint8_t>(int16_t(a) + (((int16_t(b) - int16_t(a)) * amount + 128) >> 8));
+}
+
+// Linear mix with amount 0 returning `a` exactly.
+static inline CRGB mixRgbQ8(const CRGB& a, const CRGB& b, uint8_t amount) {
+  if (amount == 0) return a;
+  return CRGB(mixChannelQ8(a.r, b.r, amount), mixChannelQ8(a.g, b.g, amount),
+              mixChannelQ8(a.b, b.b, amount));
+}
+
+// A CHSV colour whose hue is Q8: mixes the two neighbouring whole hues.
+static inline CRGB hsvFine(uint16_t hue16, uint8_t saturation, uint8_t value) {
+  const uint8_t whole = static_cast<uint8_t>(hue16 >> 8);
+  const CRGB a = CHSV(whole, saturation, value);
+  if ((hue16 & 0xff) == 0) return a;
+  const CRGB b = CHSV(static_cast<uint8_t>(whole + 1), saturation, value);
+  return mixRgbQ8(a, b, static_cast<uint8_t>(hue16 & 0xff));
+}
+
+static inline uint16_t shiftHue16(uint16_t hue16, int16_t shift) {
+  return static_cast<uint16_t>(hue16 + static_cast<uint16_t>(shift * 256));
+}
+
 static constexpr uint8_t LW_DEFAULT_CUSTOM_HUE = 32;
 static constexpr uint8_t LW_DEFAULT_CUSTOM_SATURATION = 230;
 
-static uint8_t resolveDriftHue(uint32_t t, const PatternModifiers& mods) {
+// Drift hue in Q8 (high byte = hue): the whole wheel used to step one hue at a
+// time, all LEDs together, which at a slow Speed read as a visible tick.
+static uint16_t resolveDriftHue16(uint32_t t, const PatternModifiers& mods) {
   uint8_t lo = mods.driftHueMin;
   uint8_t hi = mods.driftHueMax;
   uint16_t span;
   if (hi >= lo) span = uint16_t(hi - lo);
   else span = uint16_t(255 - lo + hi + 1);
-  if (span == 0) return lo;
+  if (span == 0) return uint16_t(lo) << 8;
 
   uint32_t period = max<uint32_t>(2000, span * 80);
   uint32_t phase = t % (period * 2);
-  uint16_t step;
-  if (phase < period) step = uint16_t((uint32_t(phase) * span) / period);
-  else step = uint16_t(span - ((uint32_t(phase - period) * span) / period));
-  if (hi >= lo) return lo + uint8_t(step);
-  return uint8_t((uint16_t(lo) + step) & 0xff);
+  uint32_t stepQ8;
+  if (phase < period) stepQ8 = uint32_t((uint64_t(phase) * span * 256U) / period);
+  else stepQ8 = uint32_t(span) * 256U - uint32_t((uint64_t(phase - period) * span * 256U) / period);
+  return static_cast<uint16_t>((uint32_t(lo) << 8) + stepQ8);
 }
 
 // Exact RGB -> HSV and its exact inverse, both on FastLED's 0-255 hue wheel.
@@ -93,9 +144,11 @@ static LwExactHsv rgbToExactHsv(const CRGB& color) {
   return hsv;
 }
 
-static CRGB exactHsvToRgb(const LwExactHsv& hsv) {
+// hue16 is Q8 (high byte = FastLED hue), so a fractional hue lands between
+// its neighbours; a whole hue gives exactly the 8-bit result.
+static CRGB exactHsvToRgb16(uint16_t hue16, const LwExactHsv& hsv) {
   if (hsv.saturation == 0) return CRGB(hsv.value, hsv.value, hsv.value);
-  const uint16_t sector = uint16_t((uint32_t(hsv.hue) * 1530u) / 256u);
+  const uint16_t sector = uint16_t((uint32_t(hue16) * 1530u) >> 16);
   const uint8_t index = uint8_t(sector / 255u);
   const uint8_t fraction = uint8_t(sector % 255u);
   const uint8_t p = uint8_t((uint16_t(hsv.value) * (255u - hsv.saturation)) / 255u);
@@ -113,12 +166,17 @@ static CRGB exactHsvToRgb(const LwExactHsv& hsv) {
   }
 }
 
+static CRGB exactHsvToRgb(const LwExactHsv& hsv) {
+  return exactHsvToRgb16(uint16_t(hsv.hue) << 8, hsv);
+}
+
 void applyGlobalColorModifiers(CRGB* leds, uint16_t totalPixels, uint32_t now, const PatternModifiers& mods) {
-  int16_t hueShift = int16_t(mods.customHue) - int16_t(LW_DEFAULT_CUSTOM_HUE);
+  // Q8 hue shift: whole hues in the high byte, Drift's fraction in the low.
+  int32_t hueShift16 = (int32_t(mods.customHue) - int32_t(LW_DEFAULT_CUSTOM_HUE)) * 256;
   if (mods.customDrift) {
-    hueShift += int16_t(resolveDriftHue(patternClock(now, mods), mods)) - int16_t(mods.customHue);
+    hueShift16 += int32_t(resolveDriftHue16(patternClock(now, mods), mods)) - int32_t(mods.customHue) * 256;
   }
-  const bool shiftsHue = hueShift != 0;
+  const bool shiftsHue = hueShift16 != 0;
   const bool changesSaturation = mods.customSaturation != LW_DEFAULT_CUSTOM_SATURATION;
   const uint8_t breatheScale = mods.customBreathe
     ? resolveBreatheScale(now, mods.breatheLowerPct, mods.breatheUpperPct, mods.breatheCycleSeconds)
@@ -129,12 +187,12 @@ void applyGlobalColorModifiers(CRGB* leds, uint16_t totalPixels, uint32_t now, c
     if (!(leds[i].r || leds[i].g || leds[i].b)) continue;
     if (shiftsHue || changesSaturation) {
       LwExactHsv hsv = rgbToExactHsv(leds[i]);
-      if (shiftsHue) hsv.hue = shiftHue(hsv.hue, hueShift);
+      const uint16_t hue16 = static_cast<uint16_t>((int32_t(hsv.hue) << 8) + hueShift16);
       if (changesSaturation) {
         uint16_t sat = (uint16_t(hsv.saturation) * mods.customSaturation + (LW_DEFAULT_CUSTOM_SATURATION / 2)) / LW_DEFAULT_CUSTOM_SATURATION;
         hsv.saturation = uint8_t(sat > 255 ? 255 : sat);
       }
-      leds[i] = exactHsvToRgb(hsv);
+      leds[i] = exactHsvToRgb16(hue16, hsv);
     }
     if (breatheScale < 255) leds[i].nscale8(breatheScale);
   }
@@ -242,14 +300,16 @@ static float recipeModulation(const lightweaver::NativeRecipeLayer& layer,
   for (uint8_t index = 0; index < layer.modulatorCount; index++) {
     const lightweaver::RecipeModulator& modulator = layer.modulators[index];
     uint32_t rateQ16 = static_cast<uint32_t>(modulator.rate * 65536.0f);
-    uint8_t phase = static_cast<uint8_t>(
-        ((static_cast<uint64_t>(now) * rateQ16) / 1000U +
-         (modulator.seed & 0xffffU)) >> 8);
+    // Q8 phase (high byte = the old 8-bit phase): keeping the fraction lets a
+    // slow LFO glide instead of stepping 1/256 of its cycle at a time.
+    const uint16_t phase16 = static_cast<uint16_t>(
+        (static_cast<uint64_t>(now) * rateQ16) / 1000U +
+        (modulator.seed & 0xffffU));
     float sampled = 0.0f;
     if (modulator.node == lightweaver::RecipeModulatorNode::Lfo) {
-      sampled = float(sin8(phase)) / 255.0f;
+      sampled = float(sinFine8(phase16)) / 255.0f;
     } else {
-      sampled = float(inoise8(uint16_t(phase) << 8,
+      sampled = float(inoise8(phase16,
                               uint16_t(modulator.seed & 0xffffU))) / 255.0f;
     }
     result += modulator.offset + ((sampled * 2.0f - 1.0f) * modulator.depth);
@@ -455,7 +515,7 @@ bool renderNativeRecipe(const lightweaver::NativeRecipe& recipe, CRGB* leds,
       } else if (layer.source == lightweaver::RecipeSourceNode::Palette) {
         color = sampleRecipePalette(recipe, samplePosition);
       } else if (layer.source == lightweaver::RecipeSourceNode::Wave) {
-        uint8_t wave = sin8(static_cast<uint8_t>(recipeFract(samplePosition) * 255.0f));
+        uint8_t wave = sinFine8(static_cast<uint16_t>(recipeFract(samplePosition) * 65535.0f));
         intensity = float(wave) / 255.0f;
         color = sampleRecipePalette(recipe, intensity);
       } else if (layer.source == lightweaver::RecipeSourceNode::FastLedNoise) {
@@ -599,31 +659,31 @@ bool renderProceduralPattern(const String& preset, CRGB* leds, uint16_t totalPix
       CHSV color(shiftHue(8, mods.hueShift), 220, 120 + (flicker / 2));
       leds[i] = color;
     } else if (preset == "plasma") {
-      uint8_t a = sin8(spatial * 9 + t / 12);
-      uint8_t b = sin8(spatial * 5 - t / 17);
+      uint8_t a = sinFine8(uint16_t((uint16_t(spatial) * 9u << 8) + timePhase16(t, 12)));
+      uint8_t b = sinFine8(uint16_t((uint16_t(spatial) * 5u << 8) - timePhase16(t, 17)));
       uint8_t hue = shiftHue(uint8_t((uint16_t(a) + b) / 2), mods.hueShift);
       leds[i] = CHSV(hue, 210, 165 + (sin8(a + b) / 4));
     } else if (preset == "fire") {
-      uint8_t heat = qadd8(inoise8(spatial * 24, t / 5), sin8(pos + t / 10) / 5);
+      uint8_t heat = qadd8(inoise8(spatial * 24, t / 5), sinFine8(uint16_t((uint16_t(pos) << 8) + timePhase16(t, 10))) / 5);
       uint8_t hue = shiftHue(uint8_t(2 + heat / 9), mods.hueShift);
       leds[i] = CHSV(hue, 245, uint8_t(70 + (uint16_t(heat) * 2) / 3));
     } else if (preset == "ocean") {
-      uint8_t w1 = sin8(spatial * 6 + t / 18);
-      uint8_t w2 = sin8(spatial * 3 - t / 25);
+      uint8_t w1 = sinFine8(uint16_t((uint16_t(spatial) * 6u << 8) + timePhase16(t, 18)));
+      uint8_t w2 = sinFine8(uint16_t((uint16_t(spatial) * 3u << 8) - timePhase16(t, 25)));
       uint8_t wave = uint8_t((uint16_t(w1) + w2) / 2);
       leds[i] = CHSV(shiftHue(135 + wave / 8, mods.hueShift), 190, 70 + wave / 2);
     } else if (preset == "ripple") {
       int mid = int(count) / 2;
       uint8_t dist = uint8_t(min(255, abs(int(spatial) - mid) * 510 / max<int>(1, count)));
-      uint8_t ring = sin8(dist * 4 - t / 8);
+      uint8_t ring = sinFine8(uint16_t((uint16_t(dist) * 4u << 8) - timePhase16(t, 8)));
       uint8_t level = ring > 150 ? uint8_t((ring - 150) * 2) : uint8_t(ring / 8);
       leds[i] = CHSV(shiftHue(145, mods.hueShift), 190, level);
     } else if (preset == "lava") {
-      uint8_t blob = inoise8(spatial * 11 + sin8(t / 24), t / 18);
+      uint8_t blob = inoise8(spatial * 11 + sinFine8(timePhase16(t, 24)), t / 18);
       uint8_t hue = shiftHue(250 + blob / 14, mods.hueShift);
       leds[i] = CHSV(hue, 235, 58 + blob / 2);
     } else if (preset == "rainbow") {
-      leds[i] = CHSV(shiftHue((spatial * 4 + t / 22) & 0xff, mods.hueShift), 190, 220);
+      leds[i] = hsvFine(shiftHue16(uint16_t((uint16_t(spatial) * 4u << 8) + timePhase16(t, 22)), mods.hueShift), 190, 220);
     } else if (preset == "sparkle") {
       uint16_t frame = uint16_t(t / 70);
       uint8_t spark = hash8(spatial * 19u, frame);
@@ -632,21 +692,36 @@ bool renderProceduralPattern(const String& preset, CRGB* leds, uint16_t totalPix
     } else if (preset == "breathe") {
       leds[i] = CHSV(shiftHue(32, mods.hueShift), 90, breatheLevel);
     } else if (preset == "meteor") {
-      uint16_t head = (t / 18) % count;
-      uint16_t forward = (spatial + count - head) % count;
-      uint8_t tail = forward > 18 ? 0 : uint8_t(230 - forward * 12);
-      leds[i] = CHSV(shiftHue(165, mods.hueShift), tail > 190 ? 40 : 150, tail);
+      // The head moves a fraction of an LED per frame: blend the frame at
+      // this whole step with the next one instead of jumping a pixel.
+      auto meteorAt = [&](uint32_t step) -> CRGB {
+        uint16_t head = step % count;
+        uint16_t forward = (spatial + count - head) % count;
+        uint8_t tail = forward > 18 ? 0 : uint8_t(230 - forward * 12);
+        return CHSV(shiftHue(165, mods.hueShift), tail > 190 ? 40 : 150, tail);
+      };
+      leds[i] = mixRgbQ8(meteorAt(t / 18), meteorAt(t / 18 + 1), stepFraction(t, 18));
     } else if (preset == "chase") {
-      uint16_t head = (t / 16) % count;
-      uint16_t distance = min<uint16_t>((spatial + count - head) % count, (head + count - spatial) % count);
-      uint8_t level = distance > 6 ? 8 : uint8_t(230 - distance * 30);
-      leds[i] = CHSV(shiftHue(uint8_t(t / 28), mods.hueShift), 230, level);
+      const uint16_t hue16 = shiftHue16(timePhase16(t, 28), mods.hueShift);
+      auto chaseAt = [&](uint32_t step) -> CRGB {
+        uint16_t head = step % count;
+        uint16_t distance = min<uint16_t>((spatial + count - head) % count, (head + count - spatial) % count);
+        uint8_t level = distance > 6 ? 8 : uint8_t(230 - distance * 30);
+        return hsvFine(hue16, 230, level);
+      };
+      leds[i] = mixRgbQ8(chaseAt(t / 16), chaseAt(t / 16 + 1), stepFraction(t, 16));
     } else if (preset == "scanner") {
-      uint16_t head = (t / 28) % count;
-      uint16_t distance = abs(int(spatial) - int(head));
-      uint8_t level = distance > 8 ? 0 : 220 - (distance * 24);
-      CHSV color(shiftHue(16, mods.hueShift), 200, level);
-      leds[i] = color;
+      auto scannerAt = [&](uint32_t step) -> CRGB {
+        uint16_t head = step % count;
+        uint16_t distance = abs(int(spatial) - int(head));
+        uint8_t level = distance > 8 ? 0 : 220 - (distance * 24);
+        return CHSV(shiftHue(16, mods.hueShift), 200, level);
+      };
+      // Not across the wrap: the head jumps from the far end back to 0 there.
+      const uint32_t step = t / 28;
+      leds[i] = (step + 1) % count == 0
+          ? scannerAt(step)
+          : mixRgbQ8(scannerAt(step), scannerAt(step + 1), stepFraction(t, 28));
     } else if (preset == "candle") {
       uint8_t flicker = qadd8(inoise8(spatial * 17, t / 4) / 2, inoise8(spatial * 31 + 80, t / 7) / 3);
       leds[i] = CHSV(shiftHue(22 + flicker / 24, mods.hueShift), 210, 70 + flicker / 2);
@@ -660,20 +735,26 @@ bool renderProceduralPattern(const String& preset, CRGB* leds, uint16_t totalPix
       uint8_t seg = uint8_t((uint32_t(spatial) * 7u) / count);
       uint8_t flicker = hash8(seg * 31u, uint16_t(t / 90));
       uint8_t level = flicker > 18 ? 220 : 30;
-      leds[i] = CHSV(shiftHue(seg * 36 + t / 80, mods.hueShift), 240, level);
+      leds[i] = hsvFine(shiftHue16(uint16_t((uint16_t(seg) * 36u << 8) + timePhase16(t, 80)), mods.hueShift), 240, level);
     } else if (preset == "matrix") {
-      uint8_t stream = uint8_t((spatial * 13 + t / 9) % 48);
-      uint8_t level = stream < 8 ? uint8_t(230 - stream * 24) : 8;
-      leds[i] = CHSV(shiftHue(96, mods.hueShift), stream < 2 ? 40 : 240, level);
+      auto matrixAt = [&](uint32_t step) -> CRGB {
+        uint8_t stream = uint8_t((spatial * 13 + step) % 48);
+        uint8_t level = stream < 8 ? uint8_t(230 - stream * 24) : 8;
+        return CHSV(shiftHue(96, mods.hueShift), stream < 2 ? 40 : 240, level);
+      };
+      leds[i] = mixRgbQ8(matrixAt(t / 9), matrixAt(t / 9 + 1), stepFraction(t, 9));
     } else if (preset == "heartbeat") {
-      uint8_t phase = uint8_t((t / 5) & 0xff);
-      uint8_t p1 = phase < 26 ? uint8_t(230 - phase * 7) : 0;
-      uint8_t p2 = phase > 42 && phase < 68 ? uint8_t(170 - (phase - 42) * 5) : 0;
-      leds[i] = CHSV(shiftHue(252, mods.hueShift), 240, max<uint8_t>(18, max<uint8_t>(p1, p2)));
+      auto heartbeatAt = [&](uint32_t step) -> CRGB {
+        uint8_t phase = uint8_t(step & 0xff);
+        uint8_t p1 = phase < 26 ? uint8_t(230 - phase * 7) : 0;
+        uint8_t p2 = phase > 42 && phase < 68 ? uint8_t(170 - (phase - 42) * 5) : 0;
+        return CHSV(shiftHue(252, mods.hueShift), 240, max<uint8_t>(18, max<uint8_t>(p1, p2)));
+      };
+      leds[i] = mixRgbQ8(heartbeatAt(t / 5), heartbeatAt(t / 5 + 1), stepFraction(t, 5));
     } else if (preset == "stained") {
       uint8_t cell = inoise8(spatial * 42, 12);
       uint8_t vein = abs(int(cell) - 128) < 18 ? 24 : 180;
-      leds[i] = CHSV(shiftHue(cell + t / 90, mods.hueShift), 220, vein);
+      leds[i] = hsvFine(shiftHue16(uint16_t((uint16_t(cell) << 8) + timePhase16(t, 90)), mods.hueShift), 220, vein);
     } else if (preset == "confetti") {
       uint16_t frame = uint16_t(t / 85);
       uint8_t seed = hash8(spatial * 29u, frame);
@@ -682,13 +763,17 @@ bool renderProceduralPattern(const String& preset, CRGB* leds, uint16_t totalPix
     } else if (preset == "warp") {
       int mid = int(count) / 2;
       uint8_t dist = uint8_t(min(255, abs(int(spatial) - mid) * 510 / max<int>(1, count)));
-      uint8_t streak = sin8(dist * 5 - t / 5);
+      uint8_t streak = sinFine8(uint16_t((uint16_t(dist) * 5u << 8) - timePhase16(t, 5)));
       uint8_t level = streak > 185 ? uint8_t((streak - 185) * 3) : uint8_t(streak / 12);
-      leds[i] = CHSV(shiftHue(166, mods.hueShift), level > 180 ? 30 : 120, level);
+      // Saturation eases toward white in the bright core instead of switching
+      // at one level, which flickered as the core crossed it.
+      const uint8_t saturation = level <= 150 ? 120 : level >= 210 ? 30
+          : uint8_t(120 - (uint16_t(level - 150) * 3) / 2);
+      leds[i] = CHSV(shiftHue(166, mods.hueShift), saturation, level);
     } else if (preset == "pulse-ring") {
       int mid = int(count) / 2;
       uint8_t dist = uint8_t(min(255, abs(int(spatial) - mid) * 510 / max<int>(1, count)));
-      uint8_t pulse = sin8(dist * 3 - t / 7);
+      uint8_t pulse = sinFine8(uint16_t((uint16_t(dist) * 3u << 8) - timePhase16(t, 7)));
       uint8_t level = pulse > 145 ? uint8_t((pulse - 145) * 2) : 8;
       leds[i] = CHSV(shiftHue(218, mods.hueShift), 220, level);
     } else if (preset == "blocks") {
@@ -698,43 +783,46 @@ bool renderProceduralPattern(const String& preset, CRGB* leds, uint16_t totalPix
       int mid = int(count) / 2;
       uint8_t dist = uint8_t(min(255, abs(int(spatial) - mid) * 510 / max<int>(1, count)));
       uint8_t bloom = qsub8(255, dist);
-      uint8_t pulse = sin8(t / 16);
-      leds[i] = CHSV(shiftHue(226 + bloom / 12, mods.hueShift), 155, 42 + scale8(bloom, pulse));
+      uint8_t pulse = sinFine8(timePhase16(t, 16));
+      // qadd8: a plain + wrapped past 255 at the bright centre, so the middle
+      // LEDs blinked dark at the top of every pulse.
+      leds[i] = CHSV(shiftHue(226 + bloom / 12, mods.hueShift), 155, qadd8(42, scale8(bloom, pulse)));
     } else if (preset == "calm") {
-      uint8_t wave = sin8(spatial * 5 + t / 32);
+      uint8_t wave = sinFine8(uint16_t((uint16_t(spatial) * 5u << 8) + timePhase16(t, 32)));
       leds[i] = CHSV(shiftHue(132 + wave / 10, mods.hueShift), 110, calmLevel);
     } else if (preset == "drift") {
-      uint8_t hue = shiftHue(uint8_t(pos + t / 80), mods.hueShift);
-      uint8_t level = 105 + sin8(spatial * 4 + t / 30) / 3;
-      leds[i] = CHSV(hue, 105, level);
+      uint16_t hue16 = shiftHue16(uint16_t((uint16_t(pos) << 8) + timePhase16(t, 80)), mods.hueShift);
+      uint8_t level = 105 + sinFine8(uint16_t((uint16_t(spatial) * 4u << 8) + timePhase16(t, 30))) / 3;
+      leds[i] = hsvFine(hue16, 105, level);
     } else if (preset == "sunset") {
       // Slow gradient that drifts through warm hues: deep magenta to
       // orange to gold. Position-dependent base, time-dependent drift.
-      uint8_t drift = uint8_t(t / 60);
-      uint8_t pos = uint8_t((spatial * 256 / count) + drift);
-      // Map 0..255 onto 220..32 (magenta through red/orange to gold)
-      uint8_t hue = 220 - uint8_t((uint16_t(pos) * 188) / 255);
-      uint8_t sat = 210 + (sin8(pos * 2) / 16);
-      uint8_t val = 140 + (sin8(pos) / 4);
-      leds[i] = CHSV(shiftHue(hue, mods.hueShift), sat, val);
+      auto sunsetAt = [&](uint32_t step) -> CRGB {
+        uint8_t drift = uint8_t(step);
+        uint8_t pos = uint8_t((spatial * 256 / count) + drift);
+        // Map 0..255 onto 220..32 (magenta through red/orange to gold)
+        uint8_t hue = 220 - uint8_t((uint16_t(pos) * 188) / 255);
+        uint8_t sat = 210 + (sin8(pos * 2) / 16);
+        uint8_t val = 140 + (sin8(pos) / 4);
+        return CHSV(shiftHue(hue, mods.hueShift), sat, val);
+      };
+      leds[i] = mixRgbQ8(sunsetAt(t / 60), sunsetAt(t / 60 + 1), stepFraction(t, 60));
     } else if (preset == "twinkle") {
       // Dim warm base with random sparkles. Each pixel has a pseudo-random
       // time offset that periodically peaks. Reads like a fireplace.
       uint8_t baseHue = shiftHue(24, mods.hueShift);
       uint8_t base = 36 + (inoise8(spatial * 30, t / 12) / 8);
-      uint8_t sparkPhase = uint8_t((t / 6) + (spatial * 47));
-      uint8_t sparkle = sin8(sparkPhase);
+      uint8_t sparkle = sinFine8(uint16_t(timePhase16(t, 6) + (uint16_t(spatial) * 47u << 8)));
       uint8_t boost = sparkle > 200 ? uint8_t((sparkle - 200) * 3) : 0;
       leds[i] = CHSV(baseHue, 220, qadd8(base, boost));
     } else if (preset == "wave") {
       // Structured sinusoidal motion: clean palette ride, no chaos.
-      uint8_t phase = uint8_t(spatial * 8 + t / 14);
-      uint8_t wave = sin8(phase);
+      uint8_t wave = sinFine8(uint16_t((uint16_t(spatial) * 8u << 8) + timePhase16(t, 14)));
       uint8_t hue = shiftHue(140 + (wave / 4), mods.hueShift);
       leds[i] = CHSV(hue, 180, 90 + (wave / 2));
     } else {
       // Default / aurora — teal wave.
-      uint8_t wave = sin8(spatial * 6 + t / 18);
+      uint8_t wave = sinFine8(uint16_t((uint16_t(spatial) * 6u << 8) + timePhase16(t, 18)));
       uint8_t hue = shiftHue(118 + (wave / 5), mods.hueShift);
       leds[i] = CHSV(hue, 135 + (wave / 5), 120 + (wave / 3));
     }

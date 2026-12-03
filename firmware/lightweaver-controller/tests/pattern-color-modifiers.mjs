@@ -15,7 +15,7 @@ assert.match(source, /void applyGlobalColorModifiers\(/);
 // is skipped entirely AT the default), which is what made the Studio's Color
 // sliders lurch once and then appear dead.
 assert.match(source, /LwExactHsv hsv = rgbToExactHsv\(leds\[i\]\);/);
-assert.match(source, /leds\[i\] = exactHsvToRgb\(hsv\);/);
+assert.match(source, /leds\[i\] = exactHsvToRgb16\(hue16, hsv\);/);
 assert.doesNotMatch(
   source.replace(/\/\/[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, ''),
   /rgb2hsv_approximate|hsv2rgb_rainbow/,
@@ -49,7 +49,7 @@ assert.match(renderZone, /mods\.patternClockMs = advanceZoneAnimationClock\(zone
   'each zone must integrate animation time at its effective tuned speed');
 assert.match(runtime, /const uint32_t elapsed = now - clock\.lastNow;/,
   'the zone clock must integrate elapsed time so a speed change never teleports the pattern');
-assert.match(source, /int16_t\(mods\.customHue\) - int16_t\(LW_DEFAULT_CUSTOM_HUE\)/);
+assert.match(source, /int32_t\(mods\.customHue\) - int32_t\(LW_DEFAULT_CUSTOM_HUE\)/);
 assert.match(source, /hsv\.saturation = uint8_t\(sat > 255 \? 255 : sat\)/);
 assert.match(source, /resolveBreatheScale\(now, mods\.breatheLowerPct, mods\.breatheUpperPct, mods\.breatheCycleSeconds\)/);
 assert.match(source, /applyGlobalColorModifiers\(leds, totalPixels, now, mods\);/);
