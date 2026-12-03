@@ -265,7 +265,7 @@ function PinOptions({ pin, strips, actionsRef, locked, onClose, onApplied }) {
   );
 }
 
-export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSplit, onCombine, onOpenOptions, onGuideStrip = null, liveSlot = null, livePhone = false }) {
+export function WiringPanel({ state, actionsRef, locked, reveal = null, onSplit, onCombine, onOpenOptions, onGuideStrip = null, liveSlot = null, livePhone = false }) {
   const {
     strips, layers, gpioColors, hidden, setHidden, selStripId, selectedStripIds, selectStrip, toggleStripSel, renameStrip,
     placeStripOnPath, pathSel, clearLayoutSelection,
@@ -353,7 +353,7 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
   const guessed = toPlace.size - notOnArtwork.size;
   const showUnplacedNote = toPlace.size > 0 && hasArtworkPaths(layers) && !guide;
   const pinCount = groups.length;
-  const stripCount = (strips || []).length;
+  const totalLeds = (strips || []).reduce((sum, strip) => sum + (Number(strip.pixelCount) || 0), 0);
 
   // ── Place with the lights ────────────────────────────────────────────────
   // Lights one strip at a time; the owner clicks its line on the artwork. Only
@@ -565,6 +565,12 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
     if (!guideId) return;
     panelRef.current?.querySelector(`[data-wire-row="${CSS.escape(guideId)}"]`)?.scrollIntoView?.({ block: 'nearest' });
   }, [guideId]);
+
+  // A GPIO chip in Arrange sent the owner here: bring that strip's row into view.
+  useEffect(() => {
+    if (!reveal?.id) return;
+    window.requestAnimationFrame(() => panelRef.current?.querySelector(`[data-wire-row="${CSS.escape(reveal.id)}"]`)?.scrollIntoView?.({ block: 'nearest' }));
+  }, [reveal?.n]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const canMoveTo = (stripId, pin) => (actions.gpioChoicesForStrip?.(stripId) || []).some(choice => choice.pin === pin && !choice.reason);
   const inUse = new Set(groups.map(group => group.output.pin));
@@ -901,11 +907,6 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
 
   return (
     <section ref={panelRef} className={`lyr lyr-wiring${drag ? ' is-dragging' : ''}`} data-testid="wiring-panel" aria-label="Wiring">
-      <div className="pnl-bar pnl-bar-plain" data-testid="wiring-titlebar">
-        <span className="pnl-title">Wiring</span>
-        <span className="pnl-sub">{stripCount === 1 ? '1 strip' : `${stripCount} strips`} on {pinCount === 1 ? '1 pin' : `${pinCount} pins`}</span>
-      </div>
-
       <div className="lyr-scroll">
         {actions.legacyGpioPending?.() && (
           <div className="lyr-row lyr-wire-notice" role="alert" data-testid="wire-legacy-confirm">
@@ -1032,10 +1033,10 @@ export function WiringPanel({ state, actionsRef, locked, onLock, onUnlock, onSpl
                   : `Every strip white, first LED blue, last LED red, on the artwork${liveReason ? '' : ' and the lights'}. Patterns pause until you stop it.${liveReason ? ` ${liveReason}` : ''}`}>
           {checkAll ? 'Stop check' : 'Check wiring'}
         </button>
-        <button type="button" className="lyr-mirror-btn lyr-lock-btn" data-testid="wire-lock" onClick={locked ? onUnlock : onLock}
-                title={locked ? 'Let the pins, order, direction and pixel counts change again' : 'Freeze the pins, order, direction and pixel counts, then go to Arrange'}>
-          {locked ? 'Unlock wiring' : 'Lock wiring'}
-        </button>
+        <span className="lyr-foot-count lyr-wire-totals" data-testid="wire-totals" title="Every LED on every pin">
+          <span data-testid="wire-totals-leds">{totalLeds}</span>
+          <span className="lyr-foot-unit">{totalLeds === 1 ? 'LED' : 'LEDs'} · {pinCount === 1 ? '1 pin' : `${pinCount} pins`}</span>
+        </span>
       </div>
       <LiveSwitch slot={liveSlot} phone={livePhone} testId="wire-live" on={liveWanted}
                   sending={liveSending} problem={liveProblem}

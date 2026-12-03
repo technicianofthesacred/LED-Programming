@@ -61,6 +61,22 @@
 /* Arrangement tabs: one 26px row under the Layers title bar. Never scrolls sideways:
    tabs shrink to 64px, then the last ones move into the overflow menu. */
 .arr-wrap { position: relative; flex: none; }
+/* The one tab row of the side panel: Wiring pinned first, then the arrangements. */
+.arr-wrap.is-top { position: relative; }
+.arr-wire { display: flex; flex: none; align-items: center; box-sizing: border-box; height: var(--control-h-sm); border-bottom: 1px solid var(--border-hair); border-right: 1px solid var(--border-hair); background: var(--bg-elev); color: var(--text-lo); }
+.arr-wire:hover { color: var(--text-hi); }
+.arr-wire.is-open { border-top: 2px solid var(--accent-hi); border-bottom-color: var(--bg-panel); background: var(--bg-panel); color: var(--text-hi); }
+.arr-wire-tab { display: inline-flex; align-items: center; gap: var(--space-1); height: 100%; padding: 0 var(--space-1) 0 var(--space-2); border: 0; border-radius: 0; background: transparent; color: inherit; font-size: var(--text-small); font-weight: 500; white-space: nowrap; }
+.arr-wire-icon, .arr-wire-lock { display: inline-grid; place-items: center; flex: none; }
+.arr-wire svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+.arr-wire-lock { box-sizing: border-box; width: 22px; height: 100%; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--text-lo); }
+.arr-wire-lock:hover { color: var(--text-hi); }
+.arr-wire-lock[aria-pressed="true"] { color: var(--accent-hi); }
+.arr-wire-tab:focus-visible, .arr-wire-lock:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: -2px; }
+/* A pixel in the corner for specs and scripts that only navigate. */
+.la-mode-hooks { position: relative; flex: none; height: 0; }
+.la-mode-hooks .la-mode-hook { position: absolute; top: 25px; left: 0; z-index: 6; width: 1px; height: 1px; min-width: 0; padding: 0; border: 0; opacity: 0; }
+.la-mode-hooks .la-side-switch-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); border: 0; pointer-events: none; }
 .arr-tabs { display: flex; box-sizing: border-box; height: 26px; overflow: hidden; background: var(--bg-elev); }
 .arr-strip { display: flex; flex: 1 1 auto; min-width: 0; overflow: hidden; }
 .arr-tab {
@@ -154,6 +170,10 @@
   line-height: 1;
 }
 .lyr-tab.is-mix { background: var(--bg-elev-2); color: var(--text-mid); }
+/* In an arrangement row the GPIO tab is a button: it opens that strip in Wiring. */
+button.lyr-tab.lyr-pin { padding: 0; border: 0; border-radius: 0; cursor: pointer; }
+button.lyr-tab.lyr-pin:hover { box-shadow: inset 0 0 0 1px var(--text-hi); }
+button.lyr-tab.lyr-pin:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: -2px; }
 .lyr-tab.is-empty { background: var(--bg-elev); }
 
 .lyr-indent { flex: none; width: calc(var(--depth, 0) * 14px); }
@@ -278,7 +298,7 @@
   .lyr-tab { width: 30px; }
   .lyr-arrow { width: 28px; height: 28px; }
   .lyr-arrow-gap { width: 28px; }
-  .arr-tabs, .arr-tab { height: var(--control-h); }
+  .arr-tabs, .arr-tab, .arr-wire { height: var(--control-h); }
   .arr-btn { height: var(--control-h); }
   .arr-btn { width: 36px; }
   .arr-overflow { width: 40px; }
@@ -715,6 +735,8 @@
 .lyr-foot-arrange .lyr-foot-count { gap: 4px; }
 .lyr-foot-arrange .lyr-foot-count [data-testid="layer-total-leds"] { color: var(--text-hi); font-variant-numeric: tabular-nums; }
 .lyr-foot-unit { color: var(--text-lo); }
+.lyr-foot .lyr-wire-totals { flex: 1 1 auto; justify-content: flex-end; gap: 4px; }
+.lyr-wire-totals [data-testid="wire-totals-leds"] { color: var(--text-hi); font-variant-numeric: tabular-nums; }
 @media (pointer: coarse), (max-width: 600px) {
   .lyr-foot.lyr-foot-arrange { height: auto; min-height: 36px; }
   .lyr-foot-arrange .lyr-icon { width: 32px; height: 32px; }

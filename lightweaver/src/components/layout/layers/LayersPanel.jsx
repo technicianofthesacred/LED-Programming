@@ -108,6 +108,10 @@ const USES_PX = 22;
 // hands them down.
 export const LayersLockIcon = <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.500" y="7" width="9" height="6.500" rx="1"/><path d="M5.500 7V5a2.500 2.500 0 0 1 5 0v2"/></svg>;
 
+const WIRING_TAB_ICON = <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.500 1.500v3.500M10.500 1.500v3.500M3.500 5h9v2.500a4.500 4.500 0 0 1-9 0zM8 12v2.500"/></svg>;
+const WIRING_LOCK_SHUT = <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.500" y="7" width="9" height="6.500" rx="1.200"/><path d="M5.500 7V5a2.500 2.500 0 0 1 5 0v2"/></svg>;
+const WIRING_LOCK_OPEN = <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.500" y="7" width="9" height="6.500" rx="1.200"/><path d="M5.500 7V5a2.500 2.500 0 0 1 4.900-.7"/></svg>;
+
 const SWATCH_DRAG_PX = 6;
 const PARTS_AT_ONCE = 12;
 const LANDED_MS = 520;
@@ -116,7 +120,7 @@ const isLayerRef = ref => ref.startsWith('layer:');
 const idOfRef = ref => ref.slice(ref.indexOf(':') + 1);
 const nodeRef = node => (node.stripId ? stripRef(node.stripId) : layerRef(node.id));
 
-export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiringLocked, onLockWiring, onUnlockWiring, symmetryRequest = 0, onPatternDrop, onPatternLanded, liveSlot = null, livePhone = false, onGuideStrip = null, onCutPreview = null }) {
+export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiringLocked, onLockWiring, onUnlockWiring, onMode = null, symmetryRequest = 0, onPatternDrop, onPatternLanded, liveSlot = null, livePhone = false, onGuideStrip = null, onCutPreview = null }) {
   const { projectId, selectStrips, sectionTargets, standaloneController, setStandaloneController, compiledWiring, layoutSymmetry } = useProject();
   const {
     strips, gpioColors, hidden, setHidden, layers: vectorLayers, selStripId, selectedStripIds, selectStrip, toggleStripSel, renameStrip,
@@ -154,6 +158,13 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
   const [optionsTarget, setOptionsTarget] = useState(null); // { kind: 'layer', id }: Layer options is open
   // A strip's settings live in the Advanced fold, not a dialog. Bumping this opens the fold and scrolls it in.
   const [advancedReveal, setAdvancedReveal] = useState(0);
+  // A GPIO chip in Arrange sends the owner to that strip's row in Wiring.
+  const [wiringReveal, setWiringReveal] = useState(null); // { id, n }
+  const showInWiring = stripId => {
+    selectStrip?.(stripId);
+    setWiringReveal(current => ({ id: stripId, n: (current?.n || 0) + 1 }));
+    onMode?.('wiring');
+  };
   const revealStripAdvanced = stripId => {
     if (stripId && !(selectedIds.size === 1 && selectedIds.has(stripId))) selectStrip?.(stripId);
     setAdvancedReveal(count => count + 1);
@@ -270,6 +281,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     setStandaloneController(previous => withCompInController(previous, grouping, !inPlaylist, { groupingIds: arrangements.map(item => item.id) }));
   };
   const tabsRef = useRef(null);
+  const shellRef = useRef(null);
   const menuListRef = useRef(null);
   const tabFocusRef = useRef(null);
   const fitRef = useRef(null);
@@ -326,7 +338,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     const id = tabFocusRef.current;
     if (!id) return;
     tabFocusRef.current = null;
-    panelRef.current?.querySelector(`[data-testid="grouping-${id}"]`)?.focus();
+    (panelRef.current || shellRef.current)?.querySelector(id === 'wiring' ? '[data-testid="mode-wiring"]' : `[data-testid="grouping-${id}"]`)?.focus();
   });
   const openerOf = kind => (kind === 'ctx'
     ? (ctx ? panelRef.current?.querySelector(`[data-layer-ref="${ctx.ref}"]`) : null)
@@ -1340,7 +1352,10 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
         {lockButton(ref, strip.id, strip.name)}
         {pin == null
           ? <span className="lyr-tab is-mix" title="Not on an output yet" aria-hidden="true">-</span>
-          : <span className="lyr-tab" style={{ background: schematicStripColor(strip, gpioColors) }} title={`GPIO ${pin}`} aria-hidden="true">{pin}</span>}
+          : <button type="button" className="lyr-tab lyr-pin" data-no-drag tabIndex={-1} data-testid={`layer-pin-${strip.id}`}
+                    style={{ background: schematicStripColor(strip, gpioColors) }} aria-label={`GPIO ${pin}. Show ${strip.name} in Wiring`}
+                    title={`GPIO ${pin}. Click to see it in Wiring.`}
+                    onClick={event => { event.stopPropagation(); showInWiring(strip.id); }}>{pin}</button>}
         <span className="lyr-indent" aria-hidden="true"/>
         <span className="lyr-arrow-gap" aria-hidden="true"/>
         {offArtwork && <span className="lyr-unplaced-dot" data-testid={`layer-unplaced-${strip.id}`} title="Not on the artwork yet" role="img" aria-label="Not on the artwork yet"/>}
@@ -1481,6 +1496,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
   // A new arrangement starts as a copy of the open one and asks for its name straight away.
   function duplicateArrangement() {
     setMenu(null);
+    if (mode !== 'arrange') onMode?.('arrange');
     update(current => {
       const open = activeGrouping(current);
       const next = addGrouping(current, `${open.name} copy`);
@@ -1542,11 +1558,149 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     };
   }, []);
 
+  // One tab row for both views. Wiring is pinned first; the arrangements follow.
+  // Choosing an arrangement opens it in Arrange; choosing Wiring shows the wiring list.
+  const openArrangement = id => {
+    if (id !== grouping.id) update(current => selectGrouping(current, id));
+    if (mode !== 'arrange') onMode?.('arrange');
+  };
+  const wiringTab = (
+    <span className={`arr-wire${mode === 'wiring' ? ' is-open' : ''}${wiringLocked ? ' is-locked' : ''}`} data-arr-fixed role="presentation">
+      <button type="button" role="tab" className="arr-wire-tab" data-testid="mode-wiring" aria-selected={mode === 'wiring'}
+              tabIndex={mode === 'wiring' ? 0 : -1}
+              title="How it is plugged in: pins, wire order, direction and pixel counts"
+              onClick={() => { if (mode !== 'wiring') tabFocusRef.current = 'wiring'; onMode?.('wiring'); }}
+              onKeyDown={event => {
+                const first = arrangements[shownIndexes[0]];
+                if (event.key !== 'ArrowRight' || !first) return;
+                event.preventDefault();
+                tabFocusRef.current = first.id;
+                openArrangement(first.id);
+              }}>
+        <span className="arr-wire-icon">{WIRING_TAB_ICON}</span>
+        <span className="arr-wire-name">Wiring</span>
+      </button>
+      <button type="button" className="arr-wire-lock" data-testid="wire-lock" aria-pressed={Boolean(wiringLocked)}
+              aria-label={wiringLocked ? 'Unlock wiring' : 'Lock wiring'}
+              title={wiringLocked ? 'Wiring is locked. Click to let the pins, order, direction and pixel counts change again.' : 'Lock wiring: freeze the pins, order, direction and pixel counts'}
+              onClick={wiringLocked ? onUnlockWiring : onLockWiring}>
+        {wiringLocked ? WIRING_LOCK_SHUT : WIRING_LOCK_OPEN}
+      </button>
+    </span>
+  );
+  const tabRow = (
+<div className="arr-wrap is-top" data-testid="layers-tabs">
+        <div className="arr-tabs" ref={tabsRef} data-testid="arrangement-tabs" role="tablist" aria-label="Wiring and arrangements" data-hide-uses={hideUses ? 'true' : undefined}>
+          <div className="arr-strip">
+            {wiringTab}
+            {shownIndexes.map(index => {
+              const item = arrangements[index];
+              const open = item.id === grouping.id && mode === 'arrange';
+              if (renaming?.kind === 'grouping' && renaming.id === item.id) {
+                return <span key={item.id} className={`arr-tab arr-tab-edit${open ? ' is-open' : ''}`}>
+                  <NameField value={item.name} label={`New name for ${item.name}`}
+                             onCommit={name => {
+                               update(current => renameGrouping(current, item.id, name));
+                               setStandaloneController(previous => {
+                                 const list = previous?.playlist;
+                                 const renamed = renamePlaylistComps(list, item.id, name);
+                                 return renamed === list ? previous : { ...previous, playlist: renamed };
+                               });
+                             }} onDone={() => setRenaming(null)}/>
+                </span>;
+              }
+              return <button key={item.id} type="button" role="tab" className={`arr-tab${open ? ' is-open' : ''}`} aria-selected={open}
+                             tabIndex={open ? 0 : -1} data-testid={`grouping-${item.id}`} title={item.name} data-has-uses={useCounts.get(item.id) ? 'true' : undefined}
+                             onClick={() => { if (mode !== 'arrange') tabFocusRef.current = item.id; openArrangement(item.id); }}
+                             onDoubleClick={() => setRenaming({ kind: 'grouping', id: item.id })}
+                             onKeyDown={event => {
+                               const at = shownIndexes.indexOf(index);
+                               let target = null;
+                               if (event.key === 'ArrowRight') target = arrangements[shownIndexes[(at + 1) % shownIndexes.length]];
+                               else if (event.key === 'ArrowLeft') target = arrangements[shownIndexes[(at - 1 + shownIndexes.length) % shownIndexes.length]];
+                               else if (event.key === 'Home') target = arrangements[shownIndexes[0]];
+                               else if (event.key === 'End') target = arrangements[shownIndexes[shownIndexes.length - 1]];
+                               if (!target) return;
+                               event.preventDefault();
+                               tabFocusRef.current = target.id;
+                               openArrangement(target.id);
+                             }}>
+                <span className="arr-tab-name">{item.name}</span>
+                {!hideUses && useCounts.get(item.id) > 0 && (
+                  <span className="arr-tab-uses" data-testid={`grouping-uses-${item.id}`}
+                        title={`Used by ${useCounts.get(item.id)} playlist ${useCounts.get(item.id) === 1 ? 'entry' : 'entries'}`}>{'▸'}{useCounts.get(item.id)}</span>
+                )}
+                {arrangements.length > 1 && (
+                  <span className="arr-tab-x" data-testid={`grouping-close-${item.id}`} role="button" aria-label={`Delete the arrangement ${item.name}`}
+                        title={`Delete "${item.name}"`}
+                        onDoubleClick={event => event.stopPropagation()}
+                        onClick={event => {
+                          event.stopPropagation();
+                          deleteArrangement(item);
+                        }}>{'×'}</span>
+                )}
+              </button>;
+            })}
+          </div>
+          <div className="arr-fixed">
+            {hiddenN > 0 && <button type="button" className="arr-btn arr-overflow" data-testid="grouping-overflow" data-arr-menu data-arr-menu-button="overflow"
+                                    aria-haspopup="menu" aria-expanded={menu === 'overflow'} aria-label={`${hiddenN} more arrangements`} title={`${hiddenN} more arrangements`}
+                                    onClick={() => setMenu(menu === 'overflow' ? null : 'overflow')}>{'»'}{hiddenN}</button>}
+            <button type="button" className="arr-btn" data-arr-fixed data-testid="grouping-add" aria-label="New arrangement"
+                    title="New arrangement, a copy of this one" onClick={duplicateArrangement}>{Icon.plus}</button>
+            {mode === 'arrange' && <button type="button" className="arr-btn" data-arr-fixed data-arr-menu data-arr-menu-button="comp" data-testid="grouping-comp"
+                    data-on={inPlaylist ? 'true' : undefined} aria-haspopup="menu" aria-expanded={menu === 'comp'}
+                    aria-label="Comp: play this arrangement from the playlist" title={inPlaylist ? 'In the playlist as a comp' : 'Play this arrangement from the playlist'}
+                    onClick={() => { setSavingCopy(false); setMenu(menu === 'comp' ? null : 'comp'); }}>{Icon.comp}</button>}
+            {mode === 'arrange' && <button type="button" className="arr-btn" data-arr-fixed data-arr-menu data-arr-menu-button="more" data-testid="grouping-menu"
+                    aria-haspopup="menu" aria-expanded={menu === 'more'} aria-label="Arrangement actions" title="Arrangement actions"
+                    onClick={() => setMenu(menu === 'more' ? null : 'more')}>{Icon.more}</button>}
+          </div>
+        </div>
+        {menu && menu !== 'ctx' && <div className="arr-menu" ref={menuListRef} role="menu" data-arr-menu
+                      data-testid={menu === 'more' ? 'grouping-menu-list' : menu === 'comp' ? 'grouping-comp-list' : 'grouping-overflow-list'}
+                      aria-label={menu === 'more' ? 'Arrangement actions' : menu === 'comp' ? 'Comp' : 'More arrangements'}
+                      onKeyDown={menuKeyDown}>
+          {menu === 'comp' ? <>
+            <button type="button" role="menuitem" className="arr-item" data-testid="comp-add-to-playlist" aria-checked={inPlaylist}
+                    title={inPlaylist ? 'Taken out of the playlist when you press this' : 'Plays this arrangement from the playlist, with whatever you tune here'}
+                    onClick={toggleComp}>{inPlaylist ? '\u2713 ' : ''}Add to playlist</button>
+            {savingCopy
+              ? <span className="arr-item arr-item-edit" data-testid="comp-copy-name">
+                  <CopyNameField value={`${grouping.name} copy`}
+                                 onCommit={name => update(current => addGrouping(current, name))}
+                                 onDone={() => { setSavingCopy(false); setMenu(null); }}/>
+                </span>
+              : <button type="button" role="menuitem" className="arr-item" data-testid="comp-save-copy"
+                        title="A separate arrangement that starts as a copy of this one" onClick={() => setSavingCopy(true)}>Save a copy as{'\u2026'}</button>}
+          </> : menu === 'more' ? <>
+            <button type="button" role="menuitem" className="arr-item" data-testid="grouping-duplicate" onClick={duplicateArrangement}>Duplicate "{grouping.name}"</button>
+            <button type="button" role="menuitem" className="arr-item" data-testid="grouping-from-pins" onClick={arrangementFromPins}>New from GPIO pins</button>
+            <button type="button" role="menuitem" className="arr-item" data-testid="arrange-symmetry"
+                    onClick={() => { closeMenu(); openSymmetryOptions(); }}>Symmetry</button>
+            <button type="button" role="menuitem" className="arr-item" data-testid="grouping-rename-open"
+                    onClick={() => { setMenu(null); setRenaming({ kind: 'grouping', id: grouping.id }); }}>Rename</button>
+            <button type="button" role="menuitem" className="arr-item" data-testid="grouping-remove" aria-disabled={arrangementCount < 2 || undefined}
+                    title={arrangementCount < 2 ? 'The last arrangement cannot be deleted' : `Delete "${grouping.name}". The strips are not touched.`}
+                    onClick={() => {
+                      if (arrangementCount < 2) return;
+                      closeMenu(true);
+                      deleteArrangement(grouping);
+                    }}>Delete</button>
+          </> : hiddenArrangements.map(item => (
+            <button key={item.id} type="button" role="menuitem" className="arr-item" data-testid={`grouping-overflow-${item.id}`} title={item.name}
+                    onClick={() => { setMenu(null); tabFocusRef.current = item.id; openArrangement(item.id); }}>{item.name}</button>
+          ))}
+        </div>}
+      </div>
+  );
+
   if (mode === 'wiring') {
     return (
-      <section className="lyr lyr-shell" data-testid="layers-panel" aria-label="Layers">
+      <section ref={shellRef} className="lyr lyr-shell" data-testid="layers-panel" aria-label="Layers">
+        {tabRow}
         <SelectionSection state={state}/>
-        <WiringPanel state={state} actionsRef={actionsRef} locked={wiringLocked} liveSlot={liveSlot} livePhone={livePhone} onGuideStrip={onGuideStrip}
+        <WiringPanel state={state} actionsRef={actionsRef} locked={wiringLocked} reveal={wiringReveal} liveSlot={liveSlot} livePhone={livePhone} onGuideStrip={onGuideStrip}
                      onLock={onLockWiring} onUnlock={onUnlockWiring}
                      onOpenOptions={revealStripAdvanced}
                      onCombine={stripIds => {
@@ -1584,6 +1738,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
 
   return (
     <section ref={panelRef} className={`lyr${drag || swatchDrag ? ' is-dragging' : ''}`} data-testid="layers-panel" aria-label="Layers">
+      {tabRow}
       <SelectionSection state={state}/>
       <PatternPanel groupings={groupings} groupingId={grouping.id} target={patternTarget} update={update}
                     recent={recent} onPicked={patternClicked} onEditSwatch={setEditingSwatch}
@@ -1602,110 +1757,6 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
                 title={partsProblem ? partsProblem.message : partsOver ? 'A card plays up to 12 parts at once.' : 'Parts this arrangement needs on the card, mirrors included.'}>{` · playing ${partsPlaying} of ${PARTS_AT_ONCE}`}</span>
         </span>
       </div>
-
-      {!treeCollapsed && <div className="arr-wrap">
-        <div className="arr-tabs" ref={tabsRef} data-testid="arrangement-tabs" role="tablist" aria-label="Arrangements" data-hide-uses={hideUses ? 'true' : undefined}>
-          <div className="arr-strip">
-            {shownIndexes.map(index => {
-              const item = arrangements[index];
-              const open = item.id === grouping.id;
-              if (renaming?.kind === 'grouping' && renaming.id === item.id) {
-                return <span key={item.id} className={`arr-tab arr-tab-edit${open ? ' is-open' : ''}`}>
-                  <NameField value={item.name} label={`New name for ${item.name}`}
-                             onCommit={name => {
-                               update(current => renameGrouping(current, item.id, name));
-                               setStandaloneController(previous => {
-                                 const list = previous?.playlist;
-                                 const renamed = renamePlaylistComps(list, item.id, name);
-                                 return renamed === list ? previous : { ...previous, playlist: renamed };
-                               });
-                             }} onDone={() => setRenaming(null)}/>
-                </span>;
-              }
-              return <button key={item.id} type="button" role="tab" className={`arr-tab${open ? ' is-open' : ''}`} aria-selected={open}
-                             tabIndex={open ? 0 : -1} data-testid={`grouping-${item.id}`} title={item.name} data-has-uses={useCounts.get(item.id) ? 'true' : undefined}
-                             onClick={() => update(current => selectGrouping(current, item.id))}
-                             onDoubleClick={() => setRenaming({ kind: 'grouping', id: item.id })}
-                             onKeyDown={event => {
-                               const at = shownIndexes.indexOf(index);
-                               let target = null;
-                               if (event.key === 'ArrowRight') target = arrangements[shownIndexes[(at + 1) % shownIndexes.length]];
-                               else if (event.key === 'ArrowLeft') target = arrangements[shownIndexes[(at - 1 + shownIndexes.length) % shownIndexes.length]];
-                               else if (event.key === 'Home') target = arrangements[shownIndexes[0]];
-                               else if (event.key === 'End') target = arrangements[shownIndexes[shownIndexes.length - 1]];
-                               if (!target) return;
-                               event.preventDefault();
-                               tabFocusRef.current = target.id;
-                               update(current => selectGrouping(current, target.id));
-                             }}>
-                <span className="arr-tab-name">{item.name}</span>
-                {!hideUses && useCounts.get(item.id) > 0 && (
-                  <span className="arr-tab-uses" data-testid={`grouping-uses-${item.id}`}
-                        title={`Used by ${useCounts.get(item.id)} playlist ${useCounts.get(item.id) === 1 ? 'entry' : 'entries'}`}>{'▸'}{useCounts.get(item.id)}</span>
-                )}
-                {arrangements.length > 1 && (
-                  <span className="arr-tab-x" data-testid={`grouping-close-${item.id}`} role="button" aria-label={`Delete the arrangement ${item.name}`}
-                        title={`Delete "${item.name}"`}
-                        onDoubleClick={event => event.stopPropagation()}
-                        onClick={event => {
-                          event.stopPropagation();
-                          deleteArrangement(item);
-                        }}>{'×'}</span>
-                )}
-              </button>;
-            })}
-          </div>
-          <div className="arr-fixed">
-            {hiddenN > 0 && <button type="button" className="arr-btn arr-overflow" data-testid="grouping-overflow" data-arr-menu data-arr-menu-button="overflow"
-                                    aria-haspopup="menu" aria-expanded={menu === 'overflow'} aria-label={`${hiddenN} more arrangements`} title={`${hiddenN} more arrangements`}
-                                    onClick={() => setMenu(menu === 'overflow' ? null : 'overflow')}>{'»'}{hiddenN}</button>}
-            <button type="button" className="arr-btn" data-arr-fixed data-testid="grouping-add" aria-label="New arrangement"
-                    title="New arrangement, a copy of this one" onClick={duplicateArrangement}>{Icon.plus}</button>
-            <button type="button" className="arr-btn" data-arr-fixed data-arr-menu data-arr-menu-button="comp" data-testid="grouping-comp"
-                    data-on={inPlaylist ? 'true' : undefined} aria-haspopup="menu" aria-expanded={menu === 'comp'}
-                    aria-label="Comp: play this arrangement from the playlist" title={inPlaylist ? 'In the playlist as a comp' : 'Play this arrangement from the playlist'}
-                    onClick={() => { setSavingCopy(false); setMenu(menu === 'comp' ? null : 'comp'); }}>{Icon.comp}</button>
-            <button type="button" className="arr-btn" data-arr-fixed data-arr-menu data-arr-menu-button="more" data-testid="grouping-menu"
-                    aria-haspopup="menu" aria-expanded={menu === 'more'} aria-label="Arrangement actions" title="Arrangement actions"
-                    onClick={() => setMenu(menu === 'more' ? null : 'more')}>{Icon.more}</button>
-          </div>
-        </div>
-        {menu && menu !== 'ctx' && <div className="arr-menu" ref={menuListRef} role="menu" data-arr-menu
-                      data-testid={menu === 'more' ? 'grouping-menu-list' : menu === 'comp' ? 'grouping-comp-list' : 'grouping-overflow-list'}
-                      aria-label={menu === 'more' ? 'Arrangement actions' : menu === 'comp' ? 'Comp' : 'More arrangements'}
-                      onKeyDown={menuKeyDown}>
-          {menu === 'comp' ? <>
-            <button type="button" role="menuitem" className="arr-item" data-testid="comp-add-to-playlist" aria-checked={inPlaylist}
-                    title={inPlaylist ? 'Taken out of the playlist when you press this' : 'Plays this arrangement from the playlist, with whatever you tune here'}
-                    onClick={toggleComp}>{inPlaylist ? '\u2713 ' : ''}Add to playlist</button>
-            {savingCopy
-              ? <span className="arr-item arr-item-edit" data-testid="comp-copy-name">
-                  <CopyNameField value={`${grouping.name} copy`}
-                                 onCommit={name => update(current => addGrouping(current, name))}
-                                 onDone={() => { setSavingCopy(false); setMenu(null); }}/>
-                </span>
-              : <button type="button" role="menuitem" className="arr-item" data-testid="comp-save-copy"
-                        title="A separate arrangement that starts as a copy of this one" onClick={() => setSavingCopy(true)}>Save a copy as{'\u2026'}</button>}
-          </> : menu === 'more' ? <>
-            <button type="button" role="menuitem" className="arr-item" data-testid="grouping-duplicate" onClick={duplicateArrangement}>Duplicate "{grouping.name}"</button>
-            <button type="button" role="menuitem" className="arr-item" data-testid="grouping-from-pins" onClick={arrangementFromPins}>New from GPIO pins</button>
-            <button type="button" role="menuitem" className="arr-item" data-testid="arrange-symmetry"
-                    onClick={() => { closeMenu(); openSymmetryOptions(); }}>Symmetry</button>
-            <button type="button" role="menuitem" className="arr-item" data-testid="grouping-rename-open"
-                    onClick={() => { setMenu(null); setRenaming({ kind: 'grouping', id: grouping.id }); }}>Rename</button>
-            <button type="button" role="menuitem" className="arr-item" data-testid="grouping-remove" aria-disabled={arrangementCount < 2 || undefined}
-                    title={arrangementCount < 2 ? 'The last arrangement cannot be deleted' : `Delete "${grouping.name}". The strips are not touched.`}
-                    onClick={() => {
-                      if (arrangementCount < 2) return;
-                      closeMenu(true);
-                      deleteArrangement(grouping);
-                    }}>Delete</button>
-          </> : hiddenArrangements.map(item => (
-            <button key={item.id} type="button" role="menuitem" className="arr-item" data-testid={`grouping-overflow-${item.id}`} title={item.name}
-                    onClick={() => { setMenu(null); tabFocusRef.current = item.id; update(current => selectGrouping(current, item.id)); }}>{item.name}</button>
-          ))}
-        </div>}
-      </div>}
 
       {!treeCollapsed && <div className="lyr-scroll" id="lyr-scroll"
                               onClick={event => {

@@ -113,7 +113,7 @@ test('importing a four-layer SVG into an empty piece wires each layer to its own
   await page.setInputFiles('input[accept=".svg"]', {
     name: 'four-layers.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(FOUR_LAYER_ARTWORK),
   });
-  await expect(page.getByTestId('mode-wiring')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('mode-wiring')).toHaveAttribute('aria-selected', 'true');
   const headers = page.locator('[data-wire-pin-head]');
   await expect(headers).toHaveCount(4);
   const ids = await headers.evaluateAll((items: HTMLElement[]) => items.map(item => item.getAttribute('data-testid')));
@@ -128,7 +128,7 @@ test('Wiring marks the picked strip with white chips, a blue first pixel and a r
   await page.setInputFiles('input[accept=".svg"]', {
     name: 'four-layers.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(FOUR_LAYER_ARTWORK),
   });
-  await expect(page.getByTestId('mode-wiring')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('mode-wiring')).toHaveAttribute('aria-selected', 'true');
 
   const first = page.locator('[data-wire-row]').first();
   const stripId = await first.getAttribute('data-wire-row');
@@ -182,7 +182,7 @@ test('Mirror halves splits a layer into Left and Right, links Right with a rever
   await page.setInputFiles('input[accept=".svg"]', {
     name: 'four-layers.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(FOUR_LAYER_ARTWORK),
   });
-  await expect(page.getByTestId('mode-wiring')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('mode-wiring')).toHaveAttribute('aria-selected', 'true');
   await page.getByTestId('mode-arrange').click();
   await expect(page.getByTestId('layers-panel')).toBeVisible();
 
@@ -224,7 +224,7 @@ async function arrangeFourLayers(page: any) {
   await page.setInputFiles('input[accept=".svg"]', {
     name: 'four-layers.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(FOUR_LAYER_ARTWORK),
   });
-  await expect(page.getByTestId('mode-wiring')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('mode-wiring')).toHaveAttribute('aria-selected', 'true');
   await page.getByTestId('mode-arrange').click();
   await expect(page.getByTestId('layers-panel')).toBeVisible();
   const rows = page.locator('.lyr-scroll [data-testid^="layer-row-"]');
@@ -379,7 +379,7 @@ test('a double-click on a strip opens Advanced, with no dialog and nothing the r
   await page.getByTestId('strip-advanced-fold').click();
   await expect(page.getByTestId('strip-advanced-fold')).toHaveAttribute('aria-expanded', 'false');
   const row = page.locator('.lyr-scroll [data-testid^="layer-strip-"]').first();
-  await row.locator('.lyr-tab').dblclick();
+  await row.locator('[data-testid^="layer-pixels-"]').dblclick();
   await expect(page.getByTestId('layer-options-dialog')).toHaveCount(0);
   await expect(page.getByTestId('strip-advanced-fold')).toHaveAttribute('aria-expanded', 'true');
   const advanced = page.getByTestId('strip-advanced');
@@ -427,7 +427,7 @@ test('Advanced duplicates a strip', async ({ page }) => {
   await openArrange(page);
   const rows = page.locator('.lyr-scroll [data-testid^="layer-strip-"]');
   await expect(rows).toHaveCount(1);
-  await rows.first().locator('.lyr-tab').dblclick();
+  await rows.first().locator('[data-testid^="layer-pixels-"]').dblclick();
   await page.getByTestId('sadv-duplicate').click();
   await expect(rows).toHaveCount(2);
 });
@@ -452,7 +452,7 @@ test('Advanced lengthens a strip by 10 percent, and Wiring shows the new pixel c
 
 test('Advanced edits the parts of a divided strip and merges them', async ({ page }) => {
   await openArrange(page);
-  await page.locator('.lyr-scroll [data-testid^="layer-strip-"]').first().locator('.lyr-tab').dblclick();
+  await page.locator('.lyr-scroll [data-testid^="layer-strip-"]').first().locator('[data-testid^="layer-pixels-"]').dblclick();
   await page.getByTestId('sadv-divide-count').fill('3');
   await page.getByTestId('sadv-divide').click();
 
@@ -474,7 +474,7 @@ test('Advanced edits the parts of a divided strip and merges them', async ({ pag
 
 test('Alt with the arrow keys moves a focused Wiring row one step along the wire', async ({ page }) => {
   await openArrange(page);
-  await page.locator('.lyr-scroll [data-testid^="layer-strip-"]').first().locator('.lyr-tab').dblclick();
+  await page.locator('.lyr-scroll [data-testid^="layer-strip-"]').first().locator('[data-testid^="layer-pixels-"]').dblclick();
   await page.getByTestId('sadv-duplicate').click();
   await page.getByTestId('mode-wiring').click();
   const rows = page.locator('[data-wire-row]');
@@ -872,7 +872,7 @@ test('Advanced divides a strip after a chosen LED, and one Undo puts it back', a
   await expect(rows).toHaveCount(1);
   const total = Number(await rows.first().locator('[data-testid^="layer-pixels-"]').innerText());
   expect(total).toBeGreaterThan(5);
-  await rows.first().locator('.lyr-tab').dblclick();
+  await rows.first().locator('[data-testid^="layer-pixels-"]').dblclick();
   await page.getByTestId('sadv-divide-at').fill('5');
   await page.getByTestId('sadv-divide-here').click();
   await expect(rows).toHaveCount(2);
@@ -1135,7 +1135,7 @@ test('a pin total is typed in its GPIO row and shared among its strips; strip ro
   // No number on any strip row; the GPIO row carries it.
   for (const text of await page.locator('.lyr-wire-row .lyr-tab').allTextContents()) expect(text.trim()).toBe('');
   await expect(page.locator('.lyr-foot [data-testid="wire-new-gpio"]')).toBeVisible();
-  await expect(page.getByTestId('wire-total-leds')).toHaveCount(0);
+  await expect(page.getByTestId('wire-totals')).toContainText(/\d+\s*LEDs? · \d+ pins?/);
 
   const total = page.getByTestId(`wire-pin-total-${pin}`);
   const before = Number(await total.inputValue());
