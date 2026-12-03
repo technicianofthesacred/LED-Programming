@@ -39,15 +39,14 @@ test('migration preserves explicit saved output count and GPIO assignments', () 
   );
 });
 
-test('a saved project keeps five explicit output assignments and its physical count', () => {
+test('a saved project keeps its explicit output assignments and physical count; an output holding nothing is dropped on load', () => {
   const saved = createDefaultProject();
-  const pins = [15, 16, 17, 18, 21];
-  saved.layout.wiring.outputs = pins.map((pin, index) => ({
-    id: `wire-${index + 1}`,
-    name: `Wire ${index + 1}`,
-    pin,
-    runIds: index === 0 ? saved.layout.wiring.outputs[0].runIds : [],
-  }));
+  const [first, second] = saved.layout.wiring.outputs[0].runIds;
+  const pins = [15, 18];
+  saved.layout.wiring.outputs = [
+    { id: 'wire-1', name: 'Wire 1', pin: pins[0], runIds: [first] },
+    { id: 'wire-2', name: 'Wire 2', pin: pins[1], runIds: [second] },
+  ];
   saved.layout.patchBoard.dataWireCount = pins.length;
 
   const migrated = migrateProject(jsonRoundTrip(saved));
@@ -55,6 +54,12 @@ test('a saved project keeps five explicit output assignments and its physical co
   assert.equal(migrated.layout.patchBoard.dataWireCount, pins.length);
   assert.equal(migrated.layout.patchBoard.dataWireCountNeedsReview, false);
   assert.deepEqual(migrated.layout.wiring.outputs, saved.layout.wiring.outputs);
+
+  // A pin with no runs holds no pixels, which the card rejects, so the load
+  // keeps the wiring whole by dropping it rather than saving it.
+  const withEmpty = jsonRoundTrip(saved);
+  withEmpty.layout.wiring.outputs.push({ id: 'wire-3', name: 'Wire 3', pin: 17, runIds: [] });
+  assert.deepEqual(migrateProject(withEmpty).layout.wiring.outputs.map(output => output.pin), pins);
 });
 
 test('saved physical outputs repair stale duplicate count metadata without requiring review', () => {
