@@ -11,6 +11,8 @@ namespace lightweaver {
 
 constexpr std::size_t kCardNameMaxBytes = 32;
 constexpr std::uint8_t kCardNameVersion = 1;
+// The card page relays a card-name write for Studio (bridge message `card-name`).
+constexpr std::uint8_t kCardNameBridgeVersion = 1;
 
 enum class CardNameResult { ok, tooLong, invalid };
 

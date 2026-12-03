@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  CARD_NAME_MAX_BYTES, CARD_RENAME_LATER_SENTENCE, CardNameError, cardKnownToTakeName, cardNameFromStatus, cardRenameNotice, normalizeCardNameInput, supportsCardName, writeCardName,
+  CARD_NAME_MAX_BYTES, CARD_RENAME_LATER_SENTENCE, CardNameError, cardKnownToTakeName, cardNameFromStatus, cardNameWriteRoute, cardRenameNotice, supportsCardNameBridge, writeCardNameViaBridge, normalizeCardNameInput, supportsCardName, writeCardName,
 } from './cardName.js';
 import { cardDisplayName, pickCardName, shortCardName } from './cardDisplayName.js';
 import { normalizeCardReadiness } from './cardReadiness.js';

@@ -511,6 +511,7 @@ function statusBody(state: CardSimulator['state']) {
       ...(state.shapePatterns ? { shapePatterns: 1 } : {}),
       ...(state.soundLevels ? { soundLevels: 1 } : {}),
       ...(state.cardNameSupported ? { cardName: 1 } : {}),
+      ...(state.cardNameSupported && state.cardNameBridgeSupported ? { cardNameBridge: 1 } : {}),
       ...(state.outputTopology &&!state.omitOutputTopology && {
         outputTopology: {
           version: 1,
@@ -2032,6 +2033,20 @@ export function createCardSimulator(
     handleBridge(type: string, payload: unknown) {
       if (type === 'release-bridge') return { ok: true, response: { released: true } };
       if (type === 'frame') return { ok: true, response: { ok: true, relayed: true, wsOpen: true } };
+      if (type === 'card-name' && state.cardNameSupported && state.cardNameBridgeSupported) {
+        // The card page checks the exact identity on the card (the exact-write
+        // route), then forwards only the name to POST /api/card-name.
+        const asked = (payload || {}) as { cardName?: unknown; expectedCardId?: unknown; expectedBootId?: unknown };
+        if (typeof asked.cardName !== 'string' || !asked.expectedCardId || !asked.expectedBootId) {
+          return { ok: false, reason: 'invalid-payload', error: 'card name and exact card identity required' };
+        }
+        if (asked.expectedCardId !== state.cardId) return { ok: false, reason: 'wrong-card', error: 'wrong-card' };
+        if (asked.expectedBootId !== state.bootId) return { ok: false, reason: 'card-restarted', error: 'card-restarted' };
+        requests.push({ method: 'POST', path: '/api/card-name', body: { cardName: asked.cardName }, at: Date.now() });
+        const named = respond('POST', '/api/card-name', { cardName: asked.cardName });
+        if (named.status >= 400) return { ok: false, reason: 'http', error: (named.body as { error?: string }).error || `HTTP ${named.status}` };
+        return { ok: true, response: named.body };
+      }
       const route = BRIDGE_PATHS[type];
       if (!route) {
         if (!unhandled.includes(`bridge:${type}`)) unhandled.push(`bridge:${type}`);

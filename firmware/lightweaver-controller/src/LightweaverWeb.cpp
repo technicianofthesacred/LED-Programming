@@ -79,7 +79,24 @@ class ClientGuardedWebServer final : public WebServer {
       current = next;
     }
   }
+  // WebServer serves one client at a time. A browser can open a connection
+  // and send nothing on it (a preconnect, or a socket left by a tab that
+  // reloaded), and WebServer then waits HTTP_MAX_DATA_WAIT (5 s) for it while
+  // every other request queues. After a restart, reconnecting tabs stacked
+  // these waits into 2 to 14 s answers for the first ~45 s (measured on the
+  // bench card, 2026-12-02). Let such a silent client go sooner; a real
+  // request's first bytes arrive well inside the limit.
+  void releaseSilentClient(uint32_t silentMs) {
+    if (_currentStatus != HC_WAIT_READ || !_currentClient.connected()) return;
+    if (_currentClient.available()) return;
+    if (millis() - _statusChange <= silentMs) return;
+    _currentClient.stop();
+    _currentClient = decltype(_currentClient)();
+    _currentStatus = HC_NONE;
+  }
 };
+// How long a connected client may stay silent before the next client is served.
+constexpr uint32_t LW_HTTP_SILENT_CLIENT_MS = 750;
 ClientGuardedWebServer server;
 DNSServer dnsServer;
 bool dnsServerActive = false;
@@ -565,6 +582,15 @@ String studioBridgeScript() {
                   "else if(m.type==='beacon-ports'){response=await get('/api/beacon/port')}"
                   "else if(m.type==='beacon-port'){response=await post('/api/beacon/port',m.payload||{})}"
                   "else if(m.type==='firmware-info'){response=await get('/api/firmware-info')}"
+                  // card-name: the owner-level name write, relayed on the same footing as
+                  // config and owner-capability (Studio opener only; the client allowlist
+                  // above never names it). It goes through the exact-write route so the
+                  // card id and boot id Studio verified are checked on the card itself.
+                  "else if(m.type==='card-name'){const p=m.payload||{};"
+                    "if(typeof p.cardName!=='string'||typeof p.expectedCardId!=='string'||typeof p.expectedBootId!=='string'||!p.expectedCardId||!p.expectedBootId)throw lwBridgeError('invalid-payload','card name and exact card identity required');"
+                    "const r=await fetch('/api/exact/v1/card-name',{method:'POST',headers:{'Content-Type':'application/json','X-Lightweaver-Card-Id':p.expectedCardId,'X-Lightweaver-Boot-Id':p.expectedBootId},body:JSON.stringify({cardName:p.cardName})});"
+                    "response=await r.json().catch(()=>({ok:false}));"
+                    "if(!r.ok||response.ok===false)throw lwBridgeError(response.reason||(!r.ok?'http':'runtime-rejected'),response.error||response.reason||('HTTP '+r.status))}"
                   "else if(m.type==='owner-capability'){response=await post('/api/owner/capability',m.payload||{})}"
                   "else if(m.type==='media-begin'||m.type==='media-chunk'||m.type==='media-commit'||m.type==='media-abort'){response=await post('/api/media/'+m.type.slice(6),m.payload||{},30000)}"
                   "else if(m.type==='media-read'){response=await post('/api/media/read',m.payload||{},30000)}"
@@ -4431,5 +4457,6 @@ void handleLightweaverWeb() {
     lastMdnsAnnounceMs = nowMs;
     if (lastAnnouncedHostname.length()) announceMdns(lastAnnouncedHostname);
   }
+  server.releaseSilentClient(LW_HTTP_SILENT_CLIENT_MS);
   server.handleClient();
 }
