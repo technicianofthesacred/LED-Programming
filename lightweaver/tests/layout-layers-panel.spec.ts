@@ -988,13 +988,15 @@ test('a strip dragged onto an empty new GPIO moves there, and an unused new GPIO
   await page.mouse.down();
   await page.mouse.move(row.x + 76, row.y + row.height / 2 + 8, { steps: 3 });
   await page.mouse.move(head.x + 90, head.y + head.height / 2, { steps: 10 });
-  const under = await page.evaluate(([x, y]) => {
-    const el = document.elementFromPoint(x, y);
-    return el ? `${el.tagName}.${el.className} ${el.getAttribute('data-testid') || ''} ${(el.textContent || '').slice(0, 40)}` : 'none';
-  }, [head.x + 90, head.y + head.height / 2]);
-  console.log('DBG', JSON.stringify({ row, head, under, vp: page.viewportSize() }));
+  // While a row is carried, the Unused GPIOs tray opens above the footer. When it
+  // covers the new pin's row (a short screen, or wider text), its chip for that
+  // pin is the drop target the owner sees, and it moves the strip the same way.
+  const covered = await page.evaluate(([x, y]) => Boolean(document.elementFromPoint(x, y)?.closest('[data-testid="wire-free"]')), [head.x + 90, head.y + head.height / 2]);
+  if (covered) {
+    const chip = (await page.getByTestId(`wire-free-pin-${first}`).boundingBox())!;
+    await page.mouse.move(chip.x + chip.width / 2, chip.y + chip.height / 2, { steps: 5 });
+  }
   await page.mouse.up();
-  if (!(await page.getByTestId(`wire-pin-total-${first}`).count())) console.log('DBG panel', (await page.getByTestId('layers-panel').innerText()).replace(/\s+/g, ' ').slice(0, 600));
   await expect(page.getByTestId(`wire-pin-total-${first}`)).toBeVisible();
 });
 
