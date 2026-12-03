@@ -1,9 +1,9 @@
 {
   "master": "src/v3/v3-styles.css",
   "totals": {
-    "colors": 726,
-    "sizes": 2187,
-    "fonts": 1145
+    "colors": 780,
+    "sizes": 2205,
+    "fonts": 1156
   },
   "files": {
     "card.html": {
@@ -57,7 +57,7 @@
       "fonts": 14
     },
     "src/components/layout/canvas/LayoutCanvas.jsx": {
-      "colors": 24,
+      "colors": 28,
       "sizes": 2,
       "fonts": 0
     },
@@ -68,8 +68,8 @@
     },
     "src/components/layout/canvas/add-strip.css": {
       "colors": 0,
-      "sizes": 8,
-      "fonts": 4
+      "sizes": 9,
+      "fonts": 5
     },
     "src/components/layout/canvas/svg-layer-wiring.css": {
       "colors": 0,
@@ -201,6 +201,11 @@
       "sizes": 0,
       "fonts": 0
     },
+    "src/lib/patternPack.js": {
+      "colors": 47,
+      "sizes": 0,
+      "fonts": 0
+    },
     "src/lib/previewVisuals.js": {
       "colors": 2,
       "sizes": 0,
@@ -248,8 +253,8 @@
     },
     "src/pattern-lab/pattern-lab.css": {
       "colors": 12,
-      "sizes": 207,
-      "fonts": 91
+      "sizes": 210,
+      "fonts": 92
     },
     "src/scene-expression/scene-expression.css": {
       "colors": 0,
@@ -342,9 +347,9 @@
       "fonts": 3
     },
     "src/styles/v3-card-console.css": {
-      "colors": 14,
-      "sizes": 80,
-      "fonts": 47
+      "colors": 16,
+      "sizes": 85,
+      "fonts": 52
     },
     "src/styles/v3-console-shared.css": {
       "colors": 16,
@@ -358,8 +363,8 @@
     },
     "src/styles/v3-layout-extra.css": {
       "colors": 8,
-      "sizes": 104,
-      "fonts": 53
+      "sizes": 105,
+      "fonts": 54
     },
     "src/styles/v3-layout-modes.css": {
       "colors": 5,
@@ -377,9 +382,9 @@
       "fonts": 15
     },
     "src/styles/v3-playlist-console.css": {
-      "colors": 0,
-      "sizes": 37,
-      "fonts": 18
+      "colors": 1,
+      "sizes": 40,
+      "fonts": 19
     },
     "src/styles/v3-playlist-extra.css": {
       "colors": 1,
@@ -388,8 +393,8 @@
     },
     "src/styles/v3-pm-console.css": {
       "colors": 4,
-      "sizes": 16,
-      "fonts": 15
+      "sizes": 17,
+      "fonts": 16
     },
     "src/styles/v3-settings-console.css": {
       "colors": 19,
@@ -448,7 +453,7 @@
     },
     "src/v3/patterns-studio.css": {
       "colors": 9,
-      "sizes": 52,
+      "sizes": 54,
       "fonts": 9
     },
     "src/v3/patterns-workspace.css": {
@@ -468,8 +473,8 @@
     },
     "src/v3/v3-screens.css": {
       "colors": 51,
-      "sizes": 398,
-      "fonts": 265
+      "sizes": 400,
+      "fonts": 266
     }
   }
 }
