@@ -183,13 +183,25 @@ test('a comp added in Layout shows in Patterns, follows a change made there, and
   await expect(rows, 'a row per layer that plays its own pattern').toHaveCount(2);
   await expect(rows.nth(0).getByTestId('comp-player-pattern')).toHaveValue('ocean');
   await expect(rows.nth(1).getByTestId('comp-player-pattern')).toHaveValue('fire');
+  // Sections and Tune show the comp's players, not the old per-section look.
+  const sections = page.getByTestId('comp-section');
+  await expect(sections).toHaveCount(2);
+  await expect(page.getByTestId('comp-section-pattern')).toHaveText(['Ocean', 'Fire']);
+  await expect(page.getByTestId('pattern-section-list')).toBeHidden();
+  await expect(page.getByTestId('comp-tuning-scope')).toContainText('Wings · Left');
+  await expect(page.getByRole('tab', { name: /Project stacks \(1\)/ })).toBeVisible();
+  await sections.nth(1).click();
+  await expect(page.getByTestId('comp-tuning-scope')).toContainText('Wings · Right');
+  await expect(page.getByTestId('comp-tune-pattern')).toHaveValue('fire');
   if (SHOTS) {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.screenshot({ path: `${SHOTS}patterns-comp-chip.png` });
   }
 
   // A change in Patterns is a change to the arrangement, so Layout shows it.
-  await rows.nth(0).getByTestId('comp-player-pattern').selectOption('aurora');
+  await sections.nth(0).click();
+  await page.getByTestId('comp-tune-pattern').selectOption('aurora');
+  await expect(page.getByTestId('comp-section-pattern').first()).toHaveText('Aurora');
   await expect.poll(async () => (await saved(page))?.layout?.groupings?.groupings?.[0]?.layers?.[0]?.look?.swatchId).toBe('aurora');
   await openArrange(page);
   const record = (await saved(page)).layout.groupings;

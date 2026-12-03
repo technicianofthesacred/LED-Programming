@@ -13,7 +13,7 @@ import { playlistContainsComp, withCompInController } from '../lib/cardPlaylist.
 import {
   customSwatches, groupingLines, playsOwnLook, resolveGrouping, setLayerLook, setStripLook, updateSwatch,
 } from '../lib/groupings.js';
-import { REAL_PATTERNS } from './v3-data.js';
+import { REAL_PATTERNS, REAL_PATTERN_BY_ID } from './v3-data.js';
 
 // The arrangements that ask for something on the card; the others would play
 // the plain sections, which Layout and the section list already show.
@@ -39,6 +39,61 @@ function playersOf(grouping) {
       pick: (state, groupingId, swatchId) => setStripLook(state, groupingId, stripId, swatchId),
     })),
   ];
+}
+
+// The rows of one comp, resolved: what the Sections list and Tune pane show
+// while that comp is open, so the patterns live in one place.
+export function compPlayers(groupings, groupingId) {
+  const grouping = groupings?.groupings?.find(item => item.id === groupingId);
+  return grouping ? playersOf(resolveGrouping(groupings, grouping)) : [];
+}
+
+const patternLabel = (groupings, look) => {
+  const custom = customSwatches(groupings).find(item => item.id === look?.swatchId);
+  return custom?.name || REAL_PATTERN_BY_ID.get(look?.patternId)?.label || look?.patternId || '';
+};
+
+export function CompSections({ groupings, groupingId, players, selectedKey, onSelect, stripName }) {
+  return (
+    <div className="pm-section-list" data-testid="comp-section-list" aria-label="Comp sections">
+      {players.map(row => {
+        const pal = REAL_PATTERN_BY_ID.get(row.look.patternId)?.pal;
+        const fill = pal?.length > 1 ? `linear-gradient(90deg, ${pal.join(', ')})` : pal?.[0];
+        const on = row.key === selectedKey;
+        const name = row.key.startsWith('strip:') ? stripName(row.name) : row.name;
+        return (
+          <div key={row.key} className={`pm-section-entry${on ? ' on' : ''}${fill ? ' has-fill' : ''}`} style={fill ? { '--pm-fill': fill } : undefined}>
+            <button type="button" className={`pm-section-item${on ? ' on' : ''}`} aria-pressed={on} data-testid="comp-section" onClick={() => onSelect(row.key)}>
+              <span className="pm-section-identity"><strong title={name}>{name}</strong><small>From Layout</small></span>
+              <span className="pm-section-look">
+                {fill && <span className="pm-section-palette" style={{ background: fill }} aria-hidden="true" />}
+                <span className="pm-section-pattern-name" data-testid="comp-section-pattern">{patternLabel(groupings, row.look)}</span>
+              </span>
+            </button>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+export function CompTunePane({ groupings, groupingId, comp, player, update, stripName }) {
+  if (!player) return null;
+  const customs = customSwatches(groupings);
+  const name = player.key.startsWith('strip:') ? stripName(player.name) : player.name;
+  return (
+    <div className="card pm-pane pm-tune-pane" data-testid="comp-tune-pane">
+      <div className="sec-h pm-tuning-scope" data-testid="comp-tuning-scope"><span className="t">Tune · {comp} · {name}</span><span className="m">{patternLabel(groupings, player.look)}</span></div>
+      <label className="comp-slider"><span className="comp-slider-label">Pattern</span>
+        <select value={player.look.swatchId} aria-label={`Pattern for ${name}`} data-testid="comp-tune-pattern"
+                onChange={event => update(current => player.pick(current, groupingId, event.target.value))}>
+          {REAL_PATTERNS.map(pattern => <option key={pattern.id} value={pattern.id}>{pattern.label}</option>)}
+          {customs.map(custom => <option key={custom.id} value={custom.id}>{custom.name}</option>)}
+        </select><span/></label>
+      <LookSliders prefix="comp" look={player.look} testIds={false}
+                   onChange={patch => update(current => updateSwatch(current, player.look.swatchId, patch))}/>
+    </div>
+  );
 }
 
 function CompPlayers({ groupings, groupingId, update, stripName }) {
