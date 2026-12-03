@@ -272,6 +272,41 @@ export function LayoutCanvas({
     observer.observe(svg);
     return () => observer.disconnect();
   }, [svgRef]);
+  // Pinch and ctrl-scroll zoom the canvas, never the browser page. React's
+  // onWheel is passive, so its preventDefault cannot stop the page zoom; a
+  // native listener on the whole viewport can. Safari's pinch arrives as
+  // gesture events instead of ctrl-wheel, so those are taken too.
+  const wheelHandlerRef = useRef(handleWheel);
+  wheelHandlerRef.current = handleWheel;
+  useEffect(() => {
+    const viewport = vpRef.current;
+    if (!viewport) return undefined;
+    const onWheel = event => wheelHandlerRef.current?.(event);
+    let lastScale = 1;
+    const onGestureStart = event => { event.preventDefault(); lastScale = 1; };
+    const onGestureChange = event => {
+      event.preventDefault();
+      const scale = Number(event.scale);
+      if (!Number.isFinite(scale) || scale <= 0) return;
+      const step = scale / lastScale;
+      lastScale = scale;
+      // Same shape as a wheel event so the anchor follows the fingers.
+      wheelHandlerRef.current?.({
+        preventDefault() {}, clientX: event.clientX, clientY: event.clientY,
+        deltaY: -Math.log(step) / 0.0008, deltaMode: 0,
+      });
+    };
+    viewport.addEventListener('wheel', onWheel, { passive: false });
+    viewport.addEventListener('gesturestart', onGestureStart, { passive: false });
+    viewport.addEventListener('gesturechange', onGestureChange, { passive: false });
+    viewport.addEventListener('gestureend', onGestureStart, { passive: false });
+    return () => {
+      viewport.removeEventListener('wheel', onWheel);
+      viewport.removeEventListener('gesturestart', onGestureStart);
+      viewport.removeEventListener('gesturechange', onGestureChange);
+      viewport.removeEventListener('gestureend', onGestureStart);
+    };
+  }, [vpRef]);
   const annotationScale = Math.max(renderedBounds.w / viewportSize.width, renderedBounds.h / viewportSize.height);
   const showLedDots = Boolean((showLeds || firstLedPicker || kaleidoscopeEditor) && !isEditingGesture);
   const selectedStripIdSet = useMemo(() => new Set(selectedStripIds), [selectedStripIds]);
@@ -507,7 +542,6 @@ export function LayoutCanvas({
             onPointerUp={handleSvgMouseUp}
             onPointerLeave={handleSvgMouseLeave}
             onContextMenu={handleContextMenu}
-            onWheel={handleWheel}
           >
             <defs>
               {effectiveGlowMode !== 'dots' && (

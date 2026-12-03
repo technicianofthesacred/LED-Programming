@@ -23,6 +23,7 @@ import { arrangeTints } from './layerTints.js';
 import { usePointerDrag, useRowShift, startTouchHold } from './usePointerDrag.js';
 import { PatternPanel, patternGradient, useRecentPatterns } from './PatternPanel.jsx';
 import { LayerOptions } from './LayerOptions.jsx';
+import { StripAdvanced } from './StripAdvanced.jsx';
 import { RowDragGhost } from './RowDragGhost.jsx';
 import { SelectionSection } from './SelectionSection.jsx';
 import { SwatchOptions } from './SwatchOptions.jsx';
@@ -147,9 +148,16 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
   const unsorted = unsortedStripIds(grouping, wireOrder).map(id => stripById.get(id)).filter(Boolean);
   const selectedIds = useMemo(() => new Set([...(selectedStripIds || []), selStripId].filter(Boolean)), [selectedStripIds, selStripId]);
 
+  const advancedStrip = selectedIds.size === 1 ? stripById.get([...selectedIds][0]) || null : null;
   const [layerSel, setLayerSel] = useState(() => new Set());
   const [renaming, setRenaming] = useState(null); // { kind: 'strip' | 'layer' | 'grouping', id }
-  const [optionsTarget, setOptionsTarget] = useState(null); // { kind: 'layer' | 'strip', id }
+  const [optionsTarget, setOptionsTarget] = useState(null); // { kind: 'layer', id }: Layer options is open
+  // A strip's settings live in the Advanced fold, not a dialog. Bumping this opens the fold and scrolls it in.
+  const [advancedReveal, setAdvancedReveal] = useState(0);
+  const revealStripAdvanced = stripId => {
+    if (stripId && !(selectedIds.size === 1 && selectedIds.has(stripId))) selectStrip?.(stripId);
+    setAdvancedReveal(count => count + 1);
+  };
   const [editingSwatch, setEditingSwatch] = useState(null); // a swatch id while Swatch options is open
   const [editingPlaced, setEditingPlaced] = useState(false); // while Placed look options is open
   const [editingSymmetry, setEditingSymmetry] = useState(false); // while Symmetry options is open
@@ -732,7 +740,8 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
   };
   const openOptions = ref => {
     if (isLocked(ref)) return;
-    setOptionsTarget({ kind: isLayerRef(ref) ? 'layer' : 'strip', id: idOfRef(ref) });
+    if (isLayerRef(ref)) setOptionsTarget({ kind: 'layer', id: idOfRef(ref) });
+    else revealStripAdvanced(idOfRef(ref));
   };
 
   // ---- eye and lock columns
@@ -975,7 +984,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     };
   };
 
-  // Double-click anywhere on a row but its name opens the options dialog.
+  // Double-click anywhere on a row but its name: Layer options for a layer, the Advanced fold for a strip.
   const openOptionsFromRow = (kind, id) => event => {
     if (event.target.closest?.('button, input, select, textarea, [data-no-drag]')) return;
     openOptions(kind === 'layer' ? layerRef(id) : stripRef(id));
@@ -1539,7 +1548,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
         <SelectionSection state={state}/>
         <WiringPanel state={state} actionsRef={actionsRef} locked={wiringLocked} liveSlot={liveSlot} livePhone={livePhone} onGuideStrip={onGuideStrip}
                      onLock={onLockWiring} onUnlock={onUnlockWiring}
-                     onOpenOptions={stripId => setOptionsTarget({ kind: 'strip', id: stripId })}
+                     onOpenOptions={revealStripAdvanced}
                      onCombine={stripIds => {
                        // The combined strip takes the place of the first one in every arrangement.
                        const made = actionsRef?.current?.combine?.(stripIds);
@@ -1558,6 +1567,8 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
                        }));
                        return '';
                      }}/>
+        <StripAdvanced strip={advancedStrip} selectionCount={selectedIds.size} actionsRef={actionsRef} update={update}
+                       wiringLocked={wiringLocked} onCutPreview={onCutPreview} reveal={advancedReveal}/>
         {optionsTarget && (
           <LayerOptions groupings={groupings} resolved={resolved} onEditSwatch={editSwatchFromOptions}
                         target={optionsTarget} onClose={closeOptions} grouping={grouping} groupingId={grouping.id} update={update}
@@ -1762,6 +1773,8 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
                     : 'Live: play what the artwork shows on the real strip')}
                   onToggle={() => chooseLive(!liveWanted)}/>
 
+      <StripAdvanced strip={advancedStrip} selectionCount={selectedIds.size} actionsRef={actionsRef} update={update}
+                     wiringLocked={wiringLocked} onCutPreview={onCutPreview} reveal={advancedReveal}/>
       {optionsTarget && (
         <LayerOptions groupings={groupings} resolved={resolved} onEditSwatch={editSwatchFromOptions}
                         target={optionsTarget} onClose={closeOptions} grouping={grouping} groupingId={grouping.id} update={update}

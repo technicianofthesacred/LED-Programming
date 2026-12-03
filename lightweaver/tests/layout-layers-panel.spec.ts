@@ -77,10 +77,12 @@ test('choosing a swatch never moves the swatches; recently used has its own line
   await expect(row.locator('.lyr-fx')).toHaveAttribute('data-pattern', 'fire');
 });
 
-test('the Pattern panel has no sliders; a double-click opens the options box with the gradient, a copy and the original', async ({ page }) => {
+test('the Pattern panel has no sliders; a double-click on a layer opens the options box with the gradient, a copy and the original', async ({ page }) => {
   await openArrange(page);
   await expect(page.getByTestId('pattern-panel').locator('input[type="range"]')).toHaveCount(0);
-  const row = page.locator('.lyr-scroll .lyr-row').first();
+  await page.locator('.lyr-scroll [data-testid^="layer-strip-"]').first().click();
+  await page.getByTestId('layer-new').click();
+  const row = page.locator('.lyr-scroll [data-testid^="layer-row-"]').first();
   await row.click();
   await page.getByTestId('pattern-swatch-plasma').click();
   await row.locator('.lyr-tab').dblclick();
@@ -93,7 +95,7 @@ test('the Pattern panel has no sliders; a double-click opens the options box wit
   await expect(page.getByTestId('lopt-swatch-own')).toHaveAttribute('aria-pressed', 'true');
 
   await page.getByTestId('lopt-swatch-original').click();
-  await expect(page.getByTestId('lopt-strip-pattern').or(page.getByTestId('lopt-pattern'))).toHaveValue('plasma');
+  await expect(page.getByTestId('lopt-pattern')).toHaveValue('plasma');
 });
 
 const FOUR_LAYER_ARTWORK = `
@@ -364,86 +366,116 @@ test('Edit opens Placed look options over the side panel with the whole control,
   await expect(page.getByTestId('placed-edit')).toBeFocused();
 });
 
-test('Strip options divides a strip into sections, and one Undo puts it back', async ({ page }) => {
+// A strip's settings live in the Advanced fold at the foot of the side panel.
+// A double-click on a strip opens it; a single click shows that strip in it.
+async function openAdvanced(page: any) {
+  const fold = page.getByTestId('strip-advanced-fold');
+  if (await fold.getAttribute('aria-expanded') !== 'true') await fold.click();
+  await expect(page.getByTestId('strip-advanced-body')).toBeVisible();
+}
+
+test('a double-click on a strip opens Advanced, with no dialog and nothing the row already shows', async ({ page }) => {
+  await openArrange(page);
+  await page.getByTestId('strip-advanced-fold').click();
+  await expect(page.getByTestId('strip-advanced-fold')).toHaveAttribute('aria-expanded', 'false');
+  const row = page.locator('.lyr-scroll [data-testid^="layer-strip-"]').first();
+  await row.locator('.lyr-tab').dblclick();
+  await expect(page.getByTestId('layer-options-dialog')).toHaveCount(0);
+  await expect(page.getByTestId('strip-advanced-fold')).toHaveAttribute('aria-expanded', 'true');
+  const advanced = page.getByTestId('strip-advanced');
+  await expect(advanced.getByTestId('sadv-density')).toBeVisible();
+  // Name, pixel count and pattern have their own places.
+  await expect(advanced.locator('input[type="text"]')).toHaveCount(0);
+  await expect(advanced.getByText('Pattern')).toHaveCount(0);
+  // Folded stays folded through a single click on a strip.
+  await page.getByTestId('strip-advanced-fold').click();
+  await row.click();
+  await expect(page.getByTestId('strip-advanced-body')).toHaveCount(0);
+});
+
+test('Advanced divides a strip into sections, and one Undo puts it back', async ({ page }) => {
   await openArrange(page);
   const rows = page.locator('.lyr-scroll [data-testid^="layer-strip-"]');
   await expect(rows).toHaveCount(1);
-  await rows.first().locator('.lyr-tab').dblclick();
-  await page.getByTestId('lopt-divide-count').fill('3');
-  await page.getByTestId('lopt-divide').click();
-  await page.getByTestId('lopt-done').click();
+  await rows.first().click();
+  await openAdvanced(page);
+  await page.getByTestId('sadv-divide-count').fill('3');
+  await page.getByTestId('sadv-divide').click();
   await expect(rows).toHaveCount(3);
 
   await page.getByTitle(/Undo/).first().click();
   await expect(rows).toHaveCount(1);
 });
 
-test('Strip options duplicates a strip', async ({ page }) => {
+test('pinch and ctrl-scroll zoom the canvas, not the page', async ({ page }) => {
+  await openArrange(page);
+  const svg = page.locator('.lw-viewport > svg').first();
+  const before = await svg.getAttribute('viewBox');
+  const prevented = await page.evaluate(() => {
+    const viewport = document.querySelector('.lw-viewport')!;
+    const rect = viewport.getBoundingClientRect();
+    const event = new WheelEvent('wheel', { deltaY: -40, ctrlKey: true, bubbles: true, cancelable: true,
+      clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 });
+    viewport.dispatchEvent(event);
+    return event.defaultPrevented;
+  });
+  expect(prevented).toBe(true);
+  await expect.poll(() => svg.getAttribute('viewBox')).not.toBe(before);
+});
+
+test('Advanced duplicates a strip', async ({ page }) => {
   await openArrange(page);
   const rows = page.locator('.lyr-scroll [data-testid^="layer-strip-"]');
   await expect(rows).toHaveCount(1);
   await rows.first().locator('.lyr-tab').dblclick();
-  await page.getByTestId('lopt-duplicate-strip').click();
-  await page.getByTestId('lopt-done').click();
+  await page.getByTestId('sadv-duplicate').click();
   await expect(rows).toHaveCount(2);
 });
 
-// The rarer strip jobs live under "More" in Strip options (the older inspector's
-// Advanced tab is gone for owners). These run in both modes: the test server
-// keeps the older inspector on screen, but Wiring and Strip options are the same.
+// Advanced sits under Wiring too, and a double-click on a Wiring row opens it.
 async function openStripOptionsFromWiring(page: any, index = 0) {
   await page.getByTestId('mode-wiring').click();
   await expect(page.getByTestId('wiring-panel')).toBeVisible();
   await page.locator('[data-wire-row]').nth(index).locator('.lyr-tab').dblclick();
-  await expect(page.getByTestId('layer-options-dialog')).toBeVisible();
+  await expect(page.getByTestId('strip-advanced-body')).toBeVisible();
 }
 
-test('Strip options More lengthens a strip by 10 percent, and Wiring shows the new pixel count', async ({ page }) => {
+test('Advanced lengthens a strip by 10 percent, and Wiring shows the new pixel count', async ({ page }) => {
   await openArrange(page);
   await page.getByTestId('mode-wiring').click();
   const field = page.locator('[data-wire-pixels]').first();
   const before = Number(await field.inputValue());
   await openStripOptionsFromWiring(page);
-  const more = page.getByTestId('lopt-more');
-  await expect(more.getByTestId('lopt-length-up')).toBeHidden();
-  await more.locator('summary').click();
-  await expect(more.getByTestId('lopt-length-up')).toBeVisible();
-  await more.getByTestId('lopt-length-up').click();
-  await page.getByTestId('lopt-done').click();
+  await page.getByTestId('sadv-length-up').click();
   await expect.poll(async () => Number(await field.inputValue())).toBeGreaterThan(before);
 });
 
-test('Strip options More edits the parts of a divided strip and merges them', async ({ page }) => {
+test('Advanced edits the parts of a divided strip and merges them', async ({ page }) => {
   await openArrange(page);
   await page.locator('.lyr-scroll [data-testid^="layer-strip-"]').first().locator('.lyr-tab').dblclick();
-  await page.getByTestId('lopt-divide-count').fill('3');
-  await page.getByTestId('lopt-divide').click();
-  await page.getByTestId('lopt-done').click();
+  await page.getByTestId('sadv-divide-count').fill('3');
+  await page.getByTestId('sadv-divide').click();
 
   await openStripOptionsFromWiring(page);
-  await page.getByTestId('lopt-more').locator('summary').click();
-  const counts = page.locator('[data-testid^="lopt-part-count-"]');
+  const counts = page.locator('[data-testid^="sadv-part-count-"]');
   await expect(counts).toHaveCount(3);
   const firstTestId = await counts.first().getAttribute('data-testid');
-  const firstId = String(firstTestId).replace('lopt-part-count-', '');
+  const firstId = String(firstTestId).replace('sadv-part-count-', '');
   const next = Number(await counts.first().inputValue()) - 1;
   await counts.first().fill(String(next));
   await counts.first().press('Tab');
   await expect(counts.first()).toHaveValue(String(next));
-  await page.getByTestId('lopt-done').click();
   await expect(page.getByTestId(`wire-pixels-${firstId}`)).toHaveValue(String(next));
 
   await openStripOptionsFromWiring(page);
-  await page.getByTestId('lopt-more').locator('summary').click();
-  await page.getByTestId(`lopt-part-merge-${firstId}`).click();
-  await expect(page.locator('[data-testid^="lopt-part-count-"]')).toHaveCount(2);
+  await page.getByTestId(`sadv-part-merge-${firstId}`).click();
+  await expect(page.locator('[data-testid^="sadv-part-count-"]')).toHaveCount(2);
 });
 
 test('Alt with the arrow keys moves a focused Wiring row one step along the wire', async ({ page }) => {
   await openArrange(page);
   await page.locator('.lyr-scroll [data-testid^="layer-strip-"]').first().locator('.lyr-tab').dblclick();
-  await page.getByTestId('lopt-duplicate-strip').click();
-  await page.getByTestId('lopt-done').click();
+  await page.getByTestId('sadv-duplicate').click();
   await page.getByTestId('mode-wiring').click();
   const rows = page.locator('[data-wire-row]');
   await expect(rows).toHaveCount(2);
@@ -834,54 +866,29 @@ test('Place with the lights: placing the last strip ends the guide and the note 
   for (const id of ids) await expect(page.getByTestId(`wire-unplaced-${id}`)).toHaveCount(0);
 });
 
-test('Strip options divides a strip at a chosen LED, and one Undo puts it back', async ({ page }) => {
+test('Advanced divides a strip after a chosen LED, and one Undo puts it back', async ({ page }) => {
   await openArrange(page);
   const rows = page.locator('.lyr-scroll [data-testid^="layer-strip-"]');
   await expect(rows).toHaveCount(1);
-  await rows.first().locator('.lyr-tab').dblclick();
-  const total = Number(await page.getByTestId('lopt-pixels').inputValue());
+  const total = Number(await rows.first().locator('[data-testid^="layer-pixels-"]').innerText());
   expect(total).toBeGreaterThan(5);
-  await expect(page.getByTestId('lopt-divide-at-help')).toHaveText('The first part ends at this LED. The second part starts at the next one.');
-  await page.getByTestId('lopt-divide-at').fill('5');
-  await page.getByTestId('lopt-divide-here').click();
-  await page.getByTestId('lopt-done').click();
+  await rows.first().locator('.lyr-tab').dblclick();
+  await page.getByTestId('sadv-divide-at').fill('5');
+  await page.getByTestId('sadv-divide-here').click();
   await expect(rows).toHaveCount(2);
 
   // The two parts hold 5 LEDs and the rest.
-  await rows.first().locator('.lyr-tab').dblclick();
-  await page.getByTestId('lopt-more').locator('summary').click();
-  const counts = page.locator('[data-testid^="lopt-part-count-"]');
+  await rows.first().click();
+  const counts = page.locator('[data-testid^="sadv-part-count-"]');
   await expect(counts).toHaveCount(2);
   await expect(counts.nth(0)).toHaveValue('5');
   await expect(counts.nth(1)).toHaveValue(String(total - 5));
   // Divided already: dividing again at another LED waits for a merge.
-  await expect(page.getByTestId('lopt-divide-here')).toBeDisabled();
-  await expect(page.getByTestId('lopt-divide-at-reason')).toHaveText('Merge the parts first to divide at a different LED.');
-  await page.getByTestId('lopt-done').click();
+  await expect(page.getByTestId('sadv-divide-here')).toBeDisabled();
+  await expect(page.getByTestId('sadv-divide-reason')).toHaveText('Merge the parts first to divide at a different LED.');
 
   await page.getByTitle(/Undo/).first().click();
   await expect(rows).toHaveCount(1);
-});
-
-test('Strip options covers the side panel and leaves the artwork alone', async ({ page }) => {
-  await openArrange(page);
-  await page.locator('.lyr-scroll [data-testid^="layer-strip-"]').first().locator('.lyr-tab').dblclick();
-  const dialog = page.getByTestId('layer-options-dialog');
-  await expect(dialog).toBeVisible();
-  const panel = (await page.getByTestId('layers-panel').boundingBox())!;
-  const box = (await dialog.boundingBox())!;
-  expect(box.x).toBeGreaterThanOrEqual(panel.x - 2);
-  expect(box.y).toBeGreaterThanOrEqual(panel.y - 2);
-  expect(box.x + box.width).toBeLessThanOrEqual(panel.x + panel.width + 2);
-  expect(box.y + box.height).toBeLessThanOrEqual(panel.y + panel.height + 2);
-  const artworkCovered = await page.evaluate(() => {
-    const svg = document.querySelector('.la svg');
-    if (!svg) return null;
-    const rect = svg.getBoundingClientRect();
-    const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
-    return Boolean(hit?.closest('[data-testid="layer-options-dialog"]'));
-  });
-  expect(artworkCovered).toBe(false);
 });
 
 test('dragging a Wiring row shows the whole row following the pointer', async ({ page }) => {
