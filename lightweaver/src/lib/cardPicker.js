@@ -4,7 +4,9 @@ import {
 import {
   cardIdentityForgotAfter, normalizeCardIdentity, persistCardIdentity, readPersistedCardIdentity,
 } from './cardIdentity.js';
-import { detachCardBridgeForPicker, getCardBridgeState } from './cardBridge.js';
+import {
+  detachCardBridgeForPicker, getCardBridgeState, openCardBridge, verifyCardBridgeIdentity,
+} from './cardBridge.js';
 import { getSharedCardLink, writeBridgeWasActive } from './cardLink.js';
 import { readCardCommissioning } from './cardCommissioningFlow.js';
 import { readCardWriteOwner } from './cardWriteLease.js';
@@ -345,6 +347,69 @@ export async function searchPickerCards({
     }
   }
   return { cards: [...found.values()], unavailable: found.size === 0 };
+}
+
+// Safari, and every browser on an iPhone or iPad, will not let an https page
+// fetch http://192.168.x.x, so direct probing cannot work there at all.
+export function directProbingBlocked({ userAgent, protocol, maxTouchPoints } = {}) {
+  const nav = globalThis.navigator;
+  const ua = String(userAgent ?? nav?.userAgent ?? '');
+  const proto = String(protocol ?? globalThis.location?.protocol ?? '');
+  const touch = Number(maxTouchPoints ?? nav?.maxTouchPoints ?? 0);
+  if (proto !== 'https:') return false;
+  if (/iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && touch > 1)) return true;
+  return /Safari\//.test(ua) && !/Chrome|Chromium|CriOS|FxiOS|Edg|OPR|Android/.test(ua);
+}
+
+/** Where to open a remembered card's own page: its address, else its hostname. */
+export function pickerCardOpenAddress(card) {
+  const address = stationAddress(card?.address);
+  if (address) return address;
+  const name = normalizePickerAddress(card?.hostname);
+  if (!name) return '';
+  return name.includes('.') ? name : `${name}.local`;
+}
+
+/**
+ * Whether "Open this card" is offered: an account card with somewhere to go,
+ * when this browser cannot probe directly or the search found nothing.
+ */
+export function canOpenPickerCard(card, { blocked = false, searchFailed = false } = {}) {
+  return card?.fromAccount === true && HARDWARE_ID.test(card?.id || '')
+    && (blocked || searchFailed) && Boolean(pickerCardOpenAddress(card));
+}
+
+/**
+ * Open the card's own page as the bridge, then check which card answered.
+ * Call it inside the click handler: the popup opens synchronously, before any
+ * await, so the browser counts it as the owner's gesture. Returns at once with
+ * `{ ok: false, reason }` when nothing opened, else `{ ok: true, verified }`
+ * where `verified` settles to `{ ok: true, card }` or `{ ok: false, reason }`.
+ */
+export function openPickerCard(card, {
+  openBridge = openCardBridge,
+  verifyIdentity = verifyCardBridgeIdentity,
+  bridgeState = getCardBridgeState,
+  sleep = ms => new Promise(resolve => setTimeout(resolve, ms)),
+  timeoutMs = 20000,
+  pollMs = 250,
+} = {}) {
+  const host = pickerCardOpenAddress(card);
+  if (!HARDWARE_ID.test(card?.id || '') || !host) return { ok: false, reason: 'invalid-card' };
+  if (!openBridge(host)) return { ok: false, reason: 'popup-blocked' };
+  const verified = (async () => {
+    const started = Date.now();
+    for (;;) {
+      const state = bridgeState();
+      if (state.connected && state.verified) break;
+      if (Date.now() - started >= timeoutMs) return { ok: false, reason: 'bridge-timeout' };
+      await sleep(pollMs);
+    }
+    const identity = await verifyIdentity(host);
+    if (identity?.id !== card.id) return { ok: false, reason: 'wrong-card' };
+    return { ok: true, card: identity };
+  })().catch(error => ({ ok: false, reason: error?.reason || 'identity-missing' }));
+  return { ok: true, verified };
 }
 
 function* batches(hosts, size) {

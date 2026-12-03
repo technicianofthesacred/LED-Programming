@@ -38,7 +38,20 @@ static_assert(sizeof(ColorJourneyPhaseSpan) == 8, "phase spans must stay compact
 enum class NativeRecipeKind : uint8_t {
   Layered,
   ColorJourney,
+  Shape,
 };
+
+// A shape pattern (LightweaverShapePatterns.h): which of the ten, and its two
+// tuning values. The colours are NativeRecipe.palette. Lives in the same union
+// as the layers, so it costs no extra bytes per RuntimeConfig copy.
+constexpr uint8_t LW_SHAPE_RECIPE_PARAMS = 2;
+struct ShapeRecipe {
+  uint8_t shapeId;
+  float params[LW_SHAPE_RECIPE_PARAMS];
+};
+static_assert(sizeof(ShapeRecipe) == 12, "shape recipes must stay compact");
+static_assert(sizeof(ShapeRecipe) <= sizeof(uint16_t) * LW_COLOR_JOURNEY_MAX_PIXELS,
+              "a shape recipe must fit inside the existing recipe union");
 
 enum class RecipeSourceNode : uint8_t {
   Solid,
@@ -167,6 +180,7 @@ struct NativeRecipe {
     NativeRecipeLayer layers[LW_RECIPE_MAX_LAYERS];
     uint16_t colorJourneyPhases[LW_COLOR_JOURNEY_MAX_PIXELS];
     ColorJourneyPhaseSpan colorJourneyPhaseSpans[LW_COLOR_JOURNEY_MAX_PHASE_SPANS];
+    ShapeRecipe shape;
   };
   uint8_t layerCount = 0;
   uint32_t estimatedOperationsPerFrame = 0;

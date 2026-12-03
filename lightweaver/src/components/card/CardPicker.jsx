@@ -1,6 +1,9 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
+  canOpenPickerCard,
+  directProbingBlocked,
   forgetPickerCard,
+  openPickerCard,
   mergeAccountCards,
   normalizePickerAddress,
   pickerCardName,
@@ -12,7 +15,9 @@ import {
   syncAccountLabels,
 } from '../../lib/cardPicker.js';
 import { getCardLinkState, subscribeCardLink } from '../../lib/cardLink.js';
-import { supportsCardName, writeCardName } from '../../lib/cardName.js';
+import {
+  cardKnownToTakeName, cardRenameNotice, supportsCardName, writeCardName,
+} from '../../lib/cardName.js';
 import { useOptionalCloudLibrary } from '../../state/CloudLibraryContext.jsx';
 import './card-picker.css';
 
@@ -185,6 +190,40 @@ export function CardPicker({ activeCardId = '', defaultCard = null, activeProjec
     });
   }
 
+  // Direct probing cannot work in Safari or on a phone, and may fail anywhere
+  // else. The card's own page can still be opened, so the owner gets that door.
+  const probingBlocked = directProbingBlocked();
+  const searchFailed = searched && reachable.size === 0;
+
+  // The popup opens here, inside the click, before anything awaits.
+  function openCard(card) {
+    if (busy) return;
+    const name = cardName(card);
+    const started = openPickerCard(card);
+    if (!started.ok) {
+      setMessage('');
+      setFailure(started.reason === 'popup-blocked'
+        ? 'The browser blocked the card page. Allow pop-ups for this site, then try again.'
+        : 'This card has no address to open yet. Enter its address above.');
+      return;
+    }
+    setFailure('');
+    setVerified('');
+    setMessage(`Opening ${name}. Keep its page open.`);
+    started.verified.then(result => {
+      if (result.ok) {
+        setVerified(card.id);
+        setMessage(`${name} answered through its own page.`);
+      } else if (result.reason === 'wrong-card') {
+        setMessage('');
+        setFailure('A different card answered at this address. Open the card from its own page.');
+      } else {
+        setMessage('');
+        setFailure(`${name} did not answer through its page. Check that it is on this Wi-Fi.`);
+      }
+    });
+  }
+
   function finishEdit() {
     setEdit(null);
     requestAnimationFrame(() => renameTrigger.current?.focus());
@@ -208,7 +247,8 @@ export function CardPicker({ activeCardId = '', defaultCard = null, activeProjec
     }
     let cardNameOnCard = card.cardName || '';
     let cardFailure = '';
-    if (cardCanTakeName(card)) {
+    const attempted = cardCanTakeName(card);
+    if (attempted) {
       try {
         cardNameOnCard = (await writeCardName({ host: link.host, name: label })).cardName;
       } catch (error) {
@@ -218,12 +258,20 @@ export function CardPicker({ activeCardId = '', defaultCard = null, activeProjec
       }
     }
     const named = { ...card, label, cardName: cardNameOnCard };
-    cloud?.renameCard?.(named, cardNameOnCard || label);
+    // Awaited so the line below can say the account really holds the name.
+    const accountRow = await cloud?.renameCard?.(named, cardNameOnCard || label);
     if (!card.fromAccount) {
       rememberPickerCard(named);
       setCards(previous => [...previous.filter(other => other.id !== card.id), named]);
     }
     setFailure(cardFailure);
+    setMessage(cardRenameNotice({
+      name: label,
+      wroteToCard: attempted && !cardFailure,
+      writeFailed: Boolean(cardFailure),
+      takesNameLater: cardKnownToTakeName({ link, card }),
+      accountSaved: Boolean(accountRow),
+    }));
     finishEdit();
   }
 
@@ -304,6 +352,16 @@ export function CardPicker({ activeCardId = '', defaultCard = null, activeProjec
                       >
                         {pending === card.id ? (card.exactWrites || card.fromAccount ? 'Connecting…' : 'Verifying…') : actionLabel}
                       </button>
+                    )}
+                    {!connected && !card.incompatible && canOpenPickerCard(card, { blocked: probingBlocked, searchFailed }) && (
+                      <button
+                        type="button"
+                        className="btn"
+                        data-testid="card-picker-open"
+                        aria-label={`Open ${name} (${suffix})`}
+                        aria-disabled={busy || undefined}
+                        onClick={() => openCard(card)}
+                      >Open this card</button>
                     )}
                     <button
                       type="button"

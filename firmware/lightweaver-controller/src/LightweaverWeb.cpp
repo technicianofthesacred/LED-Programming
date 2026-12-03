@@ -9,6 +9,8 @@
 #include "LightweaverControlTransaction.h"
 #include "LightweaverRecipe.h"
 #include "LightweaverColorJourney.h"
+#include "LightweaverShapeMap.h"
+#include "LightweaverSoundLevels.h"
 #include "LightweaverConnectivityOrchestrator.h"
 #include "LightweaverHardwareContract.h"
 #include "LightweaverWifiChannelPolicy.h"
@@ -103,6 +105,13 @@ uint8_t controlRequestBody[LW_MAX_CONTROL_BODY_BYTES + 1] = {};
 size_t controlRequestBodyLength = 0;
 bool controlRequestBodyReady = false;
 bool controlRequestBodyRejected = false;
+// POST /api/sound/levels: {"l":[bass,mid,hi]}, rejected from the headers above
+// 64 bytes, before any body is read.
+constexpr size_t LW_MAX_SOUND_LEVELS_BODY_BYTES = lightweaver::kSoundLevelsHttpMaxBodyBytes;
+uint8_t soundLevelsRequestBody[LW_MAX_SOUND_LEVELS_BODY_BYTES + 1] = {};
+size_t soundLevelsRequestBodyLength = 0;
+bool soundLevelsRequestBodyReady = false;
+bool soundLevelsRequestBodyRejected = false;
 constexpr size_t LW_MAX_RUNTIME_REQUEST_BODY_BYTES = 3968;
 constexpr size_t LW_CANDIDATE_ENVELOPE_BYTES = 14;
 constexpr size_t LW_MAX_CANDIDATE_REQUEST_BODY_BYTES =
@@ -512,6 +521,19 @@ String studioBridgeScript() {
               // Stop: drop any undelivered frame and cancel the scheduled reconnect
               // so a stale frame can't land after cancelStream and re-claim the canvas.
               "const lwFrameCancel=()=>{lwFrameNext=null;if(lwFrameRetry){clearTimeout(lwFrameRetry);lwFrameRetry=null}};"
+              // Sound levels (capability soundLevels): Studio's microphone sends
+              // [bass, mid, hi] 0..255 about thirty times a second; this relays the
+              // latest as the 8-byte binary frame 'L','S',1,seq,bass,mid,hi,0 over
+              // the same :81 socket (the HTTPS Studio cannot open ws:// itself).
+              // Never queued: a level that cannot go now is already stale.
+              "let lwLevelSeq=0;"
+              "const lwLevelsSend=p=>{const l=p&&p.levels;if(!Array.isArray(l)||l.length!==3)throw lwBridgeError('invalid-payload','levels needs three numbers');"
+                "const b=new Uint8Array(8);b[0]=76;b[1]=83;b[2]=1;lwLevelSeq=(lwLevelSeq+1)&255;b[3]=lwLevelSeq;"
+                "for(let i=0;i<3;i++)b[4+i]=Math.max(0,Math.min(255,Math.round(Number(l[i])||0)));"
+                "if(!lwFrameWs||lwFrameWs.readyState>1){lwFrameRetryLater();return{relayed:false,reason:'relay-not-open'}}"
+                "if(lwFrameWs.readyState===0)return{relayed:false,reason:'relay-connecting'};"
+                "if(lwFrameWs.bufferedAmount>8192)return{relayed:false,reason:'relay-congested'};"
+                "try{lwFrameWs.send(b);return{relayed:true,reason:''}}catch(_){return{relayed:false,reason:'relay-send-failed'}}};"
               "window.addEventListener('message',async ev=>{"
                 "const m=ev.data||{};"
                 "if(m.app!=='LightweaverStudioBridge'||!lwBridgeAllowed(ev.origin))return;"
@@ -547,6 +569,7 @@ String studioBridgeScript() {
                   "else if(m.type==='media-begin'||m.type==='media-chunk'||m.type==='media-commit'||m.type==='media-abort'){response=await post('/api/media/'+m.type.slice(6),m.payload||{},30000)}"
                   "else if(m.type==='media-read'){response=await post('/api/media/read',m.payload||{},30000)}"
                   "else if(m.type==='wifi-handoff-ack'){response=await lwRelayWifiHandoffAck(ev)}"
+                  "else if(m.type==='levels'){const sent=lwLevelsSend(m.payload||{});response={ok:true,relayed:sent.relayed,wsOpen:!!(lwFrameWs&&lwFrameWs.readyState===1),reason:sent.reason}}"
                   "else if(m.type==='frame'){const sent=lwFrameSend(m.payload||{});response={ok:true,relayed:sent.relayed,wsOpen:!!(lwFrameWs&&lwFrameWs.readyState===1),reason:sent.reason}}"
                   "else if(m.type==='control'){const c=m.payload||{};if(c.cancelStream)lwFrameCancel();response=await post('/api/control',c)}"
                   "else if(m.type==='recover-lights'){response=await post('/api/recover-lights',m.payload||{})}"
@@ -2260,6 +2283,89 @@ class BoundedControlRequestHandler final : public RequestHandler {
   }
 };
 
+// Sound-level fallback for a Studio that cannot use the bridge WebSocket
+// (capability soundLevels, about 10 Hz). Same bounded raw-body style as
+// /api/control, with a 64-byte cap. It is reachable as /api/exact/v1/sound/levels,
+// where the card-id and boot-id guard runs first, and under the same exact-origin
+// CORS as every write. No owner capability and no touch (THINKING.md 2026-11-23):
+// the levels live in RAM for 300 ms and change no stored state.
+void handleSoundLevelsRaw(HTTPRaw& raw) {
+  if (raw.status == RAW_START) {
+    soundLevelsRequestBodyLength = 0;
+    soundLevelsRequestBodyReady = false;
+    soundLevelsRequestBodyRejected = false;
+    if (server.clientContentLength() > LW_MAX_SOUND_LEVELS_BODY_BYTES) {
+      soundLevelsRequestBodyRejected = true;
+      sendCors();
+      server.send(413, "application/json", "{\"ok\":false,\"error\":\"sound levels request too large\"}");
+      server.client().stop();
+    }
+    return;
+  }
+  if (raw.status == RAW_WRITE) {
+    if (soundLevelsRequestBodyRejected) return;
+    if (soundLevelsRequestBodyLength + raw.currentSize > LW_MAX_SOUND_LEVELS_BODY_BYTES) {
+      soundLevelsRequestBodyRejected = true;
+      sendCors();
+      server.send(413, "application/json", "{\"ok\":false,\"error\":\"sound levels request too large\"}");
+      server.client().stop();
+      return;
+    }
+    memcpy(soundLevelsRequestBody + soundLevelsRequestBodyLength, raw.buf, raw.currentSize);
+    soundLevelsRequestBodyLength += raw.currentSize;
+    return;
+  }
+  if (raw.status == RAW_END) {
+    if (soundLevelsRequestBodyRejected) return;
+    soundLevelsRequestBody[soundLevelsRequestBodyLength] = 0;
+    soundLevelsRequestBodyReady = true;
+    return;
+  }
+  if (raw.status == RAW_ABORTED) {
+    soundLevelsRequestBodyLength = 0;
+    soundLevelsRequestBodyReady = false;
+    soundLevelsRequestBodyRejected = false;
+  }
+}
+
+void handleSoundLevelsPost() {
+  sendCors();
+  const bool usable = soundLevelsRequestBodyReady && !soundLevelsRequestBodyRejected;
+  const size_t length = soundLevelsRequestBodyLength;
+  soundLevelsRequestBodyReady = false;
+  soundLevelsRequestBodyLength = 0;
+  uint8_t levels[3] = {0, 0, 0};
+  if (!usable || !lightweaver::soundLevelsParseJson(
+          reinterpret_cast<const char*>(soundLevelsRequestBody), length, levels)) {
+    server.send(400, "application/json", "{\"ok\":false,\"error\":\"levels must be {\\\"l\\\":[bass,mid,hi]} with whole numbers 0 to 255\"}");
+    return;
+  }
+  lightweaver::soundLevels().accept(levels[0], levels[1], levels[2], millis());
+  server.send(200, "application/json", "{\"ok\":true}");
+}
+
+class BoundedSoundLevelsRequestHandler final : public RequestHandler {
+ public:
+  bool canHandle(HTTPMethod method, String uri) override {
+    return method == HTTP_POST && uri == "/api/sound/levels";
+  }
+  bool canUpload(String uri) override {
+    (void)uri;
+    return false;
+  }
+  bool canRaw(String uri) override { return uri == "/api/sound/levels"; }
+  bool handle(WebServer& webServer, HTTPMethod method, String uri) override {
+    (void)webServer;
+    if (!canHandle(method, uri)) return false;
+    handleSoundLevelsPost();
+    return true;
+  }
+  void raw(WebServer& webServer, String uri, HTTPRaw& rawBody) override {
+    (void)webServer;
+    if (canRaw(uri)) handleSoundLevelsRaw(rawBody);
+  }
+};
+
 void appendTargetedZoneControlAcknowledgement(JsonDocument& out, const String& zoneTarget) {
   if (zoneTarget.length() == 0) return;
 
@@ -3280,17 +3386,9 @@ void handlePatterns() {
       // v1 phases were mapped into logical framebuffer order at config load.
       // Undo that reversible mapping for card readback. Affine v2/v3 recipes
       // remain in physical order, so reverseColorJourneyPhaseSpan is a no-op.
-      for (uint8_t outputIndex = 0; outputIndex < cfg.outputCount; ++outputIndex) {
-        const OutputConfig& output = cfg.outputs[outputIndex];
-        uint16_t segmentStart = output.start;
-        for (uint8_t segmentIndex = 0; segmentIndex < output.segmentCount; ++segmentIndex) {
-          const OutputSegmentConfig& segment = output.segments[segmentIndex];
-          if (segment.reversed && segment.count > 1) {
-            lightweaver::reverseColorJourneyPhaseSpan(readback, segmentStart, segment.count);
-          }
-          segmentStart += segment.count;
-        }
-      }
+      lightweaver::forEachReversedSegment(cfg, [&](uint16_t start, uint16_t count) {
+        lightweaver::reverseColorJourneyPhaseSpan(readback, start, count);
+      });
       if (!lightweaver::writeNativeRecipeJson(p["nativeRecipe"].to<JsonObject>(), readback)) {
         p.remove("nativeRecipe");
       }
@@ -4240,6 +4338,8 @@ void setupLightweaverWeb(RuntimeConfig& config, ErrorCode& errorCode, uint16_t& 
   server.on("/api/reboot", HTTP_POST, handleReboot);
   server.on("/api/control", HTTP_OPTIONS, handleOptions);
   server.addHandler(new BoundedControlRequestHandler());
+  server.on("/api/sound/levels", HTTP_OPTIONS, handleOptions);
+  server.addHandler(new BoundedSoundLevelsRequestHandler());
   server.on("/api/recover-lights", HTTP_OPTIONS, handleOptions);
   server.on("/api/recover-lights", HTTP_POST, handleRecoverLights);
   server.on("/api/identify", HTTP_OPTIONS, handleOptions);

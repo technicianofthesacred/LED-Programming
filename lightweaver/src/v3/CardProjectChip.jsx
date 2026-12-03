@@ -39,6 +39,7 @@ export function CardProjectChip({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const triggerRef = useRef(null);
+  const autoOpenedRef = useRef(false);
   const popRef = useRef(null);
   const [place, setPlace] = useState({ bottom: 40, top: null, left: 8 });
   const popId = useId();
@@ -69,8 +70,19 @@ export function CardProjectChip({
     if (!shouldAutoOpen) return;
     // It appears on its own: focus stays where the owner was.
     markCardSummaryAutoOpened(cardId, bootId);
+    autoOpenedRef.current = true;
     setOpen(true);
   }, [shouldAutoOpen, cardId, bootId]);
+  // A sheet that opened by itself belongs to the Card screen: leaving it (or the
+  // guide taking over) puts it away, so it never sits over another screen's
+  // buttons. One the owner opened stays until they close it.
+  useEffect(() => {
+    if (!open || !autoOpenedRef.current) return;
+    if (onCardScreen && !suppressAutoOpen) return;
+    autoOpenedRef.current = false;
+    setOpen(false);
+    setMessage('');
+  }, [open, onCardScreen, suppressAutoOpen]);
 
   const close = useCallback((returnFocus = false) => {
     setOpen(false);
@@ -130,6 +142,7 @@ export function CardProjectChip({
   const label = projectName || summary.name;
   const toggle = () => {
     if (open) { close(false); return; }
+    autoOpenedRef.current = false;
     setOpen(true);
     // Opened by the owner: move into the box so the keyboard follows.
     window.setTimeout(() => popRef.current?.focus(), 0);

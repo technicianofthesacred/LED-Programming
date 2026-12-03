@@ -92,18 +92,18 @@ assert.ok(admit !== -1 && staged !== -1 && admit < staged, 'admission must come 
 
 // --- Clearing only what nothing can play --------------------------------------
 assert.match(media, /!lwFlashMediaEvictable\(runtimeSequenceFileInUse\(path\), declaredInBatch\(path\)\)/);
-assert.match(main, /bool runtimeSequenceFileInUse\(const String& file\) \{\s*for \(uint8_t index = 0; index < lookCount; index\+\+\) \{\s*if \(looks\[index\]\.mode == "sequence" && looks\[index\]\.file == file\) return true;/);
+assert.match(main, /bool runtimeSequenceFileInUse\(const String& file\) \{(\s*\/\/[^\n]*)*\s*if \(runtimeConfig\.shapeMapSha\.length\(\) &&\s*file == String\(\"\/positions\/\"\) \+ runtimeConfig\.shapeMapSha \+ \"\.lwpos\"\) return true;\s*for \(uint8_t index = 0; index < lookCount; index\+\+\) \{\s*if \(looks\[index\]\.mode == "sequence" && looks\[index\]\.file == file\) return true;/);
 assert.equal((code(media).match(/LittleFS\.remove\(/g) || []).length, 1,
   'built-in memory removes files in exactly one place: the unused-recording clear');
-assert.match(media, /const String path = String\("\/sequences\/"\) \+ name;[\s\S]*?LittleFS\.remove\(unused\[i\]\.c_str\(\)\)/,
-  'only paths built inside /sequences are ever removed from built-in memory');
+assert.match(media, /for \(const char\* folderPath : \{"\/sequences", "\/positions"\}\)[\s\S]*?const String path = prefix \+ name;[\s\S]*?LittleFS\.remove\(unused\[i\]\.c_str\(\)\)/,
+  'only paths built inside /sequences or /positions are ever removed from built-in memory');
 
 // --- Power loss: bytes land in staging only; one rename publishes ------------
 assert.match(media, /if \(!lwMediaDiscardStaging\(fs, LW_MEDIA_STAGING_PATH\)\)/);
 assert.match(media, /File temp = fs\.open\(g_transfer\.temp\.c_str\(\), FILE_APPEND\);/);
 assert.equal((code(media).match(/FILE_(WRITE|APPEND)/g) || []).length, 2,
   'the only writes are the staging create and the staging append');
-const verified = media.indexOf('actualHash != g_transfer.hash || !validSequenceHeader(fs, g_transfer.temp, actualBytes)');
+const verified = media.indexOf('actualHash != g_transfer.hash || !validMediaHeader(fs, g_transfer.temp, actualBytes)');
 const promoted = media.indexOf('lwMediaPromote(fs, g_transfer.temp.c_str(), g_transfer.file.c_str())');
 assert.ok(verified !== -1 && promoted !== -1 && verified < promoted,
   'the staged file is hashed and header-checked before the rename that makes it playable');
@@ -132,7 +132,7 @@ assert.match(media, /bool sdMounted\(\) \{\s*if \(SD\.cardType\(\) != CARD_NONE\
 assert.match(media, /return store == LwMediaStore::Flash \? "card memory" : "microSD";/,
   'every microSD message keeps its wording');
 assert.match(media, /const uint64_t freeBytes = SD\.totalBytes\(\) > SD\.usedBytes\(\) \? SD\.totalBytes\(\) - SD\.usedBytes\(\) : 0;\s*if \(!fs\.exists\(file\.c_str\(\)\) && freeBytes < uint64_t\(bytes\) \+ 4096U\) \{\s*sendResult\(507, false, "microSD capacity is insufficient"\); return;/);
-assert.match(media, /bytes > LW_SEQUENCE_MEDIA_MAX_BYTES \|\|\s*aggregate > LW_MEDIA_BATCH_MAX_BYTES - bytes/,
+assert.match(media, /!mediaBytesValid\(file, bytes\) \|\|\s*aggregate > LW_MEDIA_BATCH_MAX_BYTES - bytes/,
   'a microSD still takes 16 MiB a file and 48 MiB a save');
 assert.match(header, /LW_SEQUENCE_MEDIA_MAX_BYTES = 16777216/);
 assert.match(media, /sendResult\(503, false, storeLabel\(store\) \+ " media unavailable"\)/);

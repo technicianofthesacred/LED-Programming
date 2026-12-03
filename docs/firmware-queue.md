@@ -22,6 +22,24 @@ If any waiting change no longer fits — because the project moved on since it
 was written — it stops, tells you in plain English which one, and changes
 nothing at all. A half-finished card update is worse than a blocked one.
 
+## Cadence
+
+Release when the waiting list holds a customer-visible fix, or when the oldest
+waiting change is 14 days old. `node scripts/ci-preflight.mjs` prints the age of
+the oldest entry on every run whenever the list is not empty, and says when it
+is due. Steps, in order:
+
+1. `npm run firmware:check` (`node scripts/firmware-queue.mjs check`). Every
+   parked patch is tried with `git apply --check`, every parked branch must be
+   on `origin` and merge cleanly into the current tree. It changes nothing and
+   exits nonzero if any entry no longer fits. Redo a failing entry first.
+2. `node scripts/firmware-queue.mjs release --dry-run`. Builds the release
+   locally and pushes nothing.
+3. Bench rig green on the spare card:
+   `npm run bench:rig -- --card <id> --host <address> --flash`
+   (see "Bench rig" in `docs/practice-card.md`).
+4. `npm run firmware:release`, review the single pull request, then merge.
+
 ## Why this exists
 
 Sending a card update is deliberately expensive. It signs a binary and offers

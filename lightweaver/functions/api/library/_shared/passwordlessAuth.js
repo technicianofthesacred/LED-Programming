@@ -1,5 +1,6 @@
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { normalizeSignInEmail } from './accountStore.js';
+import { hashShareToken, isShareToken } from './projectShares.js';
 
 const CODE_TTL_MS = 10 * 60_000;
 const RESEND_DELAY_MS = 60_000;
@@ -255,6 +256,93 @@ function createPasswordlessAuth(env, options) {
     return accepted?.consumed === 1 ? accepted : null;
   }
 
+  async function validShare(shareHash, current) {
+    return Boolean(await db.prepare(`
+      SELECT 1 AS found FROM project_shares AS s
+      JOIN projects AS p ON p.id = s.project_id AND p.deleted_at IS NULL AND p.draft_of_project_id IS NULL
+      WHERE s.token_hash = ? AND s.revoked_at IS NULL AND s.expires_at > ?
+    `).bind(shareHash, new Date(current).toISOString()).first());
+  }
+
+  // A sign-in that begins from a share link may create a customer account for a
+  // verified Google email, and only while that link is valid. The link itself
+  // never leaves the page: only its hash is kept, tied to this attempt's state.
+  async function rememberShare(requestUrl, state, current) {
+    const token = requestUrl.searchParams.get('share');
+    if (!isShareToken(token)) return;
+    try {
+      const shareHash = await hashShareToken(token);
+      if (!await validShare(shareHash, current)) return;
+      await db.prepare(`
+        INSERT INTO project_share_sign_ins (state_hash, share_token_hash, expires_at) VALUES (?, ?, ?)
+      `).bind(await sha256(state), shareHash, current + GOOGLE_TTL_MS).run();
+    } catch {
+      // Without the share tables, sign-in still works for approved accounts.
+    }
+  }
+
+  async function takeShare(state, current) {
+    try {
+      await db.prepare('DELETE FROM project_share_sign_ins WHERE expires_at <= ?').bind(current).run();
+      const row = await db.prepare(`
+        DELETE FROM project_share_sign_ins WHERE state_hash = ? AND expires_at > ?
+        RETURNING share_token_hash
+      `).bind(await sha256(state), current).first();
+      return row?.share_token_hash || null;
+    } catch {
+      return null;
+    }
+  }
+
+  // Creates the customer account for a verified Google identity that has none.
+  // Every condition is checked inside the insert, so a concurrent callback, an
+  // existing email, an existing Google identity, or a link revoked a moment ago
+  // creates nothing.
+  async function createShareCustomer(request, { email, googleSubject, mandalaSubject = null, shareHash }) {
+    const current = now();
+    if (!shareHash || !googleSubject) return null;
+    if (!await limit(request, 'share-account', 10, 10 * 60_000)) return null;
+    const id = crypto.randomUUID();
+    const createdAt = new Date(current).toISOString();
+    const handle = email.split('@')[0].replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 42);
+    const username = `${handle || 'studio-account'}-${id.slice(0, 13)}`;
+    const displayName = (email.split('@')[0] || 'Lightweaver visitor').slice(0, 80);
+    try {
+      await db.batch([
+        db.prepare(`
+          INSERT INTO accounts (id, username, normalized_username, display_name, role, status,
+            password_hash, must_change_password, created_at, updated_at)
+          SELECT ?, ?, ?, ?, 'customer', 'active', 'passwordless', 0, ?, ?
+          WHERE EXISTS (
+              SELECT 1 FROM project_shares AS s
+              JOIN projects AS p ON p.id = s.project_id AND p.deleted_at IS NULL AND p.draft_of_project_id IS NULL
+              WHERE s.token_hash = ? AND s.revoked_at IS NULL AND s.expires_at > ?
+            )
+            AND NOT EXISTS (SELECT 1 FROM account_sign_in_emails WHERE email = ? OR google_subject = ?)
+        `).bind(id, username, username, displayName, createdAt, createdAt,
+          shareHash, createdAt, email, googleSubject),
+        mandalaSubject
+          ? db.prepare(`
+            INSERT INTO account_sign_in_emails (email, account_id, google_subject, mandala_subject)
+            SELECT ?, id, ?, ? FROM accounts WHERE id = ?
+          `).bind(email, googleSubject, mandalaSubject, id)
+          : db.prepare(`
+            INSERT INTO account_sign_in_emails (email, account_id, google_subject)
+            SELECT ?, id, ? FROM accounts WHERE id = ?
+          `).bind(email, googleSubject, id),
+      ]);
+    } catch {
+      // A concurrent callback created the same account. The sign-in below reads it.
+      return null;
+    }
+    const created = await db.prepare(`
+      SELECT a.id AS account_id, a.session_generation AS account_generation
+      FROM account_sign_in_emails AS e JOIN accounts AS a ON a.id = e.account_id
+      WHERE e.email = ? AND e.google_subject = ? AND a.status = 'active'
+    `).bind(email, googleSubject).first();
+    return created ? { ...created, email } : null;
+  }
+
   async function startGoogle(request, requestUrl) {
     assertHttps(requestUrl);
     if (!await limit(request, 'google', 20, 10 * 60_000)) return studioReturn(false);
@@ -274,6 +362,7 @@ function createPasswordlessAuth(env, options) {
         VALUES (?, ?, ?, ?)
       `).bind(await sha256(state), verifier, nonce, current + GOOGLE_TTL_MS),
     ]);
+    await rememberShare(requestUrl, state, current);
     if (useMandala) {
       const authorize = new URL('authorize', MANDALA_PROVIDER);
       // prompt=select_account: mandalacodes.com remembers the last Google
@@ -297,7 +386,7 @@ function createPasswordlessAuth(env, options) {
     return redirect(authorize.href, oauthCookie(state, GOOGLE_TTL_MS / 1000));
   }
 
-  async function finishMandalaLogin(code, verifier) {
+  async function finishMandalaLogin(request, code, verifier, shareHash) {
     const exchanged = await fetchImpl(new URL('exchange', MANDALA_PROVIDER).href, {
       method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(8_000),
       headers: { 'content-type': 'application/json' },
@@ -329,7 +418,11 @@ function createPasswordlessAuth(env, options) {
     ]);
     // A verified identity with no approved Studio account is a wrong account,
     // not a failed sign-in, so the owner is told to pick another account.
-    return linked.results.length && login.results.length ? { ...login.results[0], email } : NOT_APPROVED;
+    if (linked.results.length && login.results.length) return { ...login.results[0], email };
+    // Only a Google-verified identity may start an account from a share link.
+    return (shareHash && googleSubject
+      && await createShareCustomer(request, { email, googleSubject, mandalaSubject: subject, shareHash }))
+      || NOT_APPROVED;
   }
 
   async function finishGoogle(request, requestUrl, viaMandala) {
@@ -344,7 +437,8 @@ function createPasswordlessAuth(env, options) {
       RETURNING code_verifier, nonce
     `).bind(await sha256(state), now(), MANDALA_FLOW, viaMandala ? 1 : 0).first();
     if (!flow) return null;
-    if (viaMandala) return finishMandalaLogin(code, flow.code_verifier);
+    const shareHash = await takeShare(state, now());
+    if (viaMandala) return finishMandalaLogin(request, code, flow.code_verifier, shareHash);
     const { email, subject } = await verifyGoogleIdentity({
       requestUrl, env, flow, code, fetchImpl, googleJwks: options.googleJwks, current: now(),
     });
@@ -362,7 +456,10 @@ function createPasswordlessAuth(env, options) {
         WHERE e.email = ? AND e.google_subject = ? AND a.status = 'active'
       `).bind(email, subject),
     ]);
-    return link.results.length && login.results.length ? { ...login.results[0], email } : NOT_APPROVED;
+    if (link.results.length && login.results.length) return { ...login.results[0], email };
+    return (shareHash
+      && await createShareCustomer(request, { email, googleSubject: subject, shareHash }))
+      || NOT_APPROVED;
   }
 
   return { requestEmailCode, consumeEmailCode, startGoogle, finishGoogle };

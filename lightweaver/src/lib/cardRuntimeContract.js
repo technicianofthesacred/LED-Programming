@@ -1,4 +1,5 @@
 import { normalizeStoredNativeColorJourney } from './colorJourneyNative.js';
+import { normalizeShapeNativeRecipe } from './shapePatternNative.js';
 import { CARD_PATTERN_BANK, WARM_FADE_PATTERN_ID } from './cardPatternBank.js';
 import { CARD_HARDWARE_CONTRACT, normalizeCardLedType } from './cardHardwareContract.js';
 import { chainPixelOffsets, chainRowIds } from './patchBoard.js';
@@ -105,7 +106,7 @@ export function normalizeInclusiveRange(from, to) {
 }
 
 // Keep implicit programs compatible with the existing installed pattern bank.
-export const DEFAULT_CARD_PATTERN_BANK = Object.freeze(CARD_PATTERN_BANK.filter(pattern => pattern.id !== WARM_FADE_PATTERN_ID));
+export const DEFAULT_CARD_PATTERN_BANK = Object.freeze(CARD_PATTERN_BANK.filter(pattern => pattern.id !== WARM_FADE_PATTERN_ID && pattern.shape !== true));
 
 export const DEFAULT_CARD_CONTROLS = Object.freeze({
   encoder: {
@@ -198,6 +199,7 @@ export function normalizeCardRuntimeConfig(config = {}) {
     }
   }
   assertLookZoneSets(looks, zoneSets);
+  const shapeMap = normalizeShapeMapRef(config.shapeMap, totalPixels);
   const lookIds = looks.map(look => look.id);
   const patternIds = requestedCycleIds.length ? requestedCycleIds : lookIds;
   const projectIdentity = normalizeCardProjectIdentity(config);
@@ -231,6 +233,10 @@ export function normalizeCardRuntimeConfig(config = {}) {
     // card reports capabilities.lookZoneSets, so every other config is
     // byte-identical to before.
     ...(zoneSets.length ? { zoneSets } : {}),
+    // Which LED position table shape looks read (uploaded to
+    // /positions/<sha>.lwpos first). Emitted only beside a shape look, so every
+    // other config is byte-identical to before.
+    ...(shapeMap && looks.some(look => look.nativeRecipe?.kind === 'shape') ? { shapeMap } : {}),
     ...(Object.hasOwn(config, 'kaleidoscopeMappings') && kaleidoscopeMappings.length
       ? { kaleidoscopeMappings }
       : {}),
@@ -530,6 +536,7 @@ export function buildCardRuntimeConfig({
   startupPatternId = '',
   zones,
   zoneSets,
+  shapeMap,
   kaleidoscopeMappings,
   syncZones,
   playlist,
@@ -550,6 +557,7 @@ export function buildCardRuntimeConfig({
     startupPatternId,
     zones,
     zoneSets,
+    shapeMap,
     kaleidoscopeMappings,
     syncZones,
     playlist,
@@ -721,7 +729,9 @@ function normalizeLooks(looks = [], patterns = normalizePatterns(DEFAULT_CARD_PA
       brightness: clampUnit(look.brightness ?? 0.65),
     };
     if (Object.hasOwn(look, 'nativeRecipe')) {
-      normalized.nativeRecipe = normalizeNativeColorJourney(look.nativeRecipe, totalPixels);
+      normalized.nativeRecipe = look.nativeRecipe?.kind === 'shape'
+        ? normalizeShapeNativeRecipe(look.nativeRecipe)
+        : normalizeNativeColorJourney(look.nativeRecipe, totalPixels);
     }
     if (mode === 'sequence') {
       normalized.file = String(look.file || `/sequences/${String(index + 1).padStart(3, '0')}-${id}.lwseq`);
@@ -745,6 +755,18 @@ function normalizeLooks(looks = [], patterns = normalizePatterns(DEFAULT_CARD_PA
     }
     return normalized;
   });
+}
+
+// {sha, n}: the position table must hold exactly one entry per light, or the
+// card treats the map as missing.
+function normalizeShapeMapRef(value, totalPixels) {
+  if (value === undefined || value === null) return null;
+  const sha = String(value.sha || '');
+  const n = Number(value.n);
+  if (!/^[a-f0-9]{64}$/.test(sha) || !Number.isInteger(n) || n < 1 || n > 16384 || n !== totalPixels) {
+    throw new RangeError('shapeMap must be { sha: 64 hex, n: the number of lights }.');
+  }
+  return { sha, n };
 }
 
 function normalizeNativeColorJourney(value, totalPixels) {

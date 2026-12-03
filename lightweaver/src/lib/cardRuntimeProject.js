@@ -17,7 +17,9 @@ import {
   isImplicitDefaultPatternPlaylist,
   normalizeCardPlaylist,
   normalizePlaylistTiming,
+  normalizePlaylistTuning,
 } from './cardPlaylist.js';
+import { compileShapeNativeRecipe, isShapePatternId, runtimeConfigUsesShape, shapeMapMediaAsset, shapeMapRef } from './shapePatternNative.js';
 import { normalizePatternLabSequenceAssets } from './patternLabHandoff.js';
 
 export function totalProjectPixels(strips = []) {
@@ -45,6 +47,12 @@ export function buildCardRuntimePackageFromProject({
   symSettings = null,
   groupings = null,
   cardCapabilities = null,
+  // Shape patterns (pack 1): the LED position table the save path built
+  // (cardShapeMap.js, async) as { sha256, count, bytes }, and the colours the
+  // preview uses. Without a table the config still builds; the card client
+  // refuses to send it (assertCardShapeSupport).
+  shapeMap = null,
+  palette = null,
   standaloneController = {},
 } = {}) {
   const usesKaleidoscope = strips.some(strip => strip?.kaleidoscope?.enabled === true);
@@ -191,6 +199,7 @@ export function buildCardRuntimePackageFromProject({
     wiring,
     symSettings,
     symmetry: appliedSymmetry,
+    palette,
   }).map(look => {
     if (zoneSetPlan) {
       const setNumber = zoneSetPlan.setOfEntry.get(look.id) || 0;
@@ -225,6 +234,7 @@ export function buildCardRuntimePackageFromProject({
     if (looks.length >= CARD_PLAYLIST_LIMIT) {
       throw new RangeError('The card has no room for a combined startup look. Remove one playlist look and try again.');
     }
+    if (sectionLooks.some(zone => isShapePatternId(zone.patternId))) throw shapeSectionError();
     const usedIds = new Set(looks.map(look => look.id));
     let id = 'lightweaver-section-layout';
     for (let suffix = 2; usedIds.has(id); suffix += 1) id = `lightweaver-section-layout-${suffix}`;
@@ -277,15 +287,30 @@ export function buildCardRuntimePackageFromProject({
     patterns,
     looks,
     startupPatternId,
-    zones: runtimeZones,
+    zones: runtimeZones.map(zone => (isShapePatternId(zone.patternId) ? { ...zone, patternId: DEFAULT_CARD_PATTERN_BANK[0].id } : zone)),
     ...(zoneSetPlan ? { zoneSets: zoneSetPlan.zoneSets } : {}),
     kaleidoscopeMappings: compiled?.kaleidoscopeMappings,
+    ...(shapeRefFor(shapeMap, looks) ? { shapeMap: shapeRefFor(shapeMap, looks) } : {}),
     syncZones: runtimeZones.length <= 1,
     playlist: playlistConfig,
   });
   const mediaAssets = playlist.filter(item => item.type === 'sequence' && item.enabled !== false)
     .map(item => sequenceAssets.find(asset => asset.id === item.sequenceAssetId));
+  // The position table rides with the recordings: same upload, same "media
+  // verified before the config" gate, uploaded before the config names it.
+  const positions = runtimeConfigUsesShape({ looks }) ? shapeMapMediaAsset(shapeMap) : null;
+  if (positions) mediaAssets.push(positions);
   return mediaAssets.length ? { ...runtimePackage, mediaAssets } : runtimePackage;
+}
+
+function shapeRefFor(shapeMap, looks) {
+  return runtimeConfigUsesShape({ looks }) ? shapeMapRef(shapeMap) : null;
+}
+
+function shapeSectionError() {
+  const error = new Error('A shape pattern plays across the whole piece. Use it on every section, or choose another pattern for the sections that differ.');
+  error.code = 'shape-sections';
+  return error;
 }
 
 function cardSafeControls(controls = {}, playlist = []) {
@@ -295,7 +320,7 @@ function cardSafeControls(controls = {}, playlist = []) {
     ? controls.encoder.patternCycleIds
     : [];
   const safeConfiguredCycleIds = configuredCycleIds.filter(id => (
-    getCardPatternById(id) || playlistLookIdSet.has(id)
+    (getCardPatternById(id) && getCardPatternById(id).shape !== true) || playlistLookIdSet.has(id)
   ));
   return {
     ...(controls || {}),
@@ -382,13 +407,27 @@ function buildRuntimeLooksFromPlaylist({
   wiring = null,
   symSettings = null,
   symmetry = null,
+  palette = null,
 } = {}) {
   const savedLookById = new Map(savedLooks.map(look => [look.id, look]));
   const sequenceAssetById = new Map(sequenceAssets.map(asset => [asset.id, asset]));
 
-  return (playlist || [])
-    .filter(item => item?.enabled !== false)
-    .map(item => {
+  // A shape pattern plays natively from a recipe (never as a preset), through
+  // the same route as a colour journey: procedural, preset = the entry id, every
+  // zone playing that id.
+  const shapeLook = ({ id, label, patternId, zones, palette: lookPalette, brightness = 1 }) => ({
+    id,
+    label,
+    mode: 'procedural',
+    preset: id,
+    brightness: 1,
+    zones: zoneLooksFromZones(zones).map(zone => ({
+      ...zone, patternId: id, brightness, speed: 1, hueShift: 0, customBreathe: false, customDrift: false,
+    })),
+    nativeRecipe: compileShapeNativeRecipe({ id, patternId, palette: lookPalette }),
+  });
+
+  const buildLook = item => {
       if (item.type === 'sequence') {
         const asset = sequenceAssetById.get(item.sequenceAssetId);
         if (!asset?.mediaRef) return null;
@@ -437,6 +476,10 @@ function buildRuntimeLooksFromPlaylist({
               : compiledNative,
           };
         }
+        if (isShapePatternId(comboDefault.patternId)) {
+          return shapeLook({ id: item.id, label: item.label || savedLook.label, patternId: comboDefault.patternId,
+            zones: mirrorSideZones(runtimeZones, symmetry, lookMirrored), palette, brightness: comboDefault.brightness });
+        }
         const targetByZoneId = new Map(compiled ? stackTargetsFor(lookMirrored)
           .filter(target => target.kind === 'section').map(target => [target.zoneId, target]) : []);
         const effectiveZones = compiled
@@ -454,6 +497,7 @@ function buildRuntimeLooksFromPlaylist({
                 ? applyVisualLookDefaultsToZones(comboZones, comboBoard, comboDefault)
                 : runtimeZones.map(zone => applyLookFieldsToZone(zone, comboDefault));
             })();
+        if (effectiveZones.some(zone => isShapePatternId(zone.patternId))) throw shapeSectionError();
         return {
           id: item.id,
           label: item.label || savedLook.label,
@@ -466,6 +510,9 @@ function buildRuntimeLooksFromPlaylist({
 
       const pattern = getCardPatternById(item.patternId);
       if (!pattern) return null;
+      if (pattern.shape === true) {
+        return shapeLook({ id: item.id || pattern.id, label: item.label || pattern.label, patternId: pattern.id, zones: runtimeZones, palette });
+      }
       const runtimePatternId = getCardPatternRuntimeId(pattern);
       return {
         id: item.id || pattern.id,
@@ -474,8 +521,40 @@ function buildRuntimeLooksFromPlaylist({
         preset: runtimePatternId,
         brightness: 1,
       };
-    })
+  };
+
+  return (playlist || [])
+    .filter(item => item?.enabled !== false)
+    .map(item => tuneRuntimeLook(buildLook(item), item, runtimeZones))
     .filter(Boolean);
+}
+
+// An entry's own tuning (speed, colour shift, brightness) rides on the look's
+// zones, because the card applies speed and hue per zone. A look with no zones
+// (a plain pattern) gets the project's zones for this. Brightness only scales
+// down. An untuned entry comes back untouched, so its config is unchanged.
+export function tuneRuntimeLook(look, item, runtimeZones) {
+  const tuning = normalizePlaylistTuning(item?.tuning);
+  if (!look || !tuning) return look;
+  if (look.mode === 'sequence' || look.nativeRecipe) return look;
+  let zones = Array.isArray(look.zones) && look.zones.length ? look.zones : null;
+  let plain = false;
+  if (!zones) {
+    const sourceZones = (runtimeZones || []).filter(zone => zone.sourceOnly !== true);
+    if (!sourceZones.length) return look;
+    // Keep each zone's mirror: a look zone's mirror replaces the zone's own on
+    // the card, so dropping it here would stop a mirrored side copying.
+    zones = zoneLooksFromZones(sourceZones.map(zone => ({ ...zone, patternId: look.preset })));
+    plain = true;
+  }
+  const hueUnits = Math.round(tuning.hueShift * 256 / 360);
+  const tuned = zones.map(zone => ({
+    ...zone,
+    speed: Math.min(3, Math.max(0.05, Math.round((Number(zone.speed ?? 1) * tuning.speed) * 1000) / 1000)),
+    hueShift: Math.min(128, Math.max(-128, Math.round(Number(zone.hueShift ?? 0) + hueUnits))),
+    brightness: Math.round(Math.min(1, Math.max(0, Number(zone.brightness ?? 1))) * tuning.brightness * 1000) / 1000,
+  }));
+  return { ...look, ...(plain ? { mode: 'combo' } : {}), zones: tuned };
 }
 
 function applyLookFieldsToZone(zone, look) {

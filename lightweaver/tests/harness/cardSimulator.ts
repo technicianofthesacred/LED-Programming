@@ -508,6 +508,8 @@ function statusBody(state: CardSimulator['state']) {
       ...(state.ownerNoTouch ? { ownerNoTouch: 1 } : {}),
       ...(state.lookZoneSets ? { lookZoneSets: 1 } : {}),
       ...(state.frameReadback ? { frameReadback: 1 } : {}),
+      ...(state.shapePatterns ? { shapePatterns: 1 } : {}),
+      ...(state.soundLevels ? { soundLevels: 1 } : {}),
       ...(state.cardNameSupported ? { cardName: 1 } : {}),
       ...(state.outputTopology &&!state.omitOutputTopology && {
         outputTopology: {
@@ -1390,6 +1392,14 @@ export function createCardSimulator(
             patternId: previewPlayback?.zones.find(item => item.id === zone.id)?.patternId ?? zone.patternId,
           })),
         });
+      case '/api/sound/levels': {
+        // Firmware 1.3.0: {"l":[bass,mid,hi]}, whole numbers 0..255. Kept in RAM
+        // only on the real card; here it is recorded in the request log.
+        const levels = (body as { l?: unknown } | null)?.l;
+        const valid = state.soundLevels && Array.isArray(levels) && levels.length === 3
+          && levels.every(value => Number.isInteger(value) && value >= 0 && value <= 255);
+        return valid ? ok({ ok: true }) : { body: { ok: false, error: 'levels must be {"l":[bass,mid,hi]} with whole numbers 0 to 255' }, status: state.soundLevels ? 400 : 404 };
+      }
       case '/api/control':
         if (state.commandReady === false) {
           return {

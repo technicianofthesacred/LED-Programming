@@ -310,6 +310,8 @@ test('a colour-order key tries that order on the strip and reads it back', async
 
   const keys = page.getByTestId('fact-color-keys');
   await expect(keys.getByRole('button', { name: 'GRB', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  // The footer summary opens by itself over a card with an update ready; put it away so the click lands on the key.
+  await page.keyboard.press('Escape');
   const controlPostsBefore = card.requests.filter(entry => entry.method === 'POST' && entry.path === '/api/control').length;
   await keys.getByRole('button', { name: 'BRG', exact: true }).click();
   await expect(keys.getByRole('button', { name: 'BRG', exact: true })).toHaveAttribute('aria-pressed', 'true');

@@ -1,4 +1,15 @@
 {
   "note": "Changes that are finished but are waiting for the next card update, because sending one costs a signed update to every card in a customer's home. Run \"npm run firmware:waiting\" to read this, and \"npm run firmware:release\" to carry it all at once.",
-  "waiting": []
+  "waiting": [
+    {
+      "id": "card-name-bridge",
+      "what": "Studio can rename a card through the card page when it is not connected directly, so the name lands on the card itself.",
+      "why": "No card can see it until a customer renames a card over the card page, so it is not worth a signed update alone.",
+      "added": "2026-12-02",
+      "source": {
+        "kind": "patch",
+        "patch": "firmware-queue/patches/card-name-bridge.patch"
+      }
+    }
+  ]
 }
