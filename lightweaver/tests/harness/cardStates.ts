@@ -92,6 +92,8 @@ export type CardStateSpec = {
   soundLevels?: boolean;
   /** Firmware 1.2.21+: the card keeps its own name (capabilities.cardName), apart from the project's. */
   cardNameSupported?: boolean;
+  /** The card page also relays a card-name write for Studio (capabilities.cardNameBridge). */
+  cardNameBridgeSupported?: boolean;
   cardName?: string;
   /**
    * The card's project store already holds an offline layout backup (strips and
