@@ -1341,6 +1341,12 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
       if (row.type !== 'layer' || !isMirrorGroup(row.layer)) continue;
       const lead = groupLeadOf(row.layer);
       if (lead && map.has(layerRef(lead.id))) map.set(layerRef(row.layer.id), map.get(layerRef(lead.id)));
+      // A side that pairs layer by layer carries no link itself: it shows what the source side shows.
+      const shown = lead ? map.get(layerRef(lead.id)) : null;
+      for (const side of row.layer.children) {
+        if (side.stripId || side === lead || side.mirrorOf) continue;
+        map.set(layerRef(side.id), shown ? { ...shown, from: lead.name, own: false, mirror: true } : null);
+      }
     }
     for (const strip of strips) {
       if (map.has(stripRef(strip.id))) continue;
@@ -1414,12 +1420,21 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     const onePin = ids.length > 0 && pins.size === 1 && pinOf.has(ids[0]) && firstStrip;
     const pixels = ids.reduce((sum, id) => sum + (Number(stripById.get(id)?.pixelCount) || 0), 0);
     const parentLayer = info.get(ref)?.parentId ? findLayer(grouping, info.get(ref).parentId) : null;
-    const sideOf = parentLayer && isMirrorGroup(parentLayer) ? (layer.mirrorOf ? 'copy' : 'source') : null;
+    // A side of a Mirror group: the first layer inside plays, the others copy. A
+    // copy that pairs layer by layer carries no link itself; its layers do, and
+    // each shows the layer of the source it copies.
+    const groupSides = parentLayer && isMirrorGroup(parentLayer) ? parentLayer.children.filter(node => !node.stripId) : null;
+    const grandLayer = parentLayer && info.get(layerRef(parentLayer.id))?.parentId ? findLayer(grouping, info.get(layerRef(parentLayer.id)).parentId) : null;
+    const grandFirst = grandLayer && isMirrorGroup(grandLayer) ? grandLayer.children.find(node => !node.stripId) : null;
+    const pairedCopy = Boolean(layer.mirrorOf && grandFirst && grandFirst.id !== parentLayer.id);
+    const pairedSource = Boolean(grandFirst && grandFirst.id === parentLayer.id);
+    const sideOf = groupSides ? (groupSides[0]?.id === layer.id ? 'source' : 'copy') : pairedCopy ? 'copy' : null;
+    const pairsLayers = sideOf === 'copy' && groupSides && !layer.mirrorOf;
     const isGroup = isMirrorGroup(layer);
     // Inside a Mirror group the side badge says it all; the link marks are for links made the old way.
     const source = layer.mirrorOf && !sideOf ? findLayer(grouping, layer.mirrorOf) : null;
     // Both ends of a mirror link are marked, and selecting one lights up the other.
-    const copies = sideOf ? [] : mirroredBy.get(layer.id) || [];
+    const copies = sideOf || pairedSource ? [] : mirroredBy.get(layer.id) || [];
     const partnerSelected = (source && liveLayerSel.includes(source.id)) || copies.some(copy => liveLayerSel.includes(copy.id));
     const isRenaming = renaming?.kind === 'layer' && renaming.id === layer.id;
     return (
@@ -1445,7 +1460,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
                   aria-label={`${open ? 'Close' : 'Open'} ${layer.name}`} title={open ? 'Close this layer' : 'Open this layer'}
                   onClick={event => { event.stopPropagation(); toggleOpen(layer.id); }}>{Icon.chevron}</button>
           {sideOf && <span className={`lyr-side${sideOf === 'source' ? ' is-source' : ''}`} data-testid={`layer-side-${layer.id}`} data-role={sideOf}
-                           title={sideOf === 'source' ? 'Plays the pattern. The layers below it copy it.' : `Copies ${findLayer(grouping, layer.mirrorOf)?.name || 'the layer above'}`}>A</span>}
+                           title={sideOf === 'source' ? 'Plays the pattern. The layers below it copy it.' : pairsLayers ? `Copies ${groupSides[0]?.name || 'the layer above'} layer by layer, in listed order` : `Copies ${findLayer(grouping, layer.mirrorOf)?.name || 'the layer above'}`}>A</span>}
           {isRenaming
             ? <NameField value={layer.name} label={`New name for ${layer.name}`}
                          onCommit={name => update(current => renameLayer(current, grouping.id, layer.id, name))} onDone={() => setRenaming(null)}/>
@@ -1453,7 +1468,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
                     onDoubleClick={event => { event.stopPropagation(); startRename(ref); }}>{layer.name}</span>}
           {isGroup && <span className="lyr-fxtag" data-testid={`layer-fx-mirror-${layer.id}`}
                             title="Mirror: the top layer inside plays the pattern; every layer below copies it on its own pins">{Icon.mirror}<span>Mirror</span></span>}
-          {sideOf === 'copy' && <button type="button" className="lyr-side-flip" data-no-drag data-testid={`layer-side-flip-${layer.id}`}
+          {sideOf === 'copy' && layer.mirrorOf && <button type="button" className="lyr-side-flip" data-no-drag data-testid={`layer-side-flip-${layer.id}`}
                             aria-pressed={layer.mirrorFlip === true} aria-label={`Reverse ${layer.name}`}
                             title={layer.mirrorFlip ? 'Plays from its other end. Click to play it the same way as the layer it copies.' : 'Plays the same way as the layer it copies. Click to play it from its other end.'}
                             onClick={event => { event.stopPropagation(); update(current => setLayerMirrorFlip(current, grouping.id, layer.id, layer.mirrorFlip !== true)); }}>{layer.mirrorFlip ? '\u2190' : '\u2192'}</button>}

@@ -168,6 +168,14 @@ reads the group: they still read `mirrorOf` and `mirrorFlip` on the copies.
   (`mirrorOf` = the source's id). 2-way is two sides, 4-way is four. Each side
   holds its own strips, so the sides can be on any GPIOs. Strips never sit
   directly in the group; a new side layer holds them.
+- **Pairing by order.** When the source and a copy side each hold only layers,
+  the same number of them (two or more), the copy pairs layer by layer in
+  listed order: its first layer copies the source's first layer, and so on,
+  each with its own direction. The copy side itself then carries no link. Any
+  other copy side copies the whole source as one line, stretched. So for a
+  symmetric piece: put the left layers in one side and the right layers in the
+  other, in the same order, and Mirror the two sides. A layer moved out of its
+  Mirror group stops copying.
 - **`syncMirrorGroups(layers)`** keeps the links right after every change
   (`withGrouping`) and on read (`normalizeGroupings`): the source loses any link
   of its own, every other side is linked to the source, a look on the group
