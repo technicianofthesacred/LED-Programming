@@ -299,7 +299,8 @@ export function PatternPanel({ groupings, groupingId, target, update, recent = [
             {customSwatches(groupings).map(customSwatch)}
           </div>
 
-          {placed?.look && (
+          {placed?.look && placed.settings}
+          {placed?.look && !placed.settings && (
             <div className="ptn-preview ptn-placed-status" data-testid="placed-status">
               <div className="ptn-placed-fill" aria-hidden="true" style={{ background: placedLookGradient(placed.look) }}/>
               <span className="ptn-name">Overlay selected</span>

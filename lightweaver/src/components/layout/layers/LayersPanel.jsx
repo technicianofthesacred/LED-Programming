@@ -19,7 +19,8 @@ import { setPlacedLookPreview, setPlacedLookSavedAs, usePlacedLookPreview, usePl
 import { addOverlay, overlayDefaultName, removeOverlay, updateOverlay } from '../../../lib/overlays.js';
 import { overlayDropChange, overlayLiftItem, overlayRowsUnder } from './overlayPanel.js';
 import { legacyInspectorDefault } from '../../../lib/layoutSideTab.js';
-import { OverlayRow, OverlaysSection, overlayTargetChoices } from './OverlaysSection.jsx';
+import { OverlayRow, OverlaysSection } from './OverlaysSection.jsx';
+import { OverlaySettings, overlayTargetChoices } from './OverlaySettings.jsx';
 import { overlayHistoryStep, selectOverlay, selectedOverlayIn, useSelectedOverlay } from './overlayStore.js';
 import { getLookDesigner, setLookDesigner } from '../canvas/lookDesignerStore.js';
 import { schematicStripColor } from '../shared/gpioColors.js';
@@ -1317,9 +1318,11 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
   const placedHandlers = swatch => liftHandlers({ swatchId: swatch.dragId, label: swatch.label, placed: swatch });
   const overlayHandlers = overlay => liftHandlers(overlayLiftItem(overlay));
   const overlayChoices = useMemo(() => overlayTargetChoices(grouping, strips), [grouping, strips]);
+  const overlayNames = useMemo(() => new Map(overlayChoices.map(choice => [choice.ref, choice.name])), [overlayChoices]);
+  const overlayRowProps = overlay => ({ update, selected: overlay.id === selectedOverlay?.id, onOpen: openPlacedOptions,
+    onSelect: clearSelection, dragHandlers: overlayHandlers(overlay), names: overlayNames });
   const overlayRowsOf = (ref, depth) => overlayRowsUnder(grouping, ref).map(overlay => (
-    <OverlayRow key={overlay.id} as="div" overlay={overlay} grouping={grouping} update={update} onRef={ref} depth={depth}
-                selected={overlay.id === selectedOverlay?.id} onOpen={openPlacedOptions} choices={overlayChoices} dragHandlers={overlayHandlers(overlay)}/>
+    <OverlayRow key={overlay.id} overlay={overlay} grouping={grouping} onRef={ref} depth={depth} {...overlayRowProps(overlay)}/>
   ));
 
   // What each row is actually playing, and where that comes from: its own
@@ -1650,6 +1653,8 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
                     recent={recent} onPicked={patternClicked} onEditSwatch={setEditingSwatch}
                     swatchDrag={{ handlers: swatchHandlers, suppressClickRef: swatchSuppressClick, draggingId: swatchDrag?.swatchId }}
                     placed={{ look: placedLook, onToggle: placedToggled, onEdit: placedEdited, onOpen: openPlacedOptions, onOff: removeSelectedOverlay,
+                              settings: selectedOverlay && <OverlaySettings overlay={selectedOverlay} grouping={grouping} update={update} choices={overlayChoices}
+                                                                            onOpen={openPlacedOptions} onRemove={removeSelectedOverlay}/>,
                               handlers: placedHandlers, draggingId: swatchDrag?.swatchId }}/>
 
       <div className="pnl-bar" data-testid="layers-titlebar" title="Double-click to fold or unfold"
@@ -1768,13 +1773,13 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
         </div>}
       </div>}
 
-      {!treeCollapsed && <OverlaysSection grouping={grouping} update={update} selectedId={selectedOverlay?.id || null} onOpen={openPlacedOptions}
-                                          strips={strips} dragHandlersFor={overlayHandlers}/>}
+      {!treeCollapsed && <OverlaysSection grouping={grouping} rowProps={overlayRowProps}/>}
 
       {!treeCollapsed && <div className="lyr-scroll" id="lyr-scroll"
                               onClick={event => {
-                                if (suppressClickRef.current || event.target.closest('[data-layer-ref], button, input, select, textarea')) return;
+                                if (suppressClickRef.current || event.target.closest('[data-layer-ref], [data-overlay-id], button, input, select, textarea')) return;
                                 clearSelection();
+                                selectOverlay(null);
                               }}>
         {hasLayers && <div className="lyr-tree" role="tree" aria-label="Layers" aria-multiselectable="true"
                                 title="Order listed is the order it plays.">
@@ -1833,9 +1838,11 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
                   : setLayerMirror(current, grouping.id, mirrorAction.copy.id, null))))}>
           {Icon.mirror}
         </button>
-        <button type="button" className="lyr-icon lyr-trash" data-testid="layer-delete" disabled={!liveLayerSel.length}
-                aria-label="Delete selected layers" title="Delete the selected layers. Their strips go back to Loose strips."
-                onClick={() => deleteLayers(liveLayerSel)}>{Icon.trash}</button>
+        {/* With an overlay selected (and no layer), the bin removes that overlay. */}
+        <button type="button" className="lyr-icon lyr-trash" data-testid="layer-delete" disabled={!liveLayerSel.length && !selectedOverlay}
+                aria-label={!liveLayerSel.length && selectedOverlay ? `Remove ${selectedOverlay.name}` : 'Delete selected layers'}
+                title={!liveLayerSel.length && selectedOverlay ? 'Remove the selected overlay' : 'Delete the selected layers. Their strips go back to Loose strips.'}
+                onClick={() => (!liveLayerSel.length && selectedOverlay ? removeSelectedOverlay() : deleteLayers(liveLayerSel))}>{Icon.trash}</button>
       </div>
       <LiveSwitch slot={liveSlot} phone={livePhone} testId="arrange-live" on={liveWanted}
                   sending={liveWanted && live?.state === 'live' && live?.delivered === true} problem={liveProblem}

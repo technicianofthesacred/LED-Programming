@@ -1,59 +1,48 @@
-/* The Overlays group at the top of an arrangement's layers. One line per
-   overlay; one slim line when there are none. Tokens only (v3-styles.css). */
+/* Overlays in the Layers panel. A row is a layer row (.lyr-row, layers-panel.css);
+   only what is different about it is here. Tokens only (v3-styles.css). */
 
-.ovl { border-bottom: 1px solid var(--border-hair); font-size: var(--text-small); color: var(--text-mid); }
-.ovl svg { width: 14px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
-
-.ovl-head, .ovl-empty { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-h-sm); padding: 0 var(--space-2); }
+/* The pinned group at the top of an arrangement's layers: one slim line, then
+   the overlays on everything at the root of the tree. */
+.ovl { border-bottom: 1px solid var(--border-hair); }
+.ovl-head, .ovl-empty { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-h-sm); padding: 0 var(--space-2); color: var(--text-mid); font-size: var(--text-small); }
+.ovl-head { border-bottom: 1px solid var(--border-hair); }
 .ovl-k { display: inline-flex; align-items: center; gap: var(--space-1); flex: none; color: var(--text-lo); font-size: var(--text-caption); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
-.ovl-hint, .ovl-rule { flex: 1; min-width: 0; overflow: hidden; color: var(--text-faint); font-size: var(--text-caption); white-space: nowrap; text-overflow: ellipsis; }
+.ovl-k svg { width: 12px; height: auto; }
+.ovl-hint { flex: 1; min-width: 0; overflow: hidden; color: var(--text-faint); font-size: var(--text-caption); white-space: nowrap; text-overflow: ellipsis; }
 .ovl-count { flex: none; color: var(--text-faint); font-size: var(--text-caption); font-variant-numeric: tabular-nums; }
+.ovl-list > .ovl-row:last-child { border-bottom: 0; }
 
-.ovl-list { margin: 0; padding: 0; list-style: none; }
-.ovl-row { display: flex; align-items: center; gap: var(--space-1); min-height: var(--control-h-sm); padding: 0 var(--space-1) 0 0; border-top: 1px solid var(--border-hair); cursor: default; }
-.ovl-row:hover { background: var(--bg-elev); }
-.ovl-row.is-selected { background: var(--bg-sel); color: var(--text-hi); }
-.ovl-row.is-hidden .ovl-thumb, .ovl-row.is-hidden .ovl-name { opacity: 0.45; }
+/* The row: the lock column is kept empty (an overlay has no lock), and the
+   GPIO column holds the stacked-layers mark instead of a pin. */
+.lyr-row .ovl-lock-gap:hover { background: transparent; }
+.lyr-tab.ovl-tab { background: transparent; color: var(--text-lo); }
+.lyr-tab.ovl-tab svg { width: 12px; height: auto; }
+.ovl-row.is-hidden .lyr-fx { opacity: 0.45; }
+.ovl-row:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 
-.ovl-eye, .ovl-icon { display: inline-grid; place-items: center; flex: none; width: 22px; align-self: stretch; padding: 0; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text-lo); }
-.ovl-eye { width: 24px; border-right: 1px solid var(--border-hair); border-radius: 0; color: var(--text-mid); }
-.ovl-eye:hover, .ovl-icon:hover:not(:disabled) { background: var(--bg-elev-2); color: var(--text-hi); }
-.ovl-icon:disabled { opacity: 0.3; }
-.ovl-eye:focus-visible, .ovl-icon:focus-visible, .ovl-thumb:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+/* The selected overlay's settings, in the Pattern panel. Two lines. */
+.ovl-set { display: grid; gap: var(--space-1); margin: var(--space-2); padding: var(--space-1) var(--space-2); border: 1px solid var(--border-soft); border-radius: var(--r-md); background: var(--bg-canvas); color: var(--text-mid); font-size: var(--text-small); }
+.ovl-set-line { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.ovl-set-blend { flex: none; }
+.ovl-set-blend button { min-height: var(--control-h-sm); }
+.ovl-set-button { display: inline-flex; align-items: center; gap: var(--space-1); flex: none; min-height: var(--control-h-sm); padding: 0 var(--space-2); border: 1px solid var(--border-soft); border-radius: var(--r-md); background: transparent; color: var(--text-hi); font-size: var(--text-small); white-space: nowrap; }
+.ovl-set-button:hover { background: var(--bg-elev-2); }
+.ovl-set-button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.ovl-set-amount { display: flex; flex: 1; align-items: center; gap: var(--space-2); min-width: 0; }
+.ovl-set-amount input[type="range"] { flex: 1; min-width: 0; margin: 0; accent-color: var(--accent-hi); }
+.ovl-set-amount .ptn-slider-value { min-width: 4ch; }
 
-.ovl-thumb { flex: none; width: 22px; aspect-ratio: 1; padding: 0; border: 1px solid var(--border-soft); border-radius: var(--r-sm); background-size: 100% 100%; }
-.ovl-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.ovl-name .lyr-name-field { width: 100%; }
-
-.ovl-amount { flex: none; width: 36px; padding: 0 var(--space-1); border: 1px solid var(--control-edge); border-radius: var(--r-sm); background: var(--control-fill); color: var(--text-hi); font: inherit; font-variant-numeric: tabular-nums; }
-.ovl-blend { flex: none; width: 68px; padding: 0; border: 1px solid var(--control-edge); border-radius: var(--r-sm); background: var(--control-fill); color: var(--text-hi); font: inherit; }
-.ovl-order { display: inline-flex; flex: none; align-self: stretch; }
-/* Order and remove show on the row being pointed at, focused or selected, so
-   the other rows give the name that room. A touch screen always shows them. */
-@media (hover: hover) {
-  .ovl-row:not(:hover):not(:focus-within):not(.is-selected) :is(.ovl-order, .ovl-remove) { display: none; }
-}
-
-/* "Overlays on everything" when the panel is wide enough, "Overlays" when not. */
-.ovl { container-type: inline-size; }
-.ovl-k-full { display: none; }
-@container (min-width: 340px) { .ovl-k-full { display: inline; } .ovl-k-short { display: none; } }
-
-/* An overlay on some layers or strips: a child row under each of them. */
-.ovl-row.is-child { border-top: 0; border-bottom: 1px solid var(--border-hair); font-size: var(--text-small); color: var(--text-mid); }
-.ovl-row.is-child .ovl-eye { border-right: 0; }
-.ovl-shared { flex: none; color: var(--text-faint); font-size: var(--text-caption); font-variant-numeric: tabular-nums; }
-/* A child row sits deeper, so the name keeps a few letters and the blend picker gives way first. */
-.ovl-row.is-child .ovl-name { min-width: 3.5em; }
-.ovl-row.is-child .ovl-blend { flex: 0 1 68px; min-width: 0; }
-
-/* The "On" checklist. */
-.ovl-on { position: relative; display: inline-flex; flex: none; align-self: stretch; }
-.ovl-on-menu { position: absolute; top: 100%; right: 0; z-index: 30; display: flex; flex-direction: column; min-width: 180px; max-height: 50vh; overflow: auto; padding: var(--space-1) 0; border: 1px solid var(--border-soft); border-radius: var(--r-md); background: var(--bg-elev-2); color: var(--text-hi); font-size: var(--text-small); }
+/* "On": what it plays on, and the checklist under it. */
+.ovl-on { display: flex; flex: 1; min-width: 0; }
+.ovl-on-button { flex: 1; min-width: 0; }
+.ovl-on-k { flex: none; color: var(--text-lo); }
+.ovl-on-v { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ovl-on-menu { position: fixed; z-index: 80; display: flex; flex-direction: column; min-width: 180px; max-height: 50vh; overflow: auto; padding: var(--space-1) 0; border: 1px solid var(--border-soft); border-radius: var(--r-md); background: var(--bg-elev-2); color: var(--text-hi); font-size: var(--text-small); }
 .ovl-on-item { display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-2) 0 calc(var(--space-2) + var(--depth, 0) * var(--space-3)); min-height: var(--control-h-sm); white-space: nowrap; cursor: pointer; }
 .ovl-on-item:hover { background: var(--bg-elev); }
 .ovl-on-item.is-strip { color: var(--text-mid); }
 .ovl-on-item:first-child { border-bottom: 1px solid var(--border-hair); }
-@media (hover: hover) {
-  .ovl-row:not(:hover):not(:focus-within):not(.is-selected) .ovl-on:not(:has(.ovl-on-menu)) { display: none; }
+
+@media (pointer: coarse) {
+  .ovl-set-blend button, .ovl-set-button, .ovl-on-item { min-height: var(--control-h); }
 }

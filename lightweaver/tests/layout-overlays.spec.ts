@@ -39,10 +39,13 @@ test('a placed swatch adds an overlay that is saved with the arrangement, and it
   await expect.poll(async () => (await overlaysSaved(page)).map((overlay: any) => [overlay.id, overlay.blend, overlay.amount]))
     .toEqual([['o1', 'cover', 1]]);
 
-  await page.getByTestId('overlay-blend-o1').selectOption('shape');
-  await page.getByTestId('overlay-amount-o1').fill('50');
+  // Its settings are in the Pattern panel while it is selected; the row only shows them.
+  await page.getByTestId('overlay-blend-shape').click();
+  await page.getByTestId('overlay-amount').fill('50');
   await expect.poll(async () => (await overlaysSaved(page)).map((overlay: any) => [overlay.blend, overlay.amount]))
     .toEqual([['shape', 0.5]]);
+  await expect(page.getByTestId('overlay-amount-o1')).toHaveText('50%');
+  await expect(page.getByTestId('overlay-amount-value')).toHaveText('50%');
 
   const withOverlay = await ledFills(page);
   await page.getByTestId('overlay-eye-o1').click();
@@ -55,20 +58,52 @@ test('a placed swatch adds an overlay that is saved with the arrangement, and it
   await page.getByTestId('placed-swatch-sweep-ember').click();
   await expect(page.getByTestId('overlays-section')).toHaveAttribute('data-count', '1');
   await expect(page.getByTestId('overlay-name-o1')).toHaveText('Ember sweep');
-  await page.getByTestId('overlay-name-o1').click();
+  // A click on the empty list below the rows lets go of it, as it does for a layer.
+  await page.locator('[data-layer-tail]').click();
   await expect(page.getByTestId('overlay-row-o1')).toHaveAttribute('aria-selected', 'false');
   await page.getByTestId('placed-swatch-rings-moss').click();
   await expect(page.getByTestId('overlays-section')).toHaveAttribute('data-count', '2');
   await expect.poll(async () => (await overlaysSaved(page)).map((overlay: any) => overlay.id)).toEqual(['o2', 'o1']);
 });
 
-test('the remove button takes an overlay out of the project', async ({ page }) => {
+test('Delete on a selected overlay row, Remove, or the bin takes an overlay out of the project', async ({ page }) => {
   await openArrange(page);
   await page.getByTestId('placed-swatch-sweep-moss').click();
   await expect.poll(async () => (await overlaysSaved(page)).length).toBe(1);
-  await page.getByTestId('overlay-remove-o1').click();
+  await page.getByTestId('overlay-row-o1').press('Delete');
   await expect(page.getByTestId('overlays-section')).toHaveAttribute('data-count', '0');
   await expect.poll(async () => (await overlaysSaved(page)).length).toBe(0);
+
+  await page.getByTestId('placed-swatch-sweep-moss').click();
+  await expect.poll(async () => (await overlaysSaved(page)).length).toBe(1);
+  await expect(page.getByTestId('layer-delete')).toBeEnabled();
+  await page.getByTestId('layer-delete').click();
+  await expect.poll(async () => (await overlaysSaved(page)).length).toBe(0);
+
+  await page.getByTestId('placed-swatch-rings-moss').click();
+  await expect.poll(async () => (await overlaysSaved(page)).length).toBe(1);
+  await page.getByTestId('placed-off').click();
+  await expect.poll(async () => (await overlaysSaved(page)).length).toBe(0);
+});
+
+test('an overlay row reads like a layer row and has no controls but its eye; dragging it onto another reorders', async ({ page }) => {
+  await twoLayers(page);
+  await page.getByTestId('placed-swatch-rings-tide').click();
+  await page.locator('[data-layer-tail]').click();
+  await page.getByTestId('placed-swatch-sweep-ember').click();
+  await expect.poll(async () => (await overlaysSaved(page)).map((overlay: any) => overlay.id)).toEqual(['o2', 'o1']);
+  const row = page.getByTestId('overlay-row-o1');
+  await expect(row).toHaveClass(/lyr-row/);
+  await expect(row.locator('input, select')).toHaveCount(0);
+  await expect(row.locator('button')).toHaveCount(1); // the eye
+  await expect(row.getByTestId('overlay-name-o1')).toHaveText('Tide rings');
+  await expect(row.getByTestId('overlay-amount-o1')).toHaveText('100%');
+  const layer = await page.getByTestId('layer-row-l1').boundingBox();
+  const own = await row.boundingBox();
+  expect(Math.round(own!.height)).toBe(Math.round(layer!.height));
+
+  await dragTo(page, row.getByTestId('overlay-name-o1'), page.getByTestId('overlay-row-o2'));
+  await expect.poll(async () => (await overlaysSaved(page)).map((overlay: any) => overlay.id)).toEqual(['o1', 'o2']);
 });
 
 test('in Patterns a comp with an overlay shows the stacked mark, the top picture, "name + overlay" and the card note', async ({ page }) => {
@@ -163,6 +198,15 @@ test('a picture swatch dropped on a layer plays on that layer only; the other la
   // It sits under Left, not in the pinned group.
   await expect(page.locator('[data-testid="overlay-row-o1"][data-on="layer:l1"]')).toBeVisible();
   await expect(page.getByTestId('overlays-section')).toHaveAttribute('data-everything', '0');
+  // It is Left's first child, and its columns line up with Left's strips.
+  const child = page.locator('[data-testid="overlay-row-o1"][data-on="layer:l1"]');
+  const firstStrip = page.getByTestId(`layer-strip-${ids[0]}`);
+  expect((await child.boundingBox())!.y).toBeLessThan((await firstStrip.boundingBox())!.y);
+  expect(Math.round((await child.boundingBox())!.height)).toBe(Math.round((await firstStrip.boundingBox())!.height));
+  for (const [mine, theirs] of [['.lyr-name', '.lyr-name'], ['.lyr-pixels', '.lyr-pixels'], ['.lyr-fx', '.lyr-fx'], ['.lyr-eye', '.lyr-eye']]) {
+    const x = (await child.locator(mine).boundingBox())!.x;
+    expect(Math.abs(x - (await firstStrip.locator(theirs).boundingBox())!.x), mine).toBeLessThan(1);
+  }
   // Its frame is fitted to Left's strips.
   const frame = (await overlaysSaved(page))[0].picture.frame;
   expect(frame.x).toBeLessThan(300);
@@ -180,30 +224,37 @@ test('the On checklist moves an overlay onto two layers and back onto everything
   await expect.poll(async () => (await overlaysSaved(page)).length).toBe(1);
   const pinned = page.getByTestId('overlays-section');
   await expect(pinned).toHaveAttribute('data-everything', '1');
-  await pinned.getByTestId('overlay-on-o1').click();
-  // The row moves under Left as soon as it is ticked, so the menu goes with it.
+  const on = page.getByTestId('overlay-on');
+  await expect(on).toContainText('Everything');
+  await on.click();
   await page.getByTestId('overlay-on-layer:l1').click();
   await expect.poll(async () => (await overlaysSaved(page))[0].targets).toEqual(['layer:l1']);
-  const underLeft = page.locator('[data-testid="overlay-row-o1"][data-on="layer:l1"]');
-  await expect(underLeft).toBeVisible();
-  await underLeft.hover(); // a row shows its controls on hover
-  await underLeft.getByTestId('overlay-on-o1').click();
+  // The checklist is in the Pattern panel, so it stays open while rows move.
   await page.getByTestId('overlay-on-layer:l2').click();
   await expect.poll(async () => (await overlaysSaved(page))[0].targets).toEqual(['layer:l1', 'layer:l2']);
-  await expect(page.locator('[data-testid="overlay-row-o1"][data-on="layer:l2"]')).toBeVisible();
-  await expect(underLeft.getByTestId('overlay-shared-o1')).toHaveText('×2');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('overlay-on-menu')).toHaveCount(0);
+  await expect(on).toContainText('2 layers');
+  const underLeft = page.locator('[data-testid="overlay-row-o1"][data-on="layer:l1"]');
+  const underRight = page.locator('[data-testid="overlay-row-o1"][data-on="layer:l2"]');
+  await expect(underLeft).toBeVisible();
+  await expect(underRight).toBeVisible();
+  await expect(underLeft.getByTestId('overlay-shared-o1')).toHaveAttribute('title', 'Also on Right');
   // Either row is the same overlay.
-  await page.locator('[data-testid="overlay-row-o1"][data-on="layer:l2"]').getByTestId('overlay-blend-o1').selectOption('shape');
-  await expect(underLeft.getByTestId('overlay-blend-o1')).toHaveValue('shape');
+  await underRight.click();
+  await expect(underLeft).toHaveAttribute('aria-selected', 'true');
+  await page.getByTestId('overlay-blend-shape').click();
+  await expect(underLeft).toHaveAttribute('data-blend', 'shape');
+  await on.click();
   await page.getByTestId('overlay-on-everything').click();
   await expect.poll(async () => (await overlaysSaved(page))[0].targets).toBeUndefined();
   await expect(pinned).toHaveAttribute('data-everything', '1');
+  await page.keyboard.press('Escape');
 
   // Drag the row from the pinned group onto Right, then back.
-  await page.keyboard.press('Escape');
   await dragTo(page, pinned.getByTestId('overlay-name-o1'), page.locator('[data-layer-ref="layer:l2"]'));
   await expect.poll(async () => (await overlaysSaved(page))[0].targets).toEqual(['layer:l2']);
-  await dragTo(page, page.locator('[data-testid="overlay-row-o1"][data-on="layer:l2"]').getByTestId('overlay-name-o1'), page.getByTestId('overlays-section'));
+  await dragTo(page, underRight.getByTestId('overlay-name-o1'), page.getByTestId('overlays-section').locator('.ovl-empty'));
   await expect.poll(async () => (await overlaysSaved(page))[0].targets).toBeUndefined();
 });
 
