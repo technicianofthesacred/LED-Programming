@@ -42,6 +42,23 @@
 #include <esp_task_wdt.h>
 #include <lwip/sockets.h>
 
+#ifndef LW_HTTP_RAW_BODY_MAX_MS
+#define LW_HTTP_RAW_BODY_MAX_MS 30000
+#endif
+
+// Called by the patched WebServer raw parser
+// (scripts/guard-webserver-control-body.py) before every body read. A body
+// read can wait five seconds for bytes that never come; feeding the task
+// watchdog here keeps a stalled upload from restarting the card, and a body
+// still unfinished after LW_HTTP_RAW_BODY_MAX_MS ends as an aborted request.
+bool lightweaverRawBodyReadAllowed(size_t receivedBytes) {
+  static uint32_t startedAtMs = 0;
+  const uint32_t nowMs = millis();
+  if (receivedBytes == 0) startedAtMs = nowMs;
+  esp_task_wdt_reset();
+  return nowMs - startedAtMs < LW_HTTP_RAW_BODY_MAX_MS;
+}
+
 namespace {
 class ClientOriginGuard final : public RequestHandler {
  public:

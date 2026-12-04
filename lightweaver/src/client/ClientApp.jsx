@@ -358,6 +358,6 @@ export default function ClientApp() {
         </section>}
         {notice && <div className="cl-message" role="status">{notice}</div>}
       </>}
-    </main><footer className="cl-footer"><div><a href="https://led.mandalacodes.com/api/owner/studio">Owner tools</a><span>{release?.buildNumber ? `Client build ${release.buildNumber}` : 'Client preview'}</span></div></footer>
+    </main><footer className="cl-footer"><div><a href="https://led.mandalacodes.com/api/owner/studio">Owner tools</a><span>{release?.buildNumber ? `Client build ${release.buildNumber}` : 'Client preview'}{data?.status ? ` · Card ${data.status.buildId === 'dev' ? 'dev build' : `build ${data.status.buildNumber > 0 ? data.status.buildNumber : 'unknown'}`}` : ' · Card not connected'}</span></div></footer>
   </div>;
 }

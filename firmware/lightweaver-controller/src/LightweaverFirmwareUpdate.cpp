@@ -1003,6 +1003,20 @@ void handleUpdateMutation(const String& uri) {
   else handleCancel();
 }
 
+// A request body that stops arriving (the browser lost the card, or paused
+// the upload) is discarded whole: none of it reached the inactive slot. The
+// transfer itself is kept, so Studio can read /api/update/status and send the
+// same chunk again. If nothing comes, the lease (LW_FIRMWARE_UPDATE_LEASE_TTL_MS)
+// still abandons the update and restores the lights.
+void noteInterruptedUpdateRequest(const char* reason) {
+  if (g_transfer.phase() == FirmwareUpdatePhase::Receiving ||
+      g_transfer.phase() == FirmwareUpdatePhase::Preflighted) {
+    g_status.lastError = reason;
+    return;
+  }
+  cancelLightweaverFirmwareUpdate(reason);
+}
+
 void handleUpdateRaw(HTTPRaw& raw) {
   if (raw.status == RAW_START) {
     freeUpdateBody();
@@ -1036,7 +1050,7 @@ void handleUpdateRaw(HTTPRaw& raw) {
   } else if (raw.status == RAW_END && !g_updateBodyRejected) {
     if (!g_updateBody || g_updateBodyLength != g_updateExpectedLength) {
       g_updateBodyRejected = true; freeUpdateBody();
-      cancelLightweaverFirmwareUpdate("incomplete update request");
+      noteInterruptedUpdateRequest("incomplete update request");
     } else {
       g_updateBody[g_updateBodyLength] = 0;
       g_updateBodyReady = true;
@@ -1044,7 +1058,7 @@ void handleUpdateRaw(HTTPRaw& raw) {
   } else if (raw.status == RAW_ABORTED) {
     freeUpdateBody();
     g_updateBodyRejected = false;
-    cancelLightweaverFirmwareUpdate("aborted update request");
+    noteInterruptedUpdateRequest("aborted update request");
   }
 }
 

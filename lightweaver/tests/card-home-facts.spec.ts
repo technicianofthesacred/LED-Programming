@@ -462,3 +462,20 @@ test('a bench card takes the count typed in the row and lights the strip to it',
   }, { timeout: 10000 }).toBe(60);
   await expect(page.getByTestId('setup-identity-lights')).toContainText('60');
 });
+
+// Adrian, 2026-12-04: Save to card keeps the power ceiling the card already
+// holds. Card Home says so and lets the owner lift it on the next save.
+test('Card Home names a power limit the card holds and can lift it on the next save', async ({ page }) => {
+  const spec = { ...cardState('installed-match'), maxMilliamps: 2000, maxMilliampsSource: 'config' } as CardStateSpec;
+  await seedCardAndDraft(page, spec, { psuAmps: 4, milliampsPerPixel: 50, brightnessLimit: 0.45 });
+  await page.goto('/#screen=card&section=overview', { waitUntil: 'domcontentloaded' });
+  await expect(page.getByTestId('setup-progress')).toHaveText('Installed project', { timeout: 20000 });
+  const power = page.getByTestId('card-facts').getByTestId('fact-power');
+  await expect(power).toContainText('This card holds its lights to 2 A, and Save to card keeps that.');
+  const ceiling = power.getByTestId('fact-power-ceiling');
+  await expect(ceiling).toContainText('Limit: 2 A.');
+  await ceiling.getByRole('button', { name: 'Remove the limit on next save' }).click();
+  await expect(ceiling).toContainText('The next Save to card removes the 2 A limit.');
+  await ceiling.getByRole('button', { name: 'Keep the limit' }).click();
+  await expect(ceiling).toContainText('Limit: 2 A.');
+});

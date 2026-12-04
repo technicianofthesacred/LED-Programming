@@ -13,10 +13,12 @@ import { arrangementCardFit } from '../../../lib/cardArrangement.js';
 import { mirrorNeedsFlip } from '../../../lib/mirrorDirection.js';
 import { REAL_PATTERN_BY_ID } from '../../../v3/v3-data.js';
 import { svgLayerStripId } from '../../../lib/svgLayerWiring.js';
-import { parsedVb } from '../../../lib/layoutGeometry.js';
-import { isPlacedSwatchOn, placedFitStrips, placedLookFromSwatch } from '../../../lib/placedSwatches.js';
+import { isPlacedSwatchOn, placedFitStrips, placedLookFromSwatch, presetSwatches } from '../../../lib/placedSwatches.js';
 import { setPlacedLookPreview, setPlacedLookSavedAs, usePlacedLookPreview, usePlacedLookSavedAs } from '../canvas/mirrorEcho.js';
 import { addOverlay, overlayDefaultName, removeOverlay, updateOverlay } from '../../../lib/overlays.js';
+import { normalizePlacedLook } from '../../../lib/placedLook.js';
+import { overlayPresetPatch, presetAsPatch, savedOverlayPresets } from '../../../lib/overlayPresets.js';
+import { normalizeOverlayEffects } from '../../../lib/overlayEffects.js';
 import { overlayDropChange, overlayLiftItem, overlayRowsUnder } from './overlayPanel.js';
 import { legacyInspectorDefault } from '../../../lib/layoutSideTab.js';
 import { OverlayRow, OverlaysSection } from './OverlaysSection.jsx';
@@ -33,7 +35,7 @@ import { StripAdvanced } from './StripAdvanced.jsx';
 import { RowDragGhost } from './RowDragGhost.jsx';
 import { SelectionSection } from './SelectionSection.jsx';
 import { SwatchOptions } from './SwatchOptions.jsx';
-import { PlacedOptions } from './PlacedOptions.jsx';
+import { OverlayOptions } from './OverlayOptions.jsx';
 import { SymmetryOptions } from './SymmetryOptions.jsx';
 import { DockBarTools, DockPanel, PanelDock } from './dock/PanelDock.jsx';
 import { useCompsCollapsed } from './dock/useCompsCollapsed.js';
@@ -57,21 +59,6 @@ import { claimLiveStream, releaseLiveStream, useLiveFrameStream, useLiveStreamOw
 //   are the same in every grouping. Rows show only the pin tab, the name and the
 //   pixel count; every other action lives in the options dialog (double-click).
 // - The switch at the top picks which grouping is shown and played.
-
-// The name for "Save a copy as...": Enter keeps what is typed (the suggestion
-// too), Escape drops it. It never saves by losing focus.
-function CopyNameField({ value, onCommit, onDone }) {
-  const [draft, setDraft] = useState(value);
-  const ref = useRef(null);
-  useEffect(() => { ref.current?.select(); }, []);
-  return <input ref={ref} className="lyr-name-field" value={draft} aria-label="Name for the copy"
-    onChange={event => setDraft(event.target.value)}
-    onKeyDown={event => {
-      event.stopPropagation();
-      if (event.key === 'Enter') { event.preventDefault(); onCommit(draft.trim() || value); onDone(); }
-      if (event.key === 'Escape') { event.preventDefault(); onDone(); }
-    }}/>;
-}
 
 const Icon = {
   chevron: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg>,
@@ -300,9 +287,8 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
   const useCounts = useMemo(() => arrangementUseCounts(playlistEntries, groupings), [playlistEntries, groupings]);
   const usesKey = arrangements.map(item => useCounts.get(item.id) || 0).join(',');
   const [hideUses, setHideUses] = useState(false);
-  const [menu, setMenu] = useState(null); // null | 'more' | 'overflow' | 'comp' | 'ctx' | 'kal'
+  const [menu, setMenu] = useState(null); // null | 'more' | 'overflow' | 'ctx' | 'kal'
   const [kalMenu, setKalMenu] = useState(null); // { layerId, x, y } while a Kaleidoscope's tag menu is open
-  const [savingCopy, setSavingCopy] = useState(false);
   // A comp is the open arrangement played from the playlist, by reference: the
   // entry holds only the arrangement's id, so tuning it here tunes the comp.
   const inPlaylist = playlistContainsComp(playlistEntries, grouping.id);
@@ -536,7 +522,9 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     if (!id || editingPlaced) return;
     focusPlacedAfter.current = null;
     const panel = panelRef.current;
-    const target = id === 'edit' ? panel?.querySelector('[data-testid="placed-edit"]') : panel?.querySelector(`[data-testid="placed-swatch-${id}"]`);
+    const target = id === 'edit' ? panel?.querySelector('[data-testid="placed-edit"]')
+      : id.startsWith('row:') ? panel?.querySelector(`[data-testid="overlay-row-${id.slice(4)}"]`)
+      : panel?.querySelector(`[data-testid="placed-swatch-${id}"]`);
     (target || panel?.querySelector('[data-testid^="placed-swatch-"]'))?.focus();
   });
 
@@ -1234,10 +1222,10 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
   };
   // With an overlay selected a swatch changes its picture; otherwise (and
   // always for a drop, `fresh`) it adds a new overlay on top.
-  const addPicture = (picture, palette = '', targets = []) => {
+  const addPicture = (picture, palette = '', targets = [], extra = {}) => {
     let made = null;
     update(current => {
-      const result = addOverlay(current, grouping.id, { picture, targets }, { palette });
+      const result = addOverlay(current, grouping.id, { ...extra, picture, targets }, { palette });
       made = result.overlayId;
       return result.state;
     });
@@ -1252,6 +1240,19 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     // The look designer and a placed look both colour the LEDs: the later one wins.
     if (getLookDesigner().look) setLookDesigner(null);
     const current = fresh ? null : selectedOverlay;
+    // A saved preset (lib/overlayPresets.js): a new overlay with its options,
+    // or, with one selected, those options on it (its frame stays).
+    if (swatch.preset) {
+      const patch = presetAsPatch(swatch.preset);
+      if (!current) {
+        const picture = normalizePlacedLook(patch.picture, { strips: fit });
+        addPicture(picture, '', targets ?? topRefs(selectionRefs()),
+          { name: swatch.preset.name, amount: patch.amount, blend: patch.blend, effects: swatch.preset.effects ? normalizeOverlayEffects({ ...swatch.preset.effects, slow: 1 }) : undefined });
+        return;
+      }
+      update(state => updateOverlay(state, grouping.id, current.id, overlayPresetPatch(current, patch)));
+      return;
+    }
     const picture = placedLookFromSwatch(current?.picture || null, swatch, fit, { refit });
     if (!current) { addPicture(picture, swatch.palette, targets ?? topRefs(selectionRefs())); return; }
     const named = current.name === overlayDefaultName(current.picture) || /^(Ember|Tide|Moss) (sweep|rings)$/.test(current.name);
@@ -1285,6 +1286,8 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     setEditingPlaced(true);
   };
   const openPlacedOptions = () => { focusPlacedAfter.current = 'edit'; setEditingPlaced(true); };
+  // A double-click on an overlay row: Escape or Done hands focus back to that row.
+  const openOverlayOptions = overlayId => { focusPlacedAfter.current = `row:${overlayId}`; setEditingPlaced(true); };
   const closePlacedOptions = () => setEditingPlaced(false);
   const openSymmetryOptions = () => { focusSymmetryAfter.current = true; setEditingSymmetry(true); };
   const closeSymmetryOptions = () => setEditingSymmetry(false);
@@ -1300,12 +1303,6 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     land(landingRefsOf(hit.effective), null, swatch.gradient);
     if (hit.effective.kind === 'layer') selectLayer(hit.effective.id, false); else selectStripRow(hit.effective.id, false);
   };
-  const artworkCentre = useMemo(() => {
-    if (!state.svgText || !state.viewBox) return null;
-    const box = parsedVb(state.viewBox);
-    return { x: box.x + box.w / 2, y: box.y + box.h / 2 };
-  }, [state.svgText, state.viewBox]);
-
   const endSwatchDrag = (event, cancelled) => {
     const current = swatchPending.current;
     if (!current || current.pointerId !== event.pointerId) return;
@@ -1385,7 +1382,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
   const overlayHandlers = overlay => liftHandlers(overlayLiftItem(overlay));
   const overlayChoices = useMemo(() => overlayTargetChoices(grouping, strips), [grouping, strips]);
   const overlayNames = useMemo(() => new Map(overlayChoices.map(choice => [choice.ref, choice.name])), [overlayChoices]);
-  const overlayRowProps = overlay => ({ update, selected: overlay.id === selectedOverlay?.id, onOpen: openPlacedOptions,
+  const overlayRowProps = overlay => ({ update, selected: overlay.id === selectedOverlay?.id, onOpen: openOverlayOptions,
     onSelect: clearSelection, dragHandlers: overlayHandlers(overlay), names: overlayNames });
   const overlayRowsOf = (ref, depth) => overlayRowsUnder(grouping, ref).map(overlay => (
     <OverlayRow key={overlay.id} overlay={overlay} grouping={grouping} onRef={ref} depth={depth} {...overlayRowProps(overlay)}/>
@@ -1751,10 +1748,10 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
         <span className="pnl-title">Comps</span>
         <span className="pnl-sub" title={grouping.name}>{grouping.name}</span>
         {!compsFolded && <>
-        <button type="button" className="arr-btn arr-btn-bar" data-arr-menu data-arr-menu-button="comp" data-testid="grouping-comp"
-                data-on={inPlaylist ? 'true' : undefined} aria-haspopup="menu" aria-expanded={menu === 'comp'}
-                aria-label="Comp: play this arrangement from the playlist" title={inPlaylist ? 'In the playlist as a comp' : 'Play this arrangement from the playlist'}
-                onClick={() => { setSavingCopy(false); setMenu(menu === 'comp' ? null : 'comp'); }}>{Icon.comp}</button>
+        <button type="button" className="arr-btn arr-btn-bar" data-testid="grouping-comp"
+                data-on={inPlaylist ? 'true' : undefined} aria-pressed={inPlaylist}
+                aria-label="Play this comp from the playlist" title={inPlaylist ? 'In the playlist. Press to take it out.' : 'Add this comp to the playlist'}
+                onClick={toggleComp}>{Icon.comp}</button>
         <button type="button" className="arr-btn arr-btn-bar" data-arr-menu data-arr-menu-button="more" data-testid="grouping-menu"
                 aria-haspopup="menu" aria-expanded={menu === 'more'} aria-label="Arrangement actions" title="Arrangement actions"
                 onClick={() => setMenu(menu === 'more' ? null : 'more')}>{Icon.more}</button>
@@ -1786,7 +1783,9 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
                              tabIndex={open ? 0 : -1} style={{ '--arr-tint': layerTint(index) }} data-testid={`grouping-${item.id}`} title={item.name} data-has-uses={useCounts.get(item.id) ? 'true' : undefined}
                              onClick={() => { if (mode !== 'arrange') tabFocusRef.current = item.id; openArrangement(item.id); }}
                              onDoubleClick={() => setRenaming({ kind: 'grouping', id: item.id })}
+                             aria-keyshortcuts="F2"
                              onKeyDown={event => {
+                               if (event.key === 'F2') { event.preventDefault(); setRenaming({ kind: 'grouping', id: item.id }); return; }
                                const at = shownIndexes.indexOf(index);
                                let target = null;
                                if (event.key === 'ArrowRight') target = arrangements[shownIndexes[(at + 1) % shownIndexes.length]];
@@ -1815,28 +1814,13 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
           </div>
         </div>
         {menu && menu !== 'ctx' && <div className="arr-menu" ref={menuListRef} role="menu" data-arr-menu
-                      data-testid={menu === 'more' ? 'grouping-menu-list' : menu === 'comp' ? 'grouping-comp-list' : 'grouping-overflow-list'}
-                      aria-label={menu === 'more' ? 'Arrangement actions' : menu === 'comp' ? 'Comp' : 'More arrangements'}
+                      data-testid={menu === 'more' ? 'grouping-menu-list' : 'grouping-overflow-list'}
+                      aria-label={menu === 'more' ? 'Arrangement actions' : 'More arrangements'}
                       onKeyDown={menuKeyDown}>
-          {menu === 'comp' ? <>
-            <button type="button" role="menuitem" className="arr-item" data-testid="comp-add-to-playlist" aria-checked={inPlaylist}
-                    title={inPlaylist ? 'Taken out of the playlist when you press this' : 'Plays this arrangement from the playlist, with whatever you tune here'}
-                    onClick={toggleComp}>{inPlaylist ? '\u2713 ' : ''}Add to playlist</button>
-            {savingCopy
-              ? <span className="arr-item arr-item-edit" data-testid="comp-copy-name">
-                  <CopyNameField value={`${grouping.name} copy`}
-                                 onCommit={name => update(current => addGrouping(current, name))}
-                                 onDone={() => { setSavingCopy(false); setMenu(null); }}/>
-                </span>
-              : <button type="button" role="menuitem" className="arr-item" data-testid="comp-save-copy"
-                        title="A separate arrangement that starts as a copy of this one" onClick={() => setSavingCopy(true)}>Save a copy as{'\u2026'}</button>}
-          </> : menu === 'more' ? <>
-            <button type="button" role="menuitem" className="arr-item" data-testid="grouping-duplicate" onClick={duplicateArrangement}>Duplicate "{grouping.name}"</button>
+          {menu === 'more' ? <>
             <button type="button" role="menuitem" className="arr-item" data-testid="grouping-from-pins" onClick={arrangementFromPins}>New from GPIO pins</button>
             <button type="button" role="menuitem" className="arr-item" data-testid="arrange-symmetry"
                     onClick={() => { closeMenu(); openSymmetryOptions(); }}>Symmetry</button>
-            <button type="button" role="menuitem" className="arr-item" data-testid="grouping-rename-open"
-                    onClick={() => { setMenu(null); setRenaming({ kind: 'grouping', id: grouping.id }); }}>Rename</button>
             <button type="button" role="menuitem" className="arr-item" data-testid="grouping-remove" aria-disabled={arrangementCount < 2 || undefined}
                     title={arrangementCount < 2 ? 'The last arrangement cannot be deleted' : `Delete "${grouping.name}". The strips are not touched.`}
                     onClick={() => {
@@ -1903,8 +1887,9 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
                     recent={recent} onPicked={patternClicked} onEditSwatch={setEditingSwatch}
                     swatchDrag={{ handlers: swatchHandlers, suppressClickRef: swatchSuppressClick, draggingId: swatchDrag?.swatchId }}
                     placed={{ look: placedLook, onToggle: placedToggled, onEdit: placedEdited, onOpen: openPlacedOptions, onOff: removeSelectedOverlay,
-                              settings: selectedOverlay && <OverlaySettings overlay={selectedOverlay} grouping={grouping} update={update} choices={overlayChoices}
+                              settings: selectedOverlay && <OverlaySettings overlay={selectedOverlay} grouping={grouping} update={update}
                                                                             onOpen={openPlacedOptions} onRemove={removeSelectedOverlay}/>,
+                              presets: presetSwatches(savedOverlayPresets(groupings)),
                               handlers: placedHandlers, draggingId: swatchDrag?.swatchId }}/>
       </DockPanel>
 
@@ -2023,13 +2008,8 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
       )}
 
       {editingPlaced && selectedOverlay && (
-        <PlacedOptions strips={strips} hidden={hidden} symmetry={layoutSymmetry || null} compiledWiring={compiledWiring}
-                       artworkCentre={artworkCentre} onClose={closePlacedOptions}
-                       overlay={{
-                         id: selectedOverlay.id, look: selectedOverlay.picture, title: `${selectedOverlay.name} options`,
-                         onChange: picture => update(current => updateOverlay(current, grouping.id, selectedOverlay.id, { picture }),
-                           { history: overlayHistoryStep(selectedOverlay.id) }),
-                       }}/>
+        <OverlayOptions overlay={selectedOverlay} grouping={grouping} groupings={groupings} update={update} choices={overlayChoices}
+                        sideCount={layoutSymmetry?.sides?.length || 0} onClose={closePlacedOptions}/>
       )}
 
       {editingSymmetry && (

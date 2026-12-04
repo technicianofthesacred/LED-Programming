@@ -33,7 +33,12 @@ the missing one blocks. Treat that output as the truth about what may run.
   for a specific change.
 - Never raise brightness or the power cap while the strip runs from the Mac's
   USB port. Back up the card's project before writing and restore it after
-  (the bench rig does both).
+  (the bench rig does both). For a test that writes through Studio, run
+  `npm run bench:rig -- --card <id> --i-hold-the-test-card --backup` first and
+  `... --restore <backup file>` after. The restore is rebuilt from the card's
+  own readback, never from Studio, and must end "every readable endpoint
+  matches the backup". Saving the adopted project back from Studio is not a
+  restore: it rebuilds looks and can change the power ceiling.
 - One session holds the bench card at a time. Say so in the thread when you
   take it and when you let it go.
 - Shipping rules let Claude merge what Adrian approved without a second

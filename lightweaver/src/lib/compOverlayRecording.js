@@ -31,7 +31,7 @@ import { hasPlaybackReversal, OUTPUT_PLAYBACK_ORDER, pixelsInPlaybackOrder, play
 import { LWSEQ_HEADER_BYTES, assertLwseqPixelCount, toLwseqBytes } from './standaloneController.js';
 import { PLACED_LOOK_MAX_BYTES, PLACED_LOOK_MAX_FPS } from './placedLook.js';
 import { canonicalProjectJson } from './projectRepository.js';
-import { mixOverlays, visibleOverlays } from './overlays.js';
+import { createOverlayTrails, mixOverlays, preRollOverlayTrails, visibleOverlays } from './overlays.js';
 
 export const COMP_OVERLAY_SIDECAR_FORMAT = 'lightweaver-comp-overlay-lwseq-sidecar';
 export const COMP_OVERLAY_RECORD_SECONDS = 20;
@@ -132,9 +132,13 @@ export async function hashCompOverlaySource(input = {}) {
   return sha256(canonicalProjectJson(compOverlaySource(input)));
 }
 
-/** One mixed frame in strip order: flat `{ r, g, b }`, strip after strip. */
-export function compOverlayLogicalFrame(baseByStrip, { grouping, strips = [], symmetry = null, t = 0 } = {}) {
-  const mixed = mixOverlays({ baseByStrip, overlays: visibleOverlays(grouping), strips, t, symmetry, grouping });
+/**
+ * One mixed frame in strip order: flat `{ r, g, b }`, strip after strip.
+ * `trails` (createOverlayTrails) carries Trails from frame to frame, and
+ * `loopSeconds` closes the loop of an overlay with effects.
+ */
+export function compOverlayLogicalFrame(baseByStrip, { grouping, strips = [], symmetry = null, t = 0, trails = null, loopSeconds = 0 } = {}) {
+  const mixed = mixOverlays({ baseByStrip, overlays: visibleOverlays(grouping), strips, t, symmetry, grouping, trails, loopSeconds });
   const out = [];
   for (const strip of strips || []) {
     const leds = mixed.get(strip.id)?.leds;
@@ -168,10 +172,15 @@ export async function bakeCompOverlay({ grouping, strips = [], compiledWiring = 
   bytes.set(template.subarray(0, LWSEQ_HEADER_BYTES));
   new DataView(bytes.buffer).setUint32(16, frameCount, true);
   let cursor = LWSEQ_HEADER_BYTES;
+  // Trails remember the frames before. One whole loop is run first, so the
+  // first frame carries what the last one leaves and the loop has no seam.
+  const loopSeconds = frameCount / fps;
+  const trails = createOverlayTrails();
+  preRollOverlayTrails({ overlays: visibleOverlays(grouping), strips: strips || [], symmetry, trails, loopSeconds, fps });
   for (let frameIndex = 0; frameIndex < frameCount; frameIndex += 1) {
     if (signal?.aborted) throw abortError();
     const t = frameIndex / fps;
-    const logical = compOverlayLogicalFrame(await renderBase(t), { grouping, strips, symmetry, t });
+    const logical = compOverlayLogicalFrame(await renderBase(t), { grouping, strips, symmetry, t, trails, loopSeconds });
     for (const source of order) {
       const colour = source >= 0 ? logical[source] || BLACK : BLACK;
       bytes[cursor++] = colour.r;

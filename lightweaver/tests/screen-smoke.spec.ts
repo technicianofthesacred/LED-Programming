@@ -183,7 +183,8 @@ test('footer shows the current Studio build on desktop and phone', async ({ page
   await expect.poll(() => markerRequests).toBe(1);
 
   const beacon = page.getByTestId('studio-freshness');
-  await expect(beacon).toHaveText(`Studio ${STUDIO_BUILD_NUMBER}`);
+  // ✓ only once the live marker proved this is the newest build.
+  await expect(beacon).toHaveText(`Studio ${STUDIO_BUILD_NUMBER} ✓`);
   await expect(beacon).toHaveAttribute('title', new RegExp(`revision ${STUDIO_SOURCE_REVISION.slice(0, 12)}`));
 
   await page.setViewportSize({ width: 390, height: 844 });
@@ -221,7 +222,7 @@ test('new production waits for installer and destructive card operations, flushe
     };
   });
   await page.goto('/#screen=layout', { waitUntil: 'domcontentloaded' });
-  await expect(page.getByTestId('studio-freshness')).toHaveText(`Studio ${STUDIO_BUILD_NUMBER}`);
+  await expect(page.getByTestId('studio-freshness')).toHaveText(`Studio ${STUDIO_BUILD_NUMBER} ✓`);
   await expect.poll(() => markerRequests).toBe(1);
   await page.evaluate(() => {
     localStorage.removeItem('lw_autosave_v3');
@@ -233,7 +234,7 @@ test('new production waits for installer and destructive card operations, flushe
   // newer target stays in the focusable diagnostic until reload is safe.
   marker = studioMarker('b'.repeat(40), STUDIO_BUILD_NUMBER + 1);
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-  await expect(page.getByTestId('studio-freshness')).toHaveText(`Studio ${STUDIO_BUILD_NUMBER}`);
+  await expect(page.getByTestId('studio-freshness')).toHaveText(`Studio ${STUDIO_BUILD_NUMBER} → ${STUDIO_BUILD_NUMBER + 1}`);
   await expect(page.getByTestId('studio-freshness')).toHaveAttribute(
     'title',
     new RegExp(`Update ready: Build ${STUDIO_BUILD_NUMBER + 1}`),

@@ -115,6 +115,7 @@ import { clearScreenFailure, rememberScreenFailure } from '../lib/screenRecovery
 import { createStudioFreshnessMonitor } from '../lib/studioFreshness.js';
 import { beginStudioHardwareOperation, STUDIO_HARDWARE_OPERATION_EVENT, withStudioHardwareOperation } from '../lib/studioHardwareOperation.js';
 import { getRunningStudioRelease } from '../lib/studioRelease.js';
+import { footerVersionReport, studioBuildLabel } from '../lib/footerVersionReport.js';
 import { bootstrapStudioCardConnection } from '../lib/studioCardBootstrap.js';
 import { CONNECTED_CARD_LINK_STATES, setupTaskRoute } from '../lib/setupJourney.js';
 import { assembleSetupJourney } from '../lib/setupJourneyInputs.js';
@@ -609,8 +610,9 @@ function RoomHeader({ room, view, tab, onSelect }) {
    site is running the newest code without decoding anything. That comparison
    is the whole question the beacon exists to answer. The exact revision stays
    in the hover title for anyone who needs to match it to a commit. */
-function freshnessPresentation(runningRelease, freshness) {
+function freshnessPresentation(runningRelease, freshness, { local = false } = {}) {
   const running = `Build ${runningRelease.buildNumber} · revision ${runningRelease.sourceRevision}.`;
+  if (local) return { dot: 'on', title: `Local Studio from this computer, not the live site. ${running}` };
   if (freshness.status === 'current') return { dot: 'on', title: `Studio is current. ${running}` };
   if (freshness.status === 'update-ready') {
     const target = `Build ${freshness.buildNumber} · revision ${freshness.buildId}.`;
@@ -628,6 +630,55 @@ function freshnessPresentation(runningRelease, freshness) {
   return { dot: 'off', title: `Checking the current production Studio build. Running ${running}` };
 }
 
+// A dev server (npm run dev) answers its own release marker, so "current"
+// there proves nothing about led.mandalacodes.com. The Playwright server is a
+// dev server too, but it stands in for production, so it keeps the real states.
+const STUDIO_RUNS_LOCAL = Boolean(import.meta.env?.DEV) && !import.meta.env?.VITE_LW_TEST_SERVER;
+
+// "Card firmware" shortens to "Card" on a phone (CSS hides the word), so the
+// build number itself is never what the ellipsis eats.
+function firmwareLabelParts(label) {
+  const match = /^Card firmware (.*)$/.exec(label || '');
+  if (!match) return label;
+  return <span className="sb-fw-text">Card<span className="sb-fw-word"> firmware</span> {match[1]}</span>;
+}
+
+function CopyVersionsButton({ getReport }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return undefined;
+    const timer = setTimeout(() => setCopied(false), 1600);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  const label = copied ? 'Copied versions' : 'Copy Studio and card versions for a report';
+  return (
+    <button
+      type="button"
+      className={`sb-copy-versions${copied ? ' is-copied' : ''}`}
+      data-testid="copy-versions"
+      title={label}
+      aria-label={label}
+      onClick={async () => {
+        const report = getReport();
+        try {
+          await navigator.clipboard.writeText(report);
+        } catch {
+          // No clipboard permission (an old browser, an insecure origin): the
+          // line still goes somewhere a person can select it.
+          window.prompt?.('Copy this line', report);
+        }
+        setCopied(true);
+      }}
+    >
+      {copied ? (
+        <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.5l2.2 2.2L9.5 3.5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
+      ) : (
+        <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1" fill="none" stroke="currentColor" strokeWidth="1.1" /><path d="M2 8V2.8C2 2.36 2.36 2 2.8 2H8" fill="none" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round" /></svg>
+      )}
+    </button>
+  );
+}
+
 function FirmwareStatusControl({ status, installedBuildId, releaseBuildId, releaseError, onOpenFirmwareUpdate }) {
   const details = [
     status.label,
@@ -643,8 +694,8 @@ function FirmwareStatusControl({ status, installedBuildId, releaseBuildId, relea
     role: status.actionable ? undefined : 'status',
   };
   return status.actionable
-    ? <button type="button" {...common} onClick={onOpenFirmwareUpdate}>{status.label}</button>
-    : <span {...common}>{status.label}</span>;
+    ? <button type="button" {...common} onClick={onOpenFirmwareUpdate}>{firmwareLabelParts(status.label)}</button>
+    : <span {...common}>{firmwareLabelParts(status.label)}</span>;
 }
 
 function OfflineStatusControl({ state, onActivate }) {
@@ -707,6 +758,8 @@ function StatusBar({ link, lifecycle, footerSurface, atFirmwareVerification, con
   // project this browser DID save there (a typed LED count, a playlist
   // change) is the owner's own pending save: the chip keeps "Save to card".
   const displayLifecycle = session.capabilities.installedControl && !ownEditPending ? { ...lifecycle, label: 'Connected' } : lifecycle;
+  const transportConnected = isCardTransportConnected(link);
+  const installedBuildId = (transportConnected ? link.card?.buildId : '') || getInstallFirmwareEvidence()?.buildId || '';
   const [recoveryPending, setRecoveryPending] = useState(false);
   const recoverLights = useCallback(async () => {
     if (recoveryPending || !cardActions) return;
@@ -751,14 +804,14 @@ function StatusBar({ link, lifecycle, footerSurface, atFirmwareVerification, con
 
       <FirmwareStatusControl
         status={footerSurface === 'verify-firmware' ? { ...firmwareStatus, actionable: false } : firmwareStatus}
-        installedBuildId={(isCardTransportConnected(link) ? link.card?.buildId : '') || getInstallFirmwareEvidence()?.buildId || ''}
+        installedBuildId={installedBuildId}
         releaseBuildId={firmwareRelease?.buildId}
         releaseError={firmwareReleaseError}
         onOpenFirmwareUpdate={onOpenFirmwareUpdate}
       />
 
       {(() => {
-        const presentation = freshnessPresentation(runningStudioRelease, freshness);
+        const presentation = freshnessPresentation(runningStudioRelease, freshness, { local: STUDIO_RUNS_LOCAL });
         return (
           <div
             className={`sb-freshness is-${freshness.status}`}
@@ -768,10 +821,24 @@ function StatusBar({ link, lifecycle, footerSurface, atFirmwareVerification, con
             tabIndex={0}
           >
             <span className={`sb-dot ${presentation.dot}`} aria-hidden="true" />
-            <span>Studio {runningStudioRelease.buildNumber}</span>
+            <span>{studioBuildLabel(runningStudioRelease, freshness, { local: STUDIO_RUNS_LOCAL })}</span>
+            <CopyVersionsButton
+              getReport={() => footerVersionReport({
+                release: runningStudioRelease,
+                freshness,
+                local: STUDIO_RUNS_LOCAL,
+                connected: transportConnected,
+                cardId: link?.card?.id || link?.readiness?.cardId || '',
+                connectionLabel: [displayLifecycle?.label, transportConnected && link?.transport ? `via ${({ bridge: 'Wi-Fi bridge', direct: 'Wi-Fi' })[link.transport] || link.transport}` : ''].filter(Boolean).join(', '),
+                firmwareStatus,
+                installedBuildId,
+                origin: typeof window !== 'undefined' ? window.location.origin : '',
+              })}
+            />
           </div>
         );
       })()}
+
 
       {/* Only where it does something. This previews a design on a short bench
           strip, so on the Card and setup screens — which show no preview at all

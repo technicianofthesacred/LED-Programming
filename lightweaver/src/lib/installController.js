@@ -22,6 +22,24 @@ export function promotePatternFirst(controller, patternId) {
       ...(Array.isArray(controller?.controls?.encoder?.patternCycleIds) ? controller.controls.encoder.patternCycleIds : []),
     ],
   });
+  // A playlist that already starts on this pattern keeps its first entry. A
+  // project adopted from a card starts on the card's own Fire combo, with its
+  // per-strip settings; putting a plain Fire in front of it played Fire with
+  // no section settings and renamed the combo "fire-2" (bench card, 2026-12-04).
+  const first = currentPlaylist.find(entry => entry.enabled !== false);
+  const firstPlays = first && (first.type === 'pattern'
+    ? first.patternId === patternId
+    : first.type === 'combo' && controllerLooks.find(look => look.id === first.lookId)?.defaultLook?.patternId === patternId);
+  if (firstPlays) {
+    return {
+      ...(controller || {}),
+      playlist: currentPlaylist,
+      controls: {
+        ...(controller?.controls || {}),
+        encoder: { ...(controller?.controls?.encoder || {}), patternCycleIds: derivePlaylistLookIds(currentPlaylist) },
+      },
+    };
+  }
   const item = makePatternPlaylistItem(patternId);
   const nextPlaylist = normalizeCardPlaylist([
     item,

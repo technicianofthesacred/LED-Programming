@@ -981,3 +981,93 @@ test('Wi-Fi updater: an old card needs the owner confirmation, a card that repor
   assert.equal(noTouch.calls[0].init.body.physicalConfirmationNonce, '');
   assert.equal(noTouch.calls[0].init.body.capability, 'owner-capability-secret');
 });
+
+// Bench card, 2026-12-04: Chrome paused local network access mid-upload, the
+// chunk request failed with "Failed to fetch", and the whole update had to
+// start again (and a cut-off body once restarted the card).
+function flakyChunkCard({ failures = 1, statusAfter }) {
+  const calls = [];
+  const card = authority(calls, { '/api/update/begin': { ok: true, leaseId: 'update-1', receivedBytes: 0 } });
+  let received = 0;
+  let failuresLeft = failures;
+  card.request = async (path, init = {}) => {
+    calls.push({ path, init });
+    if (path === '/api/update/begin') return { ok: true, leaseId: 'update-1', receivedBytes: 0 };
+    if (path === '/api/update/status') return statusAfter({ received });
+    if (path === '/api/update/chunk') {
+      const size = Math.min(FIRMWARE_UPDATE_CHUNK_BYTES, FIRMWARE_UPDATE_CHUNK_BYTES + 7 - init.body.offset);
+      if (failuresLeft > 0) {
+        failuresLeft -= 1;
+        if (statusAfter.landsBeforeDrop) received = init.body.offset + size;
+        throw new TypeError('Failed to fetch');
+      }
+      assert.equal(init.body.offset, received, 'a chunk is only ever sent at the offset the card expects');
+      received = init.body.offset + size;
+      return { ok: true, receivedBytes: received };
+    }
+    return { ok: true };
+  };
+  return { card, calls };
+}
+
+test('a dropped chunk connection is resent after the card says it did not land', async () => {
+  const statusAfter = ({ received }) => ({ ok: true, phase: 'receiving', receivedBytes: received });
+  const { card, calls } = flakyChunkCard({ failures: 2, statusAfter });
+  const waits = [];
+  const updater = createCardFirmwareUpdater({
+    authority: card, release: release(), physicalConfirmation: 'owner-confirmation',
+    storage: { getItem: () => null, setItem: () => {} }, sleep: async ms => { waits.push(ms); },
+  });
+  await updater.preflight();
+  await updater.begin();
+  assert.deepEqual(await updater.send(), { ok: true, receivedBytes: FIRMWARE_UPDATE_CHUNK_BYTES + 7 });
+  assert.deepEqual(calls.map(call => call.path).filter(path => path !== '/api/update/preflight'), [
+    '/api/update/begin', '/api/update/chunk', '/api/update/status', '/api/update/chunk', '/api/update/status',
+    '/api/update/chunk', '/api/update/chunk',
+  ]);
+  assert.deepEqual(waits, [400, 1200]);
+});
+
+test('a chunk whose reply was lost is not sent twice', async () => {
+  const statusAfter = Object.assign(({ received }) => ({ ok: true, phase: 'receiving', receivedBytes: received }), { landsBeforeDrop: true });
+  const { card, calls } = flakyChunkCard({ failures: 1, statusAfter });
+  const updater = createCardFirmwareUpdater({
+    authority: card, release: release(), physicalConfirmation: 'owner-confirmation',
+    storage: { getItem: () => null, setItem: () => {} }, sleep: async () => {},
+  });
+  await updater.preflight();
+  await updater.begin();
+  await updater.send();
+  const chunks = calls.filter(call => call.path === '/api/update/chunk').map(call => call.init.body.offset);
+  assert.deepEqual(chunks, [0, FIRMWARE_UPDATE_CHUNK_BYTES]);
+});
+
+test('a card that abandoned the transfer ends the update with the connection error', async () => {
+  const statusAfter = () => ({ ok: true, phase: 'failed', receivedBytes: 0, lastError: 'aborted update request' });
+  const { card } = flakyChunkCard({ failures: 1, statusAfter });
+  let saved;
+  const storage = { getItem: () => saved, setItem: (_key, value) => { saved = value; } };
+  const updater = createCardFirmwareUpdater({
+    authority: card, release: release(), physicalConfirmation: 'owner-confirmation', storage, sleep: async () => {},
+  });
+  await updater.preflight();
+  await updater.begin();
+  await assert.rejects(updater.send(), /lost the connection during the firmware transfer/i);
+  assert.equal(readFirmwareUpdateSession({ storage }).transferFailure, 'connection-lost');
+});
+
+test('chunk retries stop inside the card lease', async () => {
+  let clock = 0;
+  const statusAfter = ({ received }) => ({ ok: true, phase: 'receiving', receivedBytes: received });
+  const { card, calls } = flakyChunkCard({ failures: 10, statusAfter });
+  const updater = createCardFirmwareUpdater({
+    authority: card, release: release(), physicalConfirmation: 'owner-confirmation',
+    storage: { getItem: () => null, setItem: () => {} },
+    now: () => clock, sleep: async ms => { clock += ms; },
+  });
+  await updater.preflight();
+  await updater.begin();
+  await assert.rejects(updater.send(), /lost the connection/i);
+  assert.equal(calls.filter(call => call.path === '/api/update/chunk').length, 4, 'one send and three resends');
+  assert.ok(clock <= 10_000);
+});

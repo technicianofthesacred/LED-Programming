@@ -71,3 +71,52 @@ test('putting the default look first keeps the recordings in the playlist', () =
   const orphan = layoutInstallController({ ...controller, sequenceAssets: [] }, []);
   assert.deepEqual(orphan.playlist.map(entry => entry.type), ['pattern']);
 });
+
+// Bench card lw-b0fe81f61b44, 2026-12-04: the card's first look is a combo
+// with the id "fire" and per-strip settings. Studio adopted it as playlist
+// entry "fire" (look card-fire) with default pattern Fire, and Save to card
+// put a plain Fire in front: look 0 lost its per-strip settings and the combo
+// came back as "fire-2".
+test('a playlist that already starts on the default pattern is left alone', () => {
+  const controller = {
+    defaultLook: { patternId: 'fire' },
+    looks: [
+      { id: 'card-fire', type: 'compound', label: 'Fire', defaultLook: { patternId: 'fire' }, sectionLooks: { 'patch-strip-1': { patternId: 'fire', customHue: 32 } } },
+      { id: 'sparkle', type: 'compound', label: 'Sparkle', defaultLook: { patternId: 'sparkle' }, sectionLooks: {} },
+    ],
+    playlist: [
+      { id: 'fire', type: 'combo', lookId: 'card-fire', label: 'Fire', enabled: true },
+      { id: 'combo-sparkle', type: 'combo', lookId: 'sparkle', label: 'Sparkle', enabled: true },
+    ],
+    controls: { encoder: {} },
+  };
+  const next = promotePatternFirst(controller, 'fire');
+  assert.deepEqual(next.playlist.map(entry => [entry.id, entry.type]), [['fire', 'combo'], ['combo-sparkle', 'combo']]);
+  // Starting on another look still puts the default pattern first, as before.
+  const sparkleFirst = promotePatternFirst({ ...controller, playlist: [...controller.playlist].reverse() }, 'fire');
+  assert.deepEqual(sparkleFirst.playlist.map(entry => entry.type), ['pattern', 'combo', 'combo']);
+  assert.equal(sparkleFirst.playlist[0].patternId, 'fire');
+});
+
+test('a project adopted from the bench card saves back the same look ids', async () => {
+  const { projectSkeletonFromCardStatus } = await import('./discoveryCommit.js');
+  const { reconstructInstalledCardState } = await import('./cardProjectAdoption.js');
+  const read = JSON.parse(readFileSync(new URL('../../tests/fixtures/real-card-bench-2026-12-04/card-readback.json', import.meta.url), 'utf8'));
+  const status = read['/api/status'];
+  const adopted = reconstructInstalledCardState({
+    skeleton: projectSkeletonFromCardStatus(status),
+    patterns: read['/api/patterns'], zones: read['/api/zones'], cardId: status.cardId, firmwareInfo: read['/api/firmware-info'],
+  });
+  const controller = adopted.devices.standaloneController;
+  const compiled = compileWiring({ wiring: adopted.wiring, strips: adopted.strips });
+  const prepared = prepareCardDeployment({
+    projectId: status.projectId, projectName: 'Bench', projectRevision: status.projectRevision + 1,
+    strips: adopted.strips, patchBoard: adopted.patchBoard, wiring: adopted.wiring,
+    standaloneController: layoutInstallController(controller, compiled.outputs || []),
+  });
+  const body = compactCardStorageConfig(runtimePackageForCardOperation(prepared.runtimePackage, { operation: 'save' }));
+  assert.deepEqual(body.looks.map(look => look.id), read['/api/patterns'].patterns.map(look => look.id));
+  assert.equal(body.looks[0].mode, 'combo');
+  assert.equal(body.looks[0].zones.length, 5);
+  assert.equal(body.startupPatternId, 'fire');
+});

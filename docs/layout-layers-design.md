@@ -310,10 +310,11 @@ read it, so tuning in either screen is tuning in both.
   Without `lookZoneSets` on the card, a comp on a different geometry stops the
   save with a sentence. The existing limits (16 timed entries, 32 looks, 12
   parts, 3 sets) and their sentences apply unchanged.
-- **Layout.** One icon at the end of the arrangement tabs opens two items:
-  "Add to playlist" (ticked when present; pressing it again removes the comp)
-  and "Save a copy as..." (a name, then `addGrouping`: a separate arrangement
-  that starts as a copy).
+- **Layout.** One icon in the Comps bar adds the open comp to the playlist in
+  one press (shown as on when present; pressing it again removes the comp).
+  The plus in the tab row makes a separate comp that starts as a copy
+  (`addGrouping`); the menu keeps New from GPIO pins, Symmetry and Delete.
+  Rename is a double-click on the tab, or F2.
 - **Patterns.** In the Project stacks tab, a chip per arrangement that asks for
   something on the card. Selecting one previews it with
   `applyGroupingToPreviewSegments`, the function Layout uses. Under the open

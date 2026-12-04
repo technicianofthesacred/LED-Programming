@@ -224,17 +224,22 @@ test('the On checklist moves an overlay onto two layers and back onto everything
   await expect.poll(async () => (await overlaysSaved(page)).length).toBe(1);
   const pinned = page.getByTestId('overlays-section');
   await expect(pinned).toHaveAttribute('data-everything', '1');
-  const on = page.getByTestId('overlay-on');
+  // Plays on is in Overlay options; its checklist stays open while rows move.
+  await page.getByTestId('overlay-row-o1').dblclick();
+  const dialog = page.getByTestId('overlay-options-dialog');
+  const on = dialog.getByTestId('overlay-on');
   await expect(on).toContainText('Everything');
   await on.click();
   await page.getByTestId('overlay-on-layer:l1').click();
   await expect.poll(async () => (await overlaysSaved(page))[0].targets).toEqual(['layer:l1']);
-  // The checklist is in the Pattern panel, so it stays open while rows move.
   await page.getByTestId('overlay-on-layer:l2').click();
   await expect.poll(async () => (await overlaysSaved(page))[0].targets).toEqual(['layer:l1', 'layer:l2']);
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('overlay-on-menu')).toHaveCount(0);
+  await expect(dialog).toBeVisible();
   await expect(on).toContainText('2 layers');
+  await dialog.getByTestId('overlay-opt-done').click();
+  await expect(dialog).toHaveCount(0);
   const underLeft = page.locator('[data-testid="overlay-row-o1"][data-on="layer:l1"]');
   const underRight = page.locator('[data-testid="overlay-row-o1"][data-on="layer:l2"]');
   await expect(underLeft).toBeVisible();
@@ -245,11 +250,14 @@ test('the On checklist moves an overlay onto two layers and back onto everything
   await expect(underLeft).toHaveAttribute('aria-selected', 'true');
   await page.getByTestId('overlay-blend-shape').click();
   await expect(underLeft).toHaveAttribute('data-blend', 'shape');
+  await underLeft.dblclick();
   await on.click();
   await page.getByTestId('overlay-on-everything').click();
   await expect.poll(async () => (await overlaysSaved(page))[0].targets).toBeUndefined();
-  await expect(pinned).toHaveAttribute('data-everything', '1');
   await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(pinned).toHaveAttribute('data-everything', '1');
 
   // Drag the row from the pinned group onto Right, then back.
   await dragTo(page, pinned.getByTestId('overlay-name-o1'), page.locator('[data-layer-ref="layer:l2"]'));
@@ -301,9 +309,10 @@ test('a click with a layer selected plays there; an overlay row dragged onto a l
   const underRight = page.locator('[data-testid="overlay-row-o1"][data-on="layer:l2"]');
   await dragTo(page, underRight.getByTestId('overlay-name-o1'), page.locator('[data-layer-ref="layer:l1"]'), { alt: true });
   await expect.poll(async () => (await overlaysSaved(page))[0].targets).toEqual(['layer:l2', 'layer:l1']);
-  // A row is still renamed by a double-click on its name.
+  // A double-click on its name opens its options; the row never turns into a text field.
   await page.locator('[data-testid="overlay-row-o1"][data-on="layer:l1"]').getByTestId('overlay-name-o1').dblclick();
-  await expect(page.locator('[data-testid="overlay-row-o1"][data-on="layer:l1"] input')).toHaveCount(1);
+  await expect(page.getByTestId('overlay-options-dialog')).toBeVisible();
+  await expect(page.locator('[data-testid="overlay-row-o1"] input')).toHaveCount(0);
 });
 
 test('deleting the last layer an overlay plays on deletes the overlay', async ({ page }) => {
@@ -315,4 +324,142 @@ test('deleting the last layer an overlay plays on deletes the overlay', async ({
   await expect.poll(async () => (await saved(page))?.layout?.groupings?.groupings?.[0]?.layers?.length).toBe(1);
   await expect.poll(async () => (await overlaysSaved(page)).length).toBe(0);
   await expect(page.getByTestId('overlays-section')).toHaveAttribute('data-count', '0');
+});
+
+// ---- the Overlay options window
+
+const dialogOf = (page: any) => page.getByTestId('overlay-options-dialog');
+
+test('a double-click anywhere on an overlay row opens Overlay options with the name first; Escape and Done close it and focus goes back to the row', async ({ page }) => {
+  await openArrange(page);
+  await page.getByTestId('placed-swatch-sweep-ember').click();
+  await expect.poll(async () => (await overlaysSaved(page)).length).toBe(1);
+  const row = page.getByTestId('overlay-row-o1');
+  for (const part of ['overlay-name-o1', 'overlay-thumb-o1', 'overlay-amount-o1']) {
+    await row.getByTestId(part).dblclick();
+    await expect(dialogOf(page), part).toBeVisible();
+    await expect(dialogOf(page).getByTestId('overlay-opt-name')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(dialogOf(page)).toHaveCount(0);
+    await expect(row).toBeFocused();
+  }
+  // The eye is a button: a double-click on it toggles twice and opens nothing.
+  await row.getByTestId('overlay-eye-o1').dblclick();
+  await expect(dialogOf(page)).toHaveCount(0);
+
+  // The name is the first field; renaming happens here.
+  await row.dblclick();
+  const name = dialogOf(page).getByTestId('overlay-opt-name');
+  await expect(name).toBeFocused();
+  await name.fill('Evening sweep');
+  await name.press('Enter');
+  await expect.poll(async () => (await overlaysSaved(page))[0]?.name).toBe('Evening sweep');
+  await expect(row.getByTestId('overlay-name-o1')).toHaveText('Evening sweep');
+  await dialogOf(page).getByTestId('overlay-opt-done').click();
+  await expect(dialogOf(page)).toHaveCount(0);
+  await expect(row).toBeFocused();
+
+  // The row is still a layer row: its eye is its only control.
+  await expect(row.locator('input, select')).toHaveCount(0);
+  await expect(row.locator('button')).toHaveCount(1);
+});
+
+test('a preset is one click: the LEDs and the summary change, the chip shows selected until a value moves, and one Undo takes it back', async ({ page }) => {
+  await openArrange(page);
+  await page.getByTestId('placed-swatch-sweep-ember').click();
+  await expect.poll(async () => (await overlaysSaved(page)).length).toBe(1);
+  await expect(page.getByTestId('overlay-effects-summary')).toHaveText('No effects');
+  const before = await ledFills(page);
+
+  await page.getByTestId('overlay-row-o1').dblclick();
+  const dialog = dialogOf(page);
+  await expect(dialog.getByTestId('overlay-preset-sharp')).toHaveAttribute('aria-pressed', 'true');
+  await dialog.getByTestId('overlay-preset-ripple').click();
+  await expect(dialog.getByTestId('overlay-preset-ripple')).toHaveAttribute('aria-pressed', 'true');
+  await expect(dialog.getByTestId('overlay-preset-sharp')).toHaveAttribute('aria-pressed', 'false');
+  await expect.poll(async () => {
+    const [overlay] = await overlaysSaved(page);
+    return [overlay?.picture?.mode, overlay?.picture?.repeat, overlay?.picture?.speed, overlay?.effects];
+  }).toEqual(['rings', 3, 0.4, { trails: 1.2, soften: 0.15 }]);
+  await expect(page.getByTestId('overlay-effects-summary')).toHaveText('Trails 1.2 s, Soften 15%');
+  await expect(dialog.getByTestId('overlay-opt-speed-value')).toHaveText('40%');
+  await expect(dialog.getByTestId('overlay-opt-rings')).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => ledFills(page)).not.toEqual(before);
+
+  // Nudge Trails: the chip lets go.
+  await dialog.getByTestId('overlay-opt-trails').fill('150');
+  await expect(dialog.getByTestId('overlay-opt-trails-value')).toHaveText('1.5 s');
+  await expect(dialog.getByTestId('overlay-preset-ripple')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByTestId('overlay-effects-summary')).toHaveText('Trails 1.5 s, Soften 15%');
+  await dialog.getByTestId('overlay-opt-done').click();
+
+  // Undo the trails nudge, then the preset: one step each.
+  await page.keyboard.press('Control+z');
+  await expect.poll(async () => (await overlaysSaved(page))[0]?.effects).toEqual({ trails: 1.2, soften: 0.15 });
+  await page.keyboard.press('Control+z');
+  await expect.poll(async () => {
+    const [overlay] = await overlaysSaved(page);
+    return [overlay?.picture?.mode, overlay?.effects ?? null];
+  }).toEqual(['sweep', null]);
+  await expect(page.getByTestId('overlay-effects-summary')).toHaveText('No effects');
+});
+
+test('Save as preset makes a swatch in the Placed row; dropped on a layer it makes an overlay with those options, and it all survives a reload', async ({ page }) => {
+  await twoLayers(page);
+  await page.getByTestId('placed-swatch-sweep-ember').click();
+  await expect.poll(async () => (await overlaysSaved(page)).length).toBe(1);
+  await page.getByTestId('overlay-row-o1').dblclick();
+  const dialog = dialogOf(page);
+  await dialog.getByTestId('overlay-preset-ripple').click();
+  await dialog.getByTestId('overlay-opt-trails').fill('150');
+  await dialog.getByTestId('overlay-opt-blend-add').click();
+  await dialog.getByTestId('overlay-preset-save').click();
+  const field = dialog.getByTestId('overlay-preset-name');
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue('My look 1');
+  await field.fill('Warm ripple');
+  await field.press('Enter');
+  await expect(dialog.getByTestId('overlay-preset-p1')).toHaveText('Warm ripple');
+  await expect(dialog.getByTestId('overlay-preset-p1')).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(async () => (await saved(page))?.layout?.groupings?.overlayPresets).toEqual([{
+    id: 'p1', name: 'Warm ripple', amount: 1, blend: 'add', effects: { trails: 1.5, soften: 0.15 },
+    picture: expect.objectContaining({ mode: 'rings', speed: 0.4, repeat: 3, width: 0.3, softness: 0.6 }),
+  }]);
+  const stored = (await saved(page)).layout.groupings.overlayPresets[0];
+  expect(stored.picture.frame).toBeUndefined();
+  expect(stored.targets).toBeUndefined();
+  await dialog.getByTestId('overlay-opt-done').click();
+
+  // After the six built-in swatches, with its name as its title.
+  const swatch = page.getByTestId('placed-swatch-preset-p1');
+  await expect(swatch).toBeVisible();
+  await expect(swatch).toHaveAttribute('title', /Warm ripple/);
+
+  // Dropped on Left: a new overlay there with the preset's options.
+  await page.locator('[data-layer-tail]').click();
+  await dragTo(page, swatch, page.locator('[data-layer-ref="layer:l1"]'));
+  await expect.poll(async () => (await overlaysSaved(page)).map((overlay: any) => [overlay.id, overlay.name, overlay.blend, overlay.picture.mode, overlay.picture.repeat, overlay.effects]))
+    .toEqual([
+      ['o2', 'Warm ripple', 'add', 'rings', 3, { trails: 1.5, soften: 0.15 }],
+      ['o1', 'Ember sweep', 'add', 'rings', 3, { trails: 1.5, soften: 0.15 }],
+    ]);
+  expect((await overlaysSaved(page))[0].targets).toEqual(['layer:l1']);
+
+  // A reload keeps the preset, its swatch and the overlay's options.
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect(page.getByTestId('mode-arrange')).toBeVisible();
+  await page.getByTestId('mode-arrange').click();
+  await expect(page.getByTestId('layers-panel')).toBeVisible();
+  await expect(page.getByTestId('placed-swatch-preset-p1')).toBeVisible();
+  await page.locator('[data-testid="overlay-row-o2"][data-on="layer:l1"]').dblclick();
+  await expect(dialogOf(page).getByTestId('overlay-opt-trails-value')).toHaveText('1.5 s');
+  await expect(dialogOf(page).getByTestId('overlay-preset-p1')).toHaveAttribute('aria-pressed', 'true');
+
+  // Removing a preset is only in the window; the overlays keep their options.
+  await dialogOf(page).getByTestId('overlay-preset-p1').hover();
+  await dialogOf(page).getByTestId('overlay-preset-remove-p1').click();
+  await expect(dialogOf(page).getByTestId('overlay-preset-p1')).toHaveCount(0);
+  await expect(page.getByTestId('placed-swatch-preset-p1')).toHaveCount(0);
+  await expect.poll(async () => 'overlayPresets' in ((await saved(page))?.layout?.groupings || {})).toBe(false);
+  expect((await overlaysSaved(page))[0].effects).toEqual({ trails: 1.5, soften: 0.15 });
 });

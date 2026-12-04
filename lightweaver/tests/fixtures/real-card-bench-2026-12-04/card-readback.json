@@ -1,0 +1,1453 @@
+{
+ "/api/status": {
+  "app": "Lightweaver",
+  "cardId": "lw-b0fe81f61b44",
+  "firmwareVersion": "1.3.1",
+  "buildId": "d858a6f866df88f7d688476cdf575f89d5c772d1",
+  "buildNumber": 3251,
+  "chipName": "ESP32-S3",
+  "flashBytes": 16777216,
+  "bootId": "boot-16c37c65-b0fe81f61b44",
+  "uptimeMs": 6362491,
+  "provisioningContractVersion": 1,
+  "runtimePhase": "ready",
+  "commandReady": true,
+  "firmwareUpdateReady": true,
+  "projectRepositoryMessage": "project repository ready",
+  "playbackReady": true,
+  "outputReady": true,
+  "projectOutputReady": true,
+  "outputDriverReady": true,
+  "pixelCapacity": {
+   "schemaLimit": 65535,
+   "allocatedBoot": 512,
+   "candidateRollback": true
+  },
+  "outputInitialization": {
+   "ok": true,
+   "code": "ready",
+   "message": "configured project outputs initialized"
+  },
+  "configValid": true,
+  "knownGoodProject": true,
+  "resumedLiveLook": false,
+  "provisionalSetup": false,
+  "safeMode": false,
+  "configSchemaVersion": 1,
+  "capabilitiesVersion": 2,
+  "capabilities": {
+   "outputTopology": {
+    "version": 1,
+    "sequenceVersion": 1,
+    "experimental": false,
+    "outputPins": [
+     4,
+     5,
+     6,
+     7,
+     15,
+     16,
+     17,
+     18,
+     21,
+     38,
+     39,
+     40,
+     41,
+     42,
+     47,
+     48
+    ]
+   },
+   "clientPlaylist": {
+    "version": 1
+   },
+   "clientPattern": {
+    "version": 1
+   },
+   "lookTuning": {
+    "version": 1
+   },
+   "kaleidoscopeReflectionPoints": 1,
+   "crashRecorder": 1,
+   "ownerNoTouch": 1,
+   "exactWrites": {
+    "version": 1
+   },
+   "symmetrySides": 1,
+   "layerArrangements": 1,
+   "lookZoneSets": 1,
+   "frameReadback": 1,
+   "shapePatterns": 1,
+   "soundLevels": 1,
+   "cardName": 1,
+   "cardNameBridge": 1,
+   "powerSavesDirectly": 1,
+   "warmFade": 1,
+   "recordedMediaStore": "flash",
+   "recordedMediaMaxBytes": 654080,
+   "recordedMediaFreeBytes": 654080,
+   "firmwareUpdate": {
+    "version": 1,
+    "network": true,
+    "softwareGrant": true
+   }
+  },
+  "crash": {
+   "bootCount": 96,
+   "count": 8,
+   "kept": 3,
+   "lastReason": 6,
+   "lastReasonName": "task-watchdog",
+   "lastBootCount": 88,
+   "lastUptimeMs": 4651440,
+   "bootsSince": 7
+  },
+  "lastCrash": {
+   "sequence": 8,
+   "resetReason": 6,
+   "reason": "taskWatchdog",
+   "phase": "http",
+   "task": "IDLE0",
+   "uptimeMs": 4651440,
+   "freeHeap": 8416127,
+   "minFreeHeap": 8358395,
+   "pc": "0x4037750d",
+   "backtrace": [
+    "0x4037750a",
+    "0x4037d2f1",
+    "0x403830ad",
+    "0x4207e70c",
+    "0x403795e9",
+    "0x42106e3b",
+    "0x4207e119",
+    "0x4037e9ec"
+   ]
+  },
+  "cardName": "",
+  "firmwareUpdate": {
+   "phase": "idle",
+   "receivedBytes": 0,
+   "expectedBytes": 0,
+   "expectedBuildId": "",
+   "activeSlot": "app1",
+   "pendingSlot": "",
+   "lastError": "",
+   "rollbackReason": "",
+   "rebootCorrelation": "",
+   "restoredFirmwareVersion": "",
+   "restoredBuildId": "",
+   "restoredBuildNumber": 0
+  },
+  "ok": true,
+  "errorCode": 0,
+  "mode": "website-flash",
+  "source": "internal-flash",
+  "runtimeSource": "internal-flash",
+  "projectId": "lightweaver-bench-discovery-v1",
+  "shapeMap": "none",
+  "shapeRenderMicros": 0,
+  "resetReason": 0,
+  "projectRevision": 5,
+  "projectFingerprint": "ad1d378d6d8d913a464d824c227c6cd713b9f2200aeae05a9ebdd605d2829d27",
+  "productionJobId": "",
+  "productionJobDigest": "",
+  "wiringProbation": {
+   "active": false,
+   "remainingMs": 0
+  },
+  "limits": {
+   "pixels": 65535,
+   "outputs": 4,
+   "looks": 32,
+   "zones": 12,
+   "zoneSets": 3,
+   "rangesPerZone": 6,
+   "configStorageBytes": 2496
+  },
+  "zoneSet": 0,
+  "kaleidoscopeMappings": [],
+  "recipeCapabilities": {
+   "version": 1,
+   "firmwareVersion": "1.3.1",
+   "buildId": "d858a6f866df88f7d688476cdf575f89d5c772d1",
+   "schemaVersions": [
+    1
+   ],
+   "supportedNodes": [
+    "solid",
+    "palette",
+    "wave",
+    "fastled-noise",
+    "hash-sparkle",
+    "scale",
+    "offset",
+    "repeat",
+    "mirror",
+    "radial-mask",
+    "linear-mask",
+    "threshold"
+   ],
+   "supportedBlends": [
+    "add",
+    "max",
+    "multiply",
+    "crossfade"
+   ],
+   "supportedModulators": [
+    "lfo",
+    "noise-clock"
+   ],
+   "bakeOnlyNodes": [
+    "particles",
+    "reaction-diffusion",
+    "graph",
+    "shader",
+    "audio"
+   ],
+   "maxLayers": 3,
+   "maxConfigBytes": 3968,
+   "maxOperationsPerFrame": 250000,
+   "maxEstimatedStateBytes": 2048,
+   "physicalParityVerified": false,
+   "colorJourney": {
+    "version": 1,
+    "maxPixels": 256,
+    "phaseEncoding": "q0.16-hex",
+    "restart": "restart"
+   },
+   "colorJourneyV2": {
+    "version": 2,
+    "maxPixels": 65535,
+    "maxPhaseSpans": 64,
+    "phaseEncoding": "q0.16-affine",
+    "restart": "restart"
+   },
+   "colorJourneyV3": {
+    "version": 3,
+    "maxPixels": 65535,
+    "maxPhaseSpans": 64,
+    "maxPhaseErrorTicks": 194,
+    "phaseEncoding": "q0.16-affine-rgb1",
+    "restart": "restart"
+   }
+  },
+  "piece": {
+   "name": "Untitled Project",
+   "hostname": "lightweaver"
+  },
+  "led": {
+   "pixels": 41,
+   "type": "WS2812B",
+   "colorOrder": "RGB",
+   "outputGammaEnabled": false,
+   "outputGammaValue": 2.2,
+   "calibration": {
+    "red": 1,
+    "green": 1,
+    "blue": 1
+   },
+   "maxMilliamps": 2000,
+   "estimatedFullWhiteMilliamps": 2460,
+   "limitedFullWhiteMilliamps": 2000
+  },
+  "wiringRevision": 0,
+  "wiringDigest": "",
+  "currentLookIndex": 0,
+  "currentLookId": "fire",
+  "currentPatternId": "fire",
+  "outputs": [
+   {
+    "id": "out1",
+    "pin": 18,
+    "pixels": 41,
+    "gpio": 18,
+    "count": 41,
+    "segments": [
+     {
+      "id": "bench-18-full",
+      "count": 11,
+      "direction": "forward"
+     },
+     {
+      "id": "run-strip-2",
+      "count": 5,
+      "direction": "forward"
+     },
+     {
+      "id": "run-strip-3",
+      "count": 10,
+      "direction": "forward"
+     },
+     {
+      "id": "run-strip-4",
+      "count": 10,
+      "direction": "forward"
+     },
+     {
+      "id": "run-strip-5",
+      "count": 5,
+      "direction": "reverse"
+     }
+    ]
+   }
+  ],
+  "lwOutput": {
+   "contract": 1,
+   "sourceClass": "external",
+   "requestedBrightnessByte": 115,
+   "brightnessByte": 115,
+   "brightnessScale": 0.45098,
+   "powerLimited": false,
+   "gammaEnabled": false,
+   "gammaValue": 2.2,
+   "calibration": {
+    "red": 1,
+    "green": 1,
+    "blue": 1
+   },
+   "measuredFps": 26,
+   "timing": {
+    "loopPassMeanUs": 37748,
+    "loopPassMaxUs": 44048,
+    "showMaxUs": 1636
+   },
+   "dithering": false
+  },
+  "streaming": true,
+  "frameSource": "internal",
+  "nativeRenderArmSupported": true,
+  "nativeRenderArmed": true,
+  "nativeRendering": false,
+  "nativeFadeScale": 1,
+  "nativeArmedZones": [
+   "strip-1",
+   "strip-2",
+   "strip-3",
+   "strip-4",
+   "strip-5"
+  ],
+  "projectHead": "",
+  "maxMilliamps": 2000,
+  "maxMilliampsSource": "config",
+  "playlist": {
+   "configured": false,
+   "playing": false,
+   "entryIndex": 0,
+   "entryCount": 0,
+   "patternId": "",
+   "remainingSeconds": 0
+  }
+ },
+ "/api/firmware-info": {
+  "bridgeVersion": 9,
+  "recipeCapabilities": {
+   "version": 1,
+   "firmwareVersion": "1.3.1",
+   "buildId": "d858a6f866df88f7d688476cdf575f89d5c772d1",
+   "schemaVersions": [
+    1
+   ],
+   "supportedNodes": [
+    "solid",
+    "palette",
+    "wave",
+    "fastled-noise",
+    "hash-sparkle",
+    "scale",
+    "offset",
+    "repeat",
+    "mirror",
+    "radial-mask",
+    "linear-mask",
+    "threshold"
+   ],
+   "supportedBlends": [
+    "add",
+    "max",
+    "multiply",
+    "crossfade"
+   ],
+   "supportedModulators": [
+    "lfo",
+    "noise-clock"
+   ],
+   "bakeOnlyNodes": [
+    "particles",
+    "reaction-diffusion",
+    "graph",
+    "shader",
+    "audio"
+   ],
+   "maxLayers": 3,
+   "maxConfigBytes": 3968,
+   "maxOperationsPerFrame": 250000,
+   "maxEstimatedStateBytes": 2048,
+   "physicalParityVerified": false,
+   "colorJourney": {
+    "version": 1,
+    "maxPixels": 256,
+    "phaseEncoding": "q0.16-hex",
+    "restart": "restart"
+   },
+   "colorJourneyV2": {
+    "version": 2,
+    "maxPixels": 65535,
+    "maxPhaseSpans": 64,
+    "phaseEncoding": "q0.16-affine",
+    "restart": "restart"
+   },
+   "colorJourneyV3": {
+    "version": 3,
+    "maxPixels": 65535,
+    "maxPhaseSpans": 64,
+    "maxPhaseErrorTicks": 194,
+    "phaseEncoding": "q0.16-affine-rgb1",
+    "restart": "restart"
+   }
+  },
+  "maxMilliamps": 2000,
+  "maxMilliampsSource": "config",
+  "app": "Lightweaver",
+  "cardId": "lw-b0fe81f61b44",
+  "firmwareVersion": "1.3.1",
+  "buildId": "d858a6f866df88f7d688476cdf575f89d5c772d1",
+  "buildNumber": 3251,
+  "chipName": "ESP32-S3",
+  "flashBytes": 16777216,
+  "bootId": "boot-16c37c65-b0fe81f61b44",
+  "uptimeMs": 6362707,
+  "provisioningContractVersion": 1,
+  "runtimePhase": "ready",
+  "commandReady": true,
+  "firmwareUpdateReady": true,
+  "projectRepositoryMessage": "project repository ready",
+  "playbackReady": true,
+  "outputReady": true,
+  "projectOutputReady": true,
+  "outputDriverReady": true,
+  "pixelCapacity": {
+   "schemaLimit": 65535,
+   "allocatedBoot": 512,
+   "candidateRollback": true
+  },
+  "outputInitialization": {
+   "ok": true,
+   "code": "ready",
+   "message": "configured project outputs initialized"
+  },
+  "configValid": true,
+  "knownGoodProject": true,
+  "provisionalSetup": false,
+  "safeMode": false,
+  "configSchemaVersion": 1,
+  "capabilitiesVersion": 2,
+  "capabilities": {
+   "outputTopology": {
+    "version": 1,
+    "sequenceVersion": 1,
+    "experimental": false,
+    "outputPins": [
+     4,
+     5,
+     6,
+     7,
+     15,
+     16,
+     17,
+     18,
+     21,
+     38,
+     39,
+     40,
+     41,
+     42,
+     47,
+     48
+    ]
+   },
+   "nativeRenderArm": 1,
+   "kaleidoscopeReflectionPoints": 1,
+   "crashRecorder": 1,
+   "ownerNoTouch": 1,
+   "exactWrites": {
+    "version": 1
+   },
+   "symmetrySides": 1,
+   "layerArrangements": 1,
+   "lookZoneSets": 1,
+   "frameReadback": 1,
+   "shapePatterns": 1,
+   "soundLevels": 1,
+   "cardName": 1,
+   "cardNameBridge": 1,
+   "powerSavesDirectly": 1,
+   "warmFade": 1,
+   "recordedMediaStore": "flash",
+   "recordedMediaMaxBytes": 654080,
+   "recordedMediaFreeBytes": 654080,
+   "firmwareUpdate": {
+    "version": 1,
+    "network": true,
+    "softwareGrant": true
+   },
+   "outputColor": 1,
+   "physicalFrameOrder": {
+    "version": 1
+   },
+   "sequenceMedia": {
+    "version": 2,
+    "maxBytes": 16777216,
+    "chunkBytes": 2048
+   }
+  },
+  "crash": {
+   "bootCount": 96,
+   "count": 8,
+   "kept": 3,
+   "lastReason": 6,
+   "lastReasonName": "task-watchdog",
+   "lastBootCount": 88,
+   "lastUptimeMs": 4651440,
+   "bootsSince": 7
+  },
+  "lastCrash": {
+   "sequence": 8,
+   "resetReason": 6,
+   "reason": "taskWatchdog",
+   "phase": "http",
+   "task": "IDLE0",
+   "uptimeMs": 4651440,
+   "freeHeap": 8416127,
+   "minFreeHeap": 8358395,
+   "pc": "0x4037750d",
+   "backtrace": [
+    "0x4037750a",
+    "0x4037d2f1",
+    "0x403830ad",
+    "0x4207e70c",
+    "0x403795e9",
+    "0x42106e3b",
+    "0x4207e119",
+    "0x4037e9ec"
+   ]
+  },
+  "cardName": "",
+  "firmwareUpdate": {
+   "phase": "idle",
+   "receivedBytes": 0,
+   "expectedBytes": 0,
+   "expectedBuildId": "",
+   "activeSlot": "app1",
+   "pendingSlot": "",
+   "lastError": "",
+   "rollbackReason": "",
+   "rebootCorrelation": "",
+   "restoredFirmwareVersion": "",
+   "restoredBuildId": "",
+   "restoredBuildNumber": 0
+  },
+  "build": "Dec  3 2026 03:12:25",
+  "pixels": 41,
+  "piece": {
+   "id": "lightweaver-bench-discovery-v1",
+   "name": "Untitled Project"
+  },
+  "projectRevision": 5,
+  "projectFingerprint": "ad1d378d6d8d913a464d824c227c6cd713b9f2200aeae05a9ebdd605d2829d27",
+  "productionJobId": "",
+  "productionJobDigest": "",
+  "wiringRevision": 0,
+  "wiringDigest": "",
+  "ledType": "WS2812B",
+  "led": {
+   "brightnessLimit": 0.45
+  },
+  "estimatedFullWhiteMilliamps": 2460,
+  "limitedFullWhiteMilliamps": 2000,
+  "lookCount": 6,
+  "runtimeSource": "internal-flash",
+  "resetReason": 0,
+  "wiringProbation": {
+   "active": false,
+   "remainingMs": 0
+  },
+  "limits": {
+   "pixels": 65535,
+   "outputs": 4,
+   "looks": 32,
+   "zones": 12,
+   "zoneSets": 3,
+   "rangesPerZone": 6,
+   "configStorageBytes": 2496
+  },
+  "freeHeap": 33692,
+  "kaleidoscopeMappings": [],
+  "outputs": [
+   {
+    "id": "out1",
+    "pin": 18,
+    "pixels": 41,
+    "segments": [
+     {
+      "id": "bench-18-full",
+      "count": 11,
+      "direction": "forward"
+     },
+     {
+      "id": "run-strip-2",
+      "count": 5,
+      "direction": "forward"
+     },
+     {
+      "id": "run-strip-3",
+      "count": 10,
+      "direction": "forward"
+     },
+     {
+      "id": "run-strip-4",
+      "count": 10,
+      "direction": "forward"
+     },
+     {
+      "id": "run-strip-5",
+      "count": 5,
+      "direction": "reverse"
+     }
+    ],
+    "gpio": 18,
+    "count": 41
+   }
+  ],
+  "controls": {
+   "encoder": {
+    "a": 4,
+    "b": 5,
+    "press": 6,
+    "configuredAlternatePress": -1,
+    "effectiveAlternatePress": 0,
+    "rotateDirection": "clockwise-brighter",
+    "brightnessStep": 18,
+    "aLow": false,
+    "bLow": false,
+    "pressPressed": false,
+    "alternatePressPressed": false
+   },
+   "previous": 7,
+   "next": 8,
+   "blackout": 9,
+   "statusLed": 2,
+   "previousPressed": false,
+   "nextPressed": false,
+   "blackoutPressed": false,
+   "brightnessAnalog": -1,
+   "manualBrightness": 1,
+   "lastEvent": "none",
+   "lastEventAtMs": 0,
+   "eventCounts": {
+    "next": 0,
+    "previous": 0,
+    "blackout": 0,
+    "brighter": 0,
+    "dimmer": 0
+   }
+  },
+  "outputColor": {
+   "contract": 1,
+   "colorOrder": "RGB",
+   "gammaEnabled": false,
+   "gammaValue": 2.2,
+   "calibration": {
+    "red": 1,
+    "green": 1,
+    "blue": 1
+   }
+  },
+  "lwOutput": {
+   "contract": 1,
+   "sourceClass": "external",
+   "requestedBrightnessByte": 115,
+   "brightnessByte": 115,
+   "brightnessScale": 0.45098,
+   "powerLimited": false,
+   "gammaEnabled": false,
+   "gammaValue": 2.2,
+   "calibration": {
+    "red": 1,
+    "green": 1,
+    "blue": 1
+   },
+   "measuredFps": 26,
+   "timing": {
+    "loopPassMeanUs": 37748,
+    "loopPassMaxUs": 44048,
+    "showMaxUs": 1636
+   },
+   "dithering": false
+  }
+ },
+ "/api/patterns": {
+  "currentIndex": 0,
+  "currentId": "fire",
+  "startupPatternId": "fire",
+  "playlist": {
+   "enabled": false,
+   "fadeMs": 1500,
+   "entries": []
+  },
+  "patterns": [
+   {
+    "id": "fire",
+    "label": "Fire",
+    "mode": "combo",
+    "runtimePatternId": "fire",
+    "preset": "fire",
+    "brightness": 1,
+    "savedControls": {},
+    "savedControlsRevision": "401f36312c0f3332ec03478a0c225542913b6d0b992e95bcd72de0181ee71feb",
+    "fadeOutMs": 320,
+    "fadeInMs": 420,
+    "file": "",
+    "fps": 24,
+    "loop": true,
+    "sequenceBytes": 0,
+    "sequenceSha256": "",
+    "controls": {
+     "customColor": false,
+     "breathe": false,
+     "drift": false
+    },
+    "zones": [
+     {
+      "id": "strip-1",
+      "label": "Strip 1",
+      "patternId": "fire",
+      "brightness": 1,
+      "speed": 1,
+      "hueShift": 0,
+      "customHue": 32,
+      "customSaturation": 230,
+      "customBreathe": false,
+      "breatheLowerPct": 85,
+      "breatheUpperPct": 100,
+      "breatheCycleSeconds": 9,
+      "customDrift": false,
+      "blackout": false
+     },
+     {
+      "id": "strip-2",
+      "label": "Strip 2",
+      "patternId": "fire",
+      "brightness": 1,
+      "speed": 1,
+      "hueShift": 0,
+      "customHue": 32,
+      "customSaturation": 230,
+      "customBreathe": false,
+      "breatheLowerPct": 85,
+      "breatheUpperPct": 100,
+      "breatheCycleSeconds": 9,
+      "customDrift": false,
+      "blackout": false
+     },
+     {
+      "id": "strip-3",
+      "label": "Strip 3",
+      "patternId": "fire",
+      "brightness": 1,
+      "speed": 1,
+      "hueShift": 0,
+      "customHue": 32,
+      "customSaturation": 230,
+      "customBreathe": false,
+      "breatheLowerPct": 85,
+      "breatheUpperPct": 100,
+      "breatheCycleSeconds": 9,
+      "customDrift": false,
+      "blackout": false
+     },
+     {
+      "id": "strip-4",
+      "label": "Strip 4",
+      "patternId": "fire",
+      "brightness": 1,
+      "speed": 1,
+      "hueShift": 0,
+      "customHue": 32,
+      "customSaturation": 230,
+      "customBreathe": false,
+      "breatheLowerPct": 85,
+      "breatheUpperPct": 100,
+      "breatheCycleSeconds": 9,
+      "customDrift": false,
+      "blackout": false
+     },
+     {
+      "id": "strip-5",
+      "label": "Strip 5",
+      "patternId": "fire",
+      "brightness": 1,
+      "speed": 1,
+      "hueShift": 0,
+      "customHue": 32,
+      "customSaturation": 230,
+      "customBreathe": false,
+      "breatheLowerPct": 85,
+      "breatheUpperPct": 100,
+      "breatheCycleSeconds": 9,
+      "customDrift": false,
+      "blackout": false
+     }
+    ]
+   },
+   {
+    "id": "combo-sparkle",
+    "label": "Sparkle",
+    "mode": "combo",
+    "runtimePatternId": "sparkle",
+    "preset": "sparkle",
+    "brightness": 1,
+    "savedControls": {},
+    "savedControlsRevision": "5e226f69f938bb4f5652bedc802fc2310f82f4b763940e8828680966e3573805",
+    "fadeOutMs": 320,
+    "fadeInMs": 420,
+    "file": "",
+    "fps": 24,
+    "loop": true,
+    "sequenceBytes": 0,
+    "sequenceSha256": "",
+    "controls": {
+     "customColor": false,
+     "breathe": false,
+     "drift": false
+    },
+    "zones": [
+     {
+      "id": "strip-1",
+      "label": "Strip 1",
+      "patternId": "sparkle",
+      "brightness": 1,
+      "speed": 1,
+      "hueShift": 0,
+      "customHue": 32,
+      "customSaturation": 230,
+      "customBreathe": false,
+      "breatheLowerPct": 85,
+      "breatheUpperPct": 100,
+      "breatheCycleSeconds": 9,
+      "customDrift": false,
+      "blackout": false
+     },
+     {
+      "id": "strip-2",
+      "label": "Strip 2",
+      "patternId": "sparkle",
+      "brightness": 1,
+      "speed": 1,
+      "hueShift": 0,
+      "customHue": 32,
+      "customSaturation": 230,
+      "customBreathe": false,
+      "breatheLowerPct": 85,
+      "breatheUpperPct": 100,
+      "breatheCycleSeconds": 9,
+      "customDrift": false,
+      "blackout": false
+     },
+     {
+      "id": "strip-3",
+      "label": "Strip 3",
+      "patternId": "sparkle",
+      "brightness": 1,
+      "speed": 1,
+      "hueShift": 0,
+      "customHue": 32,
+      "customSaturation": 230,
+      "customBreathe": false,
+      "breatheLowerPct": 85,
+      "breatheUpperPct": 100,
+      "breatheCycleSeconds": 9,
+      "customDrift": false,
+      "blackout": false
+     },
+     {
+      "id": "strip-4",
+      "label": "Strip 4",
+      "patternId": "sparkle",
+      "brightness": 1,
+      "speed": 1,
+      "hueShift": 0,
+      "customHue": 32,
+      "customSaturation": 230,
+      "customBreathe": false,
+      "breatheLowerPct": 85,
+      "breatheUpperPct": 100,
+      "breatheCycleSeconds": 9,
+      "customDrift": false,
+      "blackout": false
+     },
+     {
+      "id": "strip-5",
+      "label": "Strip 5",
+      "patternId": "sparkle",
+      "brightness": 1,
+      "speed": 1,
+      "hueShift": 0,
+      "customHue": 32,
+      "customSaturation": 230,
+      "customBreathe": false,
+      "breatheLowerPct": 85,
+      "breatheUpperPct": 100,
+      "breatheCycleSeconds": 9,
+      "customDrift": false,
+      "blackout": false
+     }
+    ]
+   },
+   {
+    "id": "combo-combo-combo-1780274480570-1",
+    "label": "Outer circle Aurora + Inner circle Aurora",
+    "mode": "combo",
+    "runtimePatternId": "aurora",
+    "preset": "aurora",
+    "brightness": 1,
+    "savedControls": {},
+    "savedControlsRevision": "24b2244b2da1a55fe5b2be22063bcfc8338f3c1594ca54584c36dd13589d7b54",
+    "fadeOutMs": 320,
+    "fadeInMs": 420,
+    "file": "",
+    "fps": 24,
+    "loop": true,
+    "sequenceBytes": 0,
+    "sequenceSha256": "",
+    "controls": {
+     "customColor": false,
+     "breathe": false,
+     "drift": false
+    },
+    "zones": [
+     {
+      "id": "strip-1",
+      "label": "Strip 1",
+      "patternId": "aurora",
+      "brightness": 1,
+      "speed": 1,
+      "hueShift": 0,
+      "customHue": 32,
+      "customSaturation": 230,
+      "customBreathe": false,
+      "breatheLowerPct": 85,
+      "breatheUpperPct": 100,
+      "breatheCycleSeconds": 9,
+      "customDrift": false,
+      "blackout": false
+     },
+     {
+      "id": "strip-2",
+      "label": "Strip 2",
+      "patternId": "aurora",
+      "brightness": 1,
+      "speed": 1,
+      "hueShift": 0,
+      "customHue": 32,
+      "customSaturation": 230,
+      "customBreathe": false,
+      "breatheLowerPct": 85,
+      "breatheUpperPct": 100,
+      "breatheCycleSeconds": 9,
+      "customDrift": false,
+      "blackout": false
+     },
+     {
+      "id": "strip-3",
+      "label": "Strip 3",
+      "patternId": "aurora",
+      "brightness": 1,
+      "speed": 1,
+      "hueShift": 0,
+      "customHue": 32,
+      "customSaturation": 230,
+      "customBreathe": false,
+      "breatheLowerPct": 85,
+      "breatheUpperPct": 100,
+      "breatheCycleSeconds": 9,
+      "customDrift": false,
+      "blackout": false
+     },
+     {
+      "id": "strip-4",
+      "label": "Strip 4",
+      "patternId": "aurora",
+      "brightness": 1,
+      "speed": 1,
+      "hueShift": 0,
+      "customHue": 32,
+      "customSaturation": 230,
+      "customBreathe": false,
+      "breatheLowerPct": 85,
+      "breatheUpperPct": 100,
+      "breatheCycleSeconds": 9,
+      "customDrift": false,
+      "blackout": false
+     },
+     {
+      "id": "strip-5",
+      "label": "Strip 5",
+      "patternId": "aurora",
+      "brightness": 1,
+      "speed": 1,
+      "hueShift": 0,
+      "customHue": 32,
+      "customSaturation": 230,
+      "customBreathe": false,
+      "breatheLowerPct": 85,
+      "breatheUpperPct": 100,
+      "breatheCycleSeconds": 9,
+      "customDrift": false,
+      "blackout": false
+     }
+    ]
+   },
+   {
+    "id": "combo-aurora",
+    "label": "Aurora",
+    "mode": "combo",
+    "runtimePatternId": "aurora",
+    "preset": "aurora",
+    "brightness": 1,
+    "savedControls": {},
+    "savedControlsRevision": "8db278b100c7af18402b72a7af43a992bcacbeb6e61dca115f1e1bf4c2c72dea",
+    "fadeOutMs": 320,
+    "fadeInMs": 420,
+    "file": "",
+    "fps": 24,
+    "loop": true,
+    "sequenceBytes": 0,
+    "sequenceSha256": "",
+    "controls": {
+     "customColor": false,
+     "breathe": false,
+     "drift": false
+    },
+    "zones": [
+     {
+      "id": "strip-1",
+      "label": "Strip 1",
+      "patternId": "aurora",
+      "brightness": 1,
+      "speed": 1,
+      "hueShift": 0,
+      "customHue": 32,
+      "customSaturation": 230,
+      "customBreathe": false,
+      "breatheLowerPct": 85,
+      "breatheUpperPct": 100,
+      "breatheCycleSeconds": 9,
+      "customDrift": false,
+      "blackout": false
+     },
+     {
+      "id": "strip-2",
+      "label": "Strip 2",
+      "patternId": "aurora",
+      "brightness": 1,
+      "speed": 1,
+      "hueShift": 0,
+      "customHue": 32,
+      "customSaturation": 230,
+      "customBreathe": false,
+      "breatheLowerPct": 85,
+      "breatheUpperPct": 100,
+      "breatheCycleSeconds": 9,
+      "customDrift": false,
+      "blackout": false
+     },
+     {
+      "id": "strip-3",
+      "label": "Strip 3",
+      "patternId": "aurora",
+      "brightness": 1,
+      "speed": 1,
+      "hueShift": 0,
+      "customHue": 32,
+      "customSaturation": 230,
+      "customBreathe": false,
+      "breatheLowerPct": 85,
+      "breatheUpperPct": 100,
+      "breatheCycleSeconds": 9,
+      "customDrift": false,
+      "blackout": false
+     },
+     {
+      "id": "strip-4",
+      "label": "Strip 4",
+      "patternId": "aurora",
+      "brightness": 1,
+      "speed": 1,
+      "hueShift": 0,
+      "customHue": 32,
+      "customSaturation": 230,
+      "customBreathe": false,
+      "breatheLowerPct": 85,
+      "breatheUpperPct": 100,
+      "breatheCycleSeconds": 9,
+      "customDrift": false,
+      "blackout": false
+     },
+     {
+      "id": "strip-5",
+      "label": "Strip 5",
+      "patternId": "aurora",
+      "brightness": 1,
+      "speed": 1,
+      "hueShift": 0,
+      "customHue": 32,
+      "customSaturation": 230,
+      "customBreathe": false,
+      "breatheLowerPct": 85,
+      "breatheUpperPct": 100,
+      "breatheCycleSeconds": 9,
+      "customDrift": false,
+      "blackout": false
+     }
+    ]
+   },
+   {
+    "id": "combo-twinkle",
+    "label": "Twinkle",
+    "mode": "combo",
+    "runtimePatternId": "twinkle",
+    "preset": "twinkle",
+    "brightness": 1,
+    "savedControls": {},
+    "savedControlsRevision": "4f81e17e134b6bd054bc384b8bcf230b007a778c27c3acd721f4de2e86c94f2f",
+    "fadeOutMs": 320,
+    "fadeInMs": 420,
+    "file": "",
+    "fps": 24,
+    "loop": true,
+    "sequenceBytes": 0,
+    "sequenceSha256": "",
+    "controls": {
+     "customColor": false,
+     "breathe": false,
+     "drift": false
+    },
+    "zones": [
+     {
+      "id": "strip-1",
+      "label": "Strip 1",
+      "patternId": "twinkle",
+      "brightness": 1,
+      "speed": 1,
+      "hueShift": 0,
+      "customHue": 32,
+      "customSaturation": 230,
+      "customBreathe": false,
+      "breatheLowerPct": 85,
+      "breatheUpperPct": 100,
+      "breatheCycleSeconds": 9,
+      "customDrift": false,
+      "blackout": false
+     },
+     {
+      "id": "strip-2",
+      "label": "Strip 2",
+      "patternId": "twinkle",
+      "brightness": 1,
+      "speed": 1,
+      "hueShift": 0,
+      "customHue": 32,
+      "customSaturation": 230,
+      "customBreathe": false,
+      "breatheLowerPct": 85,
+      "breatheUpperPct": 100,
+      "breatheCycleSeconds": 9,
+      "customDrift": false,
+      "blackout": false
+     },
+     {
+      "id": "strip-3",
+      "label": "Strip 3",
+      "patternId": "twinkle",
+      "brightness": 1,
+      "speed": 1,
+      "hueShift": 0,
+      "customHue": 32,
+      "customSaturation": 230,
+      "customBreathe": false,
+      "breatheLowerPct": 85,
+      "breatheUpperPct": 100,
+      "breatheCycleSeconds": 9,
+      "customDrift": false,
+      "blackout": false
+     },
+     {
+      "id": "strip-4",
+      "label": "Strip 4",
+      "patternId": "twinkle",
+      "brightness": 1,
+      "speed": 1,
+      "hueShift": 0,
+      "customHue": 32,
+      "customSaturation": 230,
+      "customBreathe": false,
+      "breatheLowerPct": 85,
+      "breatheUpperPct": 100,
+      "breatheCycleSeconds": 9,
+      "customDrift": false,
+      "blackout": false
+     },
+     {
+      "id": "strip-5",
+      "label": "Strip 5",
+      "patternId": "twinkle",
+      "brightness": 1,
+      "speed": 1,
+      "hueShift": 0,
+      "customHue": 32,
+      "customSaturation": 230,
+      "customBreathe": false,
+      "breatheLowerPct": 85,
+      "breatheUpperPct": 100,
+      "breatheCycleSeconds": 9,
+      "customDrift": false,
+      "blackout": false
+     }
+    ]
+   },
+   {
+    "id": "combo-lightweaver-section-layout",
+    "label": "Current sections",
+    "mode": "combo",
+    "runtimePatternId": "sparkle",
+    "preset": "sparkle",
+    "brightness": 1,
+    "savedControls": {},
+    "savedControlsRevision": "b3adf2b07cbcd3773575bb1c266188fa8c60f5db5b59d42ecd9df57be33e23d9",
+    "fadeOutMs": 320,
+    "fadeInMs": 420,
+    "file": "",
+    "fps": 24,
+    "loop": true,
+    "sequenceBytes": 0,
+    "sequenceSha256": "",
+    "controls": {
+     "customColor": false,
+     "breathe": false,
+     "drift": false
+    },
+    "zones": [
+     {
+      "id": "strip-1",
+      "label": "Strip 1",
+      "patternId": "sparkle",
+      "brightness": 1,
+      "speed": 1,
+      "hueShift": 0,
+      "customHue": 32,
+      "customSaturation": 230,
+      "customBreathe": false,
+      "breatheLowerPct": 85,
+      "breatheUpperPct": 100,
+      "breatheCycleSeconds": 9,
+      "customDrift": false,
+      "blackout": false
+     },
+     {
+      "id": "strip-2",
+      "label": "Strip 2",
+      "patternId": "ripple",
+      "brightness": 1,
+      "speed": 1,
+      "hueShift": 0,
+      "customHue": 32,
+      "customSaturation": 230,
+      "customBreathe": false,
+      "breatheLowerPct": 85,
+      "breatheUpperPct": 100,
+      "breatheCycleSeconds": 9,
+      "customDrift": false,
+      "blackout": false
+     },
+     {
+      "id": "strip-3",
+      "label": "Strip 3",
+      "patternId": "sparkle",
+      "brightness": 1,
+      "speed": 1,
+      "hueShift": 0,
+      "customHue": 32,
+      "customSaturation": 230,
+      "customBreathe": false,
+      "breatheLowerPct": 85,
+      "breatheUpperPct": 100,
+      "breatheCycleSeconds": 9,
+      "customDrift": false,
+      "blackout": false
+     },
+     {
+      "id": "strip-4",
+      "label": "Strip 4",
+      "patternId": "lava",
+      "brightness": 1,
+      "speed": 1,
+      "hueShift": 0,
+      "customHue": 32,
+      "customSaturation": 230,
+      "customBreathe": false,
+      "breatheLowerPct": 85,
+      "breatheUpperPct": 100,
+      "breatheCycleSeconds": 9,
+      "customDrift": false,
+      "blackout": false
+     },
+     {
+      "id": "strip-5",
+      "label": "Strip 5",
+      "patternId": "sparkle",
+      "brightness": 1,
+      "speed": 1,
+      "hueShift": 0,
+      "customHue": 32,
+      "customSaturation": 230,
+      "customBreathe": false,
+      "breatheLowerPct": 85,
+      "breatheUpperPct": 100,
+      "breatheCycleSeconds": 9,
+      "customDrift": false,
+      "blackout": false
+     }
+    ]
+   }
+  ]
+ },
+ "/api/zones": {
+  "syncZones": false,
+  "zoneSet": 0,
+  "blackout": false,
+  "kaleidoscopeMappings": [],
+  "zones": [
+   {
+    "id": "strip-1",
+    "label": "Strip 1",
+    "patternId": "fire",
+    "brightness": 1,
+    "speed": 1,
+    "hueShift": 0,
+    "customHue": 32,
+    "customSaturation": 230,
+    "customBreathe": false,
+    "breatheLowerPct": 85,
+    "breatheUpperPct": 100,
+    "breatheCycleSeconds": 9,
+    "customDrift": false,
+    "driftHueMin": 0,
+    "driftHueMax": 255,
+    "blackout": false,
+    "ranges": [
+     {
+      "start": 0,
+      "count": 11
+     }
+    ]
+   },
+   {
+    "id": "strip-2",
+    "label": "Strip 2",
+    "patternId": "fire",
+    "brightness": 1,
+    "speed": 1,
+    "hueShift": 0,
+    "customHue": 32,
+    "customSaturation": 230,
+    "customBreathe": false,
+    "breatheLowerPct": 85,
+    "breatheUpperPct": 100,
+    "breatheCycleSeconds": 9,
+    "customDrift": false,
+    "driftHueMin": 0,
+    "driftHueMax": 255,
+    "blackout": false,
+    "ranges": [
+     {
+      "start": 11,
+      "count": 5
+     }
+    ]
+   },
+   {
+    "id": "strip-3",
+    "label": "Strip 3",
+    "patternId": "fire",
+    "brightness": 1,
+    "speed": 1,
+    "hueShift": 0,
+    "customHue": 32,
+    "customSaturation": 230,
+    "customBreathe": false,
+    "breatheLowerPct": 85,
+    "breatheUpperPct": 100,
+    "breatheCycleSeconds": 9,
+    "customDrift": false,
+    "driftHueMin": 0,
+    "driftHueMax": 255,
+    "blackout": false,
+    "ranges": [
+     {
+      "start": 16,
+      "count": 10
+     }
+    ]
+   },
+   {
+    "id": "strip-4",
+    "label": "Strip 4",
+    "patternId": "fire",
+    "brightness": 1,
+    "speed": 1,
+    "hueShift": 0,
+    "customHue": 32,
+    "customSaturation": 230,
+    "customBreathe": false,
+    "breatheLowerPct": 85,
+    "breatheUpperPct": 100,
+    "breatheCycleSeconds": 9,
+    "customDrift": false,
+    "driftHueMin": 0,
+    "driftHueMax": 255,
+    "blackout": false,
+    "ranges": [
+     {
+      "start": 26,
+      "count": 10
+     }
+    ]
+   },
+   {
+    "id": "strip-5",
+    "label": "Strip 5",
+    "patternId": "fire",
+    "brightness": 1,
+    "speed": 1,
+    "hueShift": 0,
+    "customHue": 32,
+    "customSaturation": 230,
+    "customBreathe": false,
+    "breatheLowerPct": 85,
+    "breatheUpperPct": 100,
+    "breatheCycleSeconds": 9,
+    "customDrift": false,
+    "driftHueMin": 0,
+    "driftHueMax": 255,
+    "blackout": false,
+    "ranges": [
+     {
+      "start": 36,
+      "count": 5
+     }
+    ]
+   }
+  ]
+ }
+}

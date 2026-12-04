@@ -8,6 +8,13 @@ export const USB_FIRMWARE_RECOVERY_PREFIX = 'lw_usb_firmware_recovery_v1:';
 const UPDATE_REQUEST_TIMEOUT_MS = 13_000;
 // Commit verifies the full image and reads the OTA partition back before reboot.
 const UPDATE_COMMIT_TIMEOUT_MS = 30_000;
+// A chunk whose connection dropped (Chrome pausing local network access, a
+// Wi-Fi blip) is sent again after the card says where the transfer stands.
+// The waits stay well inside the card's 15 s lease, which only an accepted
+// chunk renews.
+const CHUNK_RETRY_DELAYS_MS = Object.freeze([400, 1200, 2500]);
+const CHUNK_RETRY_BUDGET_MS = 10_000;
+const defaultSleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 const CARD_ID = /^lw-[A-Za-z0-9][A-Za-z0-9._:-]{0,60}$/;
 const BUILD_ID = /^[a-f0-9]{40}$/;
@@ -485,6 +492,8 @@ export function createCardFirmwareUpdater({
   projectFingerprint = authority?.readiness?.projectFingerprint || '',
   storage = browserSessionStorage(),
   onProgress,
+  sleep = defaultSleep,
+  now = () => Date.now(),
 } = {}) {
   const release = validRelease(rawRelease);
   const exactBinding = binding(authority, release, physicalConfirmation, softwareGrant);
@@ -546,6 +555,47 @@ export function createCardFirmwareUpdater({
     return { ...common, ...additions };
   };
 
+  // Sends one chunk. Only a dropped connection is retried: a card refusal or
+  // a timeout (the lease is gone by then) ends the transfer as before. Before
+  // each resend the card's own status says whether the chunk landed, so a
+  // chunk is never written twice and a lost reply is not a failure. A card
+  // that abandoned the transfer (older firmware cancels on a cut-off body)
+  // answers with another phase, and the first error stands.
+  const sendChunkWithRetry = async ({ sequence, offset, chunk, startedAt }) => {
+    const post = () => request('/api/update/chunk', {
+      method: 'POST',
+      headers: mutationHeaders(exactBinding),
+      body: body({ leaseId, sequence, offset, data: base64(chunk), updateCapability }),
+    });
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return await post();
+      } catch (cause) {
+        const dropped = cause instanceof TypeError && cause?.cardRefusal !== true;
+        let resolved = null;
+        for (let wait = attempt; dropped && !resolved && wait < CHUNK_RETRY_DELAYS_MS.length; wait += 1) {
+          if (now() + CHUNK_RETRY_DELAYS_MS[wait] - startedAt > CHUNK_RETRY_BUDGET_MS) break;
+          await sleep(CHUNK_RETRY_DELAYS_MS[wait]);
+          attempt = wait;
+          let status;
+          try {
+            status = await request('/api/update/status', { method: 'GET' });
+          } catch {
+            continue; // still unreachable: wait longer
+          }
+          const received = Number(status?.receivedBytes);
+          if (status?.phase !== 'receiving' || !Number.isSafeInteger(received)) throw cause;
+          if (received === offset + chunk.byteLength) resolved = { landed: true, receivedBytes: received };
+          else if (received === offset) resolved = { landed: false };
+          else throw cause;
+        }
+        if (!resolved) throw cause;
+        if (resolved.landed) return { ok: true, receivedBytes: resolved.receivedBytes };
+        onProgress?.({ phase: 'sending', acknowledgedBytes, totalBytes: release.imageBytes.byteLength, retrying: true });
+      }
+    }
+  };
+
   return Object.freeze({
     get phase() { return phase; },
     get acknowledgedBytes() { return acknowledgedBytes; },
@@ -584,11 +634,7 @@ export function createCardFirmwareUpdater({
         for (let offset = acknowledgedBytes, sequence = Math.floor(offset / FIRMWARE_UPDATE_CHUNK_BYTES) + 1;
           offset < release.imageBytes.byteLength; sequence += 1) {
           const chunk = release.imageBytes.slice(offset, Math.min(offset + FIRMWARE_UPDATE_CHUNK_BYTES, release.imageBytes.byteLength));
-          const result = await request('/api/update/chunk', {
-            method: 'POST',
-            headers: mutationHeaders(exactBinding),
-            body: body({ leaseId, sequence, offset, data: base64(chunk), updateCapability }),
-          });
+          const result = await sendChunkWithRetry({ sequence, offset, chunk, startedAt: now() });
           const next = Number(result.receivedBytes);
           if (next !== offset + chunk.byteLength) throw new Error('Card update acknowledgement did not match the sent bytes.');
           acknowledgedBytes = next;
@@ -606,7 +652,7 @@ export function createCardFirmwareUpdater({
           throw new Error('The card stopped responding during the firmware transfer.', { cause });
         }
         if (connectionLost) {
-          throw new Error('Studio lost the connection during the firmware transfer.', { cause });
+          throw new Error('Studio lost the connection during the firmware transfer. If Chrome asks to let this site reach devices on your local network, allow it, then try again. The card keeps running its current firmware.', { cause });
         }
         throw cause;
       }
