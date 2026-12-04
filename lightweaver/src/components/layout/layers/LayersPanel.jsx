@@ -2,7 +2,8 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useCal
 import './layers-panel.css';
 import { useProject } from '../../../state/ProjectContext.jsx';
 import {
-  activeGrouping, addBlankGrouping, addGrouping, insertStripAfter, addLayer, canMirror, canMoveNodes, findLayer, flattenGrouping, layerRef, setLayerMirror, mirrorLayerHalves,
+  activeGrouping, addBlankGrouping, addGrouping, addKaleidoscope, insertStripAfter, addLayer, canMoveNodes, findLayer, flattenGrouping, isKaleidoscope, KALEIDOSCOPE_SIDES,
+  kaleidoscopeReflects, kaleidoscopeSidesOf, layerRef, removeKaleidoscope, setKaleidoscope,
   compileGroupingMap, duplicateLayer, moveNodes, playsOwnLook, releaseNodes, removeGrouping, removeLayer, renameGrouping, renameLayer, seedGrouping,
   resolveGrouping, selectGrouping, setLayerLook, setLayerLookOn, setStripLook, stripIdsIn, stripLookOf, stripRef, swatchOf, unsortedStripIds,
 } from '../../../lib/groupings.js';
@@ -10,7 +11,6 @@ import { arrangementUseCounts, renamePlaylistComps, repointPlaylistArrangement }
 import { playlistContainsComp, withCompInController } from '../../../lib/cardPlaylist.js';
 import { arrangementCardFit } from '../../../lib/cardArrangement.js';
 import { mirrorNeedsFlip } from '../../../lib/mirrorDirection.js';
-import { splitHalves } from '../../../lib/mirrorHalves.js';
 import { REAL_PATTERN_BY_ID } from '../../../v3/v3-data.js';
 import { svgLayerStripId } from '../../../lib/svgLayerWiring.js';
 import { parsedVb } from '../../../lib/layoutGeometry.js';
@@ -50,6 +50,7 @@ import { claimLiveStream, releaseLiveStream, useLiveFrameStream, useLiveStreamOw
 //   with its arrow, hides with its eye, renames in place, and drags anywhere.
 // - The order listed is the order it plays: a layer plays as one line through
 //   everything inside it, top to bottom.
+// - Kaleidoscope: a layer that cuts each group inside it into equal parts, the others reflecting the first. (Older mirror links still show and can be removed, but no new ones are made.)
 // - Mirror is a link: a layer can show what another layer shows. Choose the
 //   source in the options dialog.
 // - Strips are the physical truth (pin colour, pixel count, flip, split). Those
@@ -76,6 +77,7 @@ const Icon = {
   chevron: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg>,
   flip: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 5.5h10m-2.5-2.5 2.5 2.5-2.5 2.5M13.5 10.5h-10m2.5-2.5-2.5 2.5 2.5 2.5"/></svg>,
   mirror: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v12M5.500 5 2.500 8l3 3zM10.500 5l3 3-3 3z"/></svg>,
+  kaleidoscope: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.500 13.500 4.750v6.500L8 14.500 2.500 11.250v-6.500zM8 1.500v13M2.500 4.750l11 6.500M13.500 4.750l-11 6.500"/></svg>,
   symmetry: <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.500"/><path d="M8 2.500v11M2.500 8h11M4.100 4.100l7.800 7.800M11.900 4.100l-7.800 7.800"/></svg>,
   plus: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>,
   comp: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.500 4h7M2.500 8h5M2.500 12h4M11 7.500v5l3.500-2.500z"/></svg>,
@@ -298,7 +300,8 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
   const useCounts = useMemo(() => arrangementUseCounts(playlistEntries, groupings), [playlistEntries, groupings]);
   const usesKey = arrangements.map(item => useCounts.get(item.id) || 0).join(',');
   const [hideUses, setHideUses] = useState(false);
-  const [menu, setMenu] = useState(null); // null | 'more' | 'overflow' | 'comp'
+  const [menu, setMenu] = useState(null); // null | 'more' | 'overflow' | 'comp' | 'ctx' | 'kal'
+  const [kalMenu, setKalMenu] = useState(null); // { layerId, x, y } while a Kaleidoscope's tag menu is open
   const [savingCopy, setSavingCopy] = useState(false);
   // A comp is the open arrangement played from the playlist, by reference: the
   // entry holds only the arrangement's id, so tuning it here tunes the comp.
@@ -369,7 +372,9 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
   });
   const openerOf = kind => (kind === 'ctx'
     ? (ctx ? panelRef.current?.querySelector(`[data-layer-ref="${ctx.ref}"]`) : null)
-    : panelRef.current?.querySelector(`[data-arr-menu-button="${kind}"]`));
+    : kind === 'kal'
+      ? (kalMenu ? panelRef.current?.querySelector(`[data-testid="layer-kaleidoscope-${kalMenu.layerId}"]`) : null)
+      : panelRef.current?.querySelector(`[data-arr-menu-button="${kind}"]`));
   const closeMenu = returnFocus => {
     const kind = menu;
     setMenu(null);
@@ -436,6 +441,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
   // source lines included, when the wiring compiles; the layer count otherwise.
   const cardFit = useMemo(() => arrangementCardFit({ groupings, groupingId: grouping.id, compiled: compiledWiring }), [groupings, grouping.id, compiledWiring]);
   const partsPlaying = compiledWiring?.ok ? cardFit.parts : partsMap.players.length + partsMap.stripPlayers.length
+    + partsMap.kaleidoscopes.reduce((sum, entry) => sum + entry.parts.length, 0)
     + partsMap.unsorted.filter(id => !partsMap.stripPlayers.some(entry => entry.stripId === id)).length;
   const partsProblem = compiledWiring?.ok ? cardFit.problem : null;
   const partsOver = Boolean(partsProblem) || partsPlaying > PARTS_AT_ONCE;
@@ -882,14 +888,14 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     });
     if (made.length) applySelection(made.map(layerRef));
   };
-  const duplicateLayers = (refs, mirror) => {
+  const duplicateLayers = refs => {
     const ids = topRefs(refs).filter(isLayerRef).map(idOfRef);
     let made = [];
     update(current => {
       let next = current;
       made = [];
       for (const id of ids) {
-        const copy = duplicateLayer(next, grouping.id, id, { mirror });
+        const copy = duplicateLayer(next, grouping.id, id);
         if (copy.layerId) { next = copy.state; made.push(copy.layerId); }
       }
       return next;
@@ -903,31 +909,41 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
   };
   const deleteRows = refs => deleteLayers(refs.filter(isLayerRef).map(idOfRef));
 
-  // ---- mirror halves: split one layer into two sublayers and link them
-  // The two halves of a plain layer, or null when it cannot be split (a mirror,
-  // inside a mirror, or strips that do not fall into two sides).
-  const halvesOf = layerId => {
-    const layer = findLayer(grouping, layerId);
-    if (!layer || layer.mirrorOf || ancestorLayerIds(layerRef(layerId)).some(id => findLayer(grouping, id)?.mirrorOf)) return null;
-    const split = splitHalves(stripIdsIn(layer).map(id => stripById.get(id)).filter(Boolean));
-    return split.axis ? split : null;
+  // ---- Kaleidoscope: one footer button and one menu item do the right thing for the selection
+  // Remove when exactly one Kaleidoscope is picked; make a plain layer into one; wrap several
+  // rows (layers become groups, strips go in as they are); add an empty one when nothing is picked.
+  // Null when everything picked is locked.
+  const kaleidoscopeActionFor = refs => {
+    const picked = topRefs(refs);
+    const free = picked.filter(ref => !isLocked(ref));
+    if (picked.length && !free.length) return null;
+    if (free.length === 1 && isLayerRef(free[0])) {
+      const layer = findLayer(grouping, idOfRef(free[0]));
+      if (layer && isKaleidoscope(layer)) return { kind: 'remove', layer };
+      if (layer) return { kind: 'make', layer };
+    }
+    return free.length ? { kind: 'wrap', refs: free } : { kind: 'empty' };
   };
-  const mirrorHalves = layerId => {
-    const split = halvesOf(layerId);
-    if (!split || isLocked(layerRef(layerId))) return;
-    const line = ids => ids.flatMap(id => stripById.get(id)?.pixels || []);
-    const names = split.axis === 'vertical' ? ['Left', 'Right'] : ['Top', 'Bottom'];
-    const flip = mirrorNeedsFlip(line(split.first), line(split.second));
-    let made = null;
-    update(current => {
-      const out = mirrorLayerHalves(current, grouping.id, layerId, { first: split.first, second: split.second, names, flip });
-      made = out.secondId ? out : null;
-      return out.state;
-    });
-    if (!made) return;
-    openLayer(layerId); openLayer(made.firstId); openLayer(made.secondId);
-    setLayerSel(new Set([made.secondId]));
-    selectStrips?.(split.second);
+  const runKaleidoscope = action => {
+    if (!action) return;
+    const select = layerId => { openLayer(layerId); setLayerSel(new Set([layerId])); selectStrips?.([]); };
+    if (action.kind === 'remove') update(current => removeKaleidoscope(current, grouping.id, action.layer.id));
+    else if (action.kind === 'make') {
+      update(current => setKaleidoscope(current, grouping.id, action.layer.id, { sides: 2 }));
+      select(action.layer.id);
+    } else {
+      update(current => {
+        const made = addKaleidoscope(current, grouping.id, action.kind === 'wrap' ? action.refs : [], {});
+        if (made.layerId) select(made.layerId);
+        return made.state;
+      });
+    }
+  };
+  const openKalMenu = (event, layerId) => {
+    event.stopPropagation();
+    const box = event.currentTarget.getBoundingClientRect();
+    setKalMenu({ layerId, x: box.left, y: box.bottom + 2 });
+    setMenu('kal');
   };
 
   // ---- right-click menu
@@ -945,12 +961,12 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     const lockable = refs.filter(ref => !lockedAround(ref));
     const allLocked = lockable.length > 0 && lockable.every(ref => locks.has(ref));
     const releasable = unlocked.filter(ref => info.get(ref)?.parentId);
+    const kalAction = kaleidoscopeActionFor(refs);
     return [
       { id: 'options', label: 'Options...', disabled: lockedRow, run: () => openOptions(ctx.ref) },
       { id: 'rename', label: 'Rename', disabled: lockedRow, run: () => startRename(ctx.ref) },
-      { id: 'duplicate', label: 'Duplicate', disabled: !layerRefs.length, run: () => duplicateLayers(layerRefs, false) },
-      { id: 'duplicate-mirror', label: 'Duplicate as mirror', disabled: !layerRefs.length || layerRefs.some(ref => mirrorSourceOfRef(ref)), run: () => duplicateLayers(layerRefs, true) },
-      { id: 'mirror-halves', label: 'Mirror halves', disabled: refs.length !== 1 || !isLayerRef(refs[0]) || isLocked(refs[0]) || !halvesOf(idOfRef(refs[0])), run: () => mirrorHalves(idOfRef(refs[0])) },
+      { id: 'duplicate', label: 'Duplicate', disabled: !layerRefs.length, run: () => duplicateLayers(layerRefs) },
+      { id: 'kaleidoscope', label: kalAction?.kind === 'remove' ? 'Remove Kaleidoscope' : 'Make Kaleidoscope', disabled: !kalAction, run: () => runKaleidoscope(kalAction) },
       { id: 'new-layer', label: 'Group', disabled: !unlocked.length, run: () => newLayer(unlocked) },
       { id: 'new-sublayer', label: 'New sublayer', disabled: !onlyOneLayer, run: () => newSublayer() },
       { id: 'release', label: 'Ungroup', disabled: !releasable.length, run: () => releaseRows(releasable) },
@@ -1057,7 +1073,19 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
 
   // The layer a row really takes its pattern from when it sits in a mirror layer (at any
   // depth, or is one), following the links to the end. Null when no mirror is involved.
+  // Inside a Kaleidoscope the pattern belongs to the group (the Kaleidoscope's direct child layer
+  // holding the row), or to the Kaleidoscope itself for its direct strips. A group row is its own target.
+  const kaleidoscopeHomeOf = ref => {
+    const up = ancestorLayerIds(ref); // nearest first
+    let at = -1;
+    for (let i = up.length - 1; i >= 0; i -= 1) if (isKaleidoscope(findLayer(grouping, up[i]))) { at = i; break; }
+    if (at < 0) return null;
+    if (at === 0) return isLayerRef(ref) ? null : findLayer(grouping, up[0]);
+    return findLayer(grouping, up[at - 1]);
+  };
   const mirrorSourceOfRef = ref => {
+    const home = kaleidoscopeHomeOf(ref);
+    if (home) return home;
     const chainFor = from => (isLayerRef(from) ? [idOfRef(from), ...ancestorLayerIds(from)] : ancestorLayerIds(from));
     let source = null;
     let chain = chainFor(ref);
@@ -1361,7 +1389,32 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     const map = new Map();
     const sectionPattern = stripId => (sectionTargets || []).find(item => item.kind === 'section' && item.stripId === stripId)?.look?.patternId || '';
     const mirrors = [];
+    // A Kaleidoscope's groups play as it says: the group's pattern, else the
+    // Kaleidoscope's, else the one around it. Strips' own patterns do not count inside.
+    const fillKaleidoscope = (node, effect) => {
+      if (node.stripId) { map.set(stripRef(node.stripId), effect); return; }
+      map.set(layerRef(node.id), effect);
+      node.children.forEach(child => fillKaleidoscope(child, effect));
+    };
+    const walkKaleidoscope = (layer, inherited) => {
+      let own = inherited;
+      if (playsOwnLook(layer)) own = { patternId: layer.look.patternId, look: layer.look, from: layer.name, ownerId: layer.id };
+      else if (!inherited) {
+        const first = stripIdsIn(layer)[0];
+        own = first ? { patternId: sectionPattern(first), from: layer.name, ownerId: layer.id } : null;
+      }
+      map.set(layerRef(layer.id), own ? { ...own, own: own.ownerId === layer.id } : null);
+      for (const node of layer.children) {
+        if (node.stripId || !playsOwnLook(node)) fillKaleidoscope(node, own ? { ...own, own: false } : null);
+        else {
+          const group = { patternId: node.look.patternId, look: node.look, from: node.name, ownerId: node.id };
+          map.set(layerRef(node.id), { ...group, own: true });
+          node.children.forEach(child => fillKaleidoscope(child, { ...group, own: false }));
+        }
+      }
+    };
     const walk = (layer, inherited) => {
+      if (isKaleidoscope(layer)) { walkKaleidoscope(layer, inherited); return; }
       let own = inherited;
       if (layer.mirrorOf) { own = null; mirrors.push(layer); }
       else if (playsOwnLook(layer)) own = { patternId: layer.look.patternId, look: layer.look, from: layer.name, ownerId: layer.id };
@@ -1469,6 +1522,9 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     const copies = mirroredBy.get(layer.id) || [];
     const partnerSelected = (source && liveLayerSel.includes(source.id)) || copies.some(copy => liveLayerSel.includes(copy.id));
     const isRenaming = renaming?.kind === 'layer' && renaming.id === layer.id;
+    const kal = isKaleidoscope(layer) ? { sides: kaleidoscopeSidesOf(layer) } : null;
+    const owner = row.parentId ? findLayer(grouping, row.parentId) : null;
+    const groupOf = owner && isKaleidoscope(owner) ? kaleidoscopeSidesOf(owner) : null;
     return (
       <div key={ref} className="lyr-node">
         <div {...rowProps(ref, depth, layer.name, selected, allHidden, open)}
@@ -1495,6 +1551,11 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
                          onCommit={name => update(current => renameLayer(current, grouping.id, layer.id, name))} onDone={() => setRenaming(null)}/>
             : <span className="lyr-name lyr-layer-name"
                     onDoubleClick={event => { event.stopPropagation(); startRename(ref); }}>{layer.name}</span>}
+          {kal && <button type="button" className="lyr-kaltag" data-no-drag data-testid={`layer-kaleidoscope-${layer.id}`}
+                          aria-haspopup="menu" aria-expanded={menu === 'kal' && kalMenu?.layerId === layer.id}
+                          title="Kaleidoscope: each group inside plays as one strip, cut into N equal parts. Part 1 plays the pattern, the others reflect it."
+                          onClick={event => openKalMenu(event, layer.id)}>{Icon.kaleidoscope}<span>{kal.sides === 2 ? 'Mirror' : `${kal.sides} sides`}</span></button>}
+          {groupOf && <span className="lyr-kalgroup" data-testid={`layer-kal-group-${layer.id}`} title="Plays as one strip, cut into N parts">{`÷${groupOf}`}</span>}
           {/* Marks, not buttons: a click in the middle of a row must select that row. */}
           {source && <span className="lyr-mark lyr-mark-mirror" data-testid={`layer-mirror-mark-${layer.id}`}
                            data-flip={layer.mirrorFlip ? 'true' : undefined}
@@ -1507,11 +1568,8 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     );
   };
 
-  // The Mirror button: with two layers selected, the lower one mirrors the
-  // upper one. With one mirroring layer selected, it removes the link.
-  // Linking two layers sets the direction too: a reflection runs outward (or
-  // inward) on both sides, so a copy that would run the same way is flipped.
-  // Read from the state being changed, so it is one undo step with the link.
+  // Reading the direction of an existing mirror link is still needed when its source is changed in
+  // Layer options, so this stays. Read from the state being changed, so it is one undo step with the link.
   const mirrorFlipIn = (state, copyId, sourceId) => {
     const open = activeGrouping(state);
     const copy = findLayer(open, copyId);
@@ -1520,24 +1578,15 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     const line = layer => stripIdsIn(layer).flatMap(id => stripById.get(id)?.pixels || []);
     return mirrorNeedsFlip(line(source), line(copy));
   };
-  const mirrorAction = (() => {
-    const picked = rows.filter(row => row.type === 'layer' && liveLayerSel.includes(row.layer.id)).map(row => row.layer);
-    if (picked.length === 1 && picked[0].mirrorOf) return { kind: 'remove', copy: picked[0] };
-    if (picked.length === 1 && !picked[0].mirrorOf && !isLocked(layerRef(picked[0].id)) && halvesOf(picked[0].id)) return { kind: 'halves', layer: picked[0] };
-    if (picked.length !== 2) return null;
-    const [source, copy] = picked;
-    if (canMirror(grouping, copy.id, source.id)) return { kind: 'link', source, copy };
-    if (canMirror(grouping, source.id, copy.id)) return { kind: 'link', source: copy, copy: source };
-    return null;
-  })();
+  const footKalAction = kaleidoscopeActionFor(selectionRefs());
   const hasLayers = grouping.layers.length > 0;
   const onlyOneLayer = liveLayerSel.length === 1;
   const totalLeds = (state.strips || []).reduce((sum, strip) => sum + (Number(strip.pixelCount) || 0), 0);
-  const mirrorLabel = mirrorAction?.kind === 'halves' ? 'Mirror halves' : mirrorAction?.kind === 'remove' ? 'Remove mirror' : 'Mirror';
-  const mirrorTitle = mirrorAction?.kind === 'halves' ? 'Mirror halves: split this layer into two halves and mirror them'
-    : mirrorAction?.kind === 'link' ? `Make ${mirrorAction.copy.name} mirror ${mirrorAction.source.name}: it will show the same thing, top to bottom`
-    : mirrorAction?.kind === 'remove' ? `Remove mirror: ${mirrorAction.copy.name} mirrors another layer. Press to remove the link.`
-    : 'Mirror: select two layers. The lower one will show what the upper one shows.';
+  const kalLabel = footKalAction?.kind === 'remove' ? 'Remove Kaleidoscope' : 'Kaleidoscope';
+  const kalTitle = footKalAction?.kind === 'remove' ? 'Remove Kaleidoscope: the layer and its strips stay.'
+    : footKalAction?.kind === 'make' ? 'Make this layer a Kaleidoscope: its strips play as one strip, cut into equal parts.'
+    : footKalAction?.kind === 'wrap' ? 'Kaleidoscope: put the selection in one. Each layer becomes a group, cut into equal parts.'
+    : 'Kaleidoscope: add one. Put layers inside it. Each plays as one strip, cut into equal parts.';
   const layerCount = rows.filter(row => row.type === 'layer').length;
 
   // What the Pattern panel edits: one selected layer, or else one selected strip.
@@ -1928,13 +1977,11 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
         </span>
         <button type="button" className="lyr-icon" data-layer-new data-testid="layer-new" aria-label="New layer" title="New layer"
                 data-drop={drag?.allowed && drag.drop?.kind === 'new' || undefined} onClick={() => newLayer()}>{Icon.plus}</button>
-        <button type="button" className="lyr-icon" data-testid="layer-mirror" disabled={!mirrorAction}
-                aria-pressed={mirrorAction?.kind === 'remove'}
-                aria-label={mirrorLabel} title={mirrorTitle}
-                onClick={() => (mirrorAction.kind === 'halves' ? mirrorHalves(mirrorAction.layer.id) : update(current => (mirrorAction.kind === 'link'
-                  ? setLayerMirror(current, grouping.id, mirrorAction.copy.id, mirrorAction.source.id, { flip: mirrorFlipIn(current, mirrorAction.copy.id, mirrorAction.source.id) })
-                  : setLayerMirror(current, grouping.id, mirrorAction.copy.id, null))))}>
-          {Icon.mirror}
+        <button type="button" className="lyr-icon" data-testid="layer-kaleidoscope"
+                aria-pressed={footKalAction?.kind === 'remove'}
+                aria-label={kalLabel} title={kalTitle}
+                onClick={() => runKaleidoscope(footKalAction)}>
+          {Icon.kaleidoscope}
         </button>
         {/* With an overlay selected (and no layer), the bin removes that overlay. */}
         <button type="button" className="lyr-icon lyr-trash" data-testid="layer-delete" disabled={!liveLayerSel.length && !selectedOverlay}
@@ -2004,6 +2051,30 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
           ))}
         </div>
       )}
+
+      {menu === 'kal' && kalMenu && (() => {
+        const layer = findLayer(grouping, kalMenu.layerId);
+        if (!layer) return null;
+        const sides = kaleidoscopeSidesOf(layer);
+        const reflects = kaleidoscopeReflects(layer);
+        const choose = change => { closeMenu(true); update(current => setKaleidoscope(current, grouping.id, layer.id, change)); };
+        return (
+          <div className="arr-menu lyr-ctx lyr-kalmenu" ref={menuListRef} role="menu" data-arr-menu data-testid="kaleidoscope-menu" aria-label="Kaleidoscope"
+               style={{ left: Math.max(4, Math.min(kalMenu.x, window.innerWidth - 190)), top: Math.max(4, Math.min(kalMenu.y, window.innerHeight - 250)) }}
+               onKeyDown={menuKeyDown}>
+            {KALEIDOSCOPE_SIDES.map(n => (
+              <button key={n} type="button" role="menuitem" className="arr-item" data-testid={`kaleidoscope-sides-${n}`}
+                      aria-current={n === sides ? 'true' : undefined} onClick={() => choose({ sides: n })}>{`${n} sides${n === 2 ? ' · mirror' : ''}`}</button>
+            ))}
+            <button type="button" role="menuitem" className="arr-item" data-testid="kaleidoscope-mode-reflect"
+                    aria-current={reflects ? 'true' : undefined} onClick={() => choose({ mode: 'reflect' })}>Reflect</button>
+            <button type="button" role="menuitem" className="arr-item" data-testid="kaleidoscope-mode-repeat"
+                    aria-current={!reflects ? 'true' : undefined} onClick={() => choose({ mode: 'repeat' })}>Repeat</button>
+            <button type="button" role="menuitem" className="arr-item" data-testid="kaleidoscope-remove"
+                    onClick={() => { closeMenu(true); update(current => removeKaleidoscope(current, grouping.id, layer.id)); }}>Remove Kaleidoscope</button>
+          </div>
+        );
+      })()}
 
       {drag && (
         <RowDragGhost drag={drag} slot={dropSlot}>

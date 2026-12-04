@@ -185,32 +185,45 @@ test('a playlist entry names its arrangement, and that arrangement tab counts it
   await expect(tab(page, 'Second').locator('[data-testid^="grouping-uses-"]')).toHaveCount(0);
 });
 
-test('Mirror halves splits a layer into Left and Right, links Right with a reversed mark, and one Undo removes both', async ({ page }) => {
-  await page.goto('/#screen=layout', { waitUntil: 'domcontentloaded' });
-  await page.evaluate(() => localStorage.clear());
-  await page.reload({ waitUntil: 'domcontentloaded' });
-  await page.setInputFiles('input[accept=".svg"]', {
-    name: 'four-layers.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(FOUR_LAYER_ARTWORK),
-  });
-  await expect(page.getByTestId('mode-wiring')).toHaveAttribute('aria-selected', 'true');
-  await page.getByTestId('mode-arrange').click();
-  await expect(page.getByTestId('layers-panel')).toBeVisible();
+test('Kaleidoscope: two selected layers become groups of one tag reading "Mirror"; the tag menu sets 4 sides and the parts meter follows', async ({ page }) => {
+  const rows = await arrangeFourLayers(page);
+  const parts = page.getByTestId('layers-parts');
+  await rows.nth(0).click();
+  await rows.nth(1).click({ modifiers: ['Shift'] });
+  await page.getByTestId('layer-kaleidoscope').click();
 
-  // The first layer holds two strips, one left and one right of centre, both drawn left to right.
-  const layerRow = page.locator('.lyr-scroll [data-testid^="layer-row-"]').first();
-  await expect(layerRow).toBeVisible();
-  await layerRow.click({ button: 'right' });
-  await page.getByTestId('layer-menu-mirror-halves').click();
+  const tags = page.locator('[data-testid^="layer-kaleidoscope-"]');
+  await expect(tags).toHaveCount(1);
+  await expect(tags).toHaveText('Mirror');
+  // The two layers are now its groups, each marked with its divisor.
+  await expect(page.locator('[data-testid^="layer-kal-group-"]')).toHaveCount(2);
+  await expect(page.locator('[data-testid^="layer-kal-group-"]').first()).toHaveText('÷2');
+  const before = await parts.innerText();
 
-  const left = page.locator('.lyr-scroll [data-testid^="layer-row-"]').filter({ has: page.locator('.lyr-layer-name', { hasText: /^Left$/ }) });
-  const right = page.locator('.lyr-scroll [data-testid^="layer-row-"]').filter({ has: page.locator('.lyr-layer-name', { hasText: /^Right$/ }) });
-  await expect(left).toHaveCount(1);
-  await expect(right).toHaveCount(1);
-  await expect(right.locator('[data-testid^="layer-mirror-mark-"]')).toHaveAttribute('data-flip', 'true');
+  await tags.click();
+  const menu = page.getByTestId('kaleidoscope-menu');
+  await expect(menu).toBeVisible();
+  await expect(menu.getByTestId('kaleidoscope-sides-2')).toHaveAttribute('aria-current', 'true');
+  await menu.getByTestId('kaleidoscope-sides-4').click();
+  await expect(menu).toHaveCount(0);
+  await expect(tags).toHaveText('4 sides');
+  await expect(page.locator('[data-testid^="layer-kal-group-"]').first()).toHaveText('÷4');
+  expect(await parts.innerText()).not.toBe(before);
 
-  await page.getByTitle(/Undo/).first().click();
-  await expect(left).toHaveCount(0);
-  await expect(right).toHaveCount(0);
+  // The footer button on the selected Kaleidoscope removes the effect; its layers stay.
+  await page.locator('[data-testid^="layer-row-"]').filter({ has: page.locator('[data-testid^="layer-kaleidoscope-"]') }).locator('.lyr-layer-name').click();
+  await page.getByTestId('layer-kaleidoscope').click();
+  await expect(tags).toHaveCount(0);
+});
+
+test('Kaleidoscope with nothing selected adds an empty one at the root', async ({ page }) => {
+  const rows = await arrangeFourLayers(page);
+  await page.locator('.lyr-scroll').click({ position: { x: 4, y: 4 } });
+  await page.getByTestId('layer-kaleidoscope').click();
+  await expect(rows).toHaveCount(5);
+  const tags = page.locator('[data-testid^="layer-kaleidoscope-"]');
+  await expect(tags).toHaveCount(1);
+  await expect(tags).toHaveText('Mirror');
 });
 
 // A finger cannot drag a row the way a mouse does: the browser would scroll. So it presses and
@@ -516,7 +529,7 @@ test('the Arrange footer is a total and three icon buttons, and Live sits in the
   await expect(foot.locator('input')).toHaveCount(0);
   await expect(foot.getByRole('button')).toHaveCount(3);
   await expect(foot.getByTestId('layer-new')).toBeVisible();
-  await expect(foot.getByTestId('layer-mirror')).toBeVisible();
+  await expect(foot.getByTestId('layer-kaleidoscope')).toBeVisible();
   await expect(foot.getByTestId('layer-delete')).toBeVisible();
   expect((await foot.boundingBox())!.height).toBeLessThanOrEqual(27);
   // The removed footer buttons stay reachable from menus.
