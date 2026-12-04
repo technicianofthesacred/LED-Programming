@@ -24,6 +24,7 @@ export function parseArgs(argv, env = {}) {
   const options = {
     cards: [], host: 'lightweaver.local', flash: false, wifiRollback: false,
     dryRun: false, usbPath: '', configBody: '', outDir: '', holdsTestCard: false, help: false,
+    backupOnly: false, restoreFrom: '',
   };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
@@ -38,6 +39,8 @@ export function parseArgs(argv, env = {}) {
     else if (arg === '--usb') options.usbPath = value();
     else if (arg === '--config-body') options.configBody = value();
     else if (arg === '--out-dir') options.outDir = value();
+    else if (arg === '--restore') options.restoreFrom = value();
+    else if (arg === '--backup') options.backupOnly = true;
     else if (arg === '--flash') options.flash = true;
     else if (arg === '--wifi-rollback') options.wifiRollback = true;
     else if (arg === '--dry-run') options.dryRun = true;
@@ -53,6 +56,10 @@ export function parseArgs(argv, env = {}) {
 export function validateOptions(options) {
   if (options.help) return;
   if (!options.cards.length) throw new Error('--card lw-xxxxxxxxxxxx is required: name the spare card this run may touch.');
+  if (options.backupOnly && options.restoreFrom) throw new Error('--backup and --restore are separate runs: back up first, restore later.');
+  if ((options.backupOnly || options.restoreFrom) && (options.flash || options.wifiRollback || options.configBody)) {
+    throw new Error('--backup and --restore run on their own, without --flash, --wifi-rollback or --config-body.');
+  }
   for (const id of options.allowlist) {
     if (!CARD_ID.test(id)) throw new Error(`"${id}" is not a card id (expected lw- followed by 12 hex digits).`);
   }
@@ -73,6 +80,19 @@ export function checkCardAllowed(cardId, options) {
 // -------------------------------------------------------------------- plan --
 
 export function buildPlan(options) {
+  if (options.backupOnly) {
+    return [
+      { id: 'hello', writes: false, text: 'USB hello, then check the card id is on the allowlist.' },
+      { id: 'backup', writes: false, text: 'Back up everything readable over HTTP to a JSON file, then stop. Restore it later with --restore <file>.' },
+    ];
+  }
+  if (options.restoreFrom) {
+    return [
+      { id: 'hello', writes: false, text: 'USB hello, then check the card id is on the allowlist and matches the backup.' },
+      { id: 'backup', writes: false, text: 'Save what the card holds now, as a safety copy.' },
+      { id: 'restore', writes: true, text: `Post the project rebuilt from ${options.restoreFrom} (looks, zones, wiring segments, controls, power cap) and compare every readable endpoint with that backup.` },
+    ];
+  }
   const plan = [
     { id: 'hello', writes: false, text: 'USB hello, then check the card id is on the allowlist.' },
     { id: 'backup', writes: false, text: 'Back up everything readable over HTTP (status, firmware-info, wiring, patterns, zones, playlist, client pattern/playlist) to a JSON file.' },
@@ -110,7 +130,21 @@ function numbers(value, pick, out = []) {
 
 // The highest brightness and power cap a body (or backup) carries. Brightness
 // keys cover controls.brightness, looks[].brightness and zones[].brightness.
-export function limitsOf(object) {
+// In a config body, controls.brightness beside controls.encoder is the analog
+// knob's GPIO pin, not a light level, so it is left out.
+function withoutControlPins(value) {
+  if (Array.isArray(value)) return value.map(withoutControlPins);
+  if (!value || typeof value !== 'object') return value;
+  const out = {};
+  for (const [key, child] of Object.entries(value)) {
+    if (key === 'brightness' && value.encoder && typeof value.encoder === 'object') continue;
+    out[key] = withoutControlPins(child);
+  }
+  return out;
+}
+
+export function limitsOf(input) {
+  const object = withoutControlPins(input);
   const brightness = numbers(object, key => key === 'brightness' || key === 'lookBrightness');
   const caps = numbers(object, key => key === 'maxMilliamps');
   return {
@@ -150,6 +184,28 @@ function endpointBody(backup, name) {
   return entry?.ok ? entry.body : null;
 }
 
+// The control pins the card reports on /api/firmware-info, in the shape
+// /api/config takes. Null unless every pin is there, so a partial report never
+// invents one.
+function controlsFromReport(reported) {
+  const encoder = reported?.encoder;
+  const pin = value => Number.isInteger(value) && value >= -1 && value <= 48;
+  if (!encoder || ![encoder.a, encoder.b, encoder.press, reported.previous, reported.next, reported.blackout, reported.statusLed].every(pin)) return null;
+  return {
+    encoder: {
+      a: encoder.a, b: encoder.b, press: encoder.press,
+      alternatePress: pin(encoder.configuredAlternatePress) ? encoder.configuredAlternatePress : -1,
+      ...(encoder.rotateDirection ? { rotateDirection: encoder.rotateDirection } : {}),
+      ...(Number.isInteger(encoder.brightnessStep) ? { brightnessStep: encoder.brightnessStep } : {}),
+    },
+    previous: reported.previous,
+    next: reported.next,
+    blackout: reported.blackout,
+    ...(pin(reported.brightnessAnalog) ? { brightness: reported.brightnessAnalog } : {}),
+    statusLed: reported.statusLed,
+  };
+}
+
 // Rebuilds the config body for the project the card already runs from what it
 // answers on GET endpoints (it has no GET /api/config). It is best effort and
 // says so: when a needed part is unreadable it returns { body: null, reason }
@@ -170,30 +226,65 @@ export function reconstructConfigBody(backup) {
   if (!Array.isArray(looks) || !looks.length) return { body: null, reason: '/api/patterns did not list looks.' };
   if (!Array.isArray(zoneList)) return { body: null, reason: '/api/zones did not list zones.' };
   if (!Array.isArray(outputs) || !outputs.length) return { body: null, reason: 'the wiring outputs were not readable.' };
+  // Everything the card reports about its own project goes back, so a restore
+  // leaves the card as it was. Dropping segments or controls here once put a
+  // flipped strip back the wrong way and reset the buttons (2026-12-04).
+  const led = status.led || {};
+  const controls = controlsFromReport(info.controls);
+  const configPlaylist = patterns && !Array.isArray(patterns) ? patterns.playlist : null;
   const body = {
     piece: { id: status.projectId, name: info.piece?.name || status.projectName || 'Lightweaver' },
     projectRevision: status.projectRevision,
     projectFingerprint: status.projectFingerprint,
     led: {
-      type: info.ledType || 'WS2812B',
-      colorOrder: info.outputColor?.order || info.colorOrder || 'RGB',
-      maxMilliamps: status.maxMilliamps,
-      outputs: outputs.map(o => ({ pin: o.pin ?? o.gpio, pixels: o.pixels ?? o.pixelCount ?? o.count })),
+      type: led.type || info.ledType || 'WS2812B',
+      ...(Number.isFinite(Number(led.pixels)) ? { pixels: Number(led.pixels) } : {}),
+      colorOrder: led.colorOrder || info.outputColor?.order || info.colorOrder || 'RGB',
+      ...(Number.isFinite(Number(info.led?.brightnessLimit)) ? { brightnessLimit: Number(info.led.brightnessLimit) } : {}),
+      maxMilliamps: led.maxMilliamps ?? status.maxMilliamps,
+      ...(typeof led.outputGammaEnabled === 'boolean' ? { outputGammaEnabled: led.outputGammaEnabled } : {}),
+      ...(Number.isFinite(Number(led.outputGammaValue)) ? { outputGammaValue: Number(led.outputGammaValue) } : {}),
+      ...(led.calibration && typeof led.calibration === 'object' ? { calibration: led.calibration } : {}),
+      outputs: outputs.map((o, index) => {
+        const segments = Array.isArray(o.segments) && o.segments.length
+          ? o.segments.map(segment => ({ id: segment.id, count: segment.count, direction: segment.direction === 'reverse' ? 'reverse' : 'forward' }))
+          : null;
+        const directions = new Set((segments || []).map(segment => segment.direction));
+        return {
+          id: o.id || `out${index + 1}`,
+          ...(o.name ? { name: o.name } : {}),
+          pin: o.pin ?? o.gpio,
+          pixels: o.pixels ?? o.pixelCount ?? o.count,
+          ...(segments ? { direction: directions.size > 1 ? 'mixed' : [...directions][0], segments } : {}),
+        };
+      }),
     },
+    ...(controls ? { controls } : {}),
     looks,
+    ...(patterns?.startupPatternId ? { startupPatternId: patterns.startupPatternId } : {}),
     zones: zoneList,
+    ...(zones && typeof zones.syncZones === 'boolean' ? { syncZones: zones.syncZones } : {}),
   };
-  if (playlist) body.playlist = playlist.playlist || playlist;
+  if (configPlaylist) body.playlist = configPlaylist;
+  else if (playlist) body.playlist = playlist.playlist || playlist;
   return { body, reason: '' };
 }
 
 // -------------------------------------------------------------- comparison --
+
+// A revision hash (client-playlist revision, savedControlsRevision,
+// lookTuning revision) is minted by the card on every write, so a correct
+// restore still changes it (bench card, 2026-12-04). Numbered revisions such
+// as projectRevision are compared.
+const REVISION_HASH_KEY = /(^r|R)evision$/;
+const isHash = value => typeof value === 'string' && /^[a-f0-9]{16,}$/.test(value);
 
 export function stripVolatile(value) {
   if (Array.isArray(value)) return value.map(stripVolatile);
   if (value && typeof value === 'object') {
     const out = {};
     for (const key of Object.keys(value).sort()) {
+      if (REVISION_HASH_KEY.test(key) && isHash(value[key])) continue;
       if (!VOLATILE_KEY.test(key)) out[key] = stripVolatile(value[key]);
     }
     return out;
@@ -217,7 +308,7 @@ export function diffValues(left, right, path = '', out = []) {
 // returns the list of differing paths. Empty means the card reads the same.
 // Build identity (firmware, buildId) is not project state, so a --flash run is
 // not a difference.
-const BUILD_IDENTITY = /^(firmwareVersion|buildId|buildNumber|capabilities|recipeCapabilities|firmwareUpdate|limits|crash|lastCrash)(\.|$)/;
+const BUILD_IDENTITY = /^(firmwareVersion|build|buildId|buildNumber|capabilities|recipeCapabilities|firmwareUpdate|limits|crash|lastCrash)(\.|$)/;
 export function compareBackups(before, after) {
   const names = new Set([...Object.keys(before.endpoints || {}), ...Object.keys(after.endpoints || {})]);
   const differences = [];
@@ -240,6 +331,25 @@ export const BACKUP_ENDPOINTS = Object.freeze([
   '/api/status', '/api/firmware-info', '/api/wiring/status', '/api/patterns',
   '/api/zones', '/api/client-pattern', '/api/client-playlist', '/api/update/status',
 ]);
+
+// After a write the card restarts or reloads its project; a read in that
+// window shows a card still starting (2026-12-04: brightness, phase and
+// limits all "differed" for a moment). Wait until status answers as ready.
+export async function waitForCardToSettle(deps, host, { timeoutMs = 25000 } = {}) {
+  const deadline = deps.now() + timeoutMs;
+  await deps.sleep(1500);
+  while (deps.now() < deadline) {
+    try {
+      const status = await deps.http.get(host, '/api/status');
+      if (status && (status.runtimePhase === undefined || status.runtimePhase === 'ready')) {
+        await deps.sleep(1500);
+        return true;
+      }
+    } catch { /* still restarting */ }
+    await deps.sleep(1000);
+  }
+  return false;
+}
 
 export async function takeBackup(http, host) {
   const endpoints = {};
@@ -286,6 +396,8 @@ export async function runRig(options, deps) {
   const backupFile = deps.writeBackup(backup);
   result.backupFile = backupFile;
   record('backup', true, `${readable} of ${BACKUP_ENDPOINTS.length} endpoints readable, saved to ${backupFile}`);
+  if (options.backupOnly) { result.finishedAt = deps.now(); return result; }
+  if (options.restoreFrom) return restoreFromBackup(options, deps, result, record, hello);
 
   if (options.flash) {
     try {
@@ -320,7 +432,7 @@ export async function runRig(options, deps) {
       if (response?.requiresConfirmation || response?.state === 'staged') {
         throw new Error('The card staged a wiring change instead of saving. The rig does not confirm wiring. Roll back with the Studio wiring screen.');
       }
-      await deps.sleep(1500);
+      await waitForCardToSettle(deps, options.host);
       const readBack = await takeBackup(deps.http, options.host);
       const diff = compareBackups(backup, readBack);
       record('save', diff.length === 0, diff.length ? `read-back differs: ${diff.join('; ')}` : 'posted the card\'s own project; read-back matches');
@@ -381,10 +493,38 @@ export async function runRig(options, deps) {
     if (body && result.wrote) {
       const response = await postBody();
       if (response?.requiresConfirmation || response?.state === 'staged') throw new Error('The card staged a wiring change on restore.');
-      await deps.sleep(1500);
+      await waitForCardToSettle(deps, options.host);
     }
     const final = await takeBackup(deps.http, options.host);
     const diff = compareBackups(backup, final);
+    record('restore', diff.length === 0, diff.length ? `differs from backup: ${diff.join('; ')}` : 'every readable endpoint matches the backup');
+  } catch (error) {
+    record('restore', false, String(error.message || error));
+  }
+  result.finishedAt = deps.now();
+  return result;
+}
+
+// Puts back a backup taken earlier with --backup, for a test that wrote to
+// the card through Studio. The body is rebuilt from that backup, never from
+// Studio, so whatever Studio got wrong is not written back.
+async function restoreFromBackup(options, deps, result, record, hello) {
+  try {
+    const saved = deps.readBackup();
+    const savedStatus = endpointBody(saved, '/api/status');
+    const savedCard = saved.cardId || savedStatus?.cardId;
+    if (savedCard !== hello.cardId) throw new Error(`The backup is of ${savedCard || 'an unknown card'}, not ${hello.cardId}. Nothing was changed.`);
+    const { body, reason } = reconstructConfigBody(saved);
+    if (!body) throw new Error(`The backup cannot be rebuilt into a project (${reason}). Nothing was changed.`);
+    assertBodySafe(body, saved);
+    result.wrote = true;
+    const response = await deps.http.post(options.host, '/api/config', body);
+    if (response?.requiresConfirmation || response?.state === 'staged') {
+      throw new Error('The card staged a wiring change on restore. Confirm or roll it back from the Studio wiring screen, then compare again.');
+    }
+    await waitForCardToSettle(deps, options.host);
+    const final = await takeBackup(deps.http, options.host);
+    const diff = compareBackups(saved, final);
     record('restore', diff.length === 0, diff.length ? `differs from backup: ${diff.join('; ')}` : 'every readable endpoint matches the backup');
   } catch (error) {
     record('restore', false, String(error.message || error));

@@ -6,6 +6,8 @@
 //   npm run bench:rig -- --card lw-xxxxxxxxxxxx --host 192.168.18.80 --dry-run
 //   npm run bench:rig -- --card lw-xxxxxxxxxxxx --host 192.168.18.80 --flash
 //   npm run bench:rig -- --card lw-xxxxxxxxxxxx --host 192.168.18.80 --wifi-rollback
+//   npm run bench:rig -- --card lw-xxxxxxxxxxxx --backup          (before a Studio test)
+//   npm run bench:rig -- --card lw-xxxxxxxxxxxx --restore <file>  (after it)
 //
 // Options: --card <id> (required, repeatable; LW_BENCH_CARDS adds more)
 //   --host <addr>        HTTP address of the card (default lightweaver.local)
@@ -13,6 +15,8 @@
 //   --flash              run scripts/firmware-dev.sh first; hello must report buildId "dev"
 //   --wifi-rollback      USB-provision a wrong password and expect the old network back
 //   --config-body <file> the exact /api/config body Studio sends for this card
+//   --backup             back up the card and stop (writes nothing)
+//   --restore <file>     post the project rebuilt from that backup and compare
 //   --dry-run            print the plan; touch nothing
 //   --out-dir <dir>      where to write the backup and report
 //
@@ -105,7 +109,7 @@ export function usbClient(portPath) {
 
 async function main(argv) {
   const options = parseArgs(argv, process.env);
-  if (options.help) { process.stdout.write(`${readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 22).map(l => l.replace(/^\/\/ ?/, '')).join('\n')}\n`); return 0; }
+  if (options.help) { process.stdout.write(`${readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 23).map(l => l.replace(/^\/\/ ?/, '')).join('\n')}\n`); return 0; }
   validateOptions(options);
   if (options.dryRun) {
     process.stdout.write(`${renderPlan(options, buildPlan(options))}\n\nDry run: nothing was written, no port was opened.\n`);
@@ -129,6 +133,7 @@ async function main(argv) {
     now: () => Date.now(),
     random: () => Math.random(),
     configBody: () => JSON.parse(readFileSync(resolve(options.configBody), 'utf8')),
+    readBackup: () => JSON.parse(readFileSync(resolve(options.restoreFrom), 'utf8')),
     writeBackup: backup => {
       const file = join(outDir, `backup-${backup.cardId}-${stamp}.json`);
       writeFileSync(file, `${JSON.stringify(backup, null, 2)}\n`);

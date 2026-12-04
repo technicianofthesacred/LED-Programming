@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useProject } from '../../state/ProjectContext.jsx';
 import { buildCardRuntimePackageFromProject } from '../../lib/cardRuntimeProject.js';
-import { pushConfigToCard, readCardProjectEvidence, readCardStatusEnvelope } from '../../lib/cardPushClient.js';
+import { keepCardPowerCeiling, pushConfigToCard, readCardProjectEvidence, readCardStatusEnvelope } from '../../lib/cardPushClient.js';
 import {
   activateAndWaitForCardWiring,
   confirmCardWiringCandidate,
@@ -1103,7 +1103,9 @@ export function CardCommissioningPanel({
         }
         throw new Error('A previous restore may already have reached this card, but exact independent evidence is inconclusive. Inspect or recover this setup; Studio will not send the project again automatically.');
       }
-      const runtimePackage = runtimePackageFromSnapshot(flow.project.snapshot, flow.project);
+      // The card's own power ceiling is kept, before the wiring identity is
+      // bound to the package (see keepCardPowerCeiling).
+      const runtimePackage = keepCardPowerCeiling(runtimePackageFromSnapshot(flow.project.snapshot, flow.project), freshStatus);
       await assignProductionWiringIdentity(runtimePackage.config, {
         revision: runtimePackage.config.wiringRevision || 1,
       });
