@@ -865,7 +865,7 @@ button.lopt-pin:hover, button.lopt-pin:focus-visible { border-color: var(--accen
 
 /* A Kaleidoscope: a yellow effect tag after its name (a button that opens its menu), and a small
    muted divisor badge on each group inside it. */
-.lyr-kaltag { display: inline-flex; align-items: center; flex: 0 1 auto; gap: var(--space-1); min-width: 0; height: var(--tag-h); margin-left: var(--space-1); padding: 0 var(--space-1); border: 0; border-radius: var(--r-md); background: var(--effect-tag); color: var(--effect-tag-ink); font-size: var(--text-caption); font-weight: 600; white-space: nowrap; cursor: pointer; }
+.lyr-kaltag { display: inline-flex; align-items: center; flex: none; gap: var(--space-1); min-width: 0; height: var(--tag-h); margin-left: var(--space-1); padding: 0 var(--space-1); border: 0; border-radius: var(--r-md); background: var(--effect-tag); color: var(--effect-tag-ink); font-size: var(--text-caption); font-weight: 600; white-space: nowrap; cursor: pointer; }
 .lyr-kaltag svg { flex: none; width: var(--tag-icon); height: var(--tag-icon); stroke: currentColor; }
 .lyr-kaltag span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .lyr-kaltag:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }

@@ -1457,7 +1457,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
           {kal && <button type="button" className="lyr-kaltag" data-no-drag data-testid={`layer-kaleidoscope-${layer.id}`}
                           aria-haspopup="menu" aria-expanded={menu === 'kal' && kalMenu?.layerId === layer.id}
                           title="Kaleidoscope: each group inside plays as one strip, cut into N equal parts. Part 1 plays the pattern, the others reflect it."
-                          onClick={event => openKalMenu(event, layer.id)}>{Icon.kaleidoscope}<span>{`${kal.sides} sides${kal.sides === 2 ? ' · mirror' : ''}`}</span></button>}
+                          onClick={event => openKalMenu(event, layer.id)}>{Icon.kaleidoscope}<span>{kal.sides === 2 ? 'Mirror' : `${kal.sides} sides`}</span></button>}
           {groupOf && <span className="lyr-kalgroup" data-testid={`layer-kal-group-${layer.id}`} title="Plays as one strip, cut into N parts">{`÷${groupOf}`}</span>}
           {/* Marks, not buttons: a click in the middle of a row must select that row. */}
           {source && <span className="lyr-mark lyr-mark-mirror" data-testid={`layer-mirror-mark-${layer.id}`}

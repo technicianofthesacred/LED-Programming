@@ -175,7 +175,7 @@ test('a playlist entry names its arrangement, and that arrangement tab counts it
   await expect(tab(page, 'Second').locator('[data-testid^="grouping-uses-"]')).toHaveCount(0);
 });
 
-test('Kaleidoscope: two selected layers become groups of one tag reading "2 sides · mirror"; the tag menu sets 4 sides and the parts meter follows', async ({ page }) => {
+test('Kaleidoscope: two selected layers become groups of one tag reading "Mirror"; the tag menu sets 4 sides and the parts meter follows', async ({ page }) => {
   const rows = await arrangeFourLayers(page);
   const parts = page.getByTestId('layers-parts');
   await rows.nth(0).click();
@@ -184,7 +184,7 @@ test('Kaleidoscope: two selected layers become groups of one tag reading "2 side
 
   const tags = page.locator('[data-testid^="layer-kaleidoscope-"]');
   await expect(tags).toHaveCount(1);
-  await expect(tags).toHaveText('2 sides · mirror');
+  await expect(tags).toHaveText('Mirror');
   // The two layers are now its groups, each marked with its divisor.
   await expect(page.locator('[data-testid^="layer-kal-group-"]')).toHaveCount(2);
   await expect(page.locator('[data-testid^="layer-kal-group-"]').first()).toHaveText('÷2');
@@ -213,7 +213,7 @@ test('Kaleidoscope with nothing selected adds an empty one at the root', async (
   await expect(rows).toHaveCount(5);
   const tags = page.locator('[data-testid^="layer-kaleidoscope-"]');
   await expect(tags).toHaveCount(1);
-  await expect(tags).toHaveText('2 sides · mirror');
+  await expect(tags).toHaveText('Mirror');
 });
 
 // A finger cannot drag a row the way a mouse does: the browser would scroll. So it presses and
