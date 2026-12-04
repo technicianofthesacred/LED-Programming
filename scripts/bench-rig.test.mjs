@@ -177,3 +177,71 @@ test('CLI --dry-run prints the plan and exits 0 without a card', () => {
   const missing = spawnSync(process.execPath, [fileURLToPath(new URL('./bench-rig.mjs', import.meta.url))], { encoding: 'utf8' });
   assert.equal(missing.status, 1);
 });
+
+// The bench card's own readback shape (lw-b0fe81f61b44, 2026-12-04): one
+// output with five segments, the fifth reversed, and the card's control pins.
+function realShapeBackup() {
+  const ok = body => ({ ok: true, body });
+  return {
+    cardId: CARD,
+    endpoints: {
+      '/api/status': ok({
+        cardId: CARD, projectId: 'bench-v1', projectRevision: 5, projectFingerprint: 'a'.repeat(64), maxMilliamps: 2000,
+        led: { pixels: 41, type: 'WS2812B', colorOrder: 'RGB', outputGammaEnabled: false, outputGammaValue: 2.2, calibration: { red: 1, green: 1, blue: 1 }, maxMilliamps: 2000 },
+      }),
+      '/api/firmware-info': ok({
+        piece: { id: 'bench-v1', name: 'Untitled Project' }, led: { brightnessLimit: 0.45 },
+        outputs: [{ id: 'out1', pin: 18, pixels: 41, gpio: 18, count: 41, segments: [
+          { id: 'bench-18-full', count: 11, direction: 'forward' }, { id: 'run-strip-2', count: 30, direction: 'reverse' },
+        ] }],
+        controls: { encoder: { a: 4, b: 5, press: 6, configuredAlternatePress: -1, effectiveAlternatePress: 0, rotateDirection: 'clockwise-brighter', brightnessStep: 18 }, previous: 7, next: 8, blackout: 9, statusLed: 2, brightnessAnalog: 10, manualBrightness: 1 },
+      }),
+      '/api/patterns': ok({
+        startupPatternId: 'fire', playlist: { enabled: false, fadeMs: 1500, entries: [] },
+        patterns: [{ id: 'fire', mode: 'combo', brightness: 1, zones: [{ id: 'strip-1', patternId: 'fire', brightness: 1 }] }],
+      }),
+      '/api/zones': ok({ syncZones: false, zones: [{ id: 'strip-1', patternId: 'fire', brightness: 1, ranges: [{ start: 0, count: 41 }] }] }),
+    },
+  };
+}
+
+test('reconstruction keeps segments, directions, controls, brightness limit and startup look', () => {
+  const { body } = reconstructConfigBody(realShapeBackup());
+  assert.deepEqual(body.led.outputs, [{ id: 'out1', pin: 18, pixels: 41, direction: 'mixed', segments: [
+    { id: 'bench-18-full', count: 11, direction: 'forward' }, { id: 'run-strip-2', count: 30, direction: 'reverse' },
+  ] }]);
+  assert.equal(body.led.brightnessLimit, 0.45);
+  assert.equal(body.led.maxMilliamps, 2000);
+  assert.equal(body.controls.encoder.press, 6);
+  assert.equal(body.controls.brightness, 10, 'the analog knob pin');
+  assert.equal(body.startupPatternId, 'fire');
+  assert.equal(body.syncZones, false);
+  assert.deepEqual(body.playlist, { enabled: false, fadeMs: 1500, entries: [] });
+  // The knob's pin number is not a light level, so the guard still passes.
+  assert.equal(assertBodySafe(body, realShapeBackup()), true);
+});
+
+test('--backup writes nothing; --restore posts the backup, refuses another card, and compares', async () => {
+  assert.throws(() => validateOptions(opts(['--backup', '--restore', 'x.json'])), /separate runs/);
+  assert.throws(() => validateOptions(opts(['--restore', 'x.json', '--flash'])), /on their own/);
+
+  const backupRun = fakeCard();
+  const backed = await runRig(opts(['--backup']), backupRun);
+  assert.deepEqual(backed.steps.map(s => [s.id, s.ok]), [['hello', true], ['backup', true]]);
+  assert.equal(backupRun.state.posts.length, 0);
+
+  const deps = fakeCard();
+  const saved = await (async () => { const r = await runRig(opts(['--backup']), fakeCard()); return { ...r.backup, cardId: CARD }; })();
+  deps.readBackup = () => saved;
+  const restored = await runRig(opts(['--restore', 'saved.json']), deps);
+  assert.equal(restored.failed, false, JSON.stringify(restored.steps));
+  assert.deepEqual(restored.steps.map(s => s.id), ['hello', 'backup', 'restore']);
+  assert.equal(deps.state.posts.filter(p => p.path === '/api/config').length, 1);
+
+  const other = fakeCard();
+  other.readBackup = () => ({ ...saved, cardId: 'lw-aaaaaaaaaaaa' });
+  const refused = await runRig(opts(['--restore', 'saved.json']), other);
+  assert.equal(refused.failed, true);
+  assert.match(refused.steps.at(-1).detail, /not lw-0123456789ab/);
+  assert.equal(other.state.posts.length, 0);
+});

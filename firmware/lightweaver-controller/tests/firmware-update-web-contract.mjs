@@ -17,8 +17,25 @@ for (const route of ['/api/update/preflight', '/api/update/begin', '/api/update/
 }
 assert.match(updater, /RAW_START[\s\S]*clientContentLength\(\)[\s\S]*LW_FIRMWARE_UPDATE_HTTP_MAX_BODY_BYTES/,
   'raw requests are rejected by declared size before buffering');
-assert.match(updater, /RAW_ABORTED[\s\S]*(?:abort|cancel)/i,
-  'interrupted requests abandon the inactive update');
+// 2026-12-04: a body cut off mid-upload (Chrome paused local network access)
+// used to cancel the whole update, so one dropped chunk meant starting over.
+// The body is still discarded whole, but a live transfer is kept for Studio
+// to resend that chunk; the lease still abandons it if nothing comes.
+const interrupted = updater.slice(updater.indexOf('void noteInterruptedUpdateRequest('), updater.indexOf('void handleUpdateRaw('));
+assert.match(interrupted, /FirmwareUpdatePhase::Receiving[\s\S]*FirmwareUpdatePhase::Preflighted[\s\S]*return;[\s\S]*cancelLightweaverFirmwareUpdate\(reason\)/,
+  'an interrupted body keeps a live transfer and cancels anything else');
+const rawHandler = updater.slice(updater.indexOf('void handleUpdateRaw('), updater.indexOf('class BoundedFirmwareUpdateHandler'));
+assert.match(rawHandler, /RAW_ABORTED\)\s*\{\s*freeUpdateBody\(\);[\s\S]{0,80}noteInterruptedUpdateRequest\("aborted update request"\)/,
+  'an aborted body is freed before anything else');
+assert.match(rawHandler, /g_updateBodyLength != g_updateExpectedLength\)\s*\{[\s\S]{0,80}freeUpdateBody\(\);\s*noteInterruptedUpdateRequest/,
+  'a short body is never parsed');
+assert.match(updater, /g_transfer\.expire\(millis\(\)\)\)\s*\{\s*abortInactiveWrite\("update lease expired", true\)/,
+  'an abandoned transfer still ends when its lease expires');
+const guardScript = readFileSync(resolve(import.meta.dirname, '../scripts/guard-webserver-control-body.py'), 'utf8');
+assert.match(guardScript, /lightweaverRawBodyReadAllowed\(_currentRaw->totalSize\)\) _currentRaw->currentSize = 0;\s*else _currentRaw->currentSize = client\.readBytes/,
+  'the patched raw parser asks before every body read');
+assert.match(web, /bool lightweaverRawBodyReadAllowed\(size_t receivedBytes\) \{[\s\S]{0,200}esp_task_wdt_reset\(\);[\s\S]{0,80}LW_HTTP_RAW_BODY_MAX_MS/,
+  'a stalled body feeds the task watchdog and has a total time limit');
 assert.match(updater, /LightweaverOwnerValidation::Accepted/);
 // 2026-11-23: no touch on the card authorises or blocks an update. What keeps
 // an unsigned or tampered image off the card is unchanged and does not depend

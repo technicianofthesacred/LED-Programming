@@ -25,7 +25,14 @@ BOUNDED_RAW_READ = """        // Arduino Stream::readBytes waits for the request
         size_t lwRawReadLength = lwRawRemaining < static_cast<size_t>(HTTP_RAW_BUFLEN)
           ? lwRawRemaining
           : static_cast<size_t>(HTTP_RAW_BUFLEN);
-        _currentRaw->currentSize = client.readBytes(_currentRaw->buf, lwRawReadLength);"""
+        // Each read can wait the stream's five-second timeout, and a stalled
+        // sender (a browser that stopped mid-upload) made two such waits in a
+        // row, past the eight-second task watchdog: the card restarted
+        // (bench card, 2026-12-04). Lightweaver feeds the watchdog before each
+        // read and ends a body that has taken too long as an aborted one.
+        extern bool lightweaverRawBodyReadAllowed(size_t receivedBytes);
+        if (!lightweaverRawBodyReadAllowed(_currentRaw->totalSize)) _currentRaw->currentSize = 0;
+        else _currentRaw->currentSize = client.readBytes(_currentRaw->buf, lwRawReadLength);"""
 EXACT_ROUTE_GUARD = r"""
   // A versioned path is absent on older cards. Once mapped locally, reuse
   // the actual handler and its existing limits, privileges, and raw parser.

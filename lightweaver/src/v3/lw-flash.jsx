@@ -661,7 +661,7 @@ import { dismissNoticeKey, publishNotice } from '../lib/noticeLayer.js';
       && savedUpdateSession.phase === 'commit-rejected';
     const savedTransferFailureMessage = {
       timeout: 'The card stopped responding during the firmware transfer.',
-      'connection-lost': 'Studio lost the connection during the firmware transfer.',
+      'connection-lost': 'Studio lost the connection during the firmware transfer. If Chrome asks to let this site reach devices on your local network, allow it, then try again. The card keeps running its current firmware.',
     }[savedUpdateSession?.transferFailure];
     const interruptedWifiMessage = wifiTransferInterrupted
       ? `Update stopped at ${Math.round(savedUpdateSession.acknowledgedBytes / release.imageBytes.byteLength * 100)}%. ${error || savedTransferFailureMessage || 'Studio lost the transfer before it finished.'}`
