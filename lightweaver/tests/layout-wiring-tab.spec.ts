@@ -19,19 +19,22 @@ async function openWiring(page: any) {
   await expect(page.getByTestId('wiring-panel')).toBeVisible();
 }
 
-test('Wiring is the pinned first tab, there is no Wiring | Arrange switch, and no arrangement is open on it', async ({ page }) => {
+test('a fixed switch on top goes between Wiring and Arrange, Wiring first, and no comp is open on Wiring', async ({ page }) => {
   await openWiring(page);
-  const tabs = page.getByTestId('arrangement-tabs').locator('[role="tab"]');
-  await expect(tabs.first()).toHaveAttribute('data-testid', 'mode-wiring');
+  const modes = page.getByTestId('layers-modes').locator('[role="tab"]');
+  await expect(modes).toHaveCount(2);
+  await expect(modes.first()).toHaveAttribute('data-testid', 'mode-wiring');
+  await expect(modes.last()).toHaveAttribute('data-testid', 'mode-arrange-tab');
   await expect(page.locator('.la-side-switch')).toHaveCount(0);
   await expect(page.locator('[data-testid^="grouping-"][aria-selected="true"]')).toHaveCount(0);
   await expect(page.getByTestId('wiring-titlebar')).toHaveCount(0);
   await expect(page.getByTestId('wire-totals')).toContainText(/\d+\s*LEDs · 4 pins/);
 
-  // An arrangement tab opens Arrange and Wiring stops being the open tab.
-  await page.locator('[data-testid^="grouping-"][role="tab"]').first().click();
+  // Arrange opens the layers and Wiring stops being the open tab.
+  await page.getByTestId('mode-arrange-tab').click();
   await expect(page.getByTestId('layers-titlebar')).toBeVisible();
   await expect(page.getByTestId('mode-wiring')).toHaveAttribute('aria-selected', 'false');
+  await expect(page.locator('[data-testid^="grouping-"][role="tab"][aria-selected="true"]')).toHaveCount(1);
   await page.getByTestId('mode-wiring').click();
   await expect(page.getByTestId('wiring-panel')).toBeVisible();
 });
