@@ -254,7 +254,8 @@ test('update-ready Studio keeps showing the build actually open', async ({ page 
   marker.buildNumber = studioBuild + 1;
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
 
-  await expect(studio).toHaveText(`Studio ${studioBuild}`);
+  // The open build stays first; the arrow names the one waiting to load.
+  await expect(studio).toHaveText(`Studio ${studioBuild} → ${studioBuild + 1}`);
   await expect(studio).toHaveAttribute('aria-label', new RegExp(`Build ${studioBuild + 1}.*revision ${'b'.repeat(12)}`));
   await expect(studio).toHaveAttribute('tabindex', '0');
 });
@@ -283,4 +284,18 @@ test('the card summary Update button opens the update screen and offers no secon
   await page.getByTestId('card-summary-update').click();
   await expect(page).toHaveURL(/#screen=card&section=install&intent=update-card$/);
   await expect(page.getByTestId('card-summary')).toHaveCount(0);
+});
+
+// A tester reporting a bug pastes one line that says which Studio, which card,
+// which firmware, and whether the card was live. No hunting through hover text.
+test('the copy button puts Studio, card, firmware and connection on the clipboard', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await openStudio(page, { buildNumber: release.buildNumber, buildId: release.buildId });
+  await expect(page.getByTestId('footer-firmware-status')).toHaveText(`Card firmware ${release.buildNumber} ✓`);
+  await page.getByTestId('copy-versions').click();
+  await expect(page.getByTestId('copy-versions')).toHaveAttribute('aria-label', 'Copied versions');
+  const line = await page.evaluate(() => navigator.clipboard.readText());
+  expect(line).toContain(`Studio build ${studioBuild}`);
+  expect(line).toMatch(/card \S+ live \(Connected/);
+  expect(line).toContain(`firmware ${release.buildNumber} ✓`);
 });
