@@ -1304,6 +1304,14 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
         swatchPending.current?.hold?.stop();
         const pending = { swatchId: item.swatchId, label: item.label, placed: item.placed, overlayId: item.overlayId || null, startX: event.clientX, startY: event.clientY, active: false, cancelled: false, pointerId: event.pointerId, element: event.currentTarget, hold: null };
         swatchPending.current = pending;
+        // A mouse or pen keeps the pointer from the press on: a swatch is
+        // small, and a quick drag leaves it before it has moved far enough
+        // to count as a lift, so the moves that would lift it went elsewhere.
+        // (An overlay row is wide, and its name and picture take their own
+        // double-clicks, so it is not held.)
+        if (event.pointerType !== 'touch' && !item.overlayId) {
+          try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* Pointer already gone. */ }
+        }
         // A finger lifts the swatch where it was held, once the hold completes.
         pending.hold = startTouchHold(event, () => {
           if (swatchPending.current !== pending || pending.cancelled) return;

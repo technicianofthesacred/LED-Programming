@@ -258,6 +258,54 @@ test('the On checklist moves an overlay onto two layers and back onto everything
   await expect.poll(async () => (await overlaysSaved(page))[0].targets).toBeUndefined();
 });
 
+// A quick drag: the first move leaves the swatch onto a spot that is no swatch
+// at all, before the lift has started, and the next jumps to the target. A
+// drag that only worked while the pointer happened to cross other swatches on
+// its way (the bug PR 653's panel changes exposed) fails here.
+async function quickDragTo(page: any, from: any, to: any, { alt = false } = {}) {
+  const a = await from.boundingBox();
+  const b = await to.boundingBox();
+  const off = { x: a.x + a.width / 2, y: a.y - 10 };
+  const offIsSwatch = await page.evaluate(({ x, y }: any) => Boolean(document.elementFromPoint(x, y)?.closest('.ptn-swatch, [data-testid^="placed-swatch-"]')), off);
+  expect(offIsSwatch, 'the first move lands off every swatch').toBe(false);
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(off.x, off.y);
+  // One jump to the target, so no move on the way can fall on another swatch.
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  if (alt) await page.keyboard.down('Alt');
+  await page.mouse.up();
+  if (alt) await page.keyboard.up('Alt');
+}
+
+test('a quick drag from a picture swatch lands on a layer, a strip row or the LEDs, wherever the pointer goes on the way', async ({ page }) => {
+  const ids = await twoLayers(page);
+  const targets = async () => (await overlaysSaved(page)).map((overlay: any) => overlay.targets ?? 'everything');
+  await quickDragTo(page, page.getByTestId('placed-swatch-sweep-moss'), page.locator('[data-layer-ref="layer:l2"]'));
+  await expect.poll(targets).toEqual([['layer:l2']]);
+  await quickDragTo(page, page.getByTestId('placed-swatch-rings-tide'), page.getByTestId(`layer-strip-${ids[3]}`));
+  await expect.poll(targets).toEqual([[`strip:${ids[3]}`], ['layer:l2']]);
+  const led = page.locator(`[data-testid^="strip-led-${ids[0]}-"] circle`).nth(3);
+  await quickDragTo(page, page.getByTestId('placed-swatch-sweep-ember'), led);
+  await expect.poll(targets).toEqual([[`strip:${ids[0]}`], [`strip:${ids[3]}`], ['layer:l2']]);
+});
+
+test('a click with a layer selected plays there; an overlay row dragged onto a layer moves there, and with Alt it plays there too', async ({ page }) => {
+  await twoLayers(page);
+  await page.locator('[data-layer-ref="layer:l1"]').click();
+  await page.getByTestId('placed-swatch-rings-ember').click();
+  await expect.poll(async () => (await overlaysSaved(page)).map((overlay: any) => overlay.targets)).toEqual([['layer:l1']]);
+  const underLeft = page.locator('[data-testid="overlay-row-o1"][data-on="layer:l1"]');
+  await dragTo(page, underLeft.getByTestId('overlay-name-o1'), page.locator('[data-layer-ref="layer:l2"]'));
+  await expect.poll(async () => (await overlaysSaved(page))[0].targets).toEqual(['layer:l2']);
+  const underRight = page.locator('[data-testid="overlay-row-o1"][data-on="layer:l2"]');
+  await dragTo(page, underRight.getByTestId('overlay-name-o1'), page.locator('[data-layer-ref="layer:l1"]'), { alt: true });
+  await expect.poll(async () => (await overlaysSaved(page))[0].targets).toEqual(['layer:l2', 'layer:l1']);
+  // A row is still renamed by a double-click on its name.
+  await page.locator('[data-testid="overlay-row-o1"][data-on="layer:l1"]').getByTestId('overlay-name-o1').dblclick();
+  await expect(page.locator('[data-testid="overlay-row-o1"][data-on="layer:l1"] input')).toHaveCount(1);
+});
+
 test('deleting the last layer an overlay plays on deletes the overlay', async ({ page }) => {
   await twoLayers(page);
   await dragTo(page, page.getByTestId('placed-swatch-sweep-moss'), page.locator('[data-layer-ref="layer:l2"]'));
