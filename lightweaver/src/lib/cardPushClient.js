@@ -409,6 +409,10 @@ export function cardConfigStructuralWiringChangedFromInfo(current = {}, runtimeP
   if (!target.length) return false;
   const active = Array.isArray(current.outputs) ? current.outputs : [];
   if (active.length !== target.length) return true;
+  // A card that reports directionSavesDirectly (firmware 1.3.3) saves a
+  // flipped run without staging it, so direction is not structural there.
+  const caps = current.capabilities || current.firmware?.capabilities || {};
+  const directionIsStructural = !(Number(caps.directionSavesDirectly) >= 1);
   const activeType = current.ledType || current.led?.type;
   const activeLimit = current.maxMilliamps ?? current.led?.maxMilliamps;
   if (activeType && activeType !== targetLed.type) return true;
@@ -424,7 +428,8 @@ export function cardConfigStructuralWiringChangedFromInfo(current = {}, runtimeP
     if (priorSegments.length !== nextSegments.length) return true;
     return nextSegments.some((segment, segmentIndex) => {
       const previous = priorSegments[segmentIndex];
-      if (previous.id !== segment.id || (previous.direction || 'forward') !== (segment.direction || 'forward')) return true;
+      if (previous.id !== segment.id) return true;
+      if (directionIsStructural && (previous.direction || 'forward') !== (segment.direction || 'forward')) return true;
       // Only a one-run output may grow or shrink without changing boundaries.
       return nextSegments.length > 1 && Number(previous.count) !== Number(segment.count);
     });

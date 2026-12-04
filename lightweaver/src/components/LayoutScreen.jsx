@@ -314,7 +314,7 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
         calibration: standaloneController.led?.calibration,
       },
     };
-    return classifyCardChanges(previousConfig, nextConfig).kind;
+    return classifyCardChanges(previousConfig, nextConfig, readiness.capabilities).kind;
   }, [compiledWiring, standaloneController]);
   const {
     // context passthroughs + composer-level derived (chrome + canvas only)
