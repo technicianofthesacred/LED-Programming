@@ -84,23 +84,55 @@ const LIVE_ICON = <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy
 export const PIN_WORD = 'GPIO';
 export const pinName = pin => `${PIN_WORD} ${pin}`;
 
-// How long Live stays on after a test or check that turned it on ends, so the next one shows at once.
-const AUTO_LIVE_GRACE_MS = 8000;
-
 // Why a stream that was wanted is not reaching the strip, or '' while it is
 // fine. A stream that died after starting ends 'restored' with its error kept.
+// 'reconnecting' is not a problem: the director is trying again by itself, so
+// the control stays on and says so (see lightsStateOf).
 export function liveStreamProblem(live) {
   const failed = live?.state === 'error' || live?.state === 'superseded' || (live?.state === 'restored' && live?.error);
   if (!failed) return '';
   return String(live.error?.message || 'The card did not take the live frames').replace(/\.$/, '');
 }
 
-export function LiveSwitch({ slot, phone = false, testId, on, sending = false, problem = '', disabled, title, onToggle }) {
+export const RECONNECTING_LINE = 'Reconnecting to the card. The lights will follow again by themselves.';
+
+// The one short line that says what a lights control is doing, or null when it
+// has nothing to say. `reason` is why it cannot play (shown while the owner has
+// asked for it); otherwise it follows the control's status from the director.
+export function lightsStateOf({ wanted, live, reason = '' }) {
+  if (reason) return { tone: 'refused', text: reason };
+  if (!wanted || !live) return null;
+  if (live.state === 'reconnecting') return { tone: 'reconnecting', text: RECONNECTING_LINE };
+  if (live.state === 'live' && live.delivered === true) return { tone: 'live', text: 'On the lights' };
+  if (live.state === 'starting' || live.state === 'live') return { tone: 'starting', text: 'Starting' };
+  return null;
+}
+
+export function LightsStateLine({ testId, state }) {
+  if (!state) return null;
+  return <p className={`lyr-lights-state is-${state.tone}`} role="status" data-testid={testId} data-lights-state={state.tone}>{state.text}</p>;
+}
+
+// A refusal the owner just earned by clicking a control that cannot play: kept
+// for a few seconds, and dropped as soon as the reason goes away.
+export function useLightsRefusal(reason, ms = 6000) {
+  const [refusal, setRefusal] = useState(null);
+  useEffect(() => {
+    if (!refusal) return undefined;
+    const timer = setTimeout(() => setRefusal(null), ms);
+    return () => clearTimeout(timer);
+  }, [refusal, ms]);
+  useEffect(() => { if (!reason) setRefusal(null); }, [reason]);
+  return [refusal, setRefusal];
+}
+
+export function LiveSwitch({ slot, phone = false, testId, on, sending = false, problem = '', disabled, blocked = false, title, onToggle }) {
   if (!slot) return null;
   return createPortal(
-    <button type="button" className={`tb-btn la-live-btn${on ? ' active' : ''}${problem ? ' is-problem' : ''}`} data-testid={testId}
+    <button type="button" className={`tb-btn la-live-btn${on ? ' active' : ''}${problem ? ' is-problem' : ''}${blocked ? ' is-blocked' : ''}`} data-testid={testId}
             data-live-state={problem ? 'problem' : sending ? 'sending' : on ? 'starting' : 'off'}
             aria-pressed={on} aria-label={phone ? 'Live' : undefined} title={title}
+            aria-disabled={blocked || undefined}
             disabled={disabled} onClick={onToggle}>
       {LIVE_ICON}{!phone && 'Live'}{(sending || problem) && <span className="la-live-dot" aria-hidden="true"/>}
     </button>,
@@ -201,7 +233,7 @@ function PinPopover({ free, taken, onPick, onClose, title = `New ${PIN_WORD}`, a
   );
 }
 
-export function WiringPanel({ state, actionsRef, locked, reveal = null, selectedPin = null, onSelectPin = null, onSplit, onCombine, onOpenOptions, onGuideStrip = null, liveSlot = null, livePhone = false }) {
+export function WiringPanel({ state, actionsRef, locked, reveal = null, selectedPin = null, onSelectPin = null, onSplit, onCombine, onOpenOptions, onGuideStrip = null, liveSlot = null, livePhone = false, continueLive = false, onOwnerLiveOff = null }) {
   const {
     strips, layers, gpioColors, hidden, setHidden, selStripId, selectedStripIds, selectStrip, toggleStripSel, renameStrip,
     placeStripOnPath, pathSel, clearLayoutSelection, selectStrips,
@@ -269,6 +301,17 @@ export function WiringPanel({ state, actionsRef, locked, reveal = null, selected
     ? 'Connect the card to see this on the strips.'
     : !compiledWiring?.ok ? 'The wiring is not complete yet, so the lights cannot follow it.' : '';
   const liveSending = liveWanted && live?.state === 'live' && live?.delivered === true;
+  const [refusal, setRefusal] = useLightsRefusal(liveReason);
+  // Arrange had the lights on when the owner came here: the marker takes them
+  // over at once, with no gap, and Live stays on while this tab is in front.
+  // Declared after the reset above so it wins on the first render.
+  const continuedRef = useRef(false);
+  useEffect(() => {
+    if (!continueLive || continuedRef.current || liveReason) return;
+    continuedRef.current = true;
+    claimLiveStream('wiring');
+    setLiveWanted(true);
+  }, [continueLive, liveReason]);
 
   // The artwork wears the same alternating tones, so the list and the strips agree.
   const tints = wiringTints(gpioColors);
@@ -308,38 +351,27 @@ export function WiringPanel({ state, actionsRef, locked, reveal = null, selected
   // Lights one strip at a time; the owner clicks its line on the artwork. Only
   // the live marker frames above ever reach the card.
   // Live that the guide, a pin test or Check wiring turned on by itself. It
-  // goes off again a few seconds after the last of them ends, not at once, so
-  // the next test or check lights the strip straight away instead of waiting
-  // for the card to hand its patterns back and take the stream again.
+  // goes off again as soon as the last of them ends. The next one needs no
+  // wait to be quick: the director keeps the session through its own short
+  // release grace, so a test started right after another lights at once.
   const autoLiveRef = useRef(false);
-  const autoOffTimer = useRef(null);
   const activeRef = useRef(false);
   activeRef.current = Boolean(guide) || Boolean(pinTest) || testLights;
   const autoLiveOn = () => {
-    window.clearTimeout(autoOffTimer.current);
-    autoOffTimer.current = null;
     if (liveReason) return;
     // Always take the owner mark, so the other switches show off whatever was on before.
     claimLiveStream('wiring');
     if (!liveWanted) { setLiveProblem(''); setLiveWanted(true); autoLiveRef.current = true; }
   };
   const autoLiveOff = () => {
-    if (!autoLiveRef.current) return;
-    window.clearTimeout(autoOffTimer.current);
-    autoOffTimer.current = window.setTimeout(() => {
-      autoOffTimer.current = null;
-      if (activeRef.current || !autoLiveRef.current) return;
-      autoLiveRef.current = false;
-      setLiveWanted(false);
-    }, AUTO_LIVE_GRACE_MS);
+    if (!autoLiveRef.current || activeRef.current) return;
+    autoLiveRef.current = false;
+    setLiveWanted(false);
   };
   useEffect(() => {
     if (liveWanted) return;
     autoLiveRef.current = false;
-    window.clearTimeout(autoOffTimer.current);
-    autoOffTimer.current = null;
   }, [liveWanted]);
-  useEffect(() => () => window.clearTimeout(autoOffTimer.current), []);
   const guideStrip = guide ? (strips || []).find(strip => strip.id === guide.current) : null;
   const pathSelList = pathSel || [];
   const pathSelKey = pathSelList.map(entry => `${entry.layerId}/${entry.pathId ?? ''}`).join('|');
@@ -437,6 +469,8 @@ export function WiringPanel({ state, actionsRef, locked, reveal = null, selected
   const toggleTest = () => {
     if (testLights) { setTestLights(false); return; }
     if (wiringGuard.blocked) { wiringGuard.noteTry(); return; }
+    // The test still marks the artwork, but the owner is told the lights are not part of it.
+    if (liveReason) setRefusal({ text: liveReason, from: 'check' });
     autoLiveOn();
     setTestLights(true);
   };
@@ -862,6 +896,15 @@ export function WiringPanel({ state, actionsRef, locked, reveal = null, selected
         </span>
       </div>
 
+      {(() => {
+        const testActive = Boolean(guide) || Boolean(pinTest) || testLights;
+        const fromCheck = testActive || refusal?.from === 'check';
+        const lightsState = fromCheck
+          ? lightsStateOf({ wanted: liveWanted, live, reason: liveReason || (refusal?.from === 'check' ? refusal.text : '') })
+          : lightsStateOf({ wanted: liveWanted, live, reason: refusal?.from === 'live' ? refusal.text : '' });
+        return <LightsStateLine testId={fromCheck ? 'wire-check-lights-state' : 'wire-live-lights-state'} state={lightsState}/>;
+      })()}
+
       <div className="lyr-scroll">
         {actions.legacyGpioPending?.() && (
           <div className="lyr-row lyr-wire-notice" role="alert" data-testid="wire-legacy-confirm">
@@ -992,9 +1035,15 @@ export function WiringPanel({ state, actionsRef, locked, reveal = null, selected
       </div>
       <LiveSwitch slot={liveSlot} phone={livePhone} testId="wire-live" on={liveWanted}
                   sending={liveSending} problem={liveProblem}
-                  disabled={Boolean(liveReason) || live?.state === 'stopping'}
+                  disabled={live?.state === 'stopping'} blocked={Boolean(liveReason) && !liveWanted}
                   title={liveReason || (liveWanted ? 'Live is on. Click to stop.' : 'Live: show white with a blue first and red last pixel on the real strip while you set pixel counts')}
-                  onToggle={() => { setLiveProblem(''); if (!liveWanted) claimLiveStream('wiring'); setLiveWanted(!liveWanted); }}/>
+                  onToggle={() => {
+                    if (liveReason && !liveWanted) { setRefusal({ text: liveReason, from: 'live' }); return; }
+                    setLiveProblem('');
+                    if (liveWanted) onOwnerLiveOff?.();
+                    else claimLiveStream('wiring');
+                    setLiveWanted(!liveWanted);
+                  }}/>
 
       {selectedPin != null && pinSelected && (
         <PinAdvanced pin={selectedPin} strips={pinSelected.strips} actionsRef={actionsRef} locked={locked}

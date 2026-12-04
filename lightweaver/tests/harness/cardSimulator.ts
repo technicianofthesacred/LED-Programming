@@ -282,6 +282,15 @@ export type CardSimulator = {
    * click-actionability delay against the fixed mock latency.
    */
   holdNextReply(path: string): () => void;
+  /**
+   * What a real restart or Wi-Fi drop does to the frame-stream socket: every
+   * open socket closes and the card forgets it was streaming. While `gate`
+   * returns true a new socket is refused the same way, and frames that still
+   * arrive are not recorded. Used by the Real-timing practice card; Fast leaves
+   * it unset, so the socket always accepts.
+   */
+  frameSocketGate: (() => boolean) | null;
+  dropFrameSockets(): void;
   /** Stress knobs (all inert when unset): delay every reply by `ms`. */
   setReplyDelay(ms: number): void;
   /** Answer the next `times` requests to `path` with a cut-off JSON body. */
@@ -940,6 +949,7 @@ export function createCardSimulator(
   // through /api/control, so a simulator with HTTP routes only would leave
   // that whole path unmodelled and every discovery frame silently lost.
   const frames: string[][] = [];
+  const openFrameSockets = new Set<{ close(options?: { code?: number; reason?: string }): Promise<void> | void }>();
   let lastFrameHost: string | null = null;
   const previewPlayback = options.previewPlayback && {
     syncZones: options.previewPlayback.syncZones,
@@ -2094,6 +2104,12 @@ export function createCardSimulator(
       const times = options.times ?? 1;
       dropRepliesAfterApply.set(path, (dropRepliesAfterApply.get(path) || 0) + times);
     },
+    frameSocketGate: null as (() => boolean) | null,
+    dropFrameSockets() {
+      if (previewPlayback) previewPlayback.streaming = false;
+      for (const socket of [...openFrameSockets]) { try { void socket.close({ code: 1006, reason: 'card restarted' }); } catch { /* already closed */ } }
+      openFrameSockets.clear();
+    },
     holdNextReply(path) {
       let release: () => void = () => {};
       const gate = new Promise<void>(resolve => { release = resolve; });
@@ -2101,6 +2117,7 @@ export function createCardSimulator(
       return () => release();
     },
     async install(page: Page) {
+      const self = this as { frameSocketGate: (() => boolean) | null };
       for (const host of CARD_HOSTS) {
         await page.route(`http://${host}/**`, handle);
         await page.route(`https://${host}/**`, handle);
@@ -2111,7 +2128,11 @@ export function createCardSimulator(
         // reads to Studio as "the card is not reaching us" even though every
         // HTTP fact about the card is fine.
         await page.routeWebSocket(`ws://${host}:81/ws`, socket => {
+          if (self.frameSocketGate?.()) { void socket.close({ code: 1006, reason: 'card unreachable' }); return; }
+          openFrameSockets.add(socket);
+          socket.onClose(() => { openFrameSockets.delete(socket); });
           socket.onMessage(message => {
+            if (self.frameSocketGate?.()) return;
             try {
               const payload = JSON.parse(String(message));
               const pixels = payload?.seg?.[0]?.i;

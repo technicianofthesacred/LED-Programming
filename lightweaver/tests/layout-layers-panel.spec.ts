@@ -150,11 +150,15 @@ test('Wiring marks the picked strip with white chips, a blue first pixel and a r
   expect(count).toBeGreaterThan(2);
   await expect(chips.nth(Math.floor(count / 2))).toHaveAttribute('data-marker', 'white');
 
-  // No card is connected: the Live key is there, not pressed and disabled, and says why.
+  // No card is connected: the Live key is there, not pressed and marked unavailable, and says why
+  // when it is clicked (it stays clickable so the reason shows as text, not only as a tooltip).
   const live = page.getByTestId('wire-live');
   await expect(live).toBeVisible();
   await expect(live).toHaveAttribute('aria-pressed', 'false');
-  await expect(live).toBeDisabled();
+  await expect(live).toHaveAttribute('aria-disabled', 'true');
+  await live.click({ force: true }); // marked unavailable, not disabled: the click is what shows the reason
+  await expect(live).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByTestId('wire-live-lights-state')).toHaveText('Connect the card to see this on the strips.');
 });
 
 test('a playlist entry names its arrangement, and that arrangement tab counts it', async ({ page }) => {
@@ -519,8 +523,11 @@ test('Arrange has a Live key in the toolbar that waits for a card', async ({ pag
   const live = page.getByTestId('arrange-live');
   await expect(live).toBeVisible();
   await expect(live).toHaveAttribute('aria-pressed', 'false');
-  await expect(live).toBeDisabled();
+  await expect(live).toHaveAttribute('aria-disabled', 'true');
   await expect(live).toHaveAttribute('title', 'Connect the card to see this on the strips.');
+  await live.click({ force: true });
+  await expect(live).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByTestId('arrange-live-lights-state')).toHaveText('Connect the card to see this on the strips.');
 });
 
 test('the Arrange footer is a total and three icon buttons, and Live sits in the toolbar beside LEDs', async ({ page }) => {

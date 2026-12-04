@@ -45,7 +45,7 @@ function setup(overrides = {}) {
           log.push('create-start');
           session.emit({ state: 'starting' });
           if (overrides.failStart) { session.emit({ state: 'error', error: overrides.failStart }); throw overrides.failStart; }
-          session.emit({ state: 'live', delivered: true });
+          session.emit({ state: 'live', delivered: overrides.undelivered !== true });
           if (frame) session.pushed.push(frame);
         },
         push(frame) { if (session.state === 'live') session.pushed.push(frame); return true; },
@@ -54,7 +54,7 @@ function setup(overrides = {}) {
           session.emit({ state: 'stopping' });
           session.emit({ state: 'restored', restored: true });
         },
-        status: () => ({ state: session.state, delivered: true, restored: session.state === 'restored' ? true : null, error: null }),
+        status: () => ({ state: session.state, delivered: overrides.undelivered !== true, restored: session.state === 'restored' ? true : null, error: null }),
       };
       log.push('create');
       sessions.push(session);
@@ -209,21 +209,173 @@ test('a new claim after standing down starts again', async () => {
   assert.equal(director.getState().state, 'live');
 });
 
-test('a start failure gives error, is reported by statusFor, and releasing clears it', async () => {
+test('a start failure while the lights are wanted reconnects by itself, and releasing clears it', async () => {
   const failure = new Error('card refused');
   const { director, clock, sessions } = setup({ failStart: failure });
   const handle = claimOf(director, 'arrange', '#111111');
   await director.whenSettled();
-  await clock.advance(2000);
-  assert.equal(director.getState().state, 'error');
+  assert.equal(director.getState().state, 'reconnecting');
   assert.equal(director.getState().error, failure);
   assert.equal(sessions.length, 1);
   const status = director.statusFor('arrange');
-  assert.equal(status.state, 'error');
+  assert.deepEqual({ ...status, error: null }, { state: 'reconnecting', active: false, delivered: false, error: null, restored: null });
   assert.equal(status.error, failure);
+  await clock.advance(1000);
+  assert.equal(sessions.length, 2, 'first retry after 1 s');
+  assert.equal(director.getState().state, 'reconnecting');
   handle.release();
   assert.equal(director.getState().state, 'idle');
   assert.equal(director.getState().error, null);
+  await clock.advance(10_000);
+  assert.equal(sessions.length, 2, 'nothing retries once the claim is gone');
+});
+
+test('retries wait 1 s, then 2 s, then every 4 s', async () => {
+  const { director, clock, sessions } = setup({ failStart: new Error('down') });
+  claimOf(director, 'arrange', '#111111');
+  await director.whenSettled();
+  assert.equal(sessions.length, 1);
+  await clock.advance(999);
+  assert.equal(sessions.length, 1);
+  await clock.advance(1);
+  assert.equal(sessions.length, 2);
+  await clock.advance(1999);
+  assert.equal(sessions.length, 2);
+  await clock.advance(1);
+  assert.equal(sessions.length, 3);
+  await clock.advance(3999);
+  assert.equal(sessions.length, 3);
+  await clock.advance(1);
+  assert.equal(sessions.length, 4);
+  await clock.advance(4000);
+  assert.equal(sessions.length, 5);
+  await clock.advance(4000);
+  assert.equal(sessions.length, 6);
+});
+
+test('a session that dies after it was live reconnects, and the first delivered frame returns it to live', async () => {
+  const { director, clock, sessions, log } = setup();
+  claimOf(director, 'wiring', '#222222');
+  await director.whenSettled();
+  assert.equal(director.getState().state, 'live');
+  sessions[0].emit({ state: 'error', error: new Error('The card did not take the live frames') });
+  await director.whenSettled();
+  assert.equal(director.getState().state, 'reconnecting');
+  assert.equal(director.statusFor('wiring').state, 'reconnecting');
+  assert.equal(director.statusFor('wiring').active, false);
+  await clock.advance(1000);
+  assert.equal(sessions.length, 2);
+  // The new session started, but nothing is delivered until it says so.
+  assert.ok(log.includes('create-start'));
+  assert.equal(director.getState().state, 'live', 'the test session reports delivered at once');
+  assert.equal(director.statusFor('wiring').state, 'live');
+});
+
+test('a retry that has started but not delivered still reads reconnecting, then live on the first delivered frame', async () => {
+  const { director, clock, sessions } = setup({ undelivered: true });
+  claimOf(director, 'wiring', '#222222');
+  await director.whenSettled();
+  sessions[0].emit({ state: 'live', delivered: true });
+  sessions[0].emit({ state: 'error', error: new Error('gone') });
+  await director.whenSettled();
+  await clock.advance(1000);
+  assert.equal(sessions.length, 2);
+  assert.equal(director.getState().state, 'reconnecting');
+  assert.equal(director.statusFor('wiring').state, 'reconnecting');
+  sessions[1].emit({ state: 'live', delivered: true });
+  assert.equal(director.getState().state, 'live');
+  assert.equal(director.getState().delivered, true);
+  assert.equal(director.getState().error, null);
+  assert.equal(director.statusFor('wiring').state, 'live');
+  // The count starts over: the next loss waits 1 s again.
+  sessions[1].emit({ state: 'error', error: new Error('gone again') });
+  await clock.advance(1000);
+  assert.equal(sessions.length, 3);
+});
+
+test('frames keep being pushed to a retry session so it can deliver', async () => {
+  const { director, clock, sessions } = setup({ undelivered: true });
+  claimOf(director, 'wiring', '#222222');
+  await director.whenSettled();
+  sessions[0].emit({ state: 'live', delivered: true });
+  sessions[0].emit({ state: 'error', error: new Error('gone') });
+  await clock.advance(1000);
+  const before = sessions[1].pushed.length;
+  await clock.advance(500);
+  assert.ok(sessions[1].pushed.length > before);
+});
+
+test('a new claim while reconnecting retries at once', async () => {
+  const { director, clock, sessions } = setup({ failStart: new Error('down') });
+  claimOf(director, 'arrange', '#111111');
+  await director.whenSettled();
+  assert.equal(sessions.length, 1);
+  claimOf(director, 'wiring', '#222222');
+  await director.whenSettled();
+  assert.equal(sessions.length, 2, 'no wait for the timer');
+  assert.equal(director.getState().state, 'reconnecting');
+  await clock.advance(0);
+});
+
+test('takeBack while reconnecting retries at once', async () => {
+  const { director, sessions } = setup({ failStart: new Error('down') });
+  claimOf(director, 'arrange', '#111111');
+  await director.whenSettled();
+  await director.takeBack();
+  assert.equal(sessions.length, 2);
+});
+
+test('every retry fetches a fresh owner permission', async () => {
+  const { director, clock, log } = setup({ failStart: new Error('down') });
+  claimOf(director, 'arrange', '#111111');
+  await director.whenSettled();
+  assert.equal(log.filter(entry => entry === 'permission:card.local').length, 1);
+  await clock.advance(1000);
+  assert.equal(log.filter(entry => entry === 'permission:card.local').length, 2, 'well inside the 30 s the cache would reuse');
+  await clock.advance(2000);
+  assert.equal(log.filter(entry => entry === 'permission:card.local').length, 3);
+});
+
+test('a session that ends in error drops the cached permission', async () => {
+  const { director, sessions, log } = setup();
+  claimOf(director, 'arrange', '#111111');
+  await director.whenSettled();
+  assert.equal(log.filter(entry => entry === 'permission:card.local').length, 1);
+  sessions[0].emit({ state: 'error', error: new Error('gone') });
+  await director.whenSettled();
+  const handle = claimOf(director, 'wiring', '#222222');
+  await director.whenSettled();
+  assert.equal(log.filter(entry => entry === 'permission:card.local').length, 2);
+  handle.release();
+});
+
+test('a stood-down director never retries by itself', async () => {
+  const { director, clock, sessions } = setup();
+  claimOf(director, 'arrange', '#111111');
+  await director.whenSettled();
+  sessions[0].emit({ state: 'superseded' });
+  await clock.advance(20_000);
+  assert.equal(director.getState().state, 'stood-down');
+  assert.equal(sessions.length, 1);
+});
+
+test('a suspended director never retries by itself, and a new claim starts again', async () => {
+  const { director, clock, sessions } = setup({ failStart: new Error('down') });
+  claimOf(director, 'arrange', '#111111');
+  await director.whenSettled();
+  assert.equal(director.getState().state, 'reconnecting');
+  await director.suspend('hidden');
+  await clock.advance(20_000);
+  assert.equal(sessions.length, 1);
+  assert.equal(director.getState().state, 'idle');
+  assert.equal(director.statusFor('arrange').state, 'superseded');
+});
+
+test('a reconnecting director counts as holding the lights', async () => {
+  const { director } = setup({ failStart: new Error('down') });
+  claimOf(director, 'arrange', '#111111');
+  await director.whenSettled();
+  assert.equal(lightsHeld(), true);
 });
 
 test('getState and statusFor keep their reference while nothing changes', async () => {

@@ -7,7 +7,7 @@ import { seedKnownCard, waitForCardProject } from './harness/falseFailureWatch';
 // switch is on, and gets its own look back when it goes off. Nothing is saved.
 
 async function openLayoutWithCard(page: Page, practice: { timing?: 'real' | 'fast'; overrides?: Record<string, unknown> } = {}) {
-  const { card } = createPracticeCard({
+  const { card, timing } = createPracticeCard({
     ...cardState('playing'),
     currentId: 'installed-evening',
     currentIndex: 0,
@@ -22,7 +22,7 @@ async function openLayoutWithCard(page: Page, practice: { timing?: 'real' | 'fas
   await page.goto('/#screen=layout', { waitUntil: 'domcontentloaded' });
   await waitForCardProject(page);
   const status = async () => (await card.handleBridge('status', {})).response;
-  return { card, status };
+  return { card, status, timing };
 }
 
 test('Arrange: with a card connected the strip follows the artwork from the first edit, and turning it off hands the card back and is remembered', async ({ page }) => {
@@ -90,8 +90,8 @@ test('Wiring: Test on a pin lights that pin on the card and stopping hands the c
 
   await test.click();
   await expect(test).toHaveAttribute('aria-pressed', 'false');
-  // Live lingers a few seconds after an automatic test, so the next one is instant.
-  await expect.poll(async () => (await status()).streaming, { timeout: 20_000 }).toBe(false);
+  // The test gives the lights back at once: the director keeps its session only for its own short release grace.
+  await expect.poll(async () => (await status()).streaming, { timeout: 3000 }).toBe(false);
   expect(await status()).toMatchObject({ currentLookId: 'installed-evening' });
 });
 
@@ -166,8 +166,8 @@ test('Wiring: Check wiring lights every strip blue to red on the card, follows a
   expect(await status()).toMatchObject({ streaming: true });
   await pinTest.click();
   await expect(pinTest).toHaveAttribute('aria-pressed', 'false');
-  // Live lingers a few seconds after an automatic test, so the next one is instant.
-  await expect.poll(async () => (await status()).streaming, { timeout: 20_000 }).toBe(false);
+  // The test gives the lights back at once: the director keeps its session only for its own short release grace.
+  await expect.poll(async () => (await status()).streaming, { timeout: 3000 }).toBe(false);
   expect(await status()).toMatchObject({ currentLookId: 'installed-evening' });
 });
 
@@ -311,7 +311,103 @@ test('Test lights: with a playlist playing, the test takes the lights and the pl
 
   await test.click();
   await expect(test).toHaveAttribute('aria-pressed', 'false');
-  await expect.poll(async () => (await status()).streaming, { timeout: 20_000 }).toBe(false);
+  await expect.poll(async () => (await status()).streaming, { timeout: 3000 }).toBe(false);
   expect((await status()).playlist).toMatchObject({ configured: true, playing: true, entryIndex: 0 });
   expect(card.state.playlistPlaying).toBe(true);
+});
+
+test('Test lights: turning the test off gives the card its own look back within 1.5 seconds', async ({ page }) => {
+  const { card, status } = await openLayoutWithCard(page, REAL);
+  await page.getByTestId('mode-wiring').click();
+  await expect(page.getByTestId('wire-live')).toBeEnabled({ timeout: 15_000 });
+  const test = page.getByTestId('wire-check');
+  await test.click();
+  await expect.poll(() => isTestFrame(card.frames.at(-1)), { timeout: 3000 }).toBe(true);
+  expect(await status()).toMatchObject({ streaming: true });
+  await expect(page.getByTestId('wire-check-lights-state')).toHaveText('On the lights');
+  const off = Date.now();
+  await test.click();
+  await expect.poll(async () => (await status()).streaming, { timeout: 1500 }).toBe(false);
+  expect(Date.now() - off).toBeLessThan(1500);
+  expect(await status()).toMatchObject({ currentLookId: 'installed-evening' });
+  await expect(page.getByTestId('wire-check-lights-state')).toHaveCount(0);
+  await expect(page.getByTestId('wire-live-lights-state')).toHaveCount(0);
+});
+
+test('Test lights: a card restart while the test is on keeps the button on, says it is reconnecting, and the lights come back by themselves', async ({ page }) => {
+  test.setTimeout(120_000);
+  const { card, status, timing } = await openLayoutWithCard(page, REAL);
+  await page.getByTestId('mode-wiring').click();
+  await expect(page.getByTestId('wire-live')).toBeEnabled({ timeout: 15_000 });
+  const check = page.getByTestId('wire-check');
+  await check.click();
+  await expect.poll(() => isTestFrame(card.frames.at(-1)), { timeout: 3000 }).toBe(true);
+  await expect(page.getByTestId('wire-check-lights-state')).toHaveText('On the lights');
+
+  timing.restart();
+  // Frames stop reaching the card; the button does not let go and the line says why.
+  const line = page.getByTestId('wire-check-lights-state');
+  await expect(line).toHaveText('Reconnecting to the card. The lights will follow again by themselves.', { timeout: 25_000 });
+  await expect(check).toHaveAttribute('aria-pressed', 'true');
+  expect(await page.getByTestId('wire-live').getAttribute('aria-pressed')).toBe('true');
+
+  // The card comes back (about 14 s after the restart) and frames reach it again with no click.
+  const before = card.frames.length;
+  await expect.poll(() => card.frames.length, { timeout: 60_000 }).toBeGreaterThan(before + 3);
+  await expect.poll(() => isTestFrame(card.frames.at(-1)), { timeout: 10_000 }).toBe(true);
+  await expect(line).toHaveText('On the lights', { timeout: 20_000 });
+  await expect(check).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(async () => (await status()).streaming, { timeout: 10_000 }).toBe(true);
+});
+
+test('Live follows the tab in front: Arrange live moves to the Wiring marker and back, the card never reports streaming false, and Live that was off stays off', async ({ page }) => {
+  const { card, status } = await openLayoutWithCard(page, REAL);
+  await page.getByTestId('mode-arrange').click();
+  await expect(page.getByTestId('arrange-live')).toBeEnabled({ timeout: 15_000 });
+  await page.locator('.lyr-scroll .lyr-row').first().click();
+  await page.getByTestId('pattern-swatch-plasma').click();
+  await expect(page.getByTestId('arrange-live')).toHaveAttribute('aria-pressed', 'true', { timeout: 15_000 });
+  await expect.poll(async () => (await status()).streaming).toBe(true);
+  expect(isTestFrame(card.frames.at(-1))).toBe(false);
+
+  const seen: boolean[] = [];
+  let watching = true;
+  const watcher = (async () => {
+    while (watching) { seen.push((await status()).streaming === true); await new Promise(resolve => setTimeout(resolve, 15)); }
+  })();
+  await page.getByTestId('mode-wiring').click();
+  // The marker takes the lights by itself: no click on Live or Test lights.
+  await expect(page.getByTestId('wire-live')).toHaveAttribute('aria-pressed', 'true', { timeout: 5000 });
+  await expect.poll(() => isTestFrame(card.frames.at(-1)), { timeout: 3000 }).toBe(true);
+  await page.waitForTimeout(3000);
+  expect(isTestFrame(card.frames.at(-1))).toBe(true);
+  await page.getByTestId('mode-arrange').click();
+  await expect(page.getByTestId('arrange-live')).toHaveAttribute('aria-pressed', 'true', { timeout: 5000 });
+  await expect.poll(() => isTestFrame(card.frames.at(-1)), { timeout: 3000 }).toBe(false);
+  await page.waitForTimeout(600);
+  watching = false;
+  await watcher;
+  expect(seen.length).toBeGreaterThan(20);
+  expect(seen.every(Boolean), 'the card reported streaming: false at some point in the tab switches').toBe(true);
+
+  // Live off in Arrange: opening Wiring starts nothing.
+  await page.getByTestId('arrange-live').click();
+  await expect(page.getByTestId('arrange-live')).toHaveAttribute('aria-pressed', 'false');
+  await expect.poll(async () => (await status()).streaming, { timeout: 3000 }).toBe(false);
+  await page.getByTestId('mode-wiring').click();
+  await page.waitForTimeout(1500);
+  await expect(page.getByTestId('wire-live')).toHaveAttribute('aria-pressed', 'false');
+  expect((await status()).streaming).toBe(false);
+});
+
+test('Test lights with no card connected says why in text, not only in a tooltip', async ({ page }) => {
+  await page.goto('/#screen=layout', { waitUntil: 'domcontentloaded' });
+  await page.evaluate(() => localStorage.clear());
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.getByTestId('layout-primitive-picker').getByRole('button', { name: 'Create line' }).click();
+  await page.getByTestId('mode-wiring').click();
+  await expect(page.getByTestId('wiring-panel')).toBeVisible();
+  await page.getByTestId('wire-check').click();
+  await expect(page.getByTestId('wire-check-lights-state')).toHaveText('Connect the card to see this on the strips.');
+  await expect(page.getByTestId('wire-check-lights-state')).toBeVisible();
 });

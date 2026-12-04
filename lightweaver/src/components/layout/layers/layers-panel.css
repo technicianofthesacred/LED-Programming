@@ -658,7 +658,7 @@ button.lyr-tab.lyr-pin:focus-visible { outline: 2px solid var(--accent-hi); outl
 .ptn-placed-status { display: block; }
 .ptn-placed-fill { width: 100%; height: 100%; }
 .ptn-placed-buttons { position: absolute; right: 4px; top: 50%; z-index: 1; display: flex; gap: var(--space-1); transform: translateY(-50%); }
-.ptn-text-button { min-height: 18px; padding: 0 var(--space-2); border: 0; border-radius: var(--r-md); background: color-mix(in oklch, var(--bg-canvas) 78%, transparent); color: var(--text-hi); font-size: var(--text-caption); line-height: 1.3; }
+.ptn-text-button { min-height: 18px; padding: 0 var(--space-2); border: 0; border-radius: var(--r-md); background: color-mix(in oklch, var(--bg-canvas) 78%, transparent); color: var(--text-hi); font-size: var(--text-caption); }
 .ptn-text-button:hover { background: var(--bg-elev-2); }
 .ptn-text-button:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
 .lopt[data-placement="side"] { inset: 8px 8px auto auto; margin: 0; max-height: calc(100dvh - 16px); }
@@ -945,3 +945,9 @@ button.lyr-wire-pop-pin:hover, button.lyr-wire-pop-pin:focus-visible { border-co
 .lyr-wire-legend .is-first { background: var(--physical-start-marker); }
 .lyr-wire-legend .is-last { background: var(--physical-end-marker); }
 @media (pointer: coarse) { .lyr-wire-testbar { height: var(--control-h); } .lyr-wire-testbtn { height: calc(var(--control-h) - var(--space-2)); } }
+
+/* One short line that says what a lights control is doing: only while it is on or was just refused. */
+.lyr-lights-state { flex: none; margin: 0; padding: var(--space-1) var(--space-2); color: var(--text-mid); font-size: var(--text-caption); }
+.lyr-lights-state.is-live { color: var(--ok); }
+.lyr-lights-state.is-reconnecting, .lyr-lights-state.is-refused { color: var(--warn); }
+.la-live-btn.is-blocked { opacity: 0.55; cursor: default; }

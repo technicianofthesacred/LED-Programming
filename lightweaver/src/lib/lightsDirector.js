@@ -42,7 +42,12 @@ export async function ensureLiveStreamPermission(host, { getAuthority = getActiv
 
 const STATUS_STATE = {
   idle: 'starting', starting: 'starting', live: 'live', stopping: 'stopping', error: 'error', 'stood-down': 'superseded',
+  reconnecting: 'reconnecting',
 };
+// While something still wants the lights and the card stops taking frames (it
+// restarted, Wi-Fi dropped), the director tries again by itself at these gaps,
+// the last one repeating, until a frame is delivered or nobody wants the lights.
+export const RECONNECT_DELAYS_MS = Object.freeze([1000, 2000, 4000]);
 const SNAPSHOT_FIELDS = ['state', 'driver', 'delivered', 'error', 'restored'];
 
 const keyOf = claim => `${claim.host || ''}|${claim.cardId || ''}|${claim.projectId || ''}`;
@@ -79,6 +84,9 @@ export function createLightsDirector({
   let chain = Promise.resolve();
   let parked = null; // { reason, driver, error } while the lights are let go on purpose
   let hiddenTimer = null;
+  let retryTimer = null; // the pending retry while 'reconnecting'
+  let retryDue = false; // a retry may start now
+  let retryCount = 0; // attempts since the last delivered frame
   const permissionAt = new Map(); // host -> when a permission was last fetched
   const permissionInFlight = new Map(); // host -> the fetch in progress
   const prewarmAt = new Map();
@@ -118,7 +126,7 @@ export function createLightsDirector({
   }
   function pushNow() {
     const winner = pickWinner();
-    if (!winner || !session || snapshot.state !== 'live') return;
+    if (!winner || !session || (snapshot.state !== 'live' && snapshot.state !== 'reconnecting')) return;
     const frame = frameFrom(winner);
     if (frame) session.push(frame);
   }
@@ -144,6 +152,49 @@ export function createLightsDirector({
     winding = false;
   }
 
+  function clearRetryTimer() {
+    if (retryTimer !== null) { clearTimeoutImpl(retryTimer); retryTimer = null; }
+  }
+  function forgetRetry() {
+    clearRetryTimer();
+    retryDue = false;
+    retryCount = 0;
+  }
+  // A card that restarted has forgotten the permission it gave, so none is reused.
+  function forgetPermissions() {
+    permissionAt.clear();
+    prewarmAt.clear();
+  }
+  const wantsLights = () => claims.size > 0 && !parked && snapshot.state !== 'stood-down';
+  function scheduleRetry() {
+    if (retryTimer !== null || retryDue) return;
+    const delay = RECONNECT_DELAYS_MS[Math.min(retryCount, RECONNECT_DELAYS_MS.length - 1)];
+    retryCount += 1;
+    retryTimer = setTimeoutImpl(() => {
+      retryTimer = null;
+      if (snapshot.state !== 'reconnecting') return;
+      retryDue = true;
+      void kick();
+    }, delay);
+  }
+  // A session ended in error. While something wants the lights this is not the
+  // end: say so and try again. Otherwise it is an error the owner is told about.
+  function fail(error, restored = null) {
+    forgetPermissions();
+    if (wantsLights()) {
+      commit({ state: 'reconnecting', delivered: false, restored, error });
+      scheduleRetry();
+      return;
+    }
+    forgetRetry();
+    commit({ state: 'error', delivered: false, restored, error });
+  }
+  // A claim or takeBack while reconnecting does not wait for the timer.
+  function retryAtOnce() {
+    clearRetryTimer();
+    retryDue = true;
+  }
+
   function onSessionState(token, next) {
     if (token !== current || token.stopping) return;
     switch (next?.state) {
@@ -151,26 +202,30 @@ export function createLightsDirector({
         // Another window took the lights. Its stream is on the card now, so
         // nothing is restored from here.
         dropSession();
+        forgetRetry();
         commit({ state: 'stood-down', delivered: false, restored: false, error: new Error('Another Studio window took the lights') });
         break;
       case 'error':
         dropSession();
-        commit({ state: 'error', delivered: false, restored: next.restored ?? null, error: next.error || new Error('The card did not take the live frames') });
+        fail(next.error || new Error('The card did not take the live frames'), next.restored ?? null);
         break;
       case 'restored':
       case 'stopped':
         // The session ended itself (delivery stopped). A reason rides along.
         dropSession();
-        commit(next.error
-          ? { state: 'error', delivered: false, restored: next.restored ?? null, error: next.error }
-          : { state: 'idle', delivered: false, restored: next.restored ?? null, error: null });
+        if (next.error) fail(next.error, next.restored ?? null);
+        else commit({ state: 'idle', delivered: false, restored: next.restored ?? null, error: null });
         break;
       case 'live':
       case 'native-look':
-        commit({ state: 'live', delivered: next.delivered === true });
+        // While reconnecting, only a delivered frame brings it back to live.
+        if (snapshot.state === 'reconnecting' && next.delivered !== true) break;
+        if (next.delivered === true) { retryCount = 0; clearRetryTimer(); }
+        commit({ state: 'live', delivered: next.delivered === true, ...(next.delivered === true ? { error: null } : {}) });
         break;
       case 'starting':
       case 'stopping':
+        if (next.state === 'starting' && snapshot.state === 'reconnecting') break;
         commit({ state: next.state });
         break;
       default:
@@ -188,10 +243,11 @@ export function createLightsDirector({
       await ending.stop('user');
       const status = ending.status();
       dropSession();
-      if (status.state === 'error') commit({ state: 'error', delivered: false, error: status.error, restored: false });
+      if (status.state === 'error') { forgetPermissions(); commit({ state: 'error', delivered: false, error: status.error, restored: false }); }
       else commit({ state: 'idle', delivered: false, error: null, restored: status.restored ?? null });
     } catch (error) {
       dropSession();
+      forgetPermissions();
       commit({ state: 'error', delivered: false, error, restored: false });
     } finally {
       winding = false;
@@ -200,13 +256,18 @@ export function createLightsDirector({
 
   async function startSession(winner) {
     const key = keyOf(winner);
-    commit({ state: 'starting', driver: winner.id, delivered: false, error: null, restored: null });
+    const retrying = snapshot.state === 'reconnecting';
+    retryDue = false;
+    // A retry keeps saying 'reconnecting' until a frame is delivered.
+    if (retrying) commit({ driver: winner.id });
+    else commit({ state: 'starting', driver: winner.id, delivered: false, error: null, restored: null });
     const token = { stopping: false };
     try {
       // Other windows let go first, then the permission is in hand before the
       // session picks its route to the card. A live session of ours is never
       // reclaimed: this only runs when there is none.
       await reclaim(winner.host);
+      if (retrying) permissionAt.delete(winner.host);
       await permissionFor(winner.host);
       const driver = pickWinner();
       if (parked) {
@@ -215,7 +276,8 @@ export function createLightsDirector({
       }
       if (!driver || keyOf(driver) !== key) {
         // The claims moved on while we were asking. Let the loop decide again.
-        commit({ state: 'idle', delivered: false });
+        if (!retrying) commit({ state: 'idle', delivered: false });
+        else retryDue = true;
         return;
       }
       const made = createSession({
@@ -230,12 +292,17 @@ export function createLightsDirector({
       if (current !== token) return;
       const status = made.status();
       startTimers(winner.host);
-      commit({ state: 'live', driver: pickWinner()?.id ?? null, delivered: status.delivered === true });
+      if (retrying && snapshot.state === 'reconnecting' && status.delivered !== true) {
+        commit({ driver: pickWinner()?.id ?? null });
+      } else {
+        if (status.delivered === true) { retryCount = 0; clearRetryTimer(); }
+        commit({ state: 'live', driver: pickWinner()?.id ?? null, delivered: status.delivered === true, error: null });
+      }
       armHiddenTimer();
     } catch (error) {
       if (snapshot.state === 'stood-down' && current !== token) return;
       if (current === token || session) dropSession();
-      commit({ state: 'error', delivered: false, restored: null, error });
+      fail(error);
     }
   }
 
@@ -244,6 +311,8 @@ export function createLightsDirector({
       const winner = pickWinner();
       if (!winner || parked) return;
       if (snapshot.state === 'stood-down' || snapshot.state === 'error') return;
+      // Between retries nothing starts until the timer, a new claim or takeBack says so.
+      if (snapshot.state === 'reconnecting' && !session && !retryDue) return;
       if (session && sessionKey !== keyOf(winner)) { await stopSession(); continue; }
       if (!session) { await startSession(winner); continue; }
       return;
@@ -268,7 +337,8 @@ export function createLightsDirector({
   }
 
   function resetStoppedState() {
-    if (snapshot.state === 'stood-down' || snapshot.state === 'error') {
+    if (snapshot.state === 'stood-down' || snapshot.state === 'error' || snapshot.state === 'reconnecting') {
+      forgetRetry();
       dropSession();
       commit({ state: 'idle', delivered: false, error: null, restored: null });
     }
@@ -282,7 +352,8 @@ export function createLightsDirector({
     cancelGrace();
     // A claim made now is a deliberate act in this window, so it may take the
     // lights back after standing down or a failure.
-    resetStoppedState();
+    if (snapshot.state === 'reconnecting') retryAtOnce();
+    else resetStoppedState();
     const changed = syncDriver();
     if (snapshot.state === 'idle' && !session) commit({ state: 'starting' });
     if (changed) pushNow();
@@ -296,7 +367,7 @@ export function createLightsDirector({
         const moved = syncDriver();
         if (claims.size === 0) {
           parked = null;
-          if (snapshot.state === 'stood-down' || snapshot.state === 'error') {
+          if (snapshot.state === 'stood-down' || snapshot.state === 'error' || (snapshot.state === 'reconnecting' && !session)) {
             resetStoppedState();
           } else if (session || snapshot.state === 'starting' || snapshot.state === 'stopping') {
             cancelGrace();
@@ -325,7 +396,8 @@ export function createLightsDirector({
 
   function takeBack() {
     parked = null;
-    resetStoppedState();
+    if (snapshot.state === 'reconnecting' && claims.size) retryAtOnce();
+    else resetStoppedState();
     if (claims.size && snapshot.state === 'idle' && !session) commit({ state: 'starting' });
     return kick();
   }
@@ -357,6 +429,7 @@ export function createLightsDirector({
   function suspend(reason = 'suspend') {
     cancelGrace();
     clearHiddenTimer();
+    forgetRetry();
     parked = { reason, driver: snapshot.driver, error: letGoError(reason) };
     return enqueue(async () => {
       winding = false;
@@ -383,7 +456,7 @@ export function createLightsDirector({
     if (!visibility || hiddenTimer !== null || !visibility.isHidden() || snapshot.state !== 'live') return;
     hiddenTimer = setTimeoutImpl(() => {
       hiddenTimer = null;
-      if (visibility.isHidden() && (session || snapshot.state === 'live' || snapshot.state === 'starting')) void suspend('hidden');
+      if (visibility.isHidden() && (session || ['live', 'starting', 'reconnecting'].includes(snapshot.state))) void suspend('hidden');
     }, hiddenLetGoMs);
   }
   if (visibility) {
@@ -408,7 +481,7 @@ export function createLightsDirector({
     whenSettled: () => chain,
   };
   registerLightsHolder({
-    isHeld: () => snapshot.state === 'starting' || snapshot.state === 'live',
+    isHeld: () => ['starting', 'live', 'reconnecting'].includes(snapshot.state),
     suspend,
   });
   return director;

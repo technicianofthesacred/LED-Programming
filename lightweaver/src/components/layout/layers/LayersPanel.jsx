@@ -39,7 +39,7 @@ import { OverlayOptions } from './OverlayOptions.jsx';
 import { SymmetryOptions } from './SymmetryOptions.jsx';
 import { DockBarTools, DockPanel, PanelDock } from './dock/PanelDock.jsx';
 import { useCompsCollapsed } from './dock/useCompsCollapsed.js';
-import { LiveSwitch, liveStreamProblem, NameField, WiringPanel, pinName, useTimedMessage } from './WiringPanel.jsx';
+import { LiveSwitch, LightsStateLine, lightsStateOf, liveStreamProblem, NameField, WiringPanel, pinName, useLightsRefusal, useTimedMessage } from './WiringPanel.jsx';
 import { useCardStatus } from '../../../hooks/useCardStatus.js';
 import { hasArtworkPaths, isCardPlaceholderStrip } from '../../../lib/cardPlaceholderStrip.js';
 import { layoutPhysicalFrame } from '../../../lib/layoutLiveFrame.js';
@@ -237,7 +237,23 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
   useEffect(() => { if (!liveWanted) releaseLiveStream('arrange'); }, [liveWanted]);
   useEffect(() => () => releaseLiveStream('arrange'), []);
   useEffect(() => { setLiveWanted(false); }, [projectId, cardId]);
-  useEffect(() => { if (mode === 'wiring') setLiveWanted(false); }, [mode]);
+  // Live follows the tab in front. Arrange live that is on when the owner opens
+  // Wiring is handed to the wiring marker with no gap (WiringPanel takes it on
+  // mount), and goes back to Arrange when the owner returns. Live that was off
+  // stays off. The ref is set in the render that changes the tab, so the Wiring
+  // panel sees it on its first render.
+  const resumeArrange = useRef(false);
+  const lastMode = useRef(mode);
+  if (lastMode.current !== mode) {
+    if (mode === 'wiring') resumeArrange.current = liveWanted;
+    lastMode.current = mode;
+  }
+  useEffect(() => {
+    if (mode === 'wiring') { setLiveWanted(false); return; }
+    if (!resumeArrange.current) return;
+    resumeArrange.current = false;
+    switchLive(true);
+  }, [mode]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (liveWanted && !compiledWiring?.ok) setLiveWanted(false); }, [liveWanted, compiledWiring]);
   // A stream that fails says so and stands down: the key never claims the
   // strip is following when nothing is reaching it.
@@ -252,6 +268,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
   const liveReason = !card.connected
     ? 'Connect the card to see this on the strips.'
     : !compiledWiring?.ok ? 'The wiring is not complete yet, so the lights cannot follow it.' : '';
+  const [refusal, setRefusal] = useLightsRefusal(liveReason);
   const switchLive = on => {
     setLiveProblem('');
     if (on) {
@@ -271,7 +288,11 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     setLiveOffState(off);
     try { window.localStorage.setItem('lw_layout_arrange_live', off ? '0' : '1'); } catch { /* Kept for this visit. */ }
   };
-  const chooseLive = on => { setLiveOff(!on); switchLive(on); };
+  const chooseLive = on => {
+    if (on && liveReason) { setRefusal({ text: liveReason }); return; }
+    setLiveOff(!on);
+    switchLive(on);
+  };
   const autoLive = liveArmed && mode !== 'wiring' && liveAllowed && !liveOff && !liveWanted && !liveProblem && !streamOwner && live?.state !== 'stopping';
   useEffect(() => { if (autoLive) switchLive(true); }, [autoLive]); // eslint-disable-line react-hooks/exhaustive-deps
   const panelRef = useRef(null);
@@ -1843,6 +1864,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
         <SelectionSection state={state}/>
         <WiringPanel state={state} actionsRef={actionsRef} locked={wiringLocked} reveal={wiringReveal} selectedPin={selectedPin} onSelectPin={setSelectedPin} liveSlot={liveSlot} livePhone={livePhone} onGuideStrip={onGuideStrip}
                      onLock={onLockWiring} onUnlock={onUnlockWiring}
+                     continueLive={resumeArrange.current} onOwnerLiveOff={() => { resumeArrange.current = false; }}
                      onOpenOptions={revealStripAdvanced}
                      onCombine={stripIds => {
                        // The combined strip takes the place of the first one in every arrangement.
@@ -1962,6 +1984,8 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
 
       {ledError && <p className="lyr-foot-error" role="alert">{ledError}</p>}
       {mode !== 'wiring' && wiringGuard.showLine(liveWanted) && <CardWiringDiffersLine guard={wiringGuard}/>}
+      {mode !== 'wiring' && <LightsStateLine testId="arrange-live-lights-state"
+        state={lightsStateOf({ wanted: liveWanted, live, reason: refusal?.text || '' })}/>}
 
       <div className="lyr-foot lyr-foot-arrange">
         <span className="lyr-foot-count" data-testid="layer-totals" title="Every LED in the project">
@@ -1991,7 +2015,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
       </PanelDock>
       <LiveSwitch slot={liveSlot} phone={livePhone} testId="arrange-live" on={liveWanted}
                   sending={liveWanted && live?.state === 'live' && live?.delivered === true} problem={liveProblem}
-                  disabled={Boolean(liveReason) || live?.state === 'stopping'}
+                  disabled={live?.state === 'stopping'} blocked={Boolean(liveReason) && !liveWanted}
                   title={liveReason || (liveProblem ? `The lights are not following: ${liveProblem}. Click to try again.` : liveWanted
                     ? 'Live is on: the real strip follows the artwork. Click to stop.'
                     : 'Live: play what the artwork shows on the real strip')}
