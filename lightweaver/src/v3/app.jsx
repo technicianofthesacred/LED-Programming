@@ -170,6 +170,7 @@ import {
   compareSceneExpressionPreviewSourceMapping,
   compareSceneExpressionPreviewTopology,
 } from '../scene-expression/sceneExpressionPreviewTopology.js';
+import { prepareCompOverlaysForSave, showCompSaveNotice } from './compOverlaySave.js';
 
 const MapperScreen = __LIGHTWEAVER_BUILD_TARGET__ === 'card-local'
   ? () => <p>Open the public Studio to use Mapper.</p>
@@ -930,7 +931,7 @@ function Shell({ offlineUpdateController = null }) {
     projectName, setProjectName, serializeProject, flushProjectAutosave, replaceProject, replaceWithNewProject, requestReplacementConfirmation,
     projectLifecycle, projectLifecycleLabel, markProjectPersisted, markProjectEdited, markProjectInstalled, isProjectLifecycleMarkerCurrent,
     projectHasUnsavedChanges, reverifyProjectInstallation, setExpressionScenes, readProjectLifecycle,
-    compiledWiring, sectionTargets, starterPending,
+    compiledWiring, sectionTargets, starterPending, setStandaloneController, commitProjectStateWithoutEdit,
   } = useProject();
   const offlineUpdateState = useSyncExternalStore(
     offlineUpdateController?.subscribe || subscribeDisabledOfflineUpdate,
@@ -1846,15 +1847,22 @@ function Shell({ offlineUpdateController = null }) {
       await withStudioHardwareOperation('save-project', async () => {
         const snapshot = serializeProject();
         const studioFingerprint = studioFingerprintForCard(snapshot, cardLink);
+        // A comp with an overlay plays on the card as a recording (v3/compOverlaySave.js).
+        const compSave = await prepareCompOverlaysForSave({ snapshot, compiledWiring, sectionTargets, cardLink, host });
+        // The recording is kept for the next save; keeping it is not an edit.
+        if (compSave?.recorded.length) commitProjectStateWithoutEdit(() => setStandaloneController(current => ({ ...current, sequenceAssets: compSave.storedController.sequenceAssets })));
+        const cardSnapshot = compSave?.cardController
+          ? { ...snapshot, devices: { ...snapshot.devices, standaloneController: compSave.cardController } }
+          : snapshot;
         // The same project input Layout's Save to card builds
         // (lib/cardSaveProject.js), so both write identical sections and the
         // install is never marked verified for a config Layout would not send.
         const shapeMap = await resolveShapeMapForProject({
-          standaloneController: snapshot.devices?.standaloneController,
+          standaloneController: cardSnapshot.devices?.standaloneController,
           strips: snapshot.layout?.strips || [],
           compiledWiring,
         });
-        const prepared = prepareCardDeployment(cardSaveProjectFromSnapshot(snapshot, {
+        const prepared = prepareCardDeployment(cardSaveProjectFromSnapshot(cardSnapshot, {
           compiledWiring,
           projectRevision: projectLifecycle.editedRevision,
           projectFingerprint: studioFingerprint,
@@ -1878,6 +1886,7 @@ function Shell({ offlineUpdateController = null }) {
               patchBoard: snapshot.layout?.patchBoard,
               wiring: snapshot.layout?.wiring,
               compiledWiring,
+              groupings: snapshot.layout?.groupings ?? null,
               layoutLayerGroups: snapshot.layout?.layerGroups || [],
               symmetry: snapshot.layout?.symmetry || null, sidesMirrored: snapshot.pattern?.sidesMirrored !== false,
               sectionFamilies: snapshot.layout?.sectionFamilies || [],
@@ -1906,6 +1915,7 @@ function Shell({ offlineUpdateController = null }) {
           studioFingerprint,
           verified: true,
         });
+        if (compSave?.sentences.length) showCompSaveNotice(compSave.sentences);
       });
     } catch (error) {
       // Never silent. A change the card keeps for its light test opens that
@@ -1932,6 +1942,8 @@ function Shell({ offlineUpdateController = null }) {
     projectLifecycle.generation,
     serializeProject,
     sectionTargets,
+    setStandaloneController,
+    commitProjectStateWithoutEdit,
   ]);
   // The card holds what this browser last saved to it, and the owner has since
   // edited that same project. Only then does the footer offer Save to card

@@ -18,6 +18,7 @@
 // cardLiveControl.js that reject anything less.
 //
 // See docs/card-state-matrix.md.
+import { createHash } from 'node:crypto';
 import { expect } from '@playwright/test';
 import type { Page, Route } from '@playwright/test';
 import { CUSTOMER_CONTROL_WIRE_FIELDS } from '../../src/lib/cardCustomerControlContract.js';
@@ -211,6 +212,8 @@ export type CardSimulator = {
   requests: CardRequest[];
   /** Paths Studio asked for that this simulator does not model. */
   unhandled: string[];
+  /** Recorded media the card holds (state.recordedMedia), by file. */
+  mediaFiles: Map<string, { bytes: number; sha256: string }>;
   /** Raw pixel-array frames received over the frame-stream WebSocket (see `frames` above). */
   frames: string[][];
   lastFrameHost(): string | null;
@@ -472,6 +475,11 @@ function zonesFor(state: CardStateSpec & { zoneIds?: string[]; zoneControls: Map
   });
 }
 
+// Recorded media (firmware LightweaverMedia.h / LightweaverMediaStorePolicy.h).
+const SEQUENCE_MEDIA_MAX_BYTES = 16777216;
+const FLASH_MEDIA_MAX_FILE_BYTES = 654080;
+const recordedMediaOf = (state: CardSimulator['state']) => (state as { recordedMedia?: 'sd' | 'flash' }).recordedMedia || '';
+
 function statusBody(state: CardSimulator['state']) {
   const project = hasProject(state);
   const blank = !project;
@@ -525,6 +533,12 @@ function statusBody(state: CardSimulator['state']) {
       ...(state.ownerNoTouch ? { ownerNoTouch: 1 } : {}),
       ...(state.lookZoneSets ? { lookZoneSets: 1 } : {}),
       ...(state.frameReadback ? { frameReadback: 1 } : {}),
+      // Opt-in (state.recordedMedia: 'sd' | 'flash'): where recordings play
+      // from, as LightweaverMedia.cpp lightweaverReportRecordedMedia says it.
+      ...(recordedMediaOf(state) ? {
+        recordedMediaStore: recordedMediaOf(state),
+        recordedMediaMaxBytes: recordedMediaOf(state) === 'flash' ? FLASH_MEDIA_MAX_FILE_BYTES : SEQUENCE_MEDIA_MAX_BYTES,
+      } : {}),
       ...(state.shapePatterns ? { shapePatterns: 1 } : {}),
       ...(state.soundLevels ? { soundLevels: 1 } : {}),
       ...(state.cardMic ? { cardMic: 1 } : {}),
@@ -1299,6 +1313,67 @@ export function createCardSimulator(
     return !state.outputTopology || (allowed && payload.activationId === state.activationId);
   }
 
+  // Opt-in recorded media (state.recordedMedia). Files survive saves.
+  const mediaFiles = new Map<string, { bytes: number; sha256: string }>();
+  const mediaBatches = new Map<string, Set<string>>();
+  const mediaUploads = new Map<string, { file: string; bytes: number; sha256: string; data: Buffer; received: number }>();
+  let mediaSerial = 0;
+  function mediaRespond(verb: string, payload: Record<string, unknown>): { body: unknown; status: number } {
+    const ok = (value: unknown) => ({ body: value, status: 200 });
+    const refuse = (error: string, status = 409) => ({ body: { ok: false, error }, status });
+    if (!recordedMediaOf(state)) return refuse('no recorded media store', 507);
+    if (payload.capability !== 'practice-owner-capability') return refuse('owner capability required', 403);
+    const batchId = String(payload.batchId || '');
+    if (verb === 'begin' && Array.isArray(payload.assets)) {
+      const total = (payload.assets as { bytes?: number }[]).reduce((sum, asset) => sum + (Number(asset.bytes) || 0), 0);
+      const limit = recordedMediaOf(state) === 'flash' ? 640 * 1024 : SEQUENCE_MEDIA_MAX_BYTES * 8;
+      if (total > limit) return refuse('recordings exceed the card media store', 507);
+      const id = `batch-${++mediaSerial}`;
+      mediaBatches.set(id, new Set((payload.assets as { file?: string }[]).map(asset => String(asset.file))));
+      return ok({ ok: true, batchId: id, chunkBytes: 2048 });
+    }
+    if (!mediaBatches.has(batchId)) return refuse('unknown batch');
+    if (verb === 'begin') {
+      const file = String(payload.file || '');
+      if (!mediaBatches.get(batchId)!.has(file)) return refuse('file not reserved');
+      const uploadId = `upload-${++mediaSerial}`;
+      const present = mediaFiles.get(file);
+      mediaUploads.set(uploadId, { file, bytes: Number(payload.bytes), sha256: String(payload.sha256), data: Buffer.alloc(Number(payload.bytes) || 0), received: 0 });
+      return ok({ ok: true, uploadId, chunkBytes: 2048, alreadyPresent: Boolean(present && present.sha256 === payload.sha256) });
+    }
+    if (verb === 'abort') {
+      if (payload.uploadId) mediaUploads.delete(String(payload.uploadId));
+      else mediaBatches.delete(batchId);
+      return ok({ ok: true });
+    }
+    const upload = mediaUploads.get(String(payload.uploadId || ''));
+    if (verb === 'chunk') {
+      if (!upload || Number(payload.offset) !== upload.received) return refuse('chunk out of order');
+      const chunk = Buffer.from(String(payload.data || ''), 'base64');
+      chunk.copy(upload.data, upload.received);
+      upload.received += chunk.length;
+      return ok({ ok: true, received: upload.received });
+    }
+    if (verb === 'commit') {
+      if (!upload) return refuse('unknown upload');
+      const present = mediaFiles.get(upload.file);
+      if (!(present && present.sha256 === upload.sha256)) {
+        const sha256 = createHash('sha256').update(upload.data).digest('hex');
+        if (upload.received !== upload.bytes || sha256 !== upload.sha256) return refuse('media hash mismatch', 422);
+        mediaFiles.set(upload.file, { bytes: upload.bytes, sha256 });
+      }
+      const stored = mediaFiles.get(upload.file)!;
+      return ok({ ok: true, file: upload.file, bytes: stored.bytes, sha256: stored.sha256 });
+    }
+    if (verb === 'read') {
+      const file = String(payload.file || '');
+      const stored = mediaFiles.get(file);
+      if (!stored) return refuse('media not found', 404);
+      return ok({ ok: true, file, bytes: stored.bytes, sha256: stored.sha256 });
+    }
+    return refuse('unknown media verb', 404);
+  }
+
   // Direct requests and the bridge relay share this card state.
   function respond(method: string, path: string, body: unknown): { body: unknown; status: number } {
     const ok = (value: unknown) => ({ body: value, status: 200 });
@@ -1314,6 +1389,14 @@ export function createCardSimulator(
         // Firmware 1.2.6+ grants this with no touch; an older card wants a press first.
         if (!state.ownerNoTouch) return { body: { ok: false, error: 'touch a card control to pair' }, status: 403 };
         return ok({ ok: true, capability: 'practice-owner-capability', cardId: state.cardId, bootId: state.bootId, expiresInMs: 60000, projectHead: payload.expectedProjectHead || '' });
+      // Recorded media upload (LightweaverMedia.cpp): a batch reserves the
+      // files, each is sent in 2048-byte chunks, committed, then read back.
+      case '/api/media/begin':
+      case '/api/media/chunk':
+      case '/api/media/commit':
+      case '/api/media/read':
+      case '/api/media/abort':
+        return mediaRespond(path.slice('/api/media/'.length), payload);
       case '/api/projects/list':
         return ok({
           ok: true, quotaBytes: PROJECT_QUOTA_BYTES, usedBytes: state.projectStore ? state.projectStore.text.length : 0,
@@ -1390,6 +1473,8 @@ export function createCardSimulator(
             ...(statusBody(state) as { capabilities?: Record<string, unknown> }).capabilities,
             outputColor: 1,
             physicalFrameOrder: { version: 1 },
+            // Firmware-info carries this (LightweaverWeb.cpp handleFirmwareInfo).
+            ...(recordedMediaOf(state) ? { sequenceMedia: { version: 2, maxBytes: SEQUENCE_MEDIA_MAX_BYTES, chunkBytes: 2048 } } : {}),
           },
           bridgeVersion: 6,
           build: state.buildId,
@@ -1915,6 +2000,7 @@ export function createCardSimulator(
     state,
     requests,
     unhandled,
+    mediaFiles,
     frames,
     lastFrameHost: () => lastFrameHost,
     playingId: () => state.currentId,

@@ -1,0 +1,7 @@
+/* Comps with overlays in Patterns: a small stacked-layers mark and the top
+   overlay's picture beside the comp name. Tokens only (v3-styles.css). */
+.comp-overlay-mark { display: inline-flex; align-items: center; gap: var(--space-1); flex: none; margin-right: var(--space-1); color: var(--text-lo); vertical-align: middle; }
+.comp-overlay-mark svg { width: 12px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; }
+.comp-overlay-thumb { display: inline-block; width: 14px; aspect-ratio: 1; border: 1px solid var(--border-soft); border-radius: var(--r-sm); background-size: 100% 100%; }
+.comp-overlay-note { color: var(--text-faint); }
+.pl-overlay-mark { margin-left: var(--space-1); }

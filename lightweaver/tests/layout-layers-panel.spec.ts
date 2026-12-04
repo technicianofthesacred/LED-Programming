@@ -318,7 +318,9 @@ test('a placed swatch puts the frame on the artwork and the status line in the p
   await swatch.click();
   await expect(swatch).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('placed-look-frame')).toBeVisible();
-  await expect(page.getByTestId('placed-status')).toContainText('Placed look on');
+  await expect(page.getByTestId('placed-status')).toBeVisible();
+  // The new strip is selected, so the overlay plays on it.
+  await expect(page.getByTestId('overlay-on')).toContainText('Line');
   await expect(page.getByTestId('placed-look-picture')).toHaveAttribute('data-mode', 'sweep');
 
   await swatch.click();

@@ -21,6 +21,10 @@ export function recordingBakeInput(asset, project) {
   if (manifest.format === 'lightweaver-designed-lwseq-sidecar') {
     return { input: { ...project, look: manifest.look, piece: manifest.piece, keptId: manifest.keptId }, editable: true, kind: 'designed' };
   }
+  // A comp with overlays is recorded from the comp as the project has it now.
+  if (manifest.format === 'lightweaver-comp-overlay-lwseq-sidecar') {
+    return { input: project, editable: false, kind: 'comp' };
+  }
   if (manifest.format === 'lightweaver-placed-lwseq-sidecar') {
     return { input: { ...project, symmetry: project.layoutSymmetry ?? project.symmetry, look: manifest.look },
       editable: true, kind: 'placed' };
@@ -59,6 +63,13 @@ export async function recordedSequenceFreshness(asset, project) {
         ? { state: 'current', canRebake: true, message: 'Recording matches the saved look and artwork.' }
         : { state: 'stale', canRebake: true, message: 'Artwork or wiring changed. Record again to update. Frozen playback is preserved.' };
     }
+    if (kind === 'comp') {
+      const { compOverlayRecordingCurrent } = await import('./compOverlayCardSave.js');
+      const result = await compOverlayRecordingCurrent({ sidecar: manifest }, input);
+      return result.ok
+        ? { state: 'current', canRebake: false, message: 'Recording matches its comp, its overlays and the artwork.' }
+        : { state: 'stale', canRebake: false, message: 'The comp, its overlays, the artwork or the wiring changed. Save to card records it again.' };
+    }
     if (kind === 'placed') {
       const { hashPlacedLookLayout } = await import('./placedLookRecording.js');
       const hash = await hashPlacedLookLayout(input);
@@ -91,6 +102,8 @@ export async function recordedSequenceFreshness(asset, project) {
 export async function rebakeRecordedSequence(asset, project, { signal } = {}) {
   const { input, kind } = recordingBakeInput(asset, project);
   const controller = project.standaloneController || {};
+  // It needs Studio's pattern renderer, so Save to card records it again.
+  if (kind === 'comp') throw new Error('A comp recording is made again by Save to card.');
   if (kind === 'designed') {
     const { recordDesignedLook } = await import('./designedLookRecording.js');
     const bakeResult = await recordDesignedLook({ look: input.look, piece: input.piece, keptId: input.keptId,
