@@ -1,3 +1,4 @@
+#include "LightweaverPsramJson.h"
 #include "LightweaverStorage.h"
 #include "LightweaverMic.h"
 #include "LightweaverSoundLevels.h"
@@ -1150,7 +1151,7 @@ void applyJsonToConfig(JsonDocument& doc, RuntimeConfig& config, RuntimeSource s
 }
 
 bool loadJsonString(const String& json, RuntimeConfig& config, RuntimeSource source, String& message) {
-  JsonDocument doc;
+  JsonDocument doc(lwPsramJsonAllocator());
   DeserializationError error = deserializeJson(doc, json);
   if (error) {
     message = String("json parse failed: ") + error.c_str();
@@ -1206,7 +1207,7 @@ String sha256Hex(const String& value) {
 // the LED protocol; version 1 is retained only to migrate configs already
 // persisted by firmware that stored led.type without binding it into the hash.
 String calculateWiringDigest(JsonDocument& doc, bool bindLedType) {
-  JsonDocument canonical;
+  JsonDocument canonical(lwPsramJsonAllocator());
   JsonObject canonicalLed = canonical.to<JsonObject>();
   bindLedType = bindLedType && !doc["led"]["type"].isNull();
   String ledType = String(doc["led"]["type"] | "WS2812B");
@@ -1253,7 +1254,7 @@ String calculateWiringDigest(JsonDocument& doc) {
 }
 
 bool upgradeLegacyNvsWiringDigest(String& json) {
-  JsonDocument doc;
+  JsonDocument doc(lwPsramJsonAllocator());
   if (deserializeJson(doc, json) || doc["led"]["type"].isNull()) return false;
 
   String suppliedDigest = String(doc["wiringDigest"] | "");
@@ -1483,7 +1484,7 @@ bool validateRuntimeConfigJsonStrict(const String& json,
                                      RuntimeConfig& parsed,
                                      String& message,
                                      RuntimeSource source = SOURCE_NVS) {
-  JsonDocument doc;
+  JsonDocument doc(lwPsramJsonAllocator());
   DeserializationError error = deserializeJson(doc, json);
   if (error) {
     message = String("json parse failed: ") + error.c_str();
@@ -2670,7 +2671,7 @@ void applyClientPlaylist(const PlaylistRecord& record, RuntimeConfig& cfg) {
 }
 uint32_t currentClientPlaylistGeneration() { return clientPlaylistGeneration; }
 String clientPlaylistJson(const RuntimeConfig& config) {
-  JsonDocument doc;
+  JsonDocument doc(lwPsramJsonAllocator());
   encodeClientPlaylist(config, doc.to<JsonObject>());
   String json; serializeJson(doc, json); return json;
 }
@@ -2682,7 +2683,7 @@ bool loadClientPlaylist(RuntimeConfig& config) {
   Preferences prefs;
   if (!prefs.begin(NVS_NAMESPACE, true)) return false;
   String json = prefs.getString(CLIENT_PLAYLIST_KEY, ""); prefs.end();
-  JsonDocument doc;
+  JsonDocument doc(lwPsramJsonAllocator());
   if (deserializeJson(doc, json) || doc["configDigest"].as<String>() != config.configDigest ||
       doc["installId"].as<String>() != currentConfirmedInstallationId()) return false;
   PlaylistRecord record;
@@ -2697,7 +2698,7 @@ bool saveClientPlaylist(JsonVariantConst playlist, RuntimeConfig& config, String
       !parseClientPlaylist(playlist, config, record)) {
     message = "invalid installed playlist"; return false;
   }
-  JsonDocument doc;
+  JsonDocument doc(lwPsramJsonAllocator());
   doc["configDigest"] = config.configDigest;
   doc["installId"] = currentConfirmedInstallationId();
   doc["generation"] = clientPlaylistGeneration + 1U;
@@ -2775,7 +2776,7 @@ bool loadClientPatterns(const RuntimeConfig& config) {
   Preferences prefs;
   if (!prefs.begin(NVS_NAMESPACE, true)) return false;
   const String json = prefs.getString(CLIENT_PATTERN_KEY, ""); prefs.end();
-  JsonDocument doc;
+  JsonDocument doc(lwPsramJsonAllocator());
   if (deserializeJson(doc, json) || doc["configDigest"].as<String>() != config.configDigest ||
       doc["installId"].as<String>() != currentConfirmedInstallationId() ||
       !doc["generation"].is<uint32_t>() || !doc["entries"].is<JsonArrayConst>()) return false;
@@ -2796,7 +2797,7 @@ bool saveClientPattern(RuntimeConfig& config, const String& patternId, JsonVaria
   }
   ClientPatternOverride candidate = clientPatternOverrides[index];
   if (!patchClientPattern(changes, candidate)) { message = "invalid pattern controls"; return false; }
-  JsonDocument doc;
+  JsonDocument doc(lwPsramJsonAllocator());
   doc["configDigest"] = config.configDigest;
   doc["installId"] = currentConfirmedInstallationId();
   doc["generation"] = clientPatternGeneration + 1U;
@@ -2966,7 +2967,7 @@ void loadSavedLookTuning(const RuntimeConfig& config) {
   if (!prefs.begin(NVS_NAMESPACE, true)) return;
   const String json = prefs.getString(LOOK_TUNING_KEY, "");
   prefs.end();
-  JsonDocument doc;
+  JsonDocument doc(lwPsramJsonAllocator());
   if (deserializeJson(doc, json) || doc["configDigest"].as<String>() != config.configDigest ||
       doc["installId"].as<String>() != currentConfirmedInstallationId() ||
       !doc["entries"].is<JsonArrayConst>()) return;
@@ -3541,7 +3542,7 @@ WiringSafetyStatus getRuntimeWiringSafetyStatus() {
 
 String runtimeWiringSafetyStatusJson() {
   WiringSafetyStatus status = getRuntimeWiringSafetyStatus();
-  JsonDocument doc;
+  JsonDocument doc(lwPsramJsonAllocator());
   doc["app"] = "Lightweaver";
   doc["ok"] = true;
   doc["candidateState"] = candidateStateLabel(status.candidateState);
@@ -3558,7 +3559,7 @@ String runtimeWiringSafetyStatusJson() {
     if (prefs.begin(NVS_NAMESPACE, true)) {
       String candidate = readCandidate(prefs);
       prefs.end();
-      JsonDocument candidateDoc;
+      JsonDocument candidateDoc(lwPsramJsonAllocator());
       if (candidate.length() && !deserializeJson(candidateDoc, candidate)) {
         doc["cardId"] = runtimeCardId();
         doc["firmwareVersion"] = LW_FIRMWARE_VERSION;
@@ -3978,7 +3979,7 @@ bool runtimeSetCardName(const String& requested, String& message) {
 
 String runtimeStatusJson(const RuntimeConfig& config, ErrorCode errorCode, uint16_t totalPixels, uint8_t currentLookIndex) {
   (void)currentLookIndex;  // Retained in the public signature for compatibility.
-  JsonDocument doc;
+  JsonDocument doc(lwPsramJsonAllocator());
   doc["app"] = "Lightweaver";
   char cardId[16] = {};
   snprintf(cardId, sizeof(cardId), "lw-%012llx",
@@ -4056,7 +4057,7 @@ String runtimeStatusJson(const RuntimeConfig& config, ErrorCode errorCode, uint1
   doc["capabilities"]["firmwareUpdate"]["version"] = LW_FIRMWARE_UPDATE_VERSION;
   doc["capabilities"]["firmwareUpdate"]["network"] = true;
   doc["capabilities"]["firmwareUpdate"]["softwareGrant"] = true;
-  JsonDocument updateStatus;
+  JsonDocument updateStatus(lwPsramJsonAllocator());
   if (!deserializeJson(updateStatus, runtimeFirmwareUpdateStatusJson())) {
     doc["firmwareUpdate"] = updateStatus.as<JsonObject>();
   }

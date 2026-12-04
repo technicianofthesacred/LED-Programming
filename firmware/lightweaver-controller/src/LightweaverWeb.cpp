@@ -1,5 +1,6 @@
 #include <ArduinoJson.h>
 
+#include "LightweaverPsramJson.h"
 #include "LightweaverWeb.h"
 #include "LightweaverRuntimeApi.h"
 #include "LightweaverWledJsonApi.h"
@@ -27,6 +28,7 @@
 #include "LightweaverMedia.h"
 #include "LightweaverCardStudio.h"
 #include "LightweaverOutputColorParser.h"
+#include "LightweaverHttpBoundedWrite.h"
 #include "LightweaverNativeArmPolicy.h"
 #include "LightweaverClientPolicy.h"
 #include <WiFi.h>
@@ -37,6 +39,8 @@
 #include <climits>
 #include <cstdlib>
 #include <esp_heap_caps.h>
+#include <esp_task_wdt.h>
+#include <lwip/sockets.h>
 
 namespace {
 class ClientOriginGuard final : public RequestHandler {
@@ -94,6 +98,69 @@ class ClientGuardedWebServer final : public WebServer {
     _currentClient.stop();
     _currentClient = decltype(_currentClient)();
     _currentStatus = HC_NONE;
+  }
+
+  // Status line and headers for a body of exactly `length` bytes that the
+  // caller then writes with sendContent (see sendJsonDocument).
+  void sendHeadersForBody(int code, const char* contentType, size_t length) {
+    String header;
+    _contentLength = length;
+    _prepareHeader(header, code, contentType, length);
+    _currentClientWrite(header.c_str(), header.length());
+  }
+
+ protected:
+  // Every reply byte goes through here (WebServer::send, sendContent, send_P).
+  // See LightweaverHttpBoundedWrite.h: the framework's write could block the
+  // loop task past the task watchdog on a project-sized reply.
+  size_t _currentClientWrite(const char* b, size_t l) override {
+    return boundedWrite(reinterpret_cast<const uint8_t*>(b), l);
+  }
+  size_t _currentClientWrite_P(PGM_P b, size_t l) override {
+    // Flash is memory-mapped on the ESP32-S3, so a PGM pointer reads directly.
+    return boundedWrite(reinterpret_cast<const uint8_t*>(b), l);
+  }
+
+ private:
+  struct LwipSocket {
+    int fd;
+    int send(const uint8_t* data, size_t len) {
+      const int taken = lwip_send(fd, data, len, MSG_DONTWAIT);
+      if (taken > 0) return taken;
+      if (taken == 0) return 0;
+      return (errno == EAGAIN || errno == EWOULDBLOCK || errno == ENOMEM) ? 0 : -1;
+    }
+    void waitWritable(uint32_t ms) {
+      fd_set set;
+      FD_ZERO(&set);
+      FD_SET(fd, &set);
+      struct timeval tv;
+      tv.tv_sec = 0;
+      tv.tv_usec = static_cast<long>(ms) * 1000L;
+      lwip_select(fd + 1, nullptr, &set, nullptr, &tv);
+    }
+    uint32_t nowMs() { return millis(); }
+    void feed() { esp_task_wdt_reset(); }
+  };
+
+  size_t boundedWrite(const uint8_t* data, size_t len) {
+    if (!len) return 0;
+    const int fd = _currentClient.fd();
+    if (!_currentClient.connected() || fd < 0) return 0;
+    LwipSocket socket{fd};
+    const LwBoundedWriteResult result = lwBoundedWrite(socket, data, len);
+#ifdef LW_HTTP_WRITE_TRACE
+    if (len > 4096 || result.end != LwBoundedWriteEnd::Complete || result.longestWaitMs > 200) {
+      Serial.printf("[http-write] len=%u sent=%u end=%u ms=%u longestWait=%u wouldBlock=%u heapInt=%u largestInt=%u\n",
+                    static_cast<unsigned>(len), static_cast<unsigned>(result.sent),
+                    static_cast<unsigned>(result.end), static_cast<unsigned>(result.elapsedMs),
+                    static_cast<unsigned>(result.longestWaitMs), static_cast<unsigned>(result.wouldBlock),
+                    static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
+                    static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)));
+    }
+#endif
+    if (result.end != LwBoundedWriteEnd::Complete) _currentClient.stop();
+    return result.sent;
   }
 };
 // How long a connected client may stay silent before the next client is served.
@@ -1653,7 +1720,7 @@ void handleStatus() {
     // brightness to hold the ceiling either way, so an installer who wired
     // 100 A but never set a value deserves to be told the card is holding it
     // to 1500 mA. Reported, never enforced — nothing refuses a config for it.
-    JsonDocument nativeArmStatus;
+    JsonDocument nativeArmStatus(lwPsramJsonAllocator());
     JsonArray armedZoneIds = nativeArmStatus.to<JsonArray>();
     for (uint8_t i = 0; i < runtimeConfigPtr->zoneCount; i++) {
       if (!runtimeNativeZoneArmed(runtimeConfigPtr->zones[i].id)) continue;
@@ -1707,7 +1774,7 @@ void handleConfigPost() {
   if (wiringChanged) {
     String activationId;
     bool staged = stageRuntimeConfigJson(requestJson, activationId, message);
-    JsonDocument response;
+    JsonDocument response(lwPsramJsonAllocator());
     response["ok"] = staged;
     response["state"] = staged ? "staged" : "known-good";
     if (staged) response["activationId"] = activationId;
@@ -1730,6 +1797,60 @@ void handleConfigPost() {
   runtimeMarkRestartPending();
   runtimeArmConfigRestartFallback();
   server.send(200, "application/json", String("{\"ok\":true,\"message\":\"") + message + "\",\"requiresReboot\":true}");
+}
+
+// Sends a JSON reply whose size grows with the project (looks, zones,
+// playlist). It never builds the body as one String: the core's
+// String::changeBuffer keeps the old length in a uint16_t, so a String that
+// grows past 65,535 bytes wraps and a 114,847-byte /api/patterns reply came
+// out garbled (bench card, 2026-12-04). Instead Content-Length comes from
+// measureJson, the headers go out, and serializeJson writes straight into a
+// small buffer that is handed to ClientGuardedWebServer's bounded, sliced
+// write. The bytes on the wire are exactly serializeJson(doc), as before.
+class LwHttpJsonBodyWriter final : public Print {
+ public:
+  explicit LwHttpJsonBodyWriter(WebServer& web): web_(web) {}
+  size_t write(uint8_t c) override { return write(&c, 1); }
+  size_t write(const uint8_t* data, size_t length) override {
+    if (failed_) return 0;
+    size_t taken = 0;
+    while (taken < length) {
+      if (used_ == sizeof(buffer_) && !flushBody()) return taken;
+      const size_t room = sizeof(buffer_) - used_;
+      const size_t part = length - taken < room ? length - taken : room;
+      memcpy(buffer_ + used_, data + taken, part);
+      used_ += part;
+      taken += part;
+    }
+    return taken;
+  }
+  bool flushBody() {
+    if (failed_) return false;
+    if (!used_) return true;
+    WiFiClient client = web_.client();
+    if (!client.connected()) { failed_ = true; return false; }
+    web_.sendContent(buffer_, used_);
+    if (!web_.client().connected()) { failed_ = true; return false; }
+    used_ = 0;
+    return true;
+  }
+  bool failed() const { return failed_; }
+ private:
+  WebServer& web_;
+  char buffer_[kLwHttpWriteSliceBytes];
+  size_t used_ = 0;
+  bool failed_ = false;
+};
+
+void sendJsonDocument(int code, JsonDocument& doc) {
+  const size_t length = measureJson(doc);
+  server.sendHeadersForBody(code, "application/json", length);
+  LwHttpJsonBodyWriter writer(server);
+  serializeJson(doc, writer);
+  writer.flushBody();
+#ifdef LW_HTTP_WRITE_TRACE
+  Serial.printf("[json] length=%u failed=%u\n", static_cast<unsigned>(length), writer.failed() ? 1u : 0u);
+#endif
 }
 
 bool readWiringRequest(JsonDocument& doc, String& error) {
@@ -1777,7 +1898,7 @@ void handleWiringStatus() {
 
 void handleWiringCandidate() {
   sendCors();
-  JsonDocument doc;
+  JsonDocument doc(lwPsramJsonAllocator());
   String message;
   RuntimeRequestBodyRelease bodyRelease;
   if (!runtimeRequestBodyReady || runtimeRequestBodyRejected || !runtimeRequestBody) {
@@ -2443,7 +2564,7 @@ class BoundedSoundLevelsRequestHandler final : public RequestHandler {
 void appendTargetedZoneControlAcknowledgement(JsonDocument& out, const String& zoneTarget) {
   if (zoneTarget.length() == 0) return;
 
-  JsonDocument zonesDoc;
+  JsonDocument zonesDoc(lwPsramJsonAllocator());
   if (deserializeJson(zonesDoc, runtimeZonesJson())) return;
   JsonArray zones = zonesDoc["zones"].as<JsonArray>();
   for (JsonObject zone : zones) {
@@ -3280,7 +3401,7 @@ void handleFirmwareInfo() {
       info = info.substring(0, brace + 1) + injected + info.substring(brace + 1);
     }
   }
-  JsonDocument capabilitiesInfo;
+  JsonDocument capabilitiesInfo(lwPsramJsonAllocator());
   if (!deserializeJson(capabilitiesInfo, info) && capabilitiesInfo.is<JsonObject>()) {
     capabilitiesInfo["capabilities"]["sequenceMedia"]["version"] = LW_SEQUENCE_MEDIA_VERSION;
     capabilitiesInfo["capabilities"]["sequenceMedia"]["maxBytes"] = LW_SEQUENCE_MEDIA_MAX_BYTES;
@@ -3294,17 +3415,16 @@ void handleFirmwareInfo() {
 
 void handleClientPlaylistGet() {
   sendCors();
-  JsonDocument doc;
+  JsonDocument doc(lwPsramJsonAllocator());
   deserializeJson(doc, clientPlaylistJson(*runtimeConfigPtr));
   doc["ok"] = true;
   doc["cardId"] = runtimeCardId();
   doc["revision"] = clientPlaylistRevision(*runtimeConfigPtr);
-  String body; serializeJson(doc, body);
-  server.send(200, "application/json", body);
+  sendJsonDocument(200, doc);
 }
 void handleClientPlaylistPost() {
   sendCors();
-  JsonDocument doc;
+  JsonDocument doc(lwPsramJsonAllocator());
   const bool parsed = controlRequestBodyReady && !controlRequestBodyRejected &&
       !deserializeJson(doc, controlRequestBody, controlRequestBodyLength);
   controlRequestBodyReady = false;
@@ -3322,7 +3442,7 @@ void handleClientPlaylistPost() {
   doc.remove("expectedCardId"); doc.remove("expectedRevision");
   String message;
   if (!saveClientPlaylist(doc.as<JsonVariantConst>(), *runtimeConfigPtr, message)) {
-    JsonDocument error; error["ok"] = false; error["error"] = message;
+    JsonDocument error(lwPsramJsonAllocator()); error["ok"] = false; error["error"] = message;
     String body; serializeJson(error, body); server.send(422, "application/json", body); return;
   }
   // Saving a schedule pauses playback. A separate explicit Play starts at a
@@ -3333,7 +3453,7 @@ void handleClientPlaylistPost() {
 }
 
 void sendClientPattern(const String& patternId) {
-  JsonDocument doc;
+  JsonDocument doc(lwPsramJsonAllocator());
   const int index = installedClientPatternIndex(*runtimeConfigPtr, patternId);
   if (index < 0) {
     server.send(422, "application/json", "{\"ok\":false,\"error\":\"unknown installed pattern\"}"); return;
@@ -3347,7 +3467,7 @@ void sendClientPattern(const String& patternId) {
   JsonObject tuning = doc["tuning"].to<JsonObject>();
   tuning["revision"] = savedLookTuningRevision(*runtimeConfigPtr, patternId);
   encodeLookTuning(savedLookTuning(*runtimeConfigPtr, patternId), tuning["values"].to<JsonObject>());
-  String body; serializeJson(doc, body); server.send(200, "application/json", body);
+  sendJsonDocument(200, doc);
 }
 void handleClientPatternGet() {
   sendCors();
@@ -3358,7 +3478,7 @@ void handleClientPatternGet() {
 }
 void handleClientPatternPost() {
   sendCors();
-  JsonDocument doc;
+  JsonDocument doc(lwPsramJsonAllocator());
   const bool parsed = controlRequestBodyReady && !controlRequestBodyRejected &&
       !deserializeJson(doc, controlRequestBody, controlRequestBodyLength);
   controlRequestBodyReady = false; controlRequestBodyLength = 0;
@@ -3387,7 +3507,7 @@ void handleClientPatternPost() {
     }
     String message;
     if (!saveLookTuning(*runtimeConfigPtr, patternId, runtimeLookTuning(), message)) {
-      JsonDocument out;
+      JsonDocument out(lwPsramJsonAllocator());
       out["ok"] = false;
       out["error"] = message;
       String body;
@@ -3406,7 +3526,7 @@ void handleClientPatternPost() {
   }
   String message;
   if (!saveClientPattern(*runtimeConfigPtr, patternId, doc["changes"], message)) {
-    JsonDocument error; error["ok"] = false; error["error"] = message;
+    JsonDocument error(lwPsramJsonAllocator()); error["ok"] = false; error["error"] = message;
     String body; serializeJson(error, body); server.send(422, "application/json", body); return;
   }
   runtimeAdvanceStateRevision();
@@ -3416,7 +3536,7 @@ void handleClientPatternPost() {
 void handlePatterns() {
   sendCors();
   RuntimeConfig& cfg = *runtimeConfigPtr;
-  JsonDocument doc;
+  JsonDocument doc(lwPsramJsonAllocator());
   String currentPatternId = runtimeCurrentPatternId();
   int currentPatternIndex = -1;
   for (uint8_t i = 0; i < cfg.lookCount; i++) {
@@ -3496,9 +3616,7 @@ void handlePatterns() {
       }
     }
   }
-  String out;
-  serializeJson(doc, out);
-  server.send(200, "application/json", out);
+  sendJsonDocument(200, doc);
 }
 
 void handleCaptiveProbe() {

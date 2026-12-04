@@ -1,3 +1,4 @@
+#include "LightweaverPsramJson.h"
 #include "LightweaverCrashNote.h"
 #include "LightweaverProjectRepository.h"
 
@@ -160,7 +161,7 @@ bool LightweaverProjectRepository::loadHead(String& message) {
   if (!LittleFS.exists(LW_PROJECT_HEAD_PATH)) return true;
   File file = LittleFS.open(LW_PROJECT_HEAD_PATH, FILE_READ);
   if (!file) { message = "project head unreadable"; return false; }
-  JsonDocument doc;
+  JsonDocument doc(lwPsramJsonAllocator());
   DeserializationError error = deserializeJson(doc, file);
   file.close();
   if (error || !doc.is<JsonObject>()) { message = "project head damaged"; return false; }
@@ -466,7 +467,7 @@ bool parseProjectBody(JsonDocument& doc) {
 
 void handleProjectList() {
   sendProjectCors();
-  JsonDocument query;
+  JsonDocument query(lwPsramJsonAllocator());
   query["cardId"] = g_projectServer->header("X-Lightweaver-Card-Id");
   query["bootId"] = g_projectServer->header("X-Lightweaver-Boot-Id");
   query["ownerSessionId"] = g_projectServer->header("X-Lightweaver-Owner-Session");
@@ -476,7 +477,7 @@ void handleProjectList() {
   String authError;
   if (!authorizeProject(query.as<JsonVariantConst>(), authError)) { sendProjectError(403, authError); return; }
   const auto& head = lightweaverProjectRepository().head();
-  JsonDocument response; response["ok"] = true; response["quotaBytes"] = LW_PROJECT_REPOSITORY_QUOTA_BYTES;
+  JsonDocument response(lwPsramJsonAllocator()); response["ok"] = true; response["quotaBytes"] = LW_PROJECT_REPOSITORY_QUOTA_BYTES;
   response["usedBytes"] = lightweaverProjectRepository().usedBytes();
   JsonArray projects = response["projects"].to<JsonArray>();
   if (head.current.length()) { JsonObject project = projects.add<JsonObject>(); project["projectId"] = head.projectId; project["head"] = head.current; project["knownGood"] = head.knownGood; }
@@ -509,11 +510,11 @@ void handleProjectMutation(const String& uri) {
   if (!lightweaverCardStudioMutationsEnabled()) {
     sendProjectError(503, lightweaverCardStudioValidationError()); return;
   }
-  JsonDocument doc;
+  JsonDocument doc(lwPsramJsonAllocator());
   if (!parseProjectBody(doc)) return;
   String authError;
   if (!authorizeProject(doc.as<JsonVariantConst>(), authError)) { sendProjectError(403, authError); return; }
-  String message; bool ok = false; JsonDocument response;
+  String message; bool ok = false; JsonDocument response(lwPsramJsonAllocator());
   const String projectId = doc["projectId"] | "";
   const String expectedHead = doc["expectedHead"] | "";
   if (uri == "/api/projects/preflight") {

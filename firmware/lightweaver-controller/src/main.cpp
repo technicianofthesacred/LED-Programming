@@ -4,6 +4,7 @@
 #include <SD.h>
 #include <SPI.h>
 
+#include "LightweaverPsramJson.h"
 #include "LightweaverTypes.h"
 #include "LightweaverHardwareCapabilities.h"
 #include "LightweaverColorPipeline.h"
@@ -3056,7 +3057,7 @@ void serializeKaleidoscopeMappings(JsonArray target, const RuntimeConfig& config
 }
 
 String runtimeFirmwareInfo() {
-  JsonDocument doc;
+  JsonDocument doc(lwPsramJsonAllocator());
   doc["app"] = "Lightweaver";
   doc["cardId"] = runtimeCardId();
   doc["firmwareVersion"] = LW_FIRMWARE_VERSION;
@@ -3121,7 +3122,7 @@ String runtimeFirmwareInfo() {
   doc["capabilities"]["firmwareUpdate"]["version"] = LW_FIRMWARE_UPDATE_VERSION;
   doc["capabilities"]["firmwareUpdate"]["network"] = true;
   doc["capabilities"]["firmwareUpdate"]["softwareGrant"] = true;
-  JsonDocument updateStatus;
+  JsonDocument updateStatus(lwPsramJsonAllocator());
   if (!deserializeJson(updateStatus, runtimeFirmwareUpdateStatusJson())) {
     doc["firmwareUpdate"] = updateStatus.as<JsonObject>();
   }
@@ -3720,7 +3721,7 @@ String runtimePlaylistStatusJson() {
     int32_t remaining = int32_t(deadline - millis());
     remainingMs = remaining > 0 ? static_cast<uint32_t>(remaining) : 0;
   }
-  JsonDocument doc;
+  JsonDocument doc(lwPsramJsonAllocator());
   doc["configured"] = configured;
   doc["playing"] = configured && playlistPlaying;
   doc["entryIndex"] = configured ? idx : 0;
@@ -3876,7 +3877,7 @@ bool runtimeOutputDithering() { return outputDithering; }
 
 String runtimeWiringSafetyStatus() {
   String stored = runtimeWiringSafetyStatusJson();
-  JsonDocument doc;
+  JsonDocument doc(lwPsramJsonAllocator());
   if (deserializeJson(doc, stored)) doc["ok"] = false;
   WiringSafetyStatus safety = getRuntimeWiringSafetyStatus();
   const char* state = runtimeSafeMode
@@ -4153,7 +4154,7 @@ String runtimeRecoverLights(const String& patternId, float brightness, bool sync
 }
 
 String runtimeZonesJson() {
-  JsonDocument doc;
+  JsonDocument doc(lwPsramJsonAllocator());
   doc["syncZones"] = runtimeConfig.syncZones;
   // Which arrangement these zones are: 0 = the project's zones[], k = zoneSets[k-1].
   doc["zoneSet"] = activeZoneSet;
