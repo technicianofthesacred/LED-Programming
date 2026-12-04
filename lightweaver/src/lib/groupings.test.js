@@ -1091,7 +1091,7 @@ test('mirrorLayerHalves changes nothing for a missing layer, a mirror, or an emp
 // ---- Kaleidoscope
 
 import {
-  addKaleidoscope, kaleidoscopeParts, removeKaleidoscope, setKaleidoscope, isKaleidoscope, setLayerLookOn,
+  addKaleidoscope, kaleidoscopeParts, removeKaleidoscope, setKaleidoscope, isKaleidoscope, setLayerLookOn, KALEIDOSCOPE_SIDES,
 } from './groupings.js';
 
 const kStrips = ['x', 'y', 'z', 'w'].map(id => ({ id, pixelCount: 4 }));
@@ -1108,6 +1108,8 @@ test('kaleidoscopeParts: even, uneven, and shorter than the sides', () => {
   assert.deepEqual(kaleidoscopeParts(8, 2), [{ start: 0, count: 4 }, { start: 4, count: 4 }]);
   assert.deepEqual(kaleidoscopeParts(7, 3), [{ start: 0, count: 2 }, { start: 2, count: 3 }, { start: 5, count: 2 }]);
   assert.deepEqual(kaleidoscopeParts(2, 4), [{ start: 0, count: 1 }, { start: 1, count: 1 }]);
+  assert.deepEqual(kaleidoscopeParts(16, 8).map(part => part.count), [2, 2, 2, 2, 2, 2, 2, 2]);
+  assert.equal(KALEIDOSCOPE_SIDES.at(-1), 8);
   assert.deepEqual(kaleidoscopeParts(0, 3), []);
 });
 
