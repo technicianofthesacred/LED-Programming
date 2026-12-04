@@ -11,6 +11,7 @@
 // The card link's `readiness` is the card's own status envelope, which carries
 // `capabilities` as the card reported them.
 import { getCardLinkState, isCardLinkConnected } from './cardLink.js';
+import { cardConfigLimitBytes } from './cardStoragePayload.js';
 import { cardProjectFingerprintVariants, reconcileCardProjectFingerprint } from './cardProjectResolver.js';
 
 // Capabilities of the card Studio is connected to right now, or undefined when
@@ -26,6 +27,12 @@ export function connectedCardCapabilities(link = getCardLinkState(), { cardId = 
   return capabilities && typeof capabilities === 'object' && !Array.isArray(capabilities)
     ? capabilities
     : undefined;
+}
+
+// The byte limit for a save to the connected card; the fixed limit when no
+// card is connected or the card does not report the file store.
+export function connectedCardConfigLimitBytes(link = getCardLinkState()) {
+  return cardConfigLimitBytes(link && isCardLinkConnected(link) ? link.readiness : undefined);
 }
 
 // The evidence argument of prepareCardDeployment for the connected card.

@@ -43,7 +43,14 @@ assert.doesNotMatch(storage, /prefs\.getString\(NVS_KNOWN_GOOD_CONFIG_KEY/,
   'the known-good project must be read through readKnownGood, which prefers the blob');
 assert.match(storage, /#include "LightweaverProjectStore\.h"/);
 // Slot swap (2026-11-23): the live project is written through its slot keys.
-assert.match(storage, /lightweaver::writeProject\(prefs, slotBlobKey\(slot\), slotStringKey\(slot\), json\)/);
+// Config file store (1.4.0): through the file store, which writes the NVS blob
+// via LightweaverProjectStore.h whenever the filesystem is not mounted
+// (tests/config-file-store.mjs covers the file side).
+assert.match(storage, /lightweaver::writeSlotProject\(configFs\(\), prefs, slot, slotBlobKey\(slot\), slotStringKey\(slot\), json\)/);
+const fileStore = readFileSync(resolve(root, 'src/LightweaverConfigFileStore.h'), 'utf8');
+assert.match(fileStore, /#include "LightweaverProjectStore\.h"/);
+assert.match(fileStore, /case ConfigStoreMode::Nvs:\s*return writeProject\(prefs, blobKey, stringKey, json\);/,
+  'without a mounted filesystem the project is still the NVS blob, never a string');
 
 // The reported limit is computed from the room the card has, in both places
 // that report it. A literal here is a promise nothing checks.
@@ -55,8 +62,9 @@ for (const [name, source] of [['LightweaverStorage.cpp', storage], ['main.cpp', 
       `${name} must report the measured room, not ${value}`);
   }
 }
+// On a card that keeps the project in NVS the report is the measured NVS room.
 assert.match(storage,
-  /size_t runtimeConfigStorageLimitBytes\(\) \{\s*return lightweaver::projectRoomBytes\(nvsFreeEntries\(\), NVS_STRING_LIMIT\);/);
+  /size_t runtimeConfigStorageLimitBytes\(\) \{[\s\S]*?if \(mode == lightweaver::ConfigStoreMode::Nvs\) \{\s*return lightweaver::projectRoomBytes\(nvsFreeEntries\(\), NVS_STRING_LIMIT\);/);
 
 // Saved looks, the playlist and the live-look record share the partition and
 // may not grow into the project's room.

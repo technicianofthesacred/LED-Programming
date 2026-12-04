@@ -2,7 +2,8 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useCal
 import './layers-panel.css';
 import { useProject } from '../../../state/ProjectContext.jsx';
 import {
-  activeGrouping, addBlankGrouping, addGrouping, insertStripAfter, addLayer, canMirror, canMoveNodes, findLayer, flattenGrouping, layerRef, setLayerMirror, mirrorLayerHalves,
+  activeGrouping, addBlankGrouping, addGrouping, addKaleidoscope, insertStripAfter, addLayer, canMoveNodes, findLayer, flattenGrouping, isKaleidoscope, KALEIDOSCOPE_SIDES,
+  kaleidoscopeReflects, kaleidoscopeSidesOf, layerRef, removeKaleidoscope, setKaleidoscope,
   compileGroupingMap, duplicateLayer, moveNodes, playsOwnLook, releaseNodes, removeGrouping, removeLayer, renameGrouping, renameLayer, seedGrouping,
   resolveGrouping, selectGrouping, setLayerLook, setLayerLookOn, setStripLook, stripIdsIn, stripLookOf, stripRef, swatchOf, unsortedStripIds,
 } from '../../../lib/groupings.js';
@@ -10,7 +11,6 @@ import { arrangementUseCounts, renamePlaylistComps, repointPlaylistArrangement }
 import { playlistContainsComp, withCompInController } from '../../../lib/cardPlaylist.js';
 import { arrangementCardFit } from '../../../lib/cardArrangement.js';
 import { mirrorNeedsFlip } from '../../../lib/mirrorDirection.js';
-import { splitHalves } from '../../../lib/mirrorHalves.js';
 import { REAL_PATTERN_BY_ID } from '../../../v3/v3-data.js';
 import { svgLayerStripId } from '../../../lib/svgLayerWiring.js';
 import { parsedVb } from '../../../lib/layoutGeometry.js';
@@ -25,7 +25,7 @@ import { overlayHistoryStep, selectOverlay, selectedOverlayIn, useSelectedOverla
 import { getLookDesigner, setLookDesigner } from '../canvas/lookDesignerStore.js';
 import { schematicStripColor } from '../shared/gpioColors.js';
 import { useGroupings } from '../hooks/useGroupings.js';
-import { arrangeTints } from './layerTints.js';
+import { arrangeTints, layerTint } from './layerTints.js';
 import { usePointerDrag, useRowShift, startTouchHold } from './usePointerDrag.js';
 import { PatternPanel, patternGradient, useRecentPatterns } from './PatternPanel.jsx';
 import { LayerOptions } from './LayerOptions.jsx';
@@ -35,6 +35,8 @@ import { SelectionSection } from './SelectionSection.jsx';
 import { SwatchOptions } from './SwatchOptions.jsx';
 import { PlacedOptions } from './PlacedOptions.jsx';
 import { SymmetryOptions } from './SymmetryOptions.jsx';
+import { DockBarTools, DockPanel, PanelDock } from './dock/PanelDock.jsx';
+import { useCompsCollapsed } from './dock/useCompsCollapsed.js';
 import { LiveSwitch, liveStreamProblem, NameField, WiringPanel, pinName, useTimedMessage } from './WiringPanel.jsx';
 import { useCardStatus } from '../../../hooks/useCardStatus.js';
 import { hasArtworkPaths, isCardPlaceholderStrip } from '../../../lib/cardPlaceholderStrip.js';
@@ -48,6 +50,7 @@ import { claimLiveStream, releaseLiveStream, useLiveFrameStream, useLiveStreamOw
 //   with its arrow, hides with its eye, renames in place, and drags anywhere.
 // - The order listed is the order it plays: a layer plays as one line through
 //   everything inside it, top to bottom.
+// - Kaleidoscope: a layer that cuts each group inside it into equal parts, the others reflecting the first. (Older mirror links still show and can be removed, but no new ones are made.)
 // - Mirror is a link: a layer can show what another layer shows. Choose the
 //   source in the options dialog.
 // - Strips are the physical truth (pin colour, pixel count, flip, split). Those
@@ -74,6 +77,7 @@ const Icon = {
   chevron: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg>,
   flip: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 5.5h10m-2.5-2.5 2.5 2.5-2.5 2.5M13.5 10.5h-10m2.5-2.5-2.5 2.5 2.5 2.5"/></svg>,
   mirror: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v12M5.500 5 2.500 8l3 3zM10.500 5l3 3-3 3z"/></svg>,
+  kaleidoscope: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.500 13.500 4.750v6.500L8 14.500 2.500 11.250v-6.500zM8 1.500v13M2.500 4.750l11 6.500M13.500 4.750l-11 6.500"/></svg>,
   symmetry: <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.500"/><path d="M8 2.500v11M2.500 8h11M4.100 4.100l7.800 7.800M11.900 4.100l-7.800 7.800"/></svg>,
   plus: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>,
   comp: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.500 4h7M2.500 8h5M2.500 12h4M11 7.500v5l3.500-2.500z"/></svg>,
@@ -105,7 +109,7 @@ function writeLayersCollapsed(value) {
 }
 
 // Arrangement tabs: each keeps at least this width, and the overflow button has a fixed width (see layers-panel.css).
-const TAB_MIN_PX = 64;
+const TAB_MIN_PX = 44;
 const OVERFLOW_PX = 30;
 // The `▸N` count on a tab. A tab that carries one needs this much more than TAB_MIN_PX.
 const USES_PX = 22;
@@ -126,6 +130,14 @@ const LANDED_MS = 520;
 const isLayerRef = ref => ref.startsWith('layer:');
 const idOfRef = ref => ref.slice(ref.indexOf(':') + 1);
 const nodeRef = node => (node.stripId ? stripRef(node.stripId) : layerRef(node.id));
+
+// The lowest whole number no arrangement is named yet: 1, 2, 3...
+export function nextCompNumber(groupings) {
+  const taken = new Set((groupings || []).map(item => String(item.name).trim()));
+  let n = 1;
+  while (taken.has(String(n))) n += 1;
+  return String(n);
+}
 
 export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiringLocked, onLockWiring, onUnlockWiring, onMode = null, symmetryRequest = 0, onPatternDrop, onPatternLanded, liveSlot = null, livePhone = false, onGuideStrip = null, onCutPreview = null }) {
   const { projectId, selectStrips, sectionTargets, standaloneController, setStandaloneController, compiledWiring, layoutSymmetry } = useProject();
@@ -211,6 +223,9 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
   const [ctx, setCtx] = useState(null); // { x, y, ref, refs } while the right-click menu is open
   const [treeCollapsed, setTreeCollapsedState] = useState(readLayersCollapsed);
   const setTreeCollapsed = value => { setTreeCollapsedState(value); writeLayersCollapsed(value); };
+  const [compsCollapsed, setCompsCollapsed] = useCompsCollapsed();
+  // Comps folds only in Arrange: in Wiring its tabs are the way back to an arrangement.
+  const compsFolded = compsCollapsed && mode === 'arrange';
   const [ledError, showLedError] = useTimedMessage();
 
   // "On the lights": the real strips show the frame the artwork is drawing, live,
@@ -285,7 +300,8 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
   const useCounts = useMemo(() => arrangementUseCounts(playlistEntries, groupings), [playlistEntries, groupings]);
   const usesKey = arrangements.map(item => useCounts.get(item.id) || 0).join(',');
   const [hideUses, setHideUses] = useState(false);
-  const [menu, setMenu] = useState(null); // null | 'more' | 'overflow' | 'comp'
+  const [menu, setMenu] = useState(null); // null | 'more' | 'overflow' | 'comp' | 'ctx' | 'kal'
+  const [kalMenu, setKalMenu] = useState(null); // { layerId, x, y } while a Kaleidoscope's tag menu is open
   const [savingCopy, setSavingCopy] = useState(false);
   // A comp is the open arrangement played from the playlist, by reference: the
   // entry holds only the arrangement's id, so tuning it here tunes the comp.
@@ -322,7 +338,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     return openIndex < keep ? all.slice(0, keep) : [...all.slice(0, keep - 1), openIndex];
   }, [arrangements, arrangementCount, hiddenN, openIndex]);
   const hiddenArrangements = arrangements.filter((_item, index) => !shownIndexes.includes(index));
-  const tabsKey = `${arrangements.map(item => `${item.id}:${item.name}`).join('|')}#${grouping.id}#${mode}#${treeCollapsed}#${usesKey}`;
+  const tabsKey = `${arrangements.map(item => `${item.id}:${item.name}`).join('|')}#${grouping.id}#${mode}#${compsFolded}#${usesKey}`;
   fitRef.current = () => {
     const row = tabsRef.current;
     if (!row) return;
@@ -347,16 +363,18 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     const observer = new ResizeObserver(() => fitRef.current?.());
     observer.observe(row);
     return () => observer.disconnect();
-  }, [mode, treeCollapsed]);
+  }, [mode, compsFolded]);
   useEffect(() => {
     const id = tabFocusRef.current;
     if (!id) return;
     tabFocusRef.current = null;
-    (panelRef.current || shellRef.current)?.querySelector(id === 'wiring' ? '[data-testid="mode-wiring"]' : `[data-testid="grouping-${id}"]`)?.focus();
+    (panelRef.current || shellRef.current)?.querySelector(id === 'wiring' ? '[data-testid="mode-wiring"]' : id === 'arrange' ? '[data-testid="mode-arrange-tab"]' : `[data-testid="grouping-${id}"]`)?.focus();
   });
   const openerOf = kind => (kind === 'ctx'
     ? (ctx ? panelRef.current?.querySelector(`[data-layer-ref="${ctx.ref}"]`) : null)
-    : panelRef.current?.querySelector(`[data-arr-menu-button="${kind}"]`));
+    : kind === 'kal'
+      ? (kalMenu ? panelRef.current?.querySelector(`[data-testid="layer-kaleidoscope-${kalMenu.layerId}"]`) : null)
+      : panelRef.current?.querySelector(`[data-arr-menu-button="${kind}"]`));
   const closeMenu = returnFocus => {
     const kind = menu;
     setMenu(null);
@@ -423,6 +441,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
   // source lines included, when the wiring compiles; the layer count otherwise.
   const cardFit = useMemo(() => arrangementCardFit({ groupings, groupingId: grouping.id, compiled: compiledWiring }), [groupings, grouping.id, compiledWiring]);
   const partsPlaying = compiledWiring?.ok ? cardFit.parts : partsMap.players.length + partsMap.stripPlayers.length
+    + partsMap.kaleidoscopes.reduce((sum, entry) => sum + entry.parts.length, 0)
     + partsMap.unsorted.filter(id => !partsMap.stripPlayers.some(entry => entry.stripId === id)).length;
   const partsProblem = compiledWiring?.ok ? cardFit.problem : null;
   const partsOver = Boolean(partsProblem) || partsPlaying > PARTS_AT_ONCE;
@@ -869,14 +888,14 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     });
     if (made.length) applySelection(made.map(layerRef));
   };
-  const duplicateLayers = (refs, mirror) => {
+  const duplicateLayers = refs => {
     const ids = topRefs(refs).filter(isLayerRef).map(idOfRef);
     let made = [];
     update(current => {
       let next = current;
       made = [];
       for (const id of ids) {
-        const copy = duplicateLayer(next, grouping.id, id, { mirror });
+        const copy = duplicateLayer(next, grouping.id, id);
         if (copy.layerId) { next = copy.state; made.push(copy.layerId); }
       }
       return next;
@@ -890,31 +909,41 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
   };
   const deleteRows = refs => deleteLayers(refs.filter(isLayerRef).map(idOfRef));
 
-  // ---- mirror halves: split one layer into two sublayers and link them
-  // The two halves of a plain layer, or null when it cannot be split (a mirror,
-  // inside a mirror, or strips that do not fall into two sides).
-  const halvesOf = layerId => {
-    const layer = findLayer(grouping, layerId);
-    if (!layer || layer.mirrorOf || ancestorLayerIds(layerRef(layerId)).some(id => findLayer(grouping, id)?.mirrorOf)) return null;
-    const split = splitHalves(stripIdsIn(layer).map(id => stripById.get(id)).filter(Boolean));
-    return split.axis ? split : null;
+  // ---- Kaleidoscope: one footer button and one menu item do the right thing for the selection
+  // Remove when exactly one Kaleidoscope is picked; make a plain layer into one; wrap several
+  // rows (layers become groups, strips go in as they are); add an empty one when nothing is picked.
+  // Null when everything picked is locked.
+  const kaleidoscopeActionFor = refs => {
+    const picked = topRefs(refs);
+    const free = picked.filter(ref => !isLocked(ref));
+    if (picked.length && !free.length) return null;
+    if (free.length === 1 && isLayerRef(free[0])) {
+      const layer = findLayer(grouping, idOfRef(free[0]));
+      if (layer && isKaleidoscope(layer)) return { kind: 'remove', layer };
+      if (layer) return { kind: 'make', layer };
+    }
+    return free.length ? { kind: 'wrap', refs: free } : { kind: 'empty' };
   };
-  const mirrorHalves = layerId => {
-    const split = halvesOf(layerId);
-    if (!split || isLocked(layerRef(layerId))) return;
-    const line = ids => ids.flatMap(id => stripById.get(id)?.pixels || []);
-    const names = split.axis === 'vertical' ? ['Left', 'Right'] : ['Top', 'Bottom'];
-    const flip = mirrorNeedsFlip(line(split.first), line(split.second));
-    let made = null;
-    update(current => {
-      const out = mirrorLayerHalves(current, grouping.id, layerId, { first: split.first, second: split.second, names, flip });
-      made = out.secondId ? out : null;
-      return out.state;
-    });
-    if (!made) return;
-    openLayer(layerId); openLayer(made.firstId); openLayer(made.secondId);
-    setLayerSel(new Set([made.secondId]));
-    selectStrips?.(split.second);
+  const runKaleidoscope = action => {
+    if (!action) return;
+    const select = layerId => { openLayer(layerId); setLayerSel(new Set([layerId])); selectStrips?.([]); };
+    if (action.kind === 'remove') update(current => removeKaleidoscope(current, grouping.id, action.layer.id));
+    else if (action.kind === 'make') {
+      update(current => setKaleidoscope(current, grouping.id, action.layer.id, { sides: 2 }));
+      select(action.layer.id);
+    } else {
+      update(current => {
+        const made = addKaleidoscope(current, grouping.id, action.kind === 'wrap' ? action.refs : [], {});
+        if (made.layerId) select(made.layerId);
+        return made.state;
+      });
+    }
+  };
+  const openKalMenu = (event, layerId) => {
+    event.stopPropagation();
+    const box = event.currentTarget.getBoundingClientRect();
+    setKalMenu({ layerId, x: box.left, y: box.bottom + 2 });
+    setMenu('kal');
   };
 
   // ---- right-click menu
@@ -932,12 +961,12 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     const lockable = refs.filter(ref => !lockedAround(ref));
     const allLocked = lockable.length > 0 && lockable.every(ref => locks.has(ref));
     const releasable = unlocked.filter(ref => info.get(ref)?.parentId);
+    const kalAction = kaleidoscopeActionFor(refs);
     return [
       { id: 'options', label: 'Options...', disabled: lockedRow, run: () => openOptions(ctx.ref) },
       { id: 'rename', label: 'Rename', disabled: lockedRow, run: () => startRename(ctx.ref) },
-      { id: 'duplicate', label: 'Duplicate', disabled: !layerRefs.length, run: () => duplicateLayers(layerRefs, false) },
-      { id: 'duplicate-mirror', label: 'Duplicate as mirror', disabled: !layerRefs.length || layerRefs.some(ref => mirrorSourceOfRef(ref)), run: () => duplicateLayers(layerRefs, true) },
-      { id: 'mirror-halves', label: 'Mirror halves', disabled: refs.length !== 1 || !isLayerRef(refs[0]) || isLocked(refs[0]) || !halvesOf(idOfRef(refs[0])), run: () => mirrorHalves(idOfRef(refs[0])) },
+      { id: 'duplicate', label: 'Duplicate', disabled: !layerRefs.length, run: () => duplicateLayers(layerRefs) },
+      { id: 'kaleidoscope', label: kalAction?.kind === 'remove' ? 'Remove Kaleidoscope' : 'Make Kaleidoscope', disabled: !kalAction, run: () => runKaleidoscope(kalAction) },
       { id: 'new-layer', label: 'Group', disabled: !unlocked.length, run: () => newLayer(unlocked) },
       { id: 'new-sublayer', label: 'New sublayer', disabled: !onlyOneLayer, run: () => newSublayer() },
       { id: 'release', label: 'Ungroup', disabled: !releasable.length, run: () => releaseRows(releasable) },
@@ -1044,7 +1073,19 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
 
   // The layer a row really takes its pattern from when it sits in a mirror layer (at any
   // depth, or is one), following the links to the end. Null when no mirror is involved.
+  // Inside a Kaleidoscope the pattern belongs to the group (the Kaleidoscope's direct child layer
+  // holding the row), or to the Kaleidoscope itself for its direct strips. A group row is its own target.
+  const kaleidoscopeHomeOf = ref => {
+    const up = ancestorLayerIds(ref); // nearest first
+    let at = -1;
+    for (let i = up.length - 1; i >= 0; i -= 1) if (isKaleidoscope(findLayer(grouping, up[i]))) { at = i; break; }
+    if (at < 0) return null;
+    if (at === 0) return isLayerRef(ref) ? null : findLayer(grouping, up[0]);
+    return findLayer(grouping, up[at - 1]);
+  };
   const mirrorSourceOfRef = ref => {
+    const home = kaleidoscopeHomeOf(ref);
+    if (home) return home;
     const chainFor = from => (isLayerRef(from) ? [idOfRef(from), ...ancestorLayerIds(from)] : ancestorLayerIds(from));
     let source = null;
     let chain = chainFor(ref);
@@ -1304,6 +1345,14 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
         swatchPending.current?.hold?.stop();
         const pending = { swatchId: item.swatchId, label: item.label, placed: item.placed, overlayId: item.overlayId || null, startX: event.clientX, startY: event.clientY, active: false, cancelled: false, pointerId: event.pointerId, element: event.currentTarget, hold: null };
         swatchPending.current = pending;
+        // A mouse or pen keeps the pointer from the press on: a swatch is
+        // small, and a quick drag leaves it before it has moved far enough
+        // to count as a lift, so the moves that would lift it went elsewhere.
+        // (An overlay row is wide, and its name and picture take their own
+        // double-clicks, so it is not held.)
+        if (event.pointerType !== 'touch' && !item.overlayId) {
+          try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* Pointer already gone. */ }
+        }
         // A finger lifts the swatch where it was held, once the hold completes.
         pending.hold = startTouchHold(event, () => {
           if (swatchPending.current !== pending || pending.cancelled) return;
@@ -1348,7 +1397,32 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     const map = new Map();
     const sectionPattern = stripId => (sectionTargets || []).find(item => item.kind === 'section' && item.stripId === stripId)?.look?.patternId || '';
     const mirrors = [];
+    // A Kaleidoscope's groups play as it says: the group's pattern, else the
+    // Kaleidoscope's, else the one around it. Strips' own patterns do not count inside.
+    const fillKaleidoscope = (node, effect) => {
+      if (node.stripId) { map.set(stripRef(node.stripId), effect); return; }
+      map.set(layerRef(node.id), effect);
+      node.children.forEach(child => fillKaleidoscope(child, effect));
+    };
+    const walkKaleidoscope = (layer, inherited) => {
+      let own = inherited;
+      if (playsOwnLook(layer)) own = { patternId: layer.look.patternId, look: layer.look, from: layer.name, ownerId: layer.id };
+      else if (!inherited) {
+        const first = stripIdsIn(layer)[0];
+        own = first ? { patternId: sectionPattern(first), from: layer.name, ownerId: layer.id } : null;
+      }
+      map.set(layerRef(layer.id), own ? { ...own, own: own.ownerId === layer.id } : null);
+      for (const node of layer.children) {
+        if (node.stripId || !playsOwnLook(node)) fillKaleidoscope(node, own ? { ...own, own: false } : null);
+        else {
+          const group = { patternId: node.look.patternId, look: node.look, from: node.name, ownerId: node.id };
+          map.set(layerRef(node.id), { ...group, own: true });
+          node.children.forEach(child => fillKaleidoscope(child, { ...group, own: false }));
+        }
+      }
+    };
     const walk = (layer, inherited) => {
+      if (isKaleidoscope(layer)) { walkKaleidoscope(layer, inherited); return; }
       let own = inherited;
       if (layer.mirrorOf) { own = null; mirrors.push(layer); }
       else if (playsOwnLook(layer)) own = { patternId: layer.look.patternId, look: layer.look, from: layer.name, ownerId: layer.id };
@@ -1456,6 +1530,9 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     const copies = mirroredBy.get(layer.id) || [];
     const partnerSelected = (source && liveLayerSel.includes(source.id)) || copies.some(copy => liveLayerSel.includes(copy.id));
     const isRenaming = renaming?.kind === 'layer' && renaming.id === layer.id;
+    const kal = isKaleidoscope(layer) ? { sides: kaleidoscopeSidesOf(layer) } : null;
+    const owner = row.parentId ? findLayer(grouping, row.parentId) : null;
+    const groupOf = owner && isKaleidoscope(owner) ? kaleidoscopeSidesOf(owner) : null;
     return (
       <div key={ref} className="lyr-node">
         <div {...rowProps(ref, depth, layer.name, selected, allHidden, open)}
@@ -1482,6 +1559,11 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
                          onCommit={name => update(current => renameLayer(current, grouping.id, layer.id, name))} onDone={() => setRenaming(null)}/>
             : <span className="lyr-name lyr-layer-name"
                     onDoubleClick={event => { event.stopPropagation(); startRename(ref); }}>{layer.name}</span>}
+          {kal && <button type="button" className="lyr-kaltag" data-no-drag data-testid={`layer-kaleidoscope-${layer.id}`}
+                          aria-haspopup="menu" aria-expanded={menu === 'kal' && kalMenu?.layerId === layer.id}
+                          title="Kaleidoscope: each group inside plays as one strip, cut into N equal parts. Part 1 plays the pattern, the others reflect it."
+                          onClick={event => openKalMenu(event, layer.id)}>{Icon.kaleidoscope}<span>{kal.sides === 2 ? 'Mirror' : `${kal.sides} sides`}</span></button>}
+          {groupOf && <span className="lyr-kalgroup" data-testid={`layer-kal-group-${layer.id}`} title="Plays as one strip, cut into N parts">{`÷${groupOf}`}</span>}
           {/* Marks, not buttons: a click in the middle of a row must select that row. */}
           {source && <span className="lyr-mark lyr-mark-mirror" data-testid={`layer-mirror-mark-${layer.id}`}
                            data-flip={layer.mirrorFlip ? 'true' : undefined}
@@ -1494,11 +1576,8 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     );
   };
 
-  // The Mirror button: with two layers selected, the lower one mirrors the
-  // upper one. With one mirroring layer selected, it removes the link.
-  // Linking two layers sets the direction too: a reflection runs outward (or
-  // inward) on both sides, so a copy that would run the same way is flipped.
-  // Read from the state being changed, so it is one undo step with the link.
+  // Reading the direction of an existing mirror link is still needed when its source is changed in
+  // Layer options, so this stays. Read from the state being changed, so it is one undo step with the link.
   const mirrorFlipIn = (state, copyId, sourceId) => {
     const open = activeGrouping(state);
     const copy = findLayer(open, copyId);
@@ -1507,24 +1586,15 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     const line = layer => stripIdsIn(layer).flatMap(id => stripById.get(id)?.pixels || []);
     return mirrorNeedsFlip(line(source), line(copy));
   };
-  const mirrorAction = (() => {
-    const picked = rows.filter(row => row.type === 'layer' && liveLayerSel.includes(row.layer.id)).map(row => row.layer);
-    if (picked.length === 1 && picked[0].mirrorOf) return { kind: 'remove', copy: picked[0] };
-    if (picked.length === 1 && !picked[0].mirrorOf && !isLocked(layerRef(picked[0].id)) && halvesOf(picked[0].id)) return { kind: 'halves', layer: picked[0] };
-    if (picked.length !== 2) return null;
-    const [source, copy] = picked;
-    if (canMirror(grouping, copy.id, source.id)) return { kind: 'link', source, copy };
-    if (canMirror(grouping, source.id, copy.id)) return { kind: 'link', source: copy, copy: source };
-    return null;
-  })();
+  const footKalAction = kaleidoscopeActionFor(selectionRefs());
   const hasLayers = grouping.layers.length > 0;
   const onlyOneLayer = liveLayerSel.length === 1;
   const totalLeds = (state.strips || []).reduce((sum, strip) => sum + (Number(strip.pixelCount) || 0), 0);
-  const mirrorLabel = mirrorAction?.kind === 'halves' ? 'Mirror halves' : mirrorAction?.kind === 'remove' ? 'Remove mirror' : 'Mirror';
-  const mirrorTitle = mirrorAction?.kind === 'halves' ? 'Mirror halves: split this layer into two halves and mirror them'
-    : mirrorAction?.kind === 'link' ? `Make ${mirrorAction.copy.name} mirror ${mirrorAction.source.name}: it will show the same thing, top to bottom`
-    : mirrorAction?.kind === 'remove' ? `Remove mirror: ${mirrorAction.copy.name} mirrors another layer. Press to remove the link.`
-    : 'Mirror: select two layers. The lower one will show what the upper one shows.';
+  const kalLabel = footKalAction?.kind === 'remove' ? 'Remove Kaleidoscope' : 'Kaleidoscope';
+  const kalTitle = footKalAction?.kind === 'remove' ? 'Remove Kaleidoscope: the layer and its strips stay.'
+    : footKalAction?.kind === 'make' ? 'Make this layer a Kaleidoscope: its strips play as one strip, cut into equal parts.'
+    : footKalAction?.kind === 'wrap' ? 'Kaleidoscope: put the selection in one. Each layer becomes a group, cut into equal parts.'
+    : 'Kaleidoscope: add one. Put layers inside it. Each plays as one strip, cut into equal parts.';
   const layerCount = rows.filter(row => row.type === 'layer').length;
 
   // What the Pattern panel edits: one selected layer, or else one selected strip.
@@ -1562,16 +1632,12 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     });
   };
 
-  // A new arrangement starts as a copy of the open one and asks for its name straight away.
+  // A new arrangement starts as a copy of the open one and takes the next number as its name.
+  // A double-click on the tab renames it.
   function duplicateArrangement() {
     setMenu(null);
     if (mode !== 'arrange') onMode?.('arrange');
-    update(current => {
-      const open = activeGrouping(current);
-      const next = addGrouping(current, `${open.name} copy`);
-      setRenaming({ kind: 'grouping', id: next.activeId });
-      return next;
-    });
+    update(current => addGrouping(current, nextCompNumber(current.groupings)));
   }
 
   // A new arrangement with one layer per GPIO pin, as one undo step. It is named By GPIO, then By GPIO 2, 3...
@@ -1640,11 +1706,10 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
               title="How it is plugged in: pins, wire order, direction and pixel counts"
               onClick={() => { if (mode !== 'wiring') tabFocusRef.current = 'wiring'; onMode?.('wiring'); }}
               onKeyDown={event => {
-                const first = arrangements[shownIndexes[0]];
-                if (event.key !== 'ArrowRight' || !first) return;
+                if (event.key !== 'ArrowRight') return;
                 event.preventDefault();
-                tabFocusRef.current = first.id;
-                openArrangement(first.id);
+                tabFocusRef.current = 'arrange';
+                onMode?.('arrange');
               }}>
         <span className="arr-wire-icon">{WIRING_TAB_ICON}</span>
         <span className="arr-wire-name">Wiring</span>
@@ -1657,11 +1722,50 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
       </button>
     </span>
   );
+  // The switch between Wiring and Arrange. It is fixed at the top of the side panel in both views
+  // and is not part of the dock, so it never moves, folds or floats.
+  const modeRow = (
+    <div className="arr-tabs lyr-modes" data-testid="layers-modes" role="tablist" aria-label="Wiring or Arrange">
+      {wiringTab}
+      <button type="button" role="tab" className={`arr-tab lyr-mode-tab${mode === 'arrange' ? ' is-open' : ''}`} data-testid="mode-arrange-tab"
+              aria-selected={mode === 'arrange'} tabIndex={mode === 'arrange' ? 0 : -1}
+              title="Layers, comps and patterns"
+              onClick={() => { if (mode !== 'arrange') tabFocusRef.current = 'arrange'; onMode?.('arrange'); }}
+              onKeyDown={event => {
+                if (event.key !== 'ArrowLeft') return;
+                event.preventDefault();
+                tabFocusRef.current = 'wiring';
+                onMode?.('wiring');
+              }}>
+        <span className="arr-tab-name">Arrange</span>
+      </button>
+    </div>
+  );
+  // The Comps bar (Arrange only): its fold, the open comp's name and the comp actions.
+  const compsBar = (
+      <div className="pnl-bar" data-testid="comps-titlebar" title="Double-click to fold or unfold"
+           onDoubleClick={() => setCompsCollapsed(!compsCollapsed)}>
+        <button type="button" className="pnl-fold" data-testid="comps-fold" aria-expanded={!compsFolded} aria-controls="arr-tabs-wrap"
+                aria-label={compsFolded ? 'Open the Comps panel' : 'Fold the Comps panel away'} title={compsFolded ? 'Open the Comps panel' : 'Fold the Comps panel away'}
+                onClick={() => setCompsCollapsed(!compsCollapsed)} onDoubleClick={event => event.stopPropagation()}>{Icon.chevron}</button>
+        <span className="pnl-title">Comps</span>
+        <span className="pnl-sub" title={grouping.name}>{grouping.name}</span>
+        {!compsFolded && <>
+        <button type="button" className="arr-btn arr-btn-bar" data-arr-menu data-arr-menu-button="comp" data-testid="grouping-comp"
+                data-on={inPlaylist ? 'true' : undefined} aria-haspopup="menu" aria-expanded={menu === 'comp'}
+                aria-label="Comp: play this arrangement from the playlist" title={inPlaylist ? 'In the playlist as a comp' : 'Play this arrangement from the playlist'}
+                onClick={() => { setSavingCopy(false); setMenu(menu === 'comp' ? null : 'comp'); }}>{Icon.comp}</button>
+        <button type="button" className="arr-btn arr-btn-bar" data-arr-menu data-arr-menu-button="more" data-testid="grouping-menu"
+                aria-haspopup="menu" aria-expanded={menu === 'more'} aria-label="Arrangement actions" title="Arrangement actions"
+                onClick={() => setMenu(menu === 'more' ? null : 'more')}>{Icon.more}</button>
+        </>}
+        <DockBarTools/>
+      </div>
+  );
   const tabRow = (
-<div className="arr-wrap is-top" data-testid="layers-tabs">
-        <div className="arr-tabs" ref={tabsRef} data-testid="arrangement-tabs" role="tablist" aria-label="Wiring and arrangements" data-hide-uses={hideUses ? 'true' : undefined}>
+<div className="arr-wrap is-top" id="arr-tabs-wrap" data-testid="layers-tabs">
+        <div className="arr-tabs" ref={tabsRef} data-testid="arrangement-tabs" role="tablist" aria-label="Comps" data-hide-uses={hideUses ? 'true' : undefined}>
           <div className="arr-strip">
-            {wiringTab}
             {shownIndexes.map(index => {
               const item = arrangements[index];
               const open = item.id === grouping.id && mode === 'arrange';
@@ -1679,7 +1783,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
                 </span>;
               }
               return <button key={item.id} type="button" role="tab" className={`arr-tab${open ? ' is-open' : ''}`} aria-selected={open}
-                             tabIndex={open ? 0 : -1} data-testid={`grouping-${item.id}`} title={item.name} data-has-uses={useCounts.get(item.id) ? 'true' : undefined}
+                             tabIndex={open ? 0 : -1} style={{ '--arr-tint': layerTint(index) }} data-testid={`grouping-${item.id}`} title={item.name} data-has-uses={useCounts.get(item.id) ? 'true' : undefined}
                              onClick={() => { if (mode !== 'arrange') tabFocusRef.current = item.id; openArrangement(item.id); }}
                              onDoubleClick={() => setRenaming({ kind: 'grouping', id: item.id })}
                              onKeyDown={event => {
@@ -1699,15 +1803,6 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
                   <span className="arr-tab-uses" data-testid={`grouping-uses-${item.id}`}
                         title={`Used by ${useCounts.get(item.id)} playlist ${useCounts.get(item.id) === 1 ? 'entry' : 'entries'}`}>{'▸'}{useCounts.get(item.id)}</span>
                 )}
-                {arrangements.length > 1 && (
-                  <span className="arr-tab-x" data-testid={`grouping-close-${item.id}`} role="button" aria-label={`Delete the arrangement ${item.name}`}
-                        title={`Delete "${item.name}"`}
-                        onDoubleClick={event => event.stopPropagation()}
-                        onClick={event => {
-                          event.stopPropagation();
-                          deleteArrangement(item);
-                        }}>{'×'}</span>
-                )}
               </button>;
             })}
           </div>
@@ -1717,13 +1812,6 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
                                     onClick={() => setMenu(menu === 'overflow' ? null : 'overflow')}>{'»'}{hiddenN}</button>}
             <button type="button" className="arr-btn" data-arr-fixed data-testid="grouping-add" aria-label="New arrangement"
                     title="New arrangement, a copy of this one" onClick={duplicateArrangement}>{Icon.plus}</button>
-            {mode === 'arrange' && <button type="button" className="arr-btn" data-arr-fixed data-arr-menu data-arr-menu-button="comp" data-testid="grouping-comp"
-                    data-on={inPlaylist ? 'true' : undefined} aria-haspopup="menu" aria-expanded={menu === 'comp'}
-                    aria-label="Comp: play this arrangement from the playlist" title={inPlaylist ? 'In the playlist as a comp' : 'Play this arrangement from the playlist'}
-                    onClick={() => { setSavingCopy(false); setMenu(menu === 'comp' ? null : 'comp'); }}>{Icon.comp}</button>}
-            {mode === 'arrange' && <button type="button" className="arr-btn" data-arr-fixed data-arr-menu data-arr-menu-button="more" data-testid="grouping-menu"
-                    aria-haspopup="menu" aria-expanded={menu === 'more'} aria-label="Arrangement actions" title="Arrangement actions"
-                    onClick={() => setMenu(menu === 'more' ? null : 'more')}>{Icon.more}</button>}
           </div>
         </div>
         {menu && menu !== 'ctx' && <div className="arr-menu" ref={menuListRef} role="menu" data-arr-menu
@@ -1767,7 +1855,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
   if (mode === 'wiring') {
     return (
       <section ref={shellRef} className="lyr lyr-shell" data-testid="layers-panel" aria-label="Layers">
-        {tabRow}
+        {modeRow}
         <SelectionSection state={state}/>
         <WiringPanel state={state} actionsRef={actionsRef} locked={wiringLocked} reveal={wiringReveal} selectedPin={selectedPin} onSelectPin={setSelectedPin} liveSlot={liveSlot} livePhone={livePhone} onGuideStrip={onGuideStrip}
                      onLock={onLockWiring} onUnlock={onUnlockWiring}
@@ -1807,8 +1895,10 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
 
   return (
     <section ref={panelRef} className={`lyr${drag || swatchDrag ? ' is-dragging' : ''}`} data-testid="layers-panel" aria-label="Layers">
-      {tabRow}
+      {modeRow}
       <SelectionSection state={state}/>
+      <PanelDock>
+      <DockPanel id="patterns" title="Pattern" resize={false}>
       <PatternPanel groupings={groupings} groupingId={grouping.id} target={patternTarget} update={update}
                     recent={recent} onPicked={patternClicked} onEditSwatch={setEditingSwatch}
                     swatchDrag={{ handlers: swatchHandlers, suppressClickRef: swatchSuppressClick, draggingId: swatchDrag?.swatchId }}
@@ -1816,7 +1906,14 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
                               settings: selectedOverlay && <OverlaySettings overlay={selectedOverlay} grouping={grouping} update={update} choices={overlayChoices}
                                                                             onOpen={openPlacedOptions} onRemove={removeSelectedOverlay}/>,
                               handlers: placedHandlers, draggingId: swatchDrag?.swatchId }}/>
+      </DockPanel>
 
+      <DockPanel id="comps" title="Comps" resize={false}>
+      {compsBar}
+      {!compsFolded && tabRow}
+      </DockPanel>
+
+      <DockPanel id="layers" title="Layers">
       <div className="pnl-bar" data-testid="layers-titlebar" title="Double-click to fold or unfold"
            onDoubleClick={() => setTreeCollapsed(!treeCollapsed)}>
         <button type="button" className="pnl-fold" data-testid="layers-fold" aria-expanded={!treeCollapsed} aria-controls="lyr-scroll"
@@ -1827,6 +1924,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
           <span className={`lyr-parts${partsOver ? ' is-over' : ''}`} data-testid="layers-parts"
                 title={partsProblem ? partsProblem.message : partsOver ? 'A card plays up to 12 parts at once.' : 'Parts this arrangement needs on the card, mirrors included.'}>{` · playing ${partsPlaying} of ${PARTS_AT_ONCE}`}</span>
         </span>
+        <DockBarTools/>
       </div>
 
       {!treeCollapsed && <OverlaysSection grouping={grouping} rowProps={overlayRowProps}/>}
@@ -1887,13 +1985,11 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
         </span>
         <button type="button" className="lyr-icon" data-layer-new data-testid="layer-new" aria-label="New layer" title="New layer"
                 data-drop={drag?.allowed && drag.drop?.kind === 'new' || undefined} onClick={() => newLayer()}>{Icon.plus}</button>
-        <button type="button" className="lyr-icon" data-testid="layer-mirror" disabled={!mirrorAction}
-                aria-pressed={mirrorAction?.kind === 'remove'}
-                aria-label={mirrorLabel} title={mirrorTitle}
-                onClick={() => (mirrorAction.kind === 'halves' ? mirrorHalves(mirrorAction.layer.id) : update(current => (mirrorAction.kind === 'link'
-                  ? setLayerMirror(current, grouping.id, mirrorAction.copy.id, mirrorAction.source.id, { flip: mirrorFlipIn(current, mirrorAction.copy.id, mirrorAction.source.id) })
-                  : setLayerMirror(current, grouping.id, mirrorAction.copy.id, null))))}>
-          {Icon.mirror}
+        <button type="button" className="lyr-icon" data-testid="layer-kaleidoscope"
+                aria-pressed={footKalAction?.kind === 'remove'}
+                aria-label={kalLabel} title={kalTitle}
+                onClick={() => runKaleidoscope(footKalAction)}>
+          {Icon.kaleidoscope}
         </button>
         {/* With an overlay selected (and no layer), the bin removes that overlay. */}
         <button type="button" className="lyr-icon lyr-trash" data-testid="layer-delete" disabled={!liveLayerSel.length && !selectedOverlay}
@@ -1901,6 +1997,13 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
                 title={!liveLayerSel.length && selectedOverlay ? 'Remove the selected overlay' : 'Delete the selected layers. Their strips go back to Loose strips.'}
                 onClick={() => (!liveLayerSel.length && selectedOverlay ? removeSelectedOverlay() : deleteLayers(liveLayerSel))}>{Icon.trash}</button>
       </div>
+      </DockPanel>
+
+      <DockPanel id="advanced" title="Advanced">
+      <StripAdvanced strip={advancedStrip} selectionCount={selectedIds.size} actionsRef={actionsRef} update={update}
+                     wiringLocked={wiringLocked} onCutPreview={onCutPreview} reveal={advancedReveal}/>
+      </DockPanel>
+      </PanelDock>
       <LiveSwitch slot={liveSlot} phone={livePhone} testId="arrange-live" on={liveWanted}
                   sending={liveWanted && live?.state === 'live' && live?.delivered === true} problem={liveProblem}
                   disabled={Boolean(liveReason) || live?.state === 'stopping'}
@@ -1909,8 +2012,6 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
                     : 'Live: play what the artwork shows on the real strip')}
                   onToggle={() => chooseLive(!liveWanted)}/>
 
-      <StripAdvanced strip={advancedStrip} selectionCount={selectedIds.size} actionsRef={actionsRef} update={update}
-                     wiringLocked={wiringLocked} onCutPreview={onCutPreview} reveal={advancedReveal}/>
       {optionsTarget && (
         <LayerOptions groupings={groupings} resolved={resolved} onEditSwatch={editSwatchFromOptions}
                         target={optionsTarget} onClose={closeOptions} grouping={grouping} groupingId={grouping.id} update={update}
@@ -1958,6 +2059,30 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
           ))}
         </div>
       )}
+
+      {menu === 'kal' && kalMenu && (() => {
+        const layer = findLayer(grouping, kalMenu.layerId);
+        if (!layer) return null;
+        const sides = kaleidoscopeSidesOf(layer);
+        const reflects = kaleidoscopeReflects(layer);
+        const choose = change => { closeMenu(true); update(current => setKaleidoscope(current, grouping.id, layer.id, change)); };
+        return (
+          <div className="arr-menu lyr-ctx lyr-kalmenu" ref={menuListRef} role="menu" data-arr-menu data-testid="kaleidoscope-menu" aria-label="Kaleidoscope"
+               style={{ left: Math.max(4, Math.min(kalMenu.x, window.innerWidth - 190)), top: Math.max(4, Math.min(kalMenu.y, window.innerHeight - 280)) }}
+               onKeyDown={menuKeyDown}>
+            {KALEIDOSCOPE_SIDES.map(n => (
+              <button key={n} type="button" role="menuitem" className="arr-item" data-testid={`kaleidoscope-sides-${n}`}
+                      aria-current={n === sides ? 'true' : undefined} onClick={() => choose({ sides: n })}>{`${n} sides${n === 2 ? ' · mirror' : ''}`}</button>
+            ))}
+            <button type="button" role="menuitem" className="arr-item" data-testid="kaleidoscope-mode-reflect"
+                    aria-current={reflects ? 'true' : undefined} onClick={() => choose({ mode: 'reflect' })}>Reflect</button>
+            <button type="button" role="menuitem" className="arr-item" data-testid="kaleidoscope-mode-repeat"
+                    aria-current={!reflects ? 'true' : undefined} onClick={() => choose({ mode: 'repeat' })}>Repeat</button>
+            <button type="button" role="menuitem" className="arr-item" data-testid="kaleidoscope-remove"
+                    onClick={() => { closeMenu(true); update(current => removeKaleidoscope(current, grouping.id, layer.id)); }}>Remove Kaleidoscope</button>
+          </div>
+        );
+      })()}
 
       {drag && (
         <RowDragGhost drag={drag} slot={dropSlot}>

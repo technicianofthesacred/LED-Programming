@@ -22,7 +22,7 @@ import { CardPushError, cardStorageJson, readCardProjectEvidence, withCardReadRe
 import { noteCardRestartPlanned, noteCardRestartSettled } from '../lib/cardLink.js';
 import { recordingStoreWords } from '../lib/recordingStore.js';
 import { prepareCardStoragePayload } from '../lib/cardStoragePayload.js';
-import { connectedCardCapabilities } from '../lib/cardCapabilityEvidence.js';
+import { connectedCardCapabilities, connectedCardConfigLimitBytes } from '../lib/cardCapabilityEvidence.js';
 import { CARD_RESTART_WAIT_MS, prepareCardDeployment, waitForCardDeploymentVerification } from '../lib/cardDeployment.js';
 import { normalizePatchBoard } from '../lib/patchBoard.js';
 import { evaluateCardInstallGate, readCardCommissioningVerification } from '../lib/cardInstallGate.js';
@@ -846,7 +846,7 @@ function realPatternShape(patternId) {
         // mode is limited to explicit live previews and can never substitute
         // its short wiring package here.
         packageForCard = runtimePackageForCardOperation(validRuntimePackage, { operation: 'save' });
-        prepareCardStoragePayload(packageForCard);
+        prepareCardStoragePayload(packageForCard, { maxBytes: connectedCardConfigLimitBytes() });
         // A quiet card is asked again before Studio says anything.
         const before = await withCardReadRetry(() => readCardProjectEvidence({ host, transport: cardLink?.transport, timeoutMs: CARD_READ_RETRY.timeoutMs }));
         let replyLost = false;

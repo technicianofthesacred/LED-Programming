@@ -455,3 +455,57 @@ test('lookZones on a set lists drawing zones only, without mirrors or labels the
   assert.ok(lean.every(zone => zone.id !== mirror.id && zone.mirrorOf === undefined && zone.patternId === 'fire'));
   assert.ok(lean.every(zone => zone.label === undefined || zone.label !== set.find(item => item.id === zone.id).label));
 });
+
+// ---- Kaleidoscope: every group is cut into equal parts; part 1 plays, the rest mirror it.
+import { addKaleidoscope, setKaleidoscope, layerRef } from './groupings.js';
+
+function kaleidoState(p, { sides = 2, mode } = {}) {
+  return arrange(p.strips, s => {
+    const group = addLayer(s, gid(s), { name: 'Arm', refs: [ref('a'), ref('b')] });
+    const made = addKaleidoscope(group.state, gid(s), [layerRef(group.layerId)], { name: 'Star' });
+    return setKaleidoscope(made.state, gid(s), made.layerId, { sides, mode });
+  });
+}
+
+test('a Kaleidoscope of two equal strips: strip two mirrors strip one, flipped for reflect', () => {
+  const p = piece({ a: 4, b: 4, c: 2 });
+  const config = cardFor(p, kaleidoState(p)).config;
+  const head = config.zones.find(zone => zone.label === 'Arm');
+  const copy = config.zones.find(zone => zone.label === 'Arm 2');
+  assert.deepEqual(stripsOf(p, head), ['a', 'a', 'a', 'a']);
+  assert.deepEqual(stripsOf(p, copy), ['b', 'b', 'b', 'b']);
+  assert.equal(copy.mirrorOf, head.id);
+  assert.equal(copy.mirrorFlip, true);
+  assert.ok(config.zones.indexOf(copy) > config.zones.indexOf(head));
+  const repeat = cardFor(p, kaleidoState(p, { mode: 'repeat' })).config.zones.find(zone => zone.label === 'Arm 2');
+  assert.equal(repeat.mirrorFlip, false);
+});
+
+test('a Kaleidoscope with four sides cuts the chained line in four zones', () => {
+  const p = piece({ a: 4, b: 4 });
+  const config = cardFor(p, kaleidoState(p, { sides: 4 })).config;
+  const zones = config.zones.filter(zone => /^Arm/.test(zone.label));
+  assert.deepEqual(zones.map(zone => zone.label), ['Arm', 'Arm 2', 'Arm 3', 'Arm 4']);
+  assert.deepEqual(zones.map(zone => stripsOf(p, zone).join('')), ['aa', 'aa', 'bb', 'bb']);
+  assert.deepEqual(zones.map(zone => [zone.mirrorOf === zones[0].id, zone.mirrorFlip]), [[false, undefined], [true, true], [true, false], [true, true]]);
+  assert.equal(arrangementCardFit({ groupings: kaleidoState(p, { sides: 4 }), compiled: compileWiring({ wiring: p.wiring, strips: p.strips }) }).parts, 4);
+});
+
+test('too many Kaleidoscope groups name the one-part-per-side rule', () => {
+  const p = piece(Object.fromEntries(Array.from({ length: 7 }, (_, i) => [`s${i}`, 4])));
+  const state = arrange(p.strips, s => {
+    let next = s;
+    const groups = [];
+    for (let i = 0; i < 7; i++) {
+      const made = addLayer(next, gid(next), { name: `G${i}`, refs: [ref(`s${i}`)] });
+      next = made.state;
+      groups.push(layerRef(made.layerId));
+    }
+    const made = addKaleidoscope(next, gid(next), groups, {});
+    return setKaleidoscope(made.state, gid(made.state), made.layerId, { sides: 2 });
+  });
+  assert.throws(() => cardFor(p, state), error => error.code === 'arrangement-zone-limit' && /one card part per side/.test(error.message) && !/—/.test(error.message));
+  const fit = arrangementCardFit({ groupings: state, compiled: compileWiring({ wiring: p.wiring, strips: p.strips }) });
+  assert.equal(fit.parts, 14);
+  assert.match(fit.problem.message, /one card part per side/);
+});

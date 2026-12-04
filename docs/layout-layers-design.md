@@ -20,8 +20,11 @@ nesting, and above it a **Pattern** panel whose swatches are patterns.
   everything inside it, top to bottom, sublayers included.
 - **A piece has several groupings** (like Photoshop layer comps). One is shown
   and played at a time. Each has a name the owner types.
-- **Mirror is a link.** A layer can be set to mirror another layer. It then
-  shows what that layer shows, top to bottom.
+- **Kaleidoscope is how symmetry is made.** A layer can be a Kaleidoscope with
+  2, 3, 4, 6 or 8 sides (2 is a mirror). Each group inside it plays as one strip,
+  cut into equal parts. See "Kaleidoscope" below. The older mirror link (a layer
+  that shows what another layer shows) still plays and can be removed, but no
+  new ones can be made.
 - **Any layer can take its own pattern.** A layer with no pattern of its own
   plays as part of its parent.
 - All arranging happens in Studio. The card only plays what it is given.
@@ -144,14 +147,57 @@ the whole lookup table: position k is found by walking the runs.
 - Studio applies the rule when the owner links two layers in the panel (the Mirror button, or Layer Options), in the same undo step as the link. Layer Options also has a Reverse checkbox to change it by hand.
 - A strip's own Reverse (its flip) stays a wiring fact about the strip. The mirror flag only changes how the mirror layer reads its source line.
 
-## Added: mirror halves
+## Kaleidoscope
 
-- Right-click a layer, or select one layer and press the footer button (it then reads Mirror halves). One press, one undo step.
-- The layer's strips are split by the middle of their bounding box: left and right of a vertical line, else top and bottom of a horizontal one. A strip on the line stays where it is.
-- Two new sublayers (Left and Right, or Top and Bottom) take the place of the first strip moved. The second mirrors the first.
-- The direction is set by the same rule as the Mirror button (`lib/mirrorDirection.js`), so a reflection runs outward or inward on both sides.
-- Not offered for a layer that is a mirror, sits inside one, is locked, or whose strips do not fall into two sides.
-- Code: `lib/mirrorHalves.js` (`splitHalves`) and `mirrorLayerHalves` in `lib/groupings.js`.
+Replaces mirror links and mirror halves as the way to make symmetry. Code:
+`lib/groupings.js` (`setKaleidoscope`, `removeKaleidoscope`, `addKaleidoscope`,
+`kaleidoscopeParts`), `lib/groupingPreview.js`, `lib/cardArrangement.js`.
+
+- **Record.** A layer with `effect: 'kaleidoscope'`, `sides` (an integer 2 to 8,
+  default 2; the panel offers 2, 3, 4, 6 and 8) and, only for repeat,
+  `kaleidoscopeMode: 'repeat'`. Without that key the parts reflect. Any invalid
+  value is read as the default.
+- **Groups.** Each direct child layer of a Kaleidoscope is a group: every strip
+  inside it, at any depth, in listed order, is chained into ONE virtual strip.
+  The Kaleidoscope's own direct strips, if any, form one more group named after
+  it, listed first (its id is `<layerId>-strips`). Several groups can sit in one
+  Kaleidoscope; each is cut the same way. A Kaleidoscope nested inside another
+  acts as a plain group layer.
+- **Split rule.** A group's line of `length` LEDs is cut into `sides` parts with
+  boundaries `round(k * length / sides)`; a part with no LED is dropped
+  (`kaleidoscopeParts`). Part 1 plays the pattern. Every other part copies it:
+  reflect (the default) plays part k backwards when k (counting from 0) is odd,
+  repeat plays every part in the same direction. A part one LED longer or
+  shorter than part 1 uses the mirror stretch rule (`mirrorSource`).
+- **Example.** A group holding strip 1 (GPIO 16, 40 LEDs) then strip 2
+  (GPIO 17, 40 LEDs) with 2 sides: part 1 is strip 1, part 2 is strip 2, and
+  strip 2 shows strip 1 backwards.
+- **Inside a Kaleidoscope** a strip's own look and a layer's `mirrorOf` are
+  ignored. A Kaleidoscope is never a player, and its strips are in no ancestor's
+  line. Mirror links on a Kaleidoscope, inside one, or pointing into one are
+  dropped on read.
+- **Look.** A group plays its own pattern if it has one, else the
+  Kaleidoscope's, else the nearest ancestor that plays one. With none, the card
+  zone keeps the look of the first strip's old zone, as a player does.
+- **Compiled map.** `compileGroupingMap(...).kaleidoscopes` is
+  `[{ layerId, groupId, name, sides, reflect, look, runs, length, parts }]`.
+- **Panel.** The row carries a yellow tag (`N sides`, plus `mirror` for 2) that
+  opens a menu for sides, Reflect or Repeat, and Remove. Each group row has a
+  small `÷N` badge. The footer Kaleidoscope button removes the effect from a
+  selected Kaleidoscope, makes one layer a Kaleidoscope, wraps several rows in a
+  new one (layers become groups, strips go in directly), or adds an empty one.
+- **Preview.** Part 1 is a `kaleido:<groupId>` segment; every pixel of the other
+  parts is an echo of it, as a mirror's pixels are.
+- **On the card.** No firmware change: each group becomes N ordinary zones. Part
+  1 is a played zone (`kal-<groupId>`); parts 2 to N are mirror zones of it
+  (`mirrorOf`, `mirrorFlip` true for reflect on odd parts). A group therefore
+  uses one card part per side, and a card plays up to 12 parts, so a save that
+  goes over says so in a sentence. The Layers panel parts meter counts them
+  exactly, through `arrangementCardFit`. A project with no Kaleidoscope sends a
+  byte-identical card config.
+- **Legacy mirror links** (`mirrorOf`, `mirrorFlip`) keep playing and keep their
+  marks and the Layer options Mirrors choice, so a link can be changed or
+  removed, but nothing can create one. Mirror halves is gone from the panel.
 
 ## How it plays on the card
 

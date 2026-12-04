@@ -24,7 +24,7 @@ import {
   normalizeSavedLooks,
 } from '../lib/sectionLookModel.js';
 import { EMPTY_CARD_DEPLOYMENT, prepareCardDeployment } from '../lib/cardDeployment.js';
-import { connectedCardCapabilities } from '../lib/cardCapabilityEvidence.js';
+import { connectedCardCapabilities, connectedCardConfigLimitBytes } from '../lib/cardCapabilityEvidence.js';
 import { cardStorageRoom, cardStorageRoomLine } from '../lib/cardStoragePayload.js';
 import { normalizePatchBoard } from '../lib/patchBoard.js';
 import { DEFAULT_CIRCLE_SECTION_COUNT } from '../lib/defaultCircleLayout.js';
@@ -224,7 +224,8 @@ const SettingsFieldContext = createContext(null);
     const configJson = useMemo(() => JSON.stringify(config, null, 2), [config]);
     // The same measurement Install makes, read here so the flash cap is a
     // number the owner watches, not a refusal at push time.
-    const storageRoomLine = useMemo(() => cardStorageRoomLine(cardStorageRoom(runtimePackage)), [runtimePackage]);
+    const cardLimitBytes = connectedCardConfigLimitBytes(cardLink);
+    const storageRoomLine = useMemo(() => cardStorageRoomLine(cardStorageRoom(runtimePackage, { maxBytes: cardLimitBytes })), [runtimePackage, cardLimitBytes]);
     const safeProjectName = (projectName || 'lightweaver-piece').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase();
 
     const activeSavedLook = savedLooks.find(look => look.id === standaloneController?.activeLookId) || savedLooks[0] || null;

@@ -8,6 +8,7 @@
     "maxZones": 12,
     "maxRangesPerZone": 6,
     "configCapacityBytes": 3968,
+    "configFileCapacityBytes": 65536,
     "maxPlaylistEntries": 16
   }
 }

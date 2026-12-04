@@ -1206,7 +1206,10 @@ export function createCardSimulator(
     const piece = (payload.piece || {}) as Record<string, unknown>;
     state.pixels = nextPixels;
     state.pin = nextPin;
-    if (outputs.length) state.explicitOutputs = outputs.length > 1 || state.explicitOutputs ? copyOutputs(outputs) : null;
+    // A flipped run is reported back as the real card reports it, so a lone
+    // output keeps its saved direction once one of its runs plays reversed.
+    const anyReversed = outputs.some(output => output.segments.some(segment => segment.direction === 'reverse'));
+    if (outputs.length) state.explicitOutputs = outputs.length > 1 || state.explicitOutputs || anyReversed ? copyOutputs(outputs) : null;
     state.projectId = String(piece.id || payload.projectId || state.projectId);
     state.projectName = String(piece.name || state.projectName);
     state.projectRevision = Number(payload.projectRevision ?? state.projectRevision);

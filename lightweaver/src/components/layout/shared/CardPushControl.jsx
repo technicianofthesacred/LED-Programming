@@ -46,6 +46,7 @@ import { openLocalCardPage } from '../../../lib/cardBridge.js';
 import { isUncertainCardWriteFailure } from '../../../lib/cardTransientFailure.js';
 import { readPersistedCardIdentity } from '../../../lib/cardIdentity.js';
 import { installedByThisBrowser } from '../../../lib/projectLifecycle.js';
+import { connectedCardConfigLimitBytes } from '../../../lib/cardCapabilityEvidence.js';
 import { prepareCardStoragePayload } from '../../../lib/cardStoragePayload.js';
 import { withStudioHardwareOperation } from '../../../lib/studioHardwareOperation.js';
 import { acquireCardWriteLease } from '../../../lib/cardWriteLease.js';
@@ -443,7 +444,7 @@ export function CardPushControl({
         const mediaProject = { strips, patchBoard: board, wiring, compiledWiring,
           layoutLayerGroups, sectionFamilies, palette, hidden, bpm,
           gammaEnabled, gammaValue, symSettings, sectionTargets };
-        prepareCardStoragePayload(prepareCardDeployment(project).runtimePackage);
+        prepareCardStoragePayload(prepareCardDeployment(project).runtimePackage, { maxBytes: connectedCardConfigLimitBytes() });
         let before;
         let status;
         let wiringStatus;
