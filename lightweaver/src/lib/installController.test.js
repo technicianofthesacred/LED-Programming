@@ -50,3 +50,24 @@ test('without the promotion the body starts on the first saved look (the defect)
   const controller = project.devices.standaloneController;
   assert.notEqual(cardBody(controller).startupPatternId, 'fire');
 });
+
+test('putting the default look first keeps the recordings in the playlist', () => {
+  // A comp with an overlay plays on the card as a recording; the footer's Save
+  // to card swaps its entry to that recording before this runs. Without the
+  // assets every recording entry was dropped, so the card played no recording.
+  const sha = 'a'.repeat(64);
+  const asset = { id: 'rec-1', label: 'Wings comp', byteLength: 100, mediaRef: { sha256: sha }, manifest: { lwseqSha256: sha } };
+  const controller = {
+    defaultLook: { patternId: 'fire' },
+    sequenceAssets: [asset],
+    playlist: [
+      { id: 'fire', type: 'pattern', patternId: 'fire' },
+      { id: 'comp-entry', type: 'sequence', sequenceAssetId: 'rec-1', groupingId: 'g1' },
+    ],
+  };
+  const out = layoutInstallController(controller, []);
+  assert.deepEqual(out.playlist.map(entry => [entry.type, entry.sequenceAssetId || entry.patternId]), [['pattern', 'fire'], ['sequence', 'rec-1']]);
+  // A recording whose asset is not in the project is still dropped.
+  const orphan = layoutInstallController({ ...controller, sequenceAssets: [] }, []);
+  assert.deepEqual(orphan.playlist.map(entry => entry.type), ['pattern']);
+});
