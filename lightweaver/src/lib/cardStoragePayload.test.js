@@ -4,8 +4,12 @@ import assert from 'node:assert/strict';
 import { CARD_PATTERN_BANK } from './cardPatternBank.js';
 import { buildCardRuntimePackageFromProject } from './cardRuntimeProject.js';
 import {
+  CARD_CONFIG_FILE_LIMIT_BYTES,
   CARD_CONFIG_STORAGE_LIMIT_BYTES,
   CardConfigCapacityError,
+  cardConfigLimitBytes,
+  cardStorageRoom,
+  cardStorageRoomLine,
   compactCardStorageConfig,
   prepareCardStoragePayload,
 } from './cardStoragePayload.js';
@@ -398,3 +402,49 @@ function reconstructFirmwareZoneDefaults(zone = {}) {
     blackout: zone.blackout ?? false,
   };
 }
+
+const capable = (configStorageBytes, version = 1) => ({
+  capabilities: { configFileStore: version },
+  limits: { configStorageBytes },
+});
+
+test('the card limit is the reported room for a card with the file store, capped at 65,536', () => {
+  assert.equal(CARD_CONFIG_FILE_LIMIT_BYTES, 65536);
+  assert.equal(cardConfigLimitBytes(capable(65536)), 65536);
+  assert.equal(cardConfigLimitBytes(capable(40000)), 40000);
+  assert.equal(cardConfigLimitBytes(capable(1_000_000)), 65536);
+  // A capable card reporting less room than the fixed limit is believed.
+  assert.equal(cardConfigLimitBytes(capable(2000)), 2000);
+});
+
+test('the card limit stays at the fixed limit for anything else', () => {
+  for (const reported of [0, -5, NaN, 'lots', null, undefined]) {
+    assert.equal(cardConfigLimitBytes(capable(reported)), CARD_CONFIG_STORAGE_LIMIT_BYTES, String(reported));
+  }
+  assert.equal(cardConfigLimitBytes(capable(65536, 0)), CARD_CONFIG_STORAGE_LIMIT_BYTES);
+  // Older cards report the field with the old meaning and no capability.
+  assert.equal(cardConfigLimitBytes({ capabilities: {}, limits: { configStorageBytes: 3968 } }), CARD_CONFIG_STORAGE_LIMIT_BYTES);
+  assert.equal(cardConfigLimitBytes({ limits: { configStorageBytes: 3009 } }), CARD_CONFIG_STORAGE_LIMIT_BYTES);
+  assert.equal(cardConfigLimitBytes({ capabilities: { configFileStore: 1 } }), CARD_CONFIG_STORAGE_LIMIT_BYTES);
+  assert.equal(cardConfigLimitBytes(undefined), CARD_CONFIG_STORAGE_LIMIT_BYTES);
+  assert.equal(cardConfigLimitBytes(null), CARD_CONFIG_STORAGE_LIMIT_BYTES);
+  assert.equal(cardConfigLimitBytes({}), CARD_CONFIG_STORAGE_LIMIT_BYTES);
+});
+
+test('a 20,000 byte config is accepted for a card with the file store and refused for an older card', () => {
+  const config = { looks: [{ id: 'big', label: 'Big', studioMetadata: 'x'.repeat(20000) }] };
+  const pkg = { format: 'lightweaver-card-runtime-package', config };
+  const prepared = prepareCardStoragePayload(pkg, { maxBytes: cardConfigLimitBytes(capable(65536)) });
+  assert.ok(prepared.bytes > 20000 && prepared.bytes < 65536);
+  assert.throws(
+    () => prepareCardStoragePayload(pkg, { maxBytes: cardConfigLimitBytes({ capabilities: {}, limits: { configStorageBytes: 3968 } }) }),
+    error => error instanceof CardConfigCapacityError && error.maxBytes === CARD_CONFIG_STORAGE_LIMIT_BYTES,
+  );
+});
+
+test('the room line shows the limit of the connected card', () => {
+  const pkg = { format: 'lightweaver-card-runtime-package', config: { looks: [{ id: 'a', label: 'A' }] } };
+  const room = cardStorageRoom(pkg, { maxBytes: cardConfigLimitBytes(capable(65536)) });
+  assert.equal(room.limit, 65536);
+  assert.match(cardStorageRoomLine(room), /of 65,536 bytes/);
+});

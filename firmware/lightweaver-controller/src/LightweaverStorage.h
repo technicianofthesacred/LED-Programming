@@ -439,8 +439,19 @@ bool loadClientPlaylist(RuntimeConfig& config);
 bool saveRuntimeConfigJson(const String& json, RuntimeConfig& config, String& message);
 // The largest project a save can take right now (limits.configStorageBytes).
 size_t runtimeConfigStorageLimitBytes();
+// Which backing a project save would use right now (limits.configStore):
+// "file" (the /lw-config slot files, up to 65,536 bytes), "nvs" (the NVS blob,
+// up to 3,968 bytes, when the filesystem is not mounted on a card that never
+// saved a file), or "unavailable" (the project was saved as a file but the
+// filesystem is not mounted; saves are refused).
+const char* runtimeConfigStoreName();
 bool suppressSdProjectAutorunAfterFactoryReset(String& message);
 bool clearRuntimeProjectStorage(String& message);
+// Removes every /lw-config slot file and temp copy, leaving NVS alone. The
+// factory reset calls it before erasing NVS, so a reset card can never come
+// back with the old project. False when a file could not be removed, or when
+// the project was saved as a file and the filesystem is not mounted.
+bool clearRuntimeConfigFiles(String& message);
 bool stageRuntimeConfigJson(const String& json, String& activationId, String& message);
 bool activateStagedRuntimeConfig(const String& activationId, String& message);
 bool confirmCandidateRuntimeConfig(const String& activationId, String& message);

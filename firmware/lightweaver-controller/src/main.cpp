@@ -4,10 +4,12 @@
 #include <SD.h>
 #include <SPI.h>
 
+#include "LightweaverPsramJson.h"
 #include "LightweaverTypes.h"
 #include "LightweaverHardwareCapabilities.h"
 #include "LightweaverColorPipeline.h"
 #include "LightweaverStorage.h"
+#include "LightweaverConfigFileStore.h"
 #include "LightweaverPatterns.h"
 #include "LightweaverControls.h"
 #include "LightweaverWeb.h"
@@ -3064,7 +3066,7 @@ void serializeKaleidoscopeMappings(JsonArray target, const RuntimeConfig& config
 }
 
 String runtimeFirmwareInfo() {
-  JsonDocument doc;
+  JsonDocument doc(lwPsramJsonAllocator());
   doc["app"] = "Lightweaver";
   doc["cardId"] = runtimeCardId();
   doc["firmwareVersion"] = LW_FIRMWARE_VERSION;
@@ -3114,6 +3116,7 @@ String runtimeFirmwareInfo() {
   doc["capabilities"]["layerArrangements"] = LW_LAYER_ARRANGEMENTS_VERSION;
   doc["capabilities"]["lookZoneSets"] = LW_LOOK_ZONE_SETS_VERSION;
   doc["capabilities"]["frameReadback"] = LW_FRAME_READBACK_VERSION;
+  doc["capabilities"]["configFileStore"] = lightweaver::kConfigFileStoreVersion;
   doc["capabilities"]["shapePatterns"] = LW_SHAPE_PATTERNS_VERSION;
   doc["capabilities"]["soundLevels"] = LW_SOUND_LEVELS_VERSION;
   doc["capabilities"]["cardMic"] = LW_CARD_MIC_VERSION;
@@ -3128,7 +3131,7 @@ String runtimeFirmwareInfo() {
   doc["capabilities"]["firmwareUpdate"]["version"] = LW_FIRMWARE_UPDATE_VERSION;
   doc["capabilities"]["firmwareUpdate"]["network"] = true;
   doc["capabilities"]["firmwareUpdate"]["softwareGrant"] = true;
-  JsonDocument updateStatus;
+  JsonDocument updateStatus(lwPsramJsonAllocator());
   if (!deserializeJson(updateStatus, runtimeFirmwareUpdateStatusJson())) {
     doc["firmwareUpdate"] = updateStatus.as<JsonObject>();
   }
@@ -3160,6 +3163,7 @@ String runtimeFirmwareInfo() {
   doc["limits"]["zoneSets"] = LW_MAX_ZONE_SETS;
   doc["limits"]["rangesPerZone"] = LW_MAX_RANGES_PER_ZONE;
   doc["limits"]["configStorageBytes"] = runtimeConfigStorageLimitBytes();
+  doc["limits"]["configStore"] = runtimeConfigStoreName();
   doc["freeHeap"] = ESP.getFreeHeap();
   doc["rssi"] = WiFi.RSSI();
   doc["wifi"]["ip"] = runtimeConfig.activeIp;
@@ -3279,6 +3283,21 @@ FactoryResetResult runtimeFactoryReset() {
       result.message = "sd config staging rename failed; factory reset not started";
       return result;
     }
+  }
+
+  // The playable project lives in /lw-config slot files since firmware 1.4.0,
+  // outside NVS. They go first: once NVS is erased the slot pointers are gone
+  // and slot 0 is read as live, so a file left behind would bring the old
+  // project back. If they cannot be removed nothing else is erased.
+  String configFilesMessage;
+  if (!clearRuntimeConfigFiles(configFilesMessage)) {
+    bool sdRestored = !sdConfigStaged || (sdMounted && SD.rename(
+        LW_FACTORY_RESET_RECOVERY_PATH, LW_FACTORY_CONFIG_PATH));
+    restartTransitionPending = false;
+    result.message = configFilesMessage + (sdRestored
+        ? "; factory reset not started"
+        : "; sd restore failed; config remains at /lightweaver.reset-recovery.json; recover manually");
+    return result;
   }
 
   Preferences prefs;
@@ -3711,7 +3730,7 @@ String runtimePlaylistStatusJson() {
     int32_t remaining = int32_t(deadline - millis());
     remainingMs = remaining > 0 ? static_cast<uint32_t>(remaining) : 0;
   }
-  JsonDocument doc;
+  JsonDocument doc(lwPsramJsonAllocator());
   doc["configured"] = configured;
   doc["playing"] = configured && playlistPlaying;
   doc["entryIndex"] = configured ? idx : 0;
@@ -3867,7 +3886,7 @@ bool runtimeOutputDithering() { return outputDithering; }
 
 String runtimeWiringSafetyStatus() {
   String stored = runtimeWiringSafetyStatusJson();
-  JsonDocument doc;
+  JsonDocument doc(lwPsramJsonAllocator());
   if (deserializeJson(doc, stored)) doc["ok"] = false;
   WiringSafetyStatus safety = getRuntimeWiringSafetyStatus();
   const char* state = runtimeSafeMode
@@ -4144,7 +4163,7 @@ String runtimeRecoverLights(const String& patternId, float brightness, bool sync
 }
 
 String runtimeZonesJson() {
-  JsonDocument doc;
+  JsonDocument doc(lwPsramJsonAllocator());
   doc["syncZones"] = runtimeConfig.syncZones;
   // Which arrangement these zones are: 0 = the project's zones[], k = zoneSets[k-1].
   doc["zoneSet"] = activeZoneSet;

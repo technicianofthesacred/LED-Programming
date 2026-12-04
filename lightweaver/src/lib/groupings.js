@@ -32,6 +32,18 @@
 //   layer its own pattern. A layer has one or the other, never both.
 // - `stripLooks` gives a single strip its own pattern, whether or not it sits
 //   in a layer. Inside a mirror layer a strip's own look is ignored.
+// - A KALEIDOSCOPE is a layer with `effect: 'kaleidoscope'` and `sides` (2..8,
+//   2 is a plain mirror). Each direct child LAYER of it is a GROUP: all strips
+//   inside, in listed order, chain into ONE virtual strip. The Kaleidoscope's
+//   own direct strips, if any, form one more group, listed first. Each group's
+//   line is cut into `sides` equal parts by LED count; part 1 plays the
+//   pattern and the other parts reflect it (`kaleidoscopeMode: 'repeat'` copies
+//   instead; the key exists only for repeat). Inside a Kaleidoscope strips' own
+//   looks and layers' `mirrorOf` are ignored, and a Kaleidoscope nested inside
+//   one acts as a plain group. A Kaleidoscope is never a player and its strips
+//   are in no ancestor's line. The older `mirrorOf` link still plays but can no
+//   longer be created from the panel, and is dropped on a Kaleidoscope, inside
+//   one, or pointing into one.
 //
 // Every function is pure and returns new objects.
 
@@ -81,6 +93,31 @@ export function parseRef(ref) {
 // ---- tree helpers
 
 const isStrip = node => typeof node?.stripId === 'string';
+
+// ---- kaleidoscope rules
+
+export const KALEIDOSCOPE_SIDES = [2, 3, 4, 6, 8];
+export const MIN_KALEIDOSCOPE_SIDES = 2;
+export const MAX_KALEIDOSCOPE_SIDES = 8;
+export const isKaleidoscope = layer => layer?.effect === 'kaleidoscope';
+const validSides = value => (Number.isInteger(value) && value >= MIN_KALEIDOSCOPE_SIDES && value <= MAX_KALEIDOSCOPE_SIDES ? value : null);
+export const kaleidoscopeSidesOf = layer => validSides(layer?.sides) || MIN_KALEIDOSCOPE_SIDES;
+// Reflect is the default; only repeat is stored.
+export const kaleidoscopeReflects = layer => layer?.kaleidoscopeMode !== 'repeat';
+
+// One line of `length` LEDs cut into `sides` equal parts by LED count. A part
+// that would hold no LED is dropped. Part k (k >= 1) copies part 0.
+export function kaleidoscopeParts(length, sides) {
+  const total = Math.max(0, Math.floor(Number(length) || 0));
+  const n = validSides(sides) || MIN_KALEIDOSCOPE_SIDES;
+  const out = [];
+  for (let k = 0; k < n; k++) {
+    const start = Math.round(k * total / n);
+    const end = Math.round((k + 1) * total / n);
+    if (end > start) out.push({ start, count: end - start });
+  }
+  return out;
+}
 const nodeRef = node => (isStrip(node) ? stripRef(node.stripId) : layerRef(node.id));
 
 // Every layer in a list of layers, depth first.
@@ -173,6 +210,7 @@ function mirrorValid(layers, layerId, sourceId) {
   const layerPath = pathTo(layers, layerId);
   const sourcePath = pathTo(layers, sourceId);
   if (!layerPath || !sourcePath) return false;
+  if (layerPath.some(isKaleidoscope) || sourcePath.some(isKaleidoscope)) return false;
   if (layerPath.some(layer => layer.id === sourceId)) return false;
   if (sourcePath.some(layer => layer.id === layerId)) return false;
   if (sourcePath.some(layer => layer.mirrorOf)) return false;
@@ -335,7 +373,10 @@ function normalizeLayer(raw, ctx) {
   // parent, like hiding a layer effect. The key exists only when it is off.
   const mirrorOf = text(raw.mirrorOf) || null;
   // `mirrorFlip: true` plays a mirror from its other end. Only a mirror carries it.
-  return { id, name: text(raw.name) || 'Layer', mirrorOf, look, ...(look && raw.lookOn === false ? { lookOn: false } : {}), ...(mirrorOf && raw.mirrorFlip === true ? { mirrorFlip: true } : {}), children };
+  const kaleidoscope = raw.effect === 'kaleidoscope'
+    ? { effect: 'kaleidoscope', sides: validSides(raw.sides) || MIN_KALEIDOSCOPE_SIDES, ...(raw.kaleidoscopeMode === 'repeat' ? { kaleidoscopeMode: 'repeat' } : {}) }
+    : {};
+  return { id, name: text(raw.name) || 'Layer', ...kaleidoscope, mirrorOf, look, ...(look && raw.lookOn === false ? { lookOn: false } : {}), ...(mirrorOf && raw.mirrorFlip === true ? { mirrorFlip: true } : {}), children };
 }
 
 // Version 1 had flat folders (and a divider we no longer keep). Each folder
@@ -572,6 +613,73 @@ export function removeLayer(state, groupingId, layerId) {
       });
     return { ...grouping, layers: prune(grouping.layers) };
   });
+}
+
+// Turn a layer into a Kaleidoscope, or edit one. `sides` is 2..8 and `mode` is
+// 'reflect' or 'repeat'; a value left out (or invalid) keeps what the layer has.
+// A Kaleidoscope carries no legacy mirror link. Same state back for a missing layer.
+export function setKaleidoscope(state, groupingId, layerId, { sides, mode } = {}) {
+  return withGrouping(state, groupingId, grouping => {
+    if (!findLayer(grouping, layerId)) return grouping;
+    const layers = updateLayer(grouping.layers, layerId, layer => {
+      const { mirrorFlip, kaleidoscopeMode, ...rest } = layer;
+      const repeat = mode === 'repeat' || (mode !== 'reflect' && kaleidoscopeMode === 'repeat');
+      return {
+        ...rest,
+        effect: 'kaleidoscope',
+        sides: validSides(sides) || (isKaleidoscope(layer) ? kaleidoscopeSidesOf(layer) : MIN_KALEIDOSCOPE_SIDES),
+        ...(repeat ? { kaleidoscopeMode: 'repeat' } : {}),
+        mirrorOf: null,
+      };
+    });
+    return { ...grouping, layers: cleanMirrors(layers) };
+  });
+}
+
+// Take the effect off. The layer, its strips and its pattern stay.
+export function removeKaleidoscope(state, groupingId, layerId) {
+  return withGrouping(state, groupingId, grouping => {
+    const layer = findLayer(grouping, layerId);
+    if (!layer || !isKaleidoscope(layer)) return grouping;
+    return { ...grouping, layers: updateLayer(grouping.layers, layerId, item => { const { effect, sides, kaleidoscopeMode, ...rest } = item; return rest; }) };
+  });
+}
+
+// A new Kaleidoscope around `refs`: layers become its groups as they are, strips
+// go in as its own direct strips. It sits where the first ref was. With no refs
+// it is an empty one at the root.
+export function addKaleidoscope(state, groupingId, refs = [], { name = '' } = {}) {
+  const grouping = state.groupings.find(item => item.id === groupingId);
+  if (!grouping) return { state, layerId: null };
+  const parsed = (Array.isArray(refs) ? refs : []).map(parseRef).filter(Boolean);
+  const moving = new Set(parsed.filter(ref => ref.type === 'layer').map(ref => ref.id));
+  const first = parsed[0];
+  let parentId = null;
+  let beforeRef = null;
+  if (first) {
+    const ownerPath = first.type === 'layer'
+      ? pathTo(grouping.layers, first.id)?.slice(0, -1)
+      : stripPath(grouping.layers, first.id);
+    beforeRef = first.type === 'layer' ? layerRef(first.id) : stripRef(first.id);
+    for (const ancestor of ownerPath || []) {
+      if (moving.has(ancestor.id)) { beforeRef = layerRef(ancestor.id); break; }
+      parentId = ancestor.id;
+    }
+  }
+  const made = addLayer(state, groupingId, { parentId, name: text(name) || 'Kaleidoscope', refs, beforeRef });
+  if (!made.layerId) return made;
+  return { state: setKaleidoscope(made.state, groupingId, made.layerId, { sides: MIN_KALEIDOSCOPE_SIDES }), layerId: made.layerId };
+}
+
+// The layers from the root down to the layer holding strip `stripId`, or null.
+function stripPath(layers, stripId, trail = []) {
+  for (const layer of layers) {
+    const next = [...trail, layer];
+    if (layer.children.some(node => isStrip(node) && node.stripId === stripId)) return next;
+    const found = stripPath(layer.children.filter(node => !isStrip(node)), stripId, next);
+    if (found) return found;
+  }
+  return null;
 }
 
 // Setting a mirror clears the layer's own look, and the other way round.
@@ -993,10 +1101,27 @@ export function groupingLines(grouping) {
   const ownLook = stripId => stripLooks[stripId] || null;
   const playerLine = layer => layer.children.flatMap(node => {
     if (isStrip(node)) return ownLook(node.stripId) ? [] : [node.stripId];
-    if (node.mirrorOf || playsOwnLook(node)) return [];
+    if (node.mirrorOf || isKaleidoscope(node) || playsOwnLook(node)) return [];
     return playerLine(node);
   });
-  const walk = (layer, isRoot) => {
+  const kaleidoscopes = [];
+  // A group's pattern: its own, else the Kaleidoscope's, else the nearest
+  // ancestor's that plays one. Null keeps the look the strips already had.
+  const kaleidoscopeLook = (group, layer, trail) => {
+    const owner = [group, layer, ...[...trail].reverse()].find(playsOwnLook);
+    return owner ? { ...lookWithPattern(owner.look) } : null;
+  };
+  const kaleidoscopeGroups = (layer, trail) => {
+    const base = { layer, sides: kaleidoscopeSidesOf(layer), reflect: kaleidoscopeReflects(layer) };
+    const own = layer.children.filter(isStrip).map(node => node.stripId);
+    if (own.length) kaleidoscopes.push({ ...base, groupId: `${layer.id}-strips`, groupName: layer.name, stripIds: own, look: kaleidoscopeLook(null, layer, trail) });
+    for (const node of layer.children) {
+      if (isStrip(node)) continue;
+      kaleidoscopes.push({ ...base, groupId: node.id, groupName: node.name, stripIds: stripIdsIn(node), look: kaleidoscopeLook(node, layer, trail) });
+    }
+  };
+  const walk = (layer, isRoot, trail = []) => {
+    if (isKaleidoscope(layer)) { kaleidoscopeGroups(layer, trail); return; }
     if (layer.mirrorOf) {
       const source = findLayer(grouping, layer.mirrorOf);
       if (source) { mirrors.push({ layer, stripIds: stripIdsIn(layer), source, sourceStripIds: stripIdsIn(source), flip: layer.mirrorFlip === true }); return; }
@@ -1006,14 +1131,14 @@ export function groupingLines(grouping) {
       }
     }
     if (isRoot || playsOwnLook(layer)) players.push({ layer, stripIds: playerLine(layer) });
-    for (const node of layer.children) if (!isStrip(node)) walk(node, false);
+    for (const node of layer.children) if (!isStrip(node)) walk(node, false, [...trail, layer]);
   };
   for (const layer of grouping?.layers || []) walk(layer, true);
   const inLayers = placedStripIds(grouping?.layers || []);
   for (const stripId of Object.keys(stripLooks)) {
     if (!inLayers.has(stripId)) strips.push({ stripId, look: { ...lookWithPattern(stripLooks[stripId]) }, placed: false });
   }
-  return { players, mirrors, strips };
+  return { players, mirrors, strips, kaleidoscopes };
 }
 
 // The lookup tables. A line is runs of { stripId, count } in play order; that
@@ -1034,10 +1159,15 @@ export function compileGroupingMap(grouping, strips) {
     const sourceRuns = runsOf(sourceStripIds);
     return { layerId: layer.id, name: layer.name, ofLayerId: source.id, runs, length: total(runs), sourceRuns, sourceLength: total(sourceRuns), flip };
   }).filter(mirror => mirror.length > 0 && mirror.sourceLength > 0);
+  const kaleidoscopes = lines.kaleidoscopes.map(({ layer, groupId, groupName, stripIds, sides, reflect, look }) => {
+    const runs = runsOf(stripIds);
+    const length = total(runs);
+    return { layerId: layer.id, groupId, name: groupName, sides, reflect, look, runs, length, parts: kaleidoscopeParts(length, sides) };
+  }).filter(entry => entry.length > 0);
   const stripPlayers = lines.strips.filter(entry => byId.has(entry.stripId))
     .map(({ stripId, look }) => ({ stripId, look: { ...look }, count: Math.max(0, Number(byId.get(stripId).pixelCount) || 0) }))
     .filter(entry => entry.count > 0);
-  return { groupingId: grouping.id, players, mirrors, stripPlayers, unsorted: unsortedStripIds(grouping, strips) };
+  return { groupingId: grouping.id, players, mirrors, kaleidoscopes, stripPlayers, unsorted: unsortedStripIds(grouping, strips) };
 }
 
 // ---- saving in the project

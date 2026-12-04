@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   customSwatches, duplicateLayer, duplicateSwatch, swatchOf, swatchUsage, updateSwatch, findLayer, mirrorChoices, renameLayer, setLayerLook, setLayerLookOn,
-  setLayerMirror, setLayerMirrorFlip, stripIdsIn,
+  setLayerMirror, setLayerMirrorFlip, stripIdsIn, isKaleidoscope, kaleidoscopeReflects, kaleidoscopeSidesOf, KALEIDOSCOPE_SIDES, setKaleidoscope, parentOf,
 } from '../../../lib/groupings.js';
 import { REAL_PATTERNS, REAL_PATTERN_BY_ID } from '../../../v3/v3-data.js';
 import { LookSliders } from './PatternPanel.jsx';
@@ -236,11 +236,14 @@ export function LayerOptions({
   const title = 'Layer options';
   const mirrors = Boolean(layer.mirrorOf);
   const look = findLayer(resolved, layer.id)?.look || null;
+  const kaleidoscope = isKaleidoscope(layer);
+  const kalParent = parentOf(grouping, layer.id);
+  const groupIn = kalParent && isKaleidoscope(kalParent) ? kalParent : null;
 
   const setPattern = swatchId => update(current => setLayerLook(current, groupingId, layer.id, swatchId || null));
-  const duplicate = mirror => {
+  const duplicate = () => {
     update(current => {
-      const made = duplicateLayer(current, groupingId, layer.id, { mirror });
+      const made = duplicateLayer(current, groupingId, layer.id);
       if (made.layerId) onDuplicated?.(made.layerId);
       return made.state;
     });
@@ -283,17 +286,45 @@ export function LayerOptions({
               <SwatchEditor look={look} groupings={groupings} update={update} disabled={mirrors}
                             onOwn={(state, id) => setLayerLook(state, groupingId, layer.id, id)}/>
 
-              <label className="lopt-label" htmlFor="lopt-mirror">Mirrors</label>
-              <select id="lopt-mirror" className="lopt-input" data-testid="lopt-mirror" value={layer.mirrorOf || ''}
-                      onChange={event => update(current => {
-                        const sourceId = event.target.value || null;
-                        // Choosing a source sets the direction in the same step, like the Mirror button.
-                        const flip = sourceId && mirrorFlipIn ? mirrorFlipIn(current, layer.id, sourceId) : false;
-                        return setLayerMirror(current, groupingId, layer.id, sourceId, { flip });
-                      })}>
-                <option value="">None</option>
-                {mirrorChoices(grouping, layer.id).map(choice => <option key={choice.id} value={choice.id}>{layerPath(choice.id)}</option>)}
-              </select>
+              {kaleidoscope && (
+                <>
+                  <label className="lopt-label" htmlFor="lopt-sides">Sides</label>
+                  <select id="lopt-sides" className="lopt-input" data-testid="lopt-sides" value={String(kaleidoscopeSidesOf(layer))}
+                          onChange={event => update(current => setKaleidoscope(current, groupingId, layer.id, { sides: Number(event.target.value) }))}>
+                    {[...new Set([...KALEIDOSCOPE_SIDES, kaleidoscopeSidesOf(layer)])].sort((x, y) => x - y)
+                      .map(n => <option key={n} value={String(n)}>{n === 2 ? '2 (mirror)' : String(n)}</option>)}
+                  </select>
+
+                  <span className="lopt-label" id="lopt-kal-mode-label">Parts</span>
+                  <span className="lopt-check" role="radiogroup" aria-labelledby="lopt-kal-mode-label">
+                    {[['reflect', 'Reflect'], ['repeat', 'Repeat']].map(([mode, label]) => (
+                      <label key={mode} className="lopt-radio">
+                        <input type="radio" name="lopt-kal-mode" data-testid={`lopt-kal-${mode}`} checked={(mode === 'reflect') === kaleidoscopeReflects(layer)}
+                               onChange={() => update(current => setKaleidoscope(current, groupingId, layer.id, { mode }))}/>
+                        <span>{label}</span>
+                      </label>
+                    ))}
+                  </span>
+                  <p className="lopt-note" data-testid="lopt-kal-note">Each group inside plays as one strip, cut into equal parts by LED count. Part 1 plays the pattern.</p>
+                </>
+              )}
+              {groupIn && <p className="lopt-note" data-testid="lopt-kal-group-note">{`Plays as one strip in Kaleidoscope ${groupIn.name}, cut into ${kaleidoscopeSidesOf(groupIn)} parts.`}</p>}
+
+              {mirrors && (
+                <>
+                  <label className="lopt-label" htmlFor="lopt-mirror">Mirrors</label>
+                  <select id="lopt-mirror" className="lopt-input" data-testid="lopt-mirror" value={layer.mirrorOf || ''}
+                          onChange={event => update(current => {
+                            const sourceId = event.target.value || null;
+                            // Choosing a source sets the direction in the same step.
+                            const flip = sourceId && mirrorFlipIn ? mirrorFlipIn(current, layer.id, sourceId) : false;
+                            return setLayerMirror(current, groupingId, layer.id, sourceId, { flip });
+                          })}>
+                    <option value="">None</option>
+                    {mirrorChoices(grouping, layer.id).map(choice => <option key={choice.id} value={choice.id}>{layerPath(choice.id)}</option>)}
+                  </select>
+                </>
+              )}
 
               {mirrors && (
                 <>
@@ -313,8 +344,7 @@ export function LayerOptions({
 
         <div className="lopt-section">
             <div className="lopt-buttons">
-              <button type="button" className="btn" data-testid="lopt-duplicate" onClick={() => duplicate(false)}>Duplicate layer</button>
-              <button type="button" className="btn" data-testid="lopt-duplicate-mirror" onClick={() => duplicate(true)}>Duplicate as mirror</button>
+              <button type="button" className="btn" data-testid="lopt-duplicate" onClick={duplicate}>Duplicate layer</button>
             </div>
             <p className="lopt-help">The copy keeps the sublayers and patterns. Strips stay where they are.</p>
         </div>

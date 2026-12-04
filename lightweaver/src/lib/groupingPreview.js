@@ -5,9 +5,12 @@
 // segment of its own: its pixels are "echoes" that borrow the colour of the
 // pixel they mirror, in whichever segment draws that pixel. A strip with its
 // own look gets its own `strip:<id>` segment, in a layer or not. Other strips
-// in no layer keep the segment they had. Pass a RESOLVED grouping
+// in no layer keep the segment they had. A KALEIDOSCOPE group chains its strips
+// into one line and cuts it into equal parts: part 1 is a `kaleido:<group>`
+// segment, and every pixel of the other parts is an echo of it (reflected or
+// repeated), like a mirror. Pass a RESOLVED grouping
 // (`resolveGrouping`): a look is read as its swatch's pattern and settings.
-import { groupingLines, lookWithPattern, mirrorSource, playsOwnLook } from './groupings.js';
+import { groupingLines, kaleidoscopeParts, lookWithPattern, mirrorSource, playsOwnLook } from './groupings.js';
 
 const pixelKey = pixel => `${pixel.stripId}:${pixel.sourceLed}`;
 
@@ -52,12 +55,13 @@ function giveLook(segment, template, look, { paletteForPattern, resolvePatternId
 }
 
 export function applyGroupingToPreviewSegments(segments, grouping, { paletteForPattern = null, resolvePatternId = null } = {}) {
-  const { players, mirrors, strips: ownStrips } = groupingLines(grouping || { layers: [] });
+  const { players, mirrors, strips: ownStrips, kaleidoscopes } = groupingLines(grouping || { layers: [] });
   const placed = new Set();
   for (const layer of grouping?.layers || []) collectStrips(layer, placed);
   if (!placed.size && !ownStrips.length) return segments;
   // Strips with their own look leave their segment even when they sit in no layer.
   for (const { stripId } of ownStrips) placed.add(stripId);
+  for (const { stripIds } of kaleidoscopes) stripIds.forEach(stripId => placed.add(stripId));
 
   const shows = showsMap(segments);
   const lineByStrip = new Map();
@@ -114,6 +118,44 @@ export function applyGroupingToPreviewSegments(segments, grouping, { paletteForP
     line.forEach((pixel, ledIndex) => rendered.set(pixelKey(pixel), { segment, ledIndex }));
     return [segment];
   });
+  // A Kaleidoscope group: its line is cut into parts; part 0 plays, the others
+  // echo it. Part k of a different length stretches onto part 0 as a mirror does.
+  const kaleidoscopeEchoes = [];
+  const kaleidoscopeSegments = kaleidoscopes.flatMap(({ groupId, groupName, layer, stripIds, sides, reflect, look }) => {
+    const line = lineOf(stripIds);
+    const template = stripIds.map(stripId => segmentByStrip.get(stripId)).find(Boolean);
+    const parts = kaleidoscopeParts(line.length, sides);
+    if (!line.length || !template || !parts.length) return [];
+    const head = line.slice(parts[0].start, parts[0].start + parts[0].count);
+    const segment = {
+      ...template,
+      id: `kaleido:${groupId}`,
+      label: groupName,
+      layerId: layer.id,
+      run: { before: 0, length: head.length },
+      pixels: head.map((pixel, index) => ({ ...pixel, index })),
+      playbackOrder: orderFor(head, shows),
+      echo: undefined,
+    };
+    if (look) giveLook(segment, template, look, { paletteForPattern, resolvePatternId });
+    head.forEach((pixel, ledIndex) => rendered.set(pixelKey(pixel), { segment, ledIndex }));
+    parts.slice(1).forEach((part, at) => {
+      const copy = line.slice(part.start, part.start + part.count);
+      const flip = reflect && (at + 1) % 2 === 1;
+      const position = new Map(copy.map((pixel, index) => [pixelKey(pixel), index]));
+      copy.forEach(pixel => {
+        const p = position.get(shows.get(pixelKey(pixel))) ?? position.get(pixelKey(pixel));
+        kaleidoscopeEchoes.push({ pixel, from: head[mirrorSource(flip ? copy.length - 1 - p : p, copy.length, head.length)] });
+      });
+    });
+    return [segment];
+  });
+  for (const { pixel, from } of kaleidoscopeEchoes) {
+    const hit = from && rendered.get(pixelKey(from));
+    if (!hit) continue;
+    if (!echoes.has(hit.segment)) echoes.set(hit.segment, []);
+    echoes.get(hit.segment).push({ stripId: pixel.stripId, sourceLed: pixel.sourceLed, ledIndex: hit.ledIndex });
+  }
 
   // A mirror copies its source's LOGICAL colours (before any flip), and then
   // its own flipped strips reverse on their LEDs, as on the card. An echo's
@@ -134,7 +176,7 @@ export function applyGroupingToPreviewSegments(segments, grouping, { paletteForP
     });
   }
   for (const [segment, echo] of echoes) segment.echo = echo;
-  return [...kept, ...playerSegments, ...stripSegments];
+  return [...kept, ...playerSegments, ...kaleidoscopeSegments, ...stripSegments];
 }
 
 function collectStrips(layer, into) {

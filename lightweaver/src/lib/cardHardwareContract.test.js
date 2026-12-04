@@ -61,6 +61,8 @@ test('canonical hardware manifest stays identical in Studio and firmware', async
   assert.equal(headerNumber(header, 'LW_CARD_HARDWARE_MAX_ZONES'), expected.maxZones);
   assert.equal(headerNumber(header, 'LW_CARD_HARDWARE_MAX_RANGES_PER_ZONE'), expected.maxRangesPerZone);
   assert.equal(headerNumber(header, 'LW_CARD_HARDWARE_CONFIG_CAPACITY_BYTES'), expected.configCapacityBytes);
+  assert.equal(headerNumber(header, 'LW_CARD_HARDWARE_CONFIG_FILE_CAPACITY_BYTES'),
+    hardwareManifest.limits.configFileCapacityBytes);
 });
 
 test('hardware-contract generator rejects unsafe and duplicate output pins', async () => {
@@ -111,6 +113,7 @@ test('hardware-contract generator writes the checked-in firmware header', async 
   const header = await readFile(headerPath, 'utf8');
 
   assert.match(header, /LW_CARD_HARDWARE_CONFIG_CAPACITY_BYTES = 3968;/);
+  assert.match(header, /constexpr uint32_t LW_CARD_HARDWARE_CONFIG_FILE_CAPACITY_BYTES = 65536;/);
 });
 
 test('active Studio and firmware capacity consumers enforce generated contract parity', async () => {
@@ -125,8 +128,10 @@ test('active Studio and firmware capacity consumers enforce generated contract p
   assert.match(types, /LW_MAX_OUTPUTS = LW_EXPERIMENTAL_MULTI_OUTPUT\s*\? LW_CARD_HARDWARE_MAX_OUTPUTS\s*: LW_CARD_HARDWARE_DEFAULT_OUTPUT_LIMIT/);
   assert.match(types, /static_assert\(LW_MAX_ZONES == LW_CARD_HARDWARE_MAX_ZONES/);
   assert.match(types, /static_assert\(LW_MAX_RANGES_PER_ZONE == LW_CARD_HARDWARE_MAX_RANGES_PER_ZONE/);
-  assert.match(web, /static_assert\(LW_MAX_RUNTIME_REQUEST_BODY_BYTES == LW_CARD_HARDWARE_CONFIG_CAPACITY_BYTES/);
-  assert.match(web, /static_assert\(LW_WEB_CONFIG_MAX_BODY_BYTES == LW_CARD_HARDWARE_CONFIG_CAPACITY_BYTES/);
+  // Firmware 1.4.0: /api/config carries a project up to the config file
+  // store's capacity; the 3,968-byte value stays the NVS and recipe limit.
+  assert.match(web, /static_assert\(LW_MAX_RUNTIME_REQUEST_BODY_BYTES == LW_CARD_HARDWARE_CONFIG_FILE_CAPACITY_BYTES/);
+  assert.match(web, /static_assert\(LW_WEB_CONFIG_MAX_BODY_BYTES == LW_CARD_HARDWARE_CONFIG_FILE_CAPACITY_BYTES/);
   assert.match(recipe, /static_assert\(LW_RECIPE_MAX_CONFIG_BYTES == LW_CARD_HARDWARE_CONFIG_CAPACITY_BYTES/);
   assert.match(storage, /CARD_CONFIG_STORAGE_LIMIT_BYTES = CARD_HARDWARE_CONTRACT\.configCapacityBytes/);
 });

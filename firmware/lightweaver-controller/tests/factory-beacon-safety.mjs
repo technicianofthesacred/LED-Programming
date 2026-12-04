@@ -137,11 +137,14 @@ assert.equal((factoryFrame.match(/fill_solid\(physicalLeds \+ bufferStart/g) || 
   'only one approved output slice may receive non-black data');
 
 const wiringSafety = functionBody(storage, 'WiringSafetyStatus getRuntimeWiringSafetyStatus()', 'String runtimeWiringSafetyStatusJson()');
+// Firmware 1.4.0 measures a slot with slotJsonNonEmpty (a file's size, or the
+// NVS read as before) instead of reading the whole project; the presence check
+// must still come first, short-circuiting the read.
 assert.match(wiringSafety,
-  /hasKnownGood\(prefs\)[\s\S]*readKnownGood\(prefs/,
+  /hasKnownGood\(prefs\) && slotJsonNonEmpty\(prefs, liveSlot\(prefs\)\)/,
   'an erased card must not call getString for a missing known-good key');
 assert.match(wiringSafety,
-  /hasCandidateConfig\(prefs\)[\s\S]*readCandidate\(prefs/,
+  /hasCandidateConfig\(prefs\) && slotJsonNonEmpty\(prefs, candidateSlot\(prefs\)\)/,
   'an erased card must not call getString for a missing candidate key');
 
 const discoverySetup = functionBody(main, 'bool setupSafeDiscoveryOutputs(uint8_t stepIndex)', 'void showFactoryBeaconFrame()');

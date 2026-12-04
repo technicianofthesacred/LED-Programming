@@ -130,7 +130,7 @@ import { deriveCardSessionView } from '../lib/cardSessionView.js';
 import { cardSurfaceForLifecycle } from '../lib/cardActionAuthority.js';
 import { activeLightTestPhase, getLightTestActivity, subscribeLightTestActivity } from '../lib/lightTestActivity.js';
 import { reconcileCardProjectFingerprint } from '../lib/cardProjectResolver.js';
-import { connectedCardCapabilities, connectedCardEvidence, studioFingerprintForCard, studioFingerprintsForCard } from '../lib/cardCapabilityEvidence.js';
+import { connectedCardCapabilities, connectedCardConfigLimitBytes, connectedCardEvidence, studioFingerprintForCard, studioFingerprintsForCard } from '../lib/cardCapabilityEvidence.js';
 import { applyTypedLedCountToCard } from '../lib/applyLedCountToCard.js';
 import { cardSaveProjectFromSnapshot } from '../lib/cardSaveProject.js';
 import { cardSaveOutcome } from '../lib/cardSaveOutcome.js';
@@ -1868,7 +1868,7 @@ function Shell({ offlineUpdateController = null }) {
           projectFingerprint: studioFingerprint,
           shapeMap,
         }), connectedCardEvidence(cardLink));
-        prepareCardStoragePayload(prepared.runtimePackage);
+        prepareCardStoragePayload(prepared.runtimePackage, { maxBytes: connectedCardConfigLimitBytes(cardLink) });
         const packageForCard = runtimePackageForCardOperation(prepared.runtimePackage, { operation: 'save' });
         // A slow or briefly quiet card is asked again (F-C1), and the footer
         // does not call it gone while this save is checking it.

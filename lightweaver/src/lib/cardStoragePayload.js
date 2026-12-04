@@ -2,6 +2,26 @@ import { CARD_HARDWARE_CONTRACT } from './cardHardwareContract.js';
 
 export const CARD_CONFIG_STORAGE_LIMIT_BYTES = CARD_HARDWARE_CONTRACT.configCapacityBytes;
 
+// What a card with the file store (capability `configFileStore`) accepts at
+// most. Mirrors `configFileCapacityBytes` in
+// packages/lightweaver-contract/card-hardware.json.
+export const CARD_CONFIG_FILE_LIMIT_BYTES = 65536;
+
+// The byte limit Studio enforces for one card. `cardInfo` is the card's own
+// status or firmware-info envelope (the card link's `readiness`): its
+// `capabilities` and `limits`. A card with the file store reports the room a
+// save has right now in `limits.configStorageBytes`. Any other card, or no
+// card, keeps the fixed limit: older cards report the same field with the
+// old meaning, and Studio has never read it.
+export function cardConfigLimitBytes(cardInfo) {
+  const advertised = Number(cardInfo?.capabilities?.configFileStore) >= 1;
+  const reported = Number(cardInfo?.limits?.configStorageBytes);
+  if (advertised && Number.isFinite(reported) && reported > 0) {
+    return Math.min(reported, CARD_CONFIG_FILE_LIMIT_BYTES);
+  }
+  return CARD_CONFIG_STORAGE_LIMIT_BYTES;
+}
+
 // What the card fills in for itself when a field is missing from the body.
 // Each value is pinned to the firmware source by cardBodyDefaults.test.js, so
 // a firmware change that moves one fails there instead of silently changing
