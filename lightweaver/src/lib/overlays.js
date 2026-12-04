@@ -340,7 +340,8 @@ export function mixOverlays({ baseByStrip = null, overlays = [], strips = [], t 
       owner.push(stripOf ? stripOf(strip, index) : strip.id);
     }
   }
-  const showing = (overlays || []).map(normalizeOverlay).filter(overlay => overlay && !overlay.hidden && overlay.amount > 0);
+  // Called without the list position: normalizeOverlay takes a target check second.
+  const showing = (overlays || []).map(overlay => normalizeOverlay(overlay)).filter(overlay => overlay && !overlay.hidden && overlay.amount > 0);
   // Bottom first: the last overlay listed is laid down first, the top one last.
   for (let at = showing.length - 1; at >= 0; at -= 1) {
     const overlay = showing[at];
