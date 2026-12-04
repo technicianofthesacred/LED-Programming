@@ -4,10 +4,10 @@
     {
       "jobId": "bench-fixture-44",
       "label": "Bench fixture · 44 LEDs",
-      "digest": "4bed848fd29e4b983fd1de7a755ecf0fa6c8350b784d5bad4755da9ca85b298a",
-      "artifactSha256": "2372457977c9895043c4de12205fa11cbf46c4dfff8e9e5e5235ffd269c2df6a",
+      "digest": "7d15562b315205fc21286f8fd0139363a22fed33805e749eea2eae9545bbc858",
+      "artifactSha256": "13c80de3eb469d55c553befe41cd39d836ee45b215693ae69fbbef41d4dce0af",
       "size": 4485,
-      "url": "/production/jobs/4bed848fd29e4b983fd1de7a755ecf0fa6c8350b784d5bad4755da9ca85b298a.lwjob.json"
+      "url": "/production/jobs/7d15562b315205fc21286f8fd0139363a22fed33805e749eea2eae9545bbc858.lwjob.json"
     }
   ]
 }
