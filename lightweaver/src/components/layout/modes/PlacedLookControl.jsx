@@ -63,6 +63,7 @@ const LIVE_WORDS = {
   stopping: "Putting the card's own look back…",
   restored: "The card's own look is back.",
   superseded: 'Another screen took over the lights.',
+  'handed-over': 'This look is off. Another control is still showing on the lights.',
   reconnecting: 'Reconnecting to the card. The lights will follow again by themselves.',
 };
 

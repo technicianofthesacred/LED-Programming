@@ -36,7 +36,10 @@ const subscribeToLights = listener => getLightsDirector().subscribe(listener);
 // a change shows at once. One session is shared by every control in this
 // window (see lightsDirector.js), so switching from one to another changes the
 // frame source without stopping the stream. Releasing the last claim
-// releases the stream, and the card's own playback resumes by itself. Returns this control's status (or null).
+// releases the stream, and the card's own playback resumes by itself. Returns this control's status (or null). After the claim is released the status
+// keeps saying 'stopping' until the director has really let go of the lights,
+// then 'restored' (or the error), until the next run. If another claim keeps
+// the session alive it says 'handed-over': the card's own look is not back.
 //
 // `level` ('screen', the default, or 'test') says how firmly this claim holds
 // the lights: a test (the wiring marker, a pin count) beats a screen claim. It
@@ -73,9 +76,15 @@ export function useLiveFrameStream({ running, getFrame, host, cardId, projectId,
     // Discovery may find the same card at another address. Keep the session
     // on its starting address while the paired card and project stay the same.
   }, [running, cardId, projectId]);
+  // Declared after the claim effect so it cleans up after the release on unmount.
+  useEffect(() => () => getLightsDirector().forget(id.current), []);
   return useSyncExternalStore(
     subscribeToLights,
-    () => (running ? getLightsDirector().statusFor(id.current) : null),
+    () => {
+      const status = getLightsDirector().statusFor(id.current);
+      // A new run never inherits the last run's ending.
+      return running && status?.released ? null : status;
+    },
     () => null,
   );
 }

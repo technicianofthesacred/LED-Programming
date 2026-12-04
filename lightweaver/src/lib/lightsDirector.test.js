@@ -52,6 +52,7 @@ function setup(overrides = {}) {
         async stop(reason) {
           log.push(`stop:${reason}`);
           session.emit({ state: 'stopping' });
+          if (overrides.failStop) { session.emit({ state: 'error', error: overrides.failStop }); throw overrides.failStop; }
           session.emit({ state: 'restored', restored: true });
         },
         status: () => ({ state: session.state, delivered: overrides.undelivered !== true, restored: session.state === 'restored' ? true : null, error: null }),
@@ -571,4 +572,50 @@ test('lights that start while the window is hidden are let go after the same wai
   await clock.advance(3 * 60_000 + 10);
   await director.whenSettled();
   assert.equal(director.getState().state, 'idle');
+});
+
+test('a released claim reports stopping until the lights are let go, then restored, until it claims again', async () => {
+  const { director, clock } = setup();
+  const claim = claimOf(director, 'placed', '#111111');
+  await director.whenSettled();
+  assert.equal(director.statusFor('placed').state, 'live');
+  claim.release();
+  assert.equal(director.statusFor('placed').state, 'stopping');
+  await clock.advance(450);
+  await director.whenSettled();
+  const ended = director.statusFor('placed');
+  assert.equal(ended.state, 'restored');
+  assert.equal(ended.restored, true);
+  assert.equal(ended.released, true);
+  claimOf(director, 'placed', '#111111');
+  assert.equal(director.statusFor('placed').released, undefined, 'a new run never inherits the last ending');
+  director.forget('placed');
+});
+
+test('a released claim whose session another claim keeps alive says handed-over, never restored', async () => {
+  const { director, clock } = setup();
+  const first = claimOf(director, 'placed', '#111111');
+  claimOf(director, 'wiring', '#222222');
+  await director.whenSettled();
+  first.release();
+  await clock.advance(450);
+  await director.whenSettled();
+  assert.deepEqual(
+    { state: director.statusFor('placed').state, restored: director.statusFor('placed').restored },
+    { state: 'handed-over', restored: false },
+  );
+});
+
+test('a release the card refused ends in error, not restored', async () => {
+  const boom = new Error('card said no');
+  const { director, clock } = setup({ failStop: boom });
+  const claim = claimOf(director, 'placed', '#111111');
+  await director.whenSettled();
+  claim.release();
+  await clock.advance(450);
+  await director.whenSettled();
+  const ended = director.statusFor('placed');
+  assert.equal(ended.state, 'error');
+  assert.equal(ended.error, boom);
+  assert.equal(ended.restored, false);
 });

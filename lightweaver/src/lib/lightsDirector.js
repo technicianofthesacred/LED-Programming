@@ -72,6 +72,7 @@ export function createLightsDirector({
   const claims = new Map();
   const listeners = new Set();
   const statusCache = new Map();
+  const tails = new Set(); // ids whose claim was released and whose ending is still being reported
   let sequence = 0;
   let snapshot = Object.freeze({ state: 'idle', driver: null, delivered: false, error: null, restored: null });
   let session = null;
@@ -348,6 +349,8 @@ export function createLightsDirector({
     if (id === undefined || id === null) throw new Error('A lights claim needs an id');
     const entry = { id, level: levelNumber(level), getFrame, host, cardId, projectId, seq: (sequence += 1), startedAt: now() };
     claims.set(id, entry);
+    tails.delete(id);
+    statusCache.delete(id);
     parked = null;
     cancelGrace();
     // A claim made now is a deliberate act in this window, so it may take the
@@ -364,6 +367,7 @@ export function createLightsDirector({
         if (claims.get(id) !== entry) return;
         claims.delete(id);
         statusCache.delete(id);
+        tails.add(id);
         const moved = syncDriver();
         if (claims.size === 0) {
           parked = null;
@@ -402,11 +406,34 @@ export function createLightsDirector({
     return kick();
   }
 
+  // What a control that let go of the lights should say until it is told
+  // otherwise: 'stopping' while the lights are still on their way back to the
+  // card, then 'restored' (or the error). While another claim keeps the
+  // session alive the card's own look is not back, so the ending is
+  // 'handed-over' and says nothing about restoring.
+  function endingStatus() {
+    if (claims.size > 0) return { state: 'handed-over', active: false, released: true, delivered: false, error: null, restored: false };
+    const busy = ['starting', 'live', 'reconnecting', 'stopping'].includes(snapshot.state) || session || graceTimer !== null || winding;
+    if (busy) return { state: 'stopping', active: false, released: true, delivered: false, error: null, restored: null };
+    if (snapshot.state === 'error') return { state: 'error', active: false, released: true, delivered: false, error: snapshot.error, restored: false };
+    if (snapshot.state === 'stood-down') return { state: 'superseded', active: false, released: true, delivered: false, error: snapshot.error, restored: false };
+    return { state: 'restored', active: false, released: true, delivered: false, error: null, restored: true };
+  }
+
+  // Stops reporting the ending of a released claim (its control went away).
+  function forget(id) {
+    if (claims.has(id)) return;
+    tails.delete(id);
+    statusCache.delete(id);
+  }
+
   function statusFor(id) {
     const entry = claims.get(id);
-    if (!entry) { statusCache.delete(id); return null; }
+    if (!entry && !tails.has(id)) { statusCache.delete(id); return null; }
     let next;
-    if (parked && parked.driver === id) {
+    if (!entry) {
+      next = endingStatus();
+    } else if (parked && parked.driver === id) {
       next = { state: 'superseded', active: false, delivered: false, error: parked.error, restored: null };
     } else if (snapshot.driver !== id) {
       next = { state: 'waiting', active: false };
@@ -477,6 +504,7 @@ export function createLightsDirector({
       return () => { listeners.delete(listener); };
     },
     statusFor,
+    forget,
     // Resolves when the work queued so far has finished.
     whenSettled: () => chain,
   };
@@ -512,5 +540,6 @@ export const lightsDirector = {
   getState: () => getLightsDirector().getState(),
   subscribe: listener => getLightsDirector().subscribe(listener),
   statusFor: id => getLightsDirector().statusFor(id),
+  forget: id => getLightsDirector().forget(id),
   whenSettled: () => getLightsDirector().whenSettled(),
 };

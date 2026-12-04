@@ -153,3 +153,21 @@ test('with the real frame stream, losing the card to another window sends no can
   assert.deepEqual(await run(true), { cancels: 0, last: 'superseded' });
   assert.deepEqual(await run(false), { cancels: 1, last: 'restored' });
 });
+
+test('with the real frame stream, a release the card refuses is an error and never restored', async () => {
+  const { createCardFrameStream } = await import('./cardFrameStream.js');
+  const wire = { kind: 'custom', sendFrame: async () => ({ ok: true }), sendCancel: async () => ({ ok: false, status: 423 }), close() {} };
+  const coordinator = { claim: () => ({ isOwner: () => true, release() {} }) };
+  const session = createLeanLightsSession({
+    host: 'card.local', authority: { transport: 'local-origin' },
+    createStream: options => createCardFrameStream({
+      ...options, transport: wire, ownershipCoordinator: coordinator,
+      setIntervalImpl: () => 1, clearIntervalImpl: () => {},
+    }),
+    getColorProfile: () => null,
+  });
+  await session.start(['#111111']);
+  await assert.rejects(() => session.stop('user'), /did not accept the release/);
+  assert.equal(session.status().state, 'error');
+  assert.equal(session.status().restored, false);
+});
