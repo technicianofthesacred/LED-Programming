@@ -262,6 +262,20 @@ bool slotProjectStored(Fs* fs, Prefs& prefs, uint8_t slot, const char* blobKey,
   }
 }
 
+// The same two answers for a caller that already knows whether the slot has a
+// file (LightweaverStorage.cpp remembers it, so the render loop's polls do not
+// touch the filesystem). Only meaningful while the file store is mounted.
+template <class Prefs>
+bool slotProjectStoredKnowingFile(bool fileExists, Prefs& prefs, const char* blobKey,
+                                  const char* stringKey) {
+  return fileExists || projectStored(prefs, blobKey, stringKey);
+}
+// A slot with no file is still read from NVS: the migration path.
+template <class Prefs>
+bool slotProjectNonEmptyWithoutFile(Prefs& prefs, const char* blobKey, const char* stringKey) {
+  return readProject(prefs, blobKey, stringKey).length() > 0;
+}
+
 // Returns json.length() when committed, 0 when nothing changed.
 template <class Fs, class Prefs>
 size_t writeSlotProject(Fs* fs, Prefs& prefs, uint8_t slot, const char* blobKey,

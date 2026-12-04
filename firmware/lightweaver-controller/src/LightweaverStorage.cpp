@@ -186,10 +186,10 @@ size_t writeSlotJson(Preferences& prefs, uint8_t slot, const String& json) {
 bool slotJsonStored(Preferences& prefs, uint8_t slot) {
   fs::FS* files = configFs();
   if (files) {
-    return slotFileStateFor(files, slot) != SLOT_FILE_ABSENT ||
-           lightweaver::projectStored(prefs, slotBlobKey(slot), slotStringKey(slot));
+    return lightweaver::slotProjectStoredKnowingFile(
+        slotFileStateFor(files, slot) != SLOT_FILE_ABSENT, prefs, slotBlobKey(slot), slotStringKey(slot));
   }
-  return lightweaver::slotProjectStored(files, prefs, slot, slotBlobKey(slot), slotStringKey(slot));
+  return lightweaver::slotProjectStored(configFs(), prefs, slot, slotBlobKey(slot), slotStringKey(slot));
 }
 bool slotJsonNonEmpty(Preferences& prefs, uint8_t slot) {
   fs::FS* files = configFs();
@@ -198,9 +198,9 @@ bool slotJsonNonEmpty(Preferences& prefs, uint8_t slot) {
     // A slot with a file is that file (it shadows any NVS copy); a slot with
     // none is still read from NVS, the migration path.
     if (state != SLOT_FILE_ABSENT) return state == SLOT_FILE_PRESENT;
-    return lightweaver::readProject(prefs, slotBlobKey(slot), slotStringKey(slot)).length() > 0;
+    return lightweaver::slotProjectNonEmptyWithoutFile(prefs, slotBlobKey(slot), slotStringKey(slot));
   }
-  return lightweaver::slotProjectNonEmpty(files, prefs, slot, slotBlobKey(slot), slotStringKey(slot));
+  return lightweaver::slotProjectNonEmpty(configFs(), prefs, slot, slotBlobKey(slot), slotStringKey(slot));
 }
 bool removeSlotJson(Preferences& prefs, uint8_t slot) {
   forgetSlotFileStates();
