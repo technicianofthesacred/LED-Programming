@@ -1087,3 +1087,133 @@ test('mirrorLayerHalves changes nothing for a missing layer, a mirror, or an emp
   assert.equal(refused.state, linked);
   assert.equal(refused.firstId, null);
 });
+
+// ---- Kaleidoscope
+
+import {
+  addKaleidoscope, kaleidoscopeParts, removeKaleidoscope, setKaleidoscope, isKaleidoscope, setLayerLookOn,
+} from './groupings.js';
+
+const kStrips = ['x', 'y', 'z', 'w'].map(id => ({ id, pixelCount: 4 }));
+const kFresh = () => normalizeGroupings(null, kStrips);
+// A Kaleidoscope holding one group (Arm) with strips x then y, sides as given.
+function kaleido({ sides = 2, mode } = {}) {
+  const group = addLayer(kFresh(), 'g1', { name: 'Arm', refs: [stripRef('x'), stripRef('y')] });
+  const made = addKaleidoscope(group.state, 'g1', [layerRef(group.layerId)], { name: 'Star' });
+  return { state: setKaleidoscope(made.state, 'g1', made.layerId, { sides, mode }), kal: made.layerId, group: group.layerId };
+}
+const kseg = (id, n) => ({ id: `s${id}`, patternId: 'fire', pixels: Array.from({ length: n }, (_, i) => pixel(id, i)) });
+
+test('kaleidoscopeParts: even, uneven, and shorter than the sides', () => {
+  assert.deepEqual(kaleidoscopeParts(8, 2), [{ start: 0, count: 4 }, { start: 4, count: 4 }]);
+  assert.deepEqual(kaleidoscopeParts(7, 3), [{ start: 0, count: 2 }, { start: 2, count: 3 }, { start: 5, count: 2 }]);
+  assert.deepEqual(kaleidoscopeParts(2, 4), [{ start: 0, count: 1 }, { start: 1, count: 1 }]);
+  assert.deepEqual(kaleidoscopeParts(0, 3), []);
+});
+
+test('kaleidoscope: record fields normalize, repeat is the only stored mode', () => {
+  const { state, kal } = kaleido({ sides: 3, mode: 'repeat' });
+  const layer = findLayer(grouping(state), kal);
+  assert.deepEqual([layer.effect, layer.sides, layer.kaleidoscopeMode], ['kaleidoscope', 3, 'repeat']);
+  const again = findLayer(grouping(normalizeGroupings(state, kStrips)), kal);
+  assert.deepEqual([again.effect, again.sides, again.kaleidoscopeMode], ['kaleidoscope', 3, 'repeat']);
+  const reflect = findLayer(grouping(setKaleidoscope(state, 'g1', kal, { mode: 'reflect' })), kal);
+  assert.equal('kaleidoscopeMode' in reflect, false);
+  assert.equal(reflect.sides, 3);
+  const bad = normalizeGroupings({ groupings: [{ id: 'g1', layers: [{ id: 'l1', effect: 'kaleidoscope', sides: 99, kaleidoscopeMode: 'x', children: [] }] }] }, kStrips);
+  assert.deepEqual([findLayer(grouping(bad), 'l1').sides, 'kaleidoscopeMode' in findLayer(grouping(bad), 'l1')], [2, false]);
+  const gone = findLayer(grouping(removeKaleidoscope(state, 'g1', kal)), kal);
+  assert.equal(isKaleidoscope(gone) || 'sides' in gone || 'kaleidoscopeMode' in gone, false);
+  assert.equal(gone.children.length, 1);
+});
+
+test('addKaleidoscope: layers become groups, strips go in direct, empty adds at the root', () => {
+  const group = addLayer(kFresh(), 'g1', { name: 'Arm', refs: [stripRef('x')] });
+  const made = addKaleidoscope(group.state, 'g1', [layerRef(group.layerId), stripRef('z')], { name: '' });
+  const layer = findLayer(grouping(made.state), made.layerId);
+  assert.deepEqual([layer.name, layer.effect, layer.sides], ['Kaleidoscope', 'kaleidoscope', 2]);
+  assert.deepEqual(pick(layer.children), [['Arm', ['x']], 'z']);
+  assert.deepEqual(grouping(made.state).layers.map(item => item.id), [made.layerId]);
+  const empty = addKaleidoscope(kFresh(), 'g1', [], {});
+  assert.deepEqual(pick(grouping(empty.state).layers), [['Kaleidoscope', []]]);
+});
+
+test('kaleidoscope: groups chain strips in order; direct strips are a group listed first; ancestors skip them', () => {
+  const arm = addLayer(kFresh(), 'g1', { name: 'Arm', refs: [stripRef('x'), stripRef('y')] });
+  const made = addKaleidoscope(arm.state, 'g1', [layerRef(arm.layerId), stripRef('z')], { name: 'Star' });
+  const lines = groupingLines(grouping(made.state));
+  assert.deepEqual(lines.players, []);
+  assert.deepEqual(lines.kaleidoscopes.map(k => [k.groupId, k.groupName, k.stripIds, k.sides, k.reflect, k.look]), [
+    [`${made.layerId}-strips`, 'Star', ['z'], 2, true, null],
+    [arm.layerId, 'Arm', ['x', 'y'], 2, true, null],
+  ]);
+  const map = compileGroupingMap(grouping(made.state), kStrips);
+  assert.deepEqual(map.kaleidoscopes.map(k => [k.groupId, k.length, k.parts]), [
+    [`${made.layerId}-strips`, 4, [{ start: 0, count: 2 }, { start: 2, count: 2 }]],
+    [arm.layerId, 8, [{ start: 0, count: 4 }, { start: 4, count: 4 }]],
+  ]);
+  // A root layer around a Kaleidoscope plays only its own strips.
+  const outer = addLayer(kFresh(), 'g1', { name: 'Outer', refs: [stripRef('w')] });
+  const inner = addKaleidoscope(outer.state, 'g1', [stripRef('x')], { name: 'K' });
+  const nested = addLayer(inner.state, 'g1', { refs: [layerRef(inner.layerId)], parentId: outer.layerId });
+  assert.ok(nested.layerId);
+  const nestedLines = groupingLines(grouping(nested.state));
+  assert.deepEqual(nestedLines.players.map(p => [p.layer.name, p.stripIds]), [['Outer', ['w']]]);
+  assert.deepEqual(nestedLines.kaleidoscopes.map(k => k.stripIds), [['x']]);
+});
+
+test('kaleidoscope: a group plays its own look, else the Kaleidoscope, else the nearest ancestor', () => {
+  const { state, kal, group } = kaleido();
+  const lookOf = s => groupingLines(rg(s)).kaleidoscopes[0].look?.patternId ?? null;
+  assert.equal(lookOf(state), null);
+  const outer = addLayer(state, 'g1', { name: 'Outer', refs: [layerRef(kal)] });
+  const byAncestor = setLayerLook(outer.state, 'g1', outer.layerId, look('ocean'));
+  assert.equal(lookOf(byAncestor), 'ocean');
+  const byKal = setLayerLook(byAncestor, 'g1', kal, look('fire'));
+  assert.equal(lookOf(byKal), 'fire');
+  assert.equal(lookOf(setLayerLook(byKal, 'g1', group, look('plasma'))), 'plasma');
+  // A switched-off look hands the layer back to its parent.
+  assert.equal(lookOf(setLayerLookOn(byKal, 'g1', kal, false)), 'ocean');
+});
+
+test('kaleidoscope: mirror links into, out of and on a Kaleidoscope are dropped', () => {
+  const { state, kal, group } = kaleido();
+  const other = addLayer(state, 'g1', { name: 'Other', refs: [stripRef('z')] });
+  assert.equal(canMirror(grouping(other.state), other.layerId, kal), false);
+  assert.equal(canMirror(grouping(other.state), other.layerId, group), false);
+  assert.equal(canMirror(grouping(other.state), group, other.layerId), false);
+  const raw = JSON.parse(JSON.stringify(other.state));
+  const g = raw.groupings[0];
+  g.layers.find(layer => layer.id === other.layerId).mirrorOf = group;
+  g.layers.find(layer => layer.id === kal).mirrorOf = other.layerId;
+  const cleaned = grouping(normalizeGroupings(raw, kStrips));
+  assert.equal(findLayer(cleaned, other.layerId).mirrorOf, null);
+  assert.equal(findLayer(cleaned, kal).mirrorOf, null);
+  // Making a layer with a link a Kaleidoscope drops its link.
+  const linked = addLayer(other.state, 'g1', { name: 'Twin', refs: [stripRef('w')] });
+  const twin = setLayerMirror(linked.state, 'g1', linked.layerId, other.layerId);
+  assert.equal(findLayer(grouping(twin), linked.layerId).mirrorOf, other.layerId);
+  assert.equal(findLayer(grouping(setKaleidoscope(twin, 'g1', linked.layerId, { sides: 2 })), linked.layerId).mirrorOf, null);
+});
+
+test('kaleidoscope preview: two equal strips, the second reflects the first', () => {
+  const { state, kal } = kaleido({ sides: 2 });
+  const segments = [kseg('x', 4), kseg('y', 4), kseg('z', 4)];
+  const out = applyGroupingToPreviewSegments(segments, rg(state));
+  assert.deepEqual(out.map(segment => segment.id), ['sz', `kaleido:${findLayer(grouping(state), kal).children[0].id}`]);
+  const head = out[1];
+  assert.deepEqual(ids(head), ['x0', 'x1', 'x2', 'x3']);
+  // y's first LED (line position 4) shows part 0's last LED (x3), and so on.
+  assert.deepEqual(head.echo.map(item => [`${item.stripId}${item.sourceLed}`, item.ledIndex]), [['y0', 3], ['y1', 2], ['y2', 1], ['y3', 0]]);
+});
+
+test('kaleidoscope preview: repeat copies in order; four sides cut the line in four', () => {
+  const repeat = applyGroupingToPreviewSegments([kseg('x', 4), kseg('y', 4)], rg(kaleido({ sides: 2, mode: 'repeat' }).state));
+  assert.deepEqual(repeat[0].echo.map(item => [`${item.stripId}${item.sourceLed}`, item.ledIndex]), [['y0', 0], ['y1', 1], ['y2', 2], ['y3', 3]]);
+  const four = applyGroupingToPreviewSegments([kseg('x', 4), kseg('y', 4)], rg(kaleido({ sides: 4 }).state));
+  assert.deepEqual(ids(four[0]), ['x0', 'x1']);
+  // Part 1 (x2 x3) reflects, part 2 (y0 y1) repeats, part 3 (y2 y3) reflects.
+  assert.deepEqual(four[0].echo.map(item => [`${item.stripId}${item.sourceLed}`, item.ledIndex]), [
+    ['x2', 1], ['x3', 0], ['y0', 0], ['y1', 1], ['y2', 1], ['y3', 0],
+  ]);
+});
