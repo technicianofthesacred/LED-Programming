@@ -269,3 +269,18 @@ test('deleting a target removes the ref; deleting the last one removes the overl
   byStrip = normalizeGroupings(byStrip, [strip('a', 0), strip('b', 100)]);
   assert.equal(g(byStrip).overlays, undefined);
 });
+
+test('a targeted overlay below the top of the list mixes on its own strips only (and does not throw)', () => {
+  // mixOverlays once passed the list position to the target check, which threw for
+  // a targeted overlay at position 2 or lower.
+  const grouping = record().groupings[0];
+  const plain = { id: 'o1', picture: pictureOverA({ colours: [[0, 0, 200], [0, 0, 200]] }), amount: 1, blend: 'add' };
+  const targeted = { id: 'o2', picture: pictureOverA(), amount: 1, targets: ['strip:b'] };
+  const below = { id: 'o3', picture: pictureOverA(), amount: 1, targets: ['strip:a'] };
+  const mixed = mixOverlays({ baseByStrip: base({ r: 0, g: 9, b: 0 }), overlays: [plain, targeted, below], strips: STRIPS, t: 0, grouping });
+  // o3 (bottom, on a) covers a with red, then o1 adds blue on top; o2 is on b, where the frame is not.
+  assert.deepEqual(mixed.get('a').leds.map(led => [led.r, led.g, led.b]), Array(4).fill([200, 0, 200]));
+  assert.deepEqual(mixed.get('b').leds.map(led => [led.r, led.g, led.b]), Array(4).fill([0, 9, 0]));
+  const gone = mixOverlays({ baseByStrip: base({ r: 0, g: 9, b: 0 }), overlays: [plain, { ...below, targets: ['strip:b'] }], strips: STRIPS, t: 0, grouping });
+  assert.deepEqual(gone.get('a').leds.map(led => [led.r, led.g, led.b]), Array(4).fill([0, 9, 200]));
+});
