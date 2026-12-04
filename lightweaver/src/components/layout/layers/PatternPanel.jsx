@@ -131,7 +131,7 @@ export function LookSliders({ prefix, look, disabled, testIds = true, onChange }
 // and belongs to no layer: { look, onToggle(swatch), onEdit(swatch), onOpen(), onOff(),
 // handlers(swatch), draggingId }. Its swatches have their own line under Recent,
 // and while one is on a status line stands where the preview strip is.
-export function PatternPanel({ groupings, groupingId, target, update, recent = [], onPicked, swatchDrag, onEditSwatch, placed = null }) {
+export function PatternPanel({ groupings, groupingId, target, update, recent = [], onPicked, swatchDrag, onEditSwatch, onSwatchContext = null, placed = null }) {
   const [collapsed, setCollapsedState] = useState(readCollapsed);
   const [hoverId, setHoverId] = useState(null);
   const [swatchH, setSwatchHState] = useState(readSwatchH);
@@ -160,6 +160,28 @@ export function PatternPanel({ groupings, groupingId, target, update, recent = [
     observer.observe(box);
     return () => observer.disconnect();
   }, [collapsed]);
+
+  // A selected overlay's quick settings sit beside the side panel, over the
+  // canvas edge, level with this bar: nothing in the panel moves or is covered.
+  const floatAnchorRef = useRef(null);
+  const [floatAt, setFloatAt] = useState(null);
+  const floatOpen = Boolean(placed?.look && placed?.settings && !collapsed);
+  useLayoutEffect(() => {
+    if (!floatOpen) { setFloatAt(null); return undefined; }
+    const place = () => {
+      const box = floatAnchorRef.current?.getBoundingClientRect();
+      const side = floatAnchorRef.current?.closest('.lyr, [data-testid="layers-panel"]')?.getBoundingClientRect();
+      if (!box || !side) return;
+      const width = 300;
+      const left = Math.max(8, side.left - width - 8);
+      const top = Math.max(8, Math.min(box.top - 4, window.innerHeight - 140));
+      setFloatAt(current => (current && current.left === left && current.top === top ? current : { position: 'fixed', left, top, width }));
+    };
+    place();
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+    return () => { window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true); };
+  }, [floatOpen]);
 
   const isStrip = target.kind === 'strip-in-layer' || target.kind === 'loose-strip';
   const mirrorSource = isStrip ? target.mirrorSource || null : null;
@@ -224,6 +246,7 @@ export function PatternPanel({ groupings, groupingId, target, update, recent = [
     onBlur: () => setHoverId(null),
     onClick: () => { if (swatchDrag?.suppressClickRef.current) return; choose(entry.id); },
     onDoubleClick: () => onEditSwatch?.(entry.id),
+    onContextMenu: event => onSwatchContext?.(event, entry),
     ...(swatchDrag?.handlers(entry.id, entry.label) || {}),
   });
   const marks = entry => <>
@@ -262,6 +285,7 @@ export function PatternPanel({ groupings, groupingId, target, update, recent = [
             data-dragging={placed.draggingId === swatch.dragId ? 'true' : undefined} draggable={false}
             onClick={() => { if (swatchDrag?.suppressClickRef.current) return; placed.onToggle(swatch); }}
             onDoubleClick={() => placed.onEdit(swatch)}
+            onContextMenu={event => { event.preventDefault(); placed.onEdit(swatch); }}
             {...placed.handlers(swatch)} style={{ background: swatch.gradient }}/>
   );
 
@@ -301,7 +325,17 @@ export function PatternPanel({ groupings, groupingId, target, update, recent = [
             {customSwatches(groupings).map(customSwatch)}
           </div>
 
-          {placed?.look && placed.settings}
+          {/* A selected overlay's settings float over what is below, so nothing
+              under the Pattern panel moves. In the flow there is only the bar
+              the preview always takes. */}
+          {placed?.look && placed.settings && (
+            <div className="ptn-float-anchor" ref={floatAnchorRef}>
+              <div className="ptn-preview" aria-hidden="true">
+                <div className="ptn-placed-fill" style={{ background: placedLookGradient(placed.look) }}/>
+              </div>
+              <div className="ptn-float" data-testid="overlay-quick" style={floatAt || { visibility: 'hidden' }}>{placed.settings}</div>
+            </div>
+          )}
           {placed?.look && !placed.settings && (
             <div className="ptn-preview ptn-placed-status" data-testid="placed-status">
               <div className="ptn-placed-fill" aria-hidden="true" style={{ background: placedLookGradient(placed.look) }}/>

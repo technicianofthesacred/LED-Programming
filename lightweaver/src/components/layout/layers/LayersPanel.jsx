@@ -2,7 +2,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useCal
 import './layers-panel.css';
 import { useProject } from '../../../state/ProjectContext.jsx';
 import {
-  activeGrouping, addBlankGrouping, addEmptyGrouping, addGrouping, addKaleidoscope, insertStripAfter, addLayer, canMoveNodes, findLayer, flattenGrouping, isKaleidoscope, KALEIDOSCOPE_SIDES,
+  activeGrouping, addBlankGrouping, addEmptyGrouping, addGrouping, addKaleidoscope, duplicateSwatch, insertStripAfter, removeSwatch, addLayer, canMoveNodes, findLayer, flattenGrouping, isKaleidoscope, KALEIDOSCOPE_SIDES,
   kaleidoscopeReflects, kaleidoscopeSidesOf, layerRef, removeKaleidoscope, setKaleidoscope,
   compileGroupingMap, duplicateLayer, moveNodes, playsOwnLook, releaseNodes, removeGrouping, removeLayer, renameGrouping, renameLayer, seedGrouping,
   resolveGrouping, selectGrouping, setLayerLook, setLayerLookOn, setStripLook, stripIdsIn, stripLookOf, stripRef, swatchOf, unsortedStripIds,
@@ -15,7 +15,7 @@ import { REAL_PATTERN_BY_ID } from '../../../v3/v3-data.js';
 import { svgLayerStripId } from '../../../lib/svgLayerWiring.js';
 import { isPlacedSwatchOn, placedFitStrips, placedLookFromSwatch, presetSwatches } from '../../../lib/placedSwatches.js';
 import { setPlacedLookPreview, setPlacedLookSavedAs, usePlacedLookPreview, usePlacedLookSavedAs } from '../canvas/mirrorEcho.js';
-import { addOverlay, overlayDefaultName, removeOverlay, updateOverlay } from '../../../lib/overlays.js';
+import { addOverlay, overlayDefaultName, removeOverlay, setOverlayHidden, updateOverlay } from '../../../lib/overlays.js';
 import { normalizePlacedLook } from '../../../lib/placedLook.js';
 import { overlayPresetPatch, presetAsPatch, savedOverlayPresets } from '../../../lib/overlayPresets.js';
 import { normalizeOverlayEffects } from '../../../lib/overlayEffects.js';
@@ -416,6 +416,11 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     return () => window.removeEventListener('keydown', onKey, true);
   }, [swatchDragging]);
   const seededFor = useRef(new Set());
+  const trashRef = useRef(null);
+  const overTrash = point => {
+    const box = trashRef.current?.getBoundingClientRect();
+    return Boolean(box && point && point.x >= box.left && point.x <= box.right && point.y >= box.top && point.y <= box.bottom);
+  };
   const actions = () => actionsRef?.current || {};
 
   // The tree, flattened once: where each node sits, and which rows show.
@@ -589,6 +594,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     resolve: (kind, refs, x, y) => {
       const element = document.elementFromPoint(x, y);
       if (!element || !panelRef.current?.contains(element)) return null;
+      if (element.closest('[data-layer-trash]')) return { kind: 'trash' };
       if (element.closest('[data-layer-new]')) return { kind: 'new' };
       if (element.closest('[data-layer-unsorted]')) return { kind: 'unsorted' };
       if (element.closest('[data-layer-inert]')) return null;
@@ -628,6 +634,8 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
         return drop.parentId != null || refs.every(isLayerRef);
       }
       if (drop.kind === 'move' && drop.parentId != null && isLocked(layerRef(drop.parentId))) return false;
+      // The bin deletes layers (their strips go back to Loose strips) and takes strips out of their layer.
+      if (drop.kind === 'trash') return refs.some(ref => !isLocked(ref) && (isLayerRef(ref) || info.get(ref)?.parentId));
       if (drop.kind === 'new') return allStrips;
       if (drop.kind === 'unsorted') return allStrips && canMoveNodes(grouping, refs, { parentId: null, beforeRef: null });
       if (drop.kind === 'tail') return refs.every(isLayerRef) && canMoveNodes(grouping, refs, { parentId: null, beforeRef: null });
@@ -645,6 +653,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
         copyRowsTo(refs, drop.kind === 'move' ? { parentId: drop.parentId, beforeRef: drop.beforeRef } : { parentId: null, beforeRef: null });
         return;
       }
+      if (drop.kind === 'trash') { trashRows(refs); return; }
       if (drop.kind === 'new') {
         update(current => {
           const made = addLayer(current, grouping.id, { refs });
@@ -911,6 +920,17 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     if (rows.length) update(current => releaseNodes(current, grouping.id, rows));
   };
   const deleteRows = refs => deleteLayers(refs.filter(isLayerRef).map(idOfRef));
+  // Rows dropped on the bin: layers are deleted, strips leave their layer. One Undo step.
+  const trashRows = refs => {
+    const free = topRefs(refs).filter(ref => !isLocked(ref));
+    const layerIds = free.filter(isLayerRef).map(idOfRef);
+    const strips = free.filter(ref => !isLayerRef(ref) && info.get(ref)?.parentId);
+    update(current => {
+      const released = strips.length ? releaseNodes(current, grouping.id, strips) : current;
+      return layerIds.reduce((next, id) => removeLayer(next, grouping.id, id), released);
+    });
+    setLayerSel(new Set());
+  };
 
   // ---- Kaleidoscope: one footer button and one menu item do the right thing for the selection
   // Remove when exactly one Kaleidoscope is picked; make a plain layer into one; wrap several
@@ -956,7 +976,34 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     setCtx({ x: event.clientX, y: event.clientY, ref, refs: actRefs(ref) });
     setMenu('ctx');
   };
+  // A right-click menu with its own items, for rows that are not layers or strips.
+  const openMenuAt = (event, items) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setCtx({ x: event.clientX, y: event.clientY, items });
+    setMenu('ctx');
+  };
+  const overlayMenu = (event, overlay) => openMenuAt(event, [
+    { id: 'options', label: 'Options...', run: () => openOverlayOptions(overlay.id) },
+    { id: 'hide', label: overlay.hidden ? 'Show' : 'Hide', run: () => update(current => setOverlayHidden(current, grouping.id, overlay.id, !overlay.hidden)) },
+    { id: 'delete', label: 'Delete', run: () => { if (selectedOverlay?.id === overlay.id) selectOverlay(null); update(current => removeOverlay(current, grouping.id, overlay.id)); } },
+  ]);
+  const compMenu = (event, item) => {
+    openArrangement(item.id);
+    openMenuAt(event, [
+      { id: 'rename', label: 'Rename', run: () => setRenaming({ kind: 'grouping', id: item.id }) },
+      { id: 'duplicate', label: 'Duplicate', run: () => duplicateArrangement() },
+      { id: 'empty', label: 'New empty comp', run: () => emptyArrangement() },
+      { id: 'delete', label: 'Delete', disabled: arrangementCount < 2, run: () => deleteArrangement(item) },
+    ]);
+  };
+  const swatchMenu = (event, entry) => openMenuAt(event, [
+    { id: 'edit', label: 'Edit...', run: () => setEditingSwatch(entry.id) },
+    { id: 'duplicate', label: 'Make a copy', run: () => update(current => duplicateSwatch(current, entry.id).state || current) },
+    { id: 'delete', label: 'Delete', disabled: !entry.custom, run: () => update(current => removeSwatch(current, entry.id)) },
+  ]);
   const ctxItems = () => {
+    if (ctx.items) return ctx.items;
     const { refs } = ctx;
     const layerRefs = refs.filter(isLayerRef);
     const unlocked = refs.filter(ref => !isLocked(ref));
@@ -1328,6 +1375,16 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     window.setTimeout(() => { swatchSuppressClick.current = false; }, current.hold ? 120 : 0);
     setSwatchDrag(null);
     if (cancelled || current.cancelled) return;
+    // On the bin: an overlay row is deleted, and so is a swatch of your own.
+    if (document.elementFromPoint(event.clientX, event.clientY)?.closest('[data-layer-trash]')) {
+      if (current.overlayId) {
+        if (selectedOverlay?.id === current.overlayId) selectOverlay(null);
+        update(state => removeOverlay(state, grouping.id, current.overlayId));
+      } else if (!current.placed && swatchOf(groupings, current.swatchId)?.custom) {
+        update(state => removeSwatch(state, current.swatchId));
+      }
+      return;
+    }
     const hit = resolveSwatchRow(event.clientX, event.clientY);
     // An overlay row dropped on a row plays there (Alt or Option adds it); on the pinned group, everywhere.
     if (current.overlayId) {
@@ -1397,7 +1454,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
   const overlayHandlers = overlay => liftHandlers(overlayLiftItem(overlay));
   const overlayChoices = useMemo(() => overlayTargetChoices(grouping, strips), [grouping, strips]);
   const overlayNames = useMemo(() => new Map(overlayChoices.map(choice => [choice.ref, choice.name])), [overlayChoices]);
-  const overlayRowProps = overlay => ({ update, selected: overlay.id === selectedOverlay?.id, onOpen: openOverlayOptions,
+  const overlayRowProps = overlay => ({ update, selected: overlay.id === selectedOverlay?.id, onOpen: openOverlayOptions, onContext: overlayMenu,
     onSelect: clearSelection, dragHandlers: overlayHandlers(overlay), names: overlayNames });
   const overlayRowsOf = (ref, depth) => overlayRowsUnder(grouping, ref).map(overlay => (
     <OverlayRow key={overlay.id} overlay={overlay} grouping={grouping} onRef={ref} depth={depth} {...overlayRowProps(overlay)}/>
@@ -1811,6 +1868,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
                              tabIndex={open ? 0 : -1} style={{ '--arr-tint': layerTint(index) }} data-testid={`grouping-${item.id}`} title={item.name} data-has-uses={useCounts.get(item.id) ? 'true' : undefined}
                              onClick={() => { if (mode !== 'arrange') tabFocusRef.current = item.id; openArrangement(item.id); }}
                              onDoubleClick={() => setRenaming({ kind: 'grouping', id: item.id })}
+                             onContextMenu={event => compMenu(event, item)}
                              aria-keyshortcuts="F2"
                              onKeyDown={event => {
                                if (event.key === 'F2') { event.preventDefault(); setRenaming({ kind: 'grouping', id: item.id }); return; }
@@ -1908,13 +1966,14 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
   }
 
   return (
-    <section ref={panelRef} className={`lyr${drag || swatchDrag ? ' is-dragging' : ''}`} data-testid="layers-panel" aria-label="Layers">
+    <section ref={panelRef} className={`lyr${drag || swatchDrag ? ' is-dragging' : ''}`} data-testid="layers-panel" aria-label="Layers"
+             onContextMenu={event => { if (!event.defaultPrevented && !event.target.closest?.('input, textarea, [contenteditable="true"]')) event.preventDefault(); }}>
       {modeRow}
       <SelectionSection state={state}/>
       <PanelDock>
       <DockPanel id="patterns" title="Pattern" resize={false}>
       <PatternPanel groupings={groupings} groupingId={grouping.id} target={patternTarget} update={update}
-                    recent={recent} onPicked={patternClicked} onEditSwatch={setEditingSwatch}
+                    recent={recent} onPicked={patternClicked} onEditSwatch={setEditingSwatch} onSwatchContext={swatchMenu}
                     swatchDrag={{ handlers: swatchHandlers, suppressClickRef: swatchSuppressClick, draggingId: swatchDrag?.swatchId }}
                     placed={{ look: placedLook, onToggle: placedToggled, onEdit: placedEdited, onOpen: openPlacedOptions, onOff: removeSelectedOverlay,
                               settings: selectedOverlay && <OverlaySettings overlay={selectedOverlay} grouping={grouping} update={update}
@@ -2007,7 +2066,9 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
           {Icon.kaleidoscope}
         </button>
         {/* With an overlay selected (and no layer), the bin removes that overlay. */}
-        <button type="button" className="lyr-icon lyr-trash" data-testid="layer-delete" disabled={!liveLayerSel.length && !selectedOverlay}
+        <button type="button" className="lyr-icon lyr-trash" data-testid="layer-delete" data-layer-trash ref={trashRef}
+                data-drop={(drag?.allowed && drag.drop?.kind === 'trash') || (swatchDrag && overTrash(swatchDrag)) || undefined}
+                disabled={!liveLayerSel.length && !selectedOverlay}
                 aria-label={!liveLayerSel.length && selectedOverlay ? `Remove ${selectedOverlay.name}` : 'Delete selected layers'}
                 title={!liveLayerSel.length && selectedOverlay ? 'Remove the selected overlay' : 'Delete the selected layers. Their strips go back to Loose strips.'}
                 onClick={() => (!liveLayerSel.length && selectedOverlay ? removeSelectedOverlay() : deleteLayers(liveLayerSel))}>{Icon.trash}</button>
