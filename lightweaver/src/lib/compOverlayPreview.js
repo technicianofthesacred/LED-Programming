@@ -46,12 +46,13 @@ export function compOverlayStops(segments = [], grouping = null, paletteOf = seg
     const count = Math.min(STOPS, pixels.length);
     const points = Array.from({ length: count }, (_, index) => {
       const point = pixels[count === 1 ? 0 : Math.round(index * (pixels.length - 1) / (count - 1))];
-      return { x: Number(point.x), y: Number(point.y) };
+      return { x: Number(point.x), y: Number(point.y), stripId: point.stripId };
     });
     const id = segment.targetId || segment.id;
     strips.push({ id, pixels: points });
     base.set(id, { leds: points.map((_, index) => paletteAt(palette, count === 1 ? 0 : index / (count - 1))) });
   }
-  const mixed = mixOverlays({ baseByStrip: base, overlays, strips, t: 0 });
+  // A targeted overlay changes only its strips' points (each point knows its strip).
+  const mixed = mixOverlays({ baseByStrip: base, overlays, strips, t: 0, grouping, stripOf: (strip, index) => strip.pixels[index]?.stripId ?? strip.id });
   return new Map(strips.map(strip => [strip.id, mixed.get(strip.id).leds.map(led => hex(led || { r: 0, g: 0, b: 0 }))]));
 }

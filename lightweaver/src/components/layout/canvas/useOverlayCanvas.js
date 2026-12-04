@@ -23,5 +23,5 @@ export function useOverlayCanvas({ strips, enabled }) {
     update(current => updateOverlay(current, groupingId, selectedId, { picture }), { history: overlayHistoryStep(selectedId) });
   }, [update, groupingId, selectedId]);
   const active = Boolean(enabled) && (showing.length > 0 || Boolean(selected));
-  return { active, showing, selected, onFrameChange };
+  return { active, showing, selected, onFrameChange, grouping };
 }

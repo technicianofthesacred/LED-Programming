@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback } from 'react';
 import './layers-panel.css';
 import { useProject } from '../../../state/ProjectContext.jsx';
 import {
@@ -17,8 +17,9 @@ import { parsedVb } from '../../../lib/layoutGeometry.js';
 import { isPlacedSwatchOn, placedFitStrips, placedLookFromSwatch } from '../../../lib/placedSwatches.js';
 import { setPlacedLookPreview, setPlacedLookSavedAs, usePlacedLookPreview, usePlacedLookSavedAs } from '../canvas/mirrorEcho.js';
 import { addOverlay, overlayDefaultName, removeOverlay, updateOverlay } from '../../../lib/overlays.js';
+import { overlayDropChange, overlayLiftItem, overlayRowsUnder } from './overlayPanel.js';
 import { legacyInspectorDefault } from '../../../lib/layoutSideTab.js';
-import { OverlaysSection } from './OverlaysSection.jsx';
+import { OverlayRow, OverlaysSection, overlayTargetChoices } from './OverlaysSection.jsx';
 import { overlayHistoryStep, selectOverlay, selectedOverlayIn, useSelectedOverlay } from './overlayStore.js';
 import { getLookDesigner, setLookDesigner } from '../canvas/lookDesignerStore.js';
 import { schematicStripColor } from '../shared/gpioColors.js';
@@ -660,6 +661,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
   // Click selects one row; Cmd/Ctrl-click toggles it; Shift-click selects the range from the last clicked row.
   const pickRow = (ref, event) => {
     if (suppressClickRef.current) return;
+    selectOverlay(null); // a row and an overlay are not worked on at once
     if (event.shiftKey && visibleRefs.includes(anchorRef.current)) { rangeSelect(anchorRef.current, ref); return; }
     if (event.metaKey || event.ctrlKey) {
       const current = topRefs(selectionRefs());
@@ -1173,10 +1175,10 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
   };
   // With an overlay selected a swatch changes its picture; otherwise (and
   // always for a drop, `fresh`) it adds a new overlay on top.
-  const addPicture = (picture, palette = '') => {
+  const addPicture = (picture, palette = '', targets = []) => {
     let made = null;
     update(current => {
-      const result = addOverlay(current, grouping.id, { picture }, { palette });
+      const result = addOverlay(current, grouping.id, { picture, targets }, { palette });
       made = result.overlayId;
       return result.state;
     });
@@ -1184,13 +1186,15 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     else showLedError('An arrangement holds up to 4 overlays. Remove one first.');
     return made;
   };
-  const placePlaced = (swatch, { ids = null, refit = false, fresh = false } = {}) => {
+  // A new overlay plays on what it was dropped on, or on the selected rows
+  // (select two layers, click a swatch); with nothing selected, everywhere.
+  const placePlaced = (swatch, { ids = null, refit = false, fresh = false, targets = null } = {}) => {
     const fit = placedFitStrips({ strips, hidden, targetIds: ids ?? placedFitIds() });
     // The look designer and a placed look both colour the LEDs: the later one wins.
     if (getLookDesigner().look) setLookDesigner(null);
     const current = fresh ? null : selectedOverlay;
     const picture = placedLookFromSwatch(current?.picture || null, swatch, fit, { refit });
-    if (!current) { addPicture(picture, swatch.palette); return; }
+    if (!current) { addPicture(picture, swatch.palette, targets ?? topRefs(selectionRefs())); return; }
     const named = current.name === overlayDefaultName(current.picture) || /^(Ember|Tide|Moss) (sweep|rings)$/.test(current.name);
     update(state => updateOverlay(state, grouping.id, current.id, { picture, ...(named ? { name: overlayDefaultName(picture, swatch.palette) } : {}) }));
   };
@@ -1233,7 +1237,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     openSymmetryOptions();
   }); // eslint-disable-line react-hooks/exhaustive-deps
   const dropPlaced = (hit, swatch) => {
-    placePlaced(swatch, { ids: hit.stripIds, refit: true, fresh: true });
+    placePlaced(swatch, { ids: stripIdsOfRef(hit.rowRef), refit: true, fresh: true, targets: [hit.rowRef] });
     land(landingRefsOf(hit.effective), null, swatch.gradient);
     if (hit.effective.kind === 'layer') selectLayer(hit.effective.id, false); else selectStripRow(hit.effective.id, false);
   };
@@ -1254,6 +1258,15 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     setSwatchDrag(null);
     if (cancelled || current.cancelled) return;
     const hit = resolveSwatchRow(event.clientX, event.clientY);
+    // An overlay row dropped on a row plays there (Alt or Option adds it); on the pinned group, everywhere.
+    if (current.overlayId) {
+      const change = overlayDropChange({ groupingId: grouping.id, overlayId: current.overlayId, rowRef: hit?.rowRef, element: document.elementFromPoint(event.clientX, event.clientY), add: event.altKey });
+      if (change) update(change);
+      return;
+    }
+    // A picture swatch dropped on the artwork away from any strip plays on everything.
+    if (!hit && current.placed && !panelRef.current?.contains(document.elementFromPoint(event.clientX, event.clientY))
+      && document.elementFromPoint(event.clientX, event.clientY)?.closest('svg')) { placePlaced(current.placed, { fresh: true, targets: [] }); return; }
     if (!hit) return;
     if (current.placed) dropPlaced(hit, current.placed);
     else dropPattern(hit.effective, current.swatchId);
@@ -1262,6 +1275,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
   // { swatchId, label, placed }, where `placed` is the placed swatch or null.
   const liftHandlers = item => {
     const gradientOf = () => (item.placed ? item.placed.gradient : gradientOfSwatch(item.swatchId));
+    // An overlay row lifts like a placed swatch (item.overlayId names it).
     const lifted = (x, y, hit) => ({
       swatchId: item.swatchId, label: item.label, gradient: gradientOf(), placed: item.placed,
       x, y, rowRef: hit?.rowRef ?? null, effective: hit?.effective ?? null, also: hit?.also ?? [], stripIds: hit?.stripIds ?? [],
@@ -1270,7 +1284,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
       onPointerDown: event => {
         if (event.button !== 0) return;
         swatchPending.current?.hold?.stop();
-        const pending = { swatchId: item.swatchId, label: item.label, placed: item.placed, startX: event.clientX, startY: event.clientY, active: false, cancelled: false, pointerId: event.pointerId, element: event.currentTarget, hold: null };
+        const pending = { swatchId: item.swatchId, label: item.label, placed: item.placed, overlayId: item.overlayId || null, startX: event.clientX, startY: event.clientY, active: false, cancelled: false, pointerId: event.pointerId, element: event.currentTarget, hold: null };
         swatchPending.current = pending;
         // A finger lifts the swatch where it was held, once the hold completes.
         pending.hold = startTouchHold(event, () => {
@@ -1301,6 +1315,12 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
   };
   const swatchHandlers = (swatchId, label) => liftHandlers({ swatchId, label, placed: null });
   const placedHandlers = swatch => liftHandlers({ swatchId: swatch.dragId, label: swatch.label, placed: swatch });
+  const overlayHandlers = overlay => liftHandlers(overlayLiftItem(overlay));
+  const overlayChoices = useMemo(() => overlayTargetChoices(grouping, strips), [grouping, strips]);
+  const overlayRowsOf = (ref, depth) => overlayRowsUnder(grouping, ref).map(overlay => (
+    <OverlayRow key={overlay.id} as="div" overlay={overlay} grouping={grouping} update={update} onRef={ref} depth={depth}
+                selected={overlay.id === selectedOverlay?.id} onOpen={openPlacedOptions} choices={overlayChoices} dragHandlers={overlayHandlers(overlay)}/>
+  ));
 
   // What each row is actually playing, and where that comes from: its own
   // pattern, the layer above that plays it, or the layer it mirrors.
@@ -1748,7 +1768,8 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
         </div>}
       </div>}
 
-      {!treeCollapsed && <OverlaysSection grouping={grouping} update={update} selectedId={selectedOverlay?.id || null} onOpen={openPlacedOptions}/>}
+      {!treeCollapsed && <OverlaysSection grouping={grouping} update={update} selectedId={selectedOverlay?.id || null} onOpen={openPlacedOptions}
+                                          strips={strips} dragHandlersFor={overlayHandlers}/>}
 
       {!treeCollapsed && <div className="lyr-scroll" id="lyr-scroll"
                               onClick={event => {
@@ -1757,10 +1778,13 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
                               }}>
         {hasLayers && <div className="lyr-tree" role="tree" aria-label="Layers" aria-multiselectable="true"
                                 title="Order listed is the order it plays.">
-          {visible.map(row => (row.type === 'layer' ? layerRow(row, row.depth) : (() => {
-            const strip = stripById.get(row.stripId);
-            return strip ? stripRow(strip, row.depth) : null;
-          })()))}
+          {visible.map(row => (
+            <Fragment key={rowRef(row)}>
+              {row.type === 'layer' ? layerRow(row, row.depth) : (stripById.get(row.stripId) ? stripRow(stripById.get(row.stripId), row.depth) : null)}
+              {/* Overlays on this layer or strip sit at the top of its children. */}
+              {!(row.type === 'layer' && closed.has(row.layer.id)) && overlayRowsOf(rowRef(row), row.depth + 1)}
+            </Fragment>
+          ))}
         </div>}
 
         {unsorted.length > 0 && (
@@ -1776,7 +1800,12 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
             <div className="lyr-section-head" title="Strips in no layer. Each plays on its own. Drag them into a layer to join it.">
               <span>{hasLayers ? 'Loose strips' : 'Strips'} · {unsorted.length}</span>
             </div>
-            <div role="tree" aria-label="Loose strips" aria-multiselectable="true">{unsorted.map(strip => stripRow(strip, 0))}</div>
+            <div role="tree" aria-label="Loose strips" aria-multiselectable="true">{unsorted.map(strip => (
+              <Fragment key={strip.id}>
+                {stripRow(strip, 0)}
+                {overlayRowsOf(stripRef(strip.id), 1)}
+              </Fragment>
+            ))}</div>
           </div>
         )}
         {unsorted.length === 0 && hasLayers && (

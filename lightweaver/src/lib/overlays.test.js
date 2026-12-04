@@ -2,10 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   MAX_OVERLAYS, addOverlay, copyOverlays, hasVisibleOverlays, mixOverlays, moveOverlay, normalizeOverlay, normalizeOverlays,
-  removeOverlay, setOverlayHidden, soloOverlay, updateOverlay,
+  removeOverlay, setOverlayHidden, soloOverlay, updateOverlay, setOverlayTargets, addOverlayTarget, overlayStripIds, overlaysOnRef,
 } from './overlays.js';
 import {
   addBlankGrouping, addGrouping, groupingsAreEmpty, groupingsForProject, normalizeGroupings, remapGroupingsStripIds, resolveGrouping,
+  removeLayer, renameLayer, moveNodes, insertStripAfter, findLayer,
 } from './groupings.js';
 import { normalizePlacedLook, placedLookSample } from './placedLook.js';
 
@@ -176,4 +177,95 @@ test('copyOverlays gives fresh ids that do not collide with the record', () => {
   const state = addOverlay(record(), 'g1', { picture: pictureOverA() }).state;
   const copies = copyOverlays(state, state.groupings[0].overlays);
   assert.equal(copies[0].id, 'o2');
+});
+
+// ---- targets
+
+// Three strips: a and b inside a nested layer under "Wings", c on its own layer.
+const STRIPS3 = [strip('a', 0), strip('b', 100), strip('c', 200)];
+const base3 = colour => new Map(STRIPS3.map(s => [s.id, { id: s.id, leds: s.pixels.map(() => ({ ...colour })) }]));
+const pictureEverywhere = normalizePlacedLook({
+  mode: 'sweep', speed: 0, width: 0.9, softness: 0, repeat: 1, colours: [[200, 0, 0], [200, 0, 0]],
+  frame: { x: 115, y: 0, halfWidth: 200, halfHeight: 10, turn: 0 },
+});
+const nested = () => normalizeGroupings({ groupings: [{ id: 'g1', name: 'Tree', layers: [
+  { id: 'l1', name: 'Wings', children: [{ id: 'l2', name: 'Inner', children: [{ stripId: 'a' }, { stripId: 'b' }] }] },
+  { id: 'l3', name: 'Tail', children: [{ stripId: 'c' }] },
+] }] }, STRIPS3);
+const g = state => state.groupings[0];
+
+test('a targeted overlay changes only the LEDs inside its targets; a layer covers its nested layers', () => {
+  const state = nested();
+  const overlay = normalizeOverlay({ id: 'o1', picture: pictureEverywhere, targets: ['layer:l1'] });
+  assert.deepEqual([...overlayStripIds(overlay, g(state))], ['a', 'b']);
+  const mixed = mixOverlays({ baseByStrip: base3({ r: 0, g: 0, b: 90 }), overlays: [overlay], strips: STRIPS3, grouping: g(state) });
+  assert.ok(mixed.get('a').leds.every(led => led.r > 0 && led.b === 0), 'inside the layer the picture covers');
+  assert.ok(mixed.get('b').leds.every(led => led.r > 0));
+  assert.deepEqual(mixed.get('c').leds, Array(4).fill({ r: 0, g: 0, b: 90 }), 'the other layer keeps its pattern');
+  const onStrip = normalizeOverlay({ id: 'o2', picture: pictureEverywhere, targets: ['strip:c', 'strip:c', 'nonsense'] });
+  assert.deepEqual(onStrip.targets, ['strip:c']);
+  const only = mixOverlays({ baseByStrip: base3({ r: 0, g: 0, b: 90 }), overlays: [onStrip], strips: STRIPS3, grouping: g(state) });
+  assert.deepEqual(only.get('a').leds, Array(4).fill({ r: 0, g: 0, b: 90 }));
+  assert.ok(only.get('c').leds.every(led => led.r > 0));
+});
+
+test('no targets is everything, and such a record saves byte for byte as before', () => {
+  const raw = { version: 3, activeId: 'g1', swatches: {}, groupings: [{ id: 'g1', name: 'Tree', seeded: false, stripLooks: {},
+    layers: [{ id: 'l1', name: 'All', mirrorOf: null, look: null, children: [{ stripId: 'a' }] }],
+    overlays: [{ id: 'o1', name: 'Sweep', picture: pictureEverywhere, amount: 1, blend: 'cover', hidden: false }] }] };
+  const once = JSON.stringify(groupingsForProject(raw, STRIPS3));
+  assert.equal(JSON.stringify(groupingsForProject(JSON.parse(once), STRIPS3)), once);
+  assert.ok(!once.includes('targets'), 'no targets key is written');
+  const cleared = setOverlayTargets(normalizeGroupings(raw, STRIPS3), 'g1', 'o1', []);
+  assert.ok(!JSON.stringify(cleared).includes('targets'));
+});
+
+test('targets are set, added to, and listed under each targeted row', () => {
+  let state = nested();
+  state = addOverlay(state, 'g1', { picture: pictureEverywhere }).state;
+  state = setOverlayTargets(state, 'g1', 'o1', ['layer:l3']);
+  assert.deepEqual(g(state).overlays[0].targets, ['layer:l3']);
+  state = addOverlayTarget(state, 'g1', 'o1', 'layer:l2');
+  assert.deepEqual(g(state).overlays[0].targets, ['layer:l3', 'layer:l2']);
+  assert.deepEqual(overlaysOnRef(g(state), 'layer:l2').map(item => item.id), ['o1']);
+  assert.deepEqual(overlaysOnRef(g(state), 'layer:l1'), []);
+  state = setOverlayTargets(state, 'g1', 'o1', []);
+  assert.equal(g(state).overlays[0].targets, undefined, 'back to everything');
+});
+
+test('targets survive rename, moves, Save a copy (the copy\'s layers) and a strip id remap; a split strip keeps it on both halves', () => {
+  let state = nested();
+  state = addOverlay(state, 'g1', { picture: pictureEverywhere, targets: ['layer:l2', 'strip:c'] }).state;
+  state = renameLayer(state, 'g1', 'l2', 'Inner wings');
+  state = moveNodes(state, 'g1', ['layer:l2'], { parentId: 'l3' });
+  state = normalizeGroupings(state, STRIPS3);
+  assert.deepEqual(g(state).overlays[0].targets, ['layer:l2', 'strip:c']);
+  assert.deepEqual([...overlayStripIds(g(state).overlays[0], g(state))].sort(), ['a', 'b', 'c']);
+
+  const copied = normalizeGroupings(addGrouping(state, 'Copy'), STRIPS3);
+  const copy = copied.groupings[1];
+  const [target] = copy.overlays[0].targets;
+  assert.notEqual(target, 'layer:l2', 'the copy targets its own layer');
+  assert.equal(findLayer(copy, target.slice(6)).name, 'Inner wings');
+  assert.deepEqual(copied.groupings[0].overlays[0].targets, ['layer:l2', 'strip:c'], 'the original is untouched');
+
+  const renumbered = normalizeGroupings(remapGroupingsStripIds(state, new Map([['c', 'z']])), [strip('a', 0), strip('b', 100), strip('z', 200)]);
+  assert.deepEqual(g(renumbered).overlays[0].targets, ['layer:l2', 'strip:z']);
+
+  const split = insertStripAfter(state, 'c', 'c2');
+  assert.deepEqual(g(split).overlays[0].targets, ['layer:l2', 'strip:c', 'strip:c2']);
+});
+
+test('deleting a target removes the ref; deleting the last one removes the overlay', () => {
+  let state = nested();
+  state = addOverlay(state, 'g1', { picture: pictureEverywhere, targets: ['layer:l3', 'layer:l2'] }).state;
+  state = addOverlay(state, 'g1', { picture: pictureEverywhere }).state; // o2, everything
+  state = normalizeGroupings(removeLayer(state, 'g1', 'l3'), STRIPS3);
+  assert.deepEqual(g(state).overlays.find(item => item.id === 'o1').targets, ['layer:l2']);
+  state = normalizeGroupings(removeLayer(state, 'g1', 'l1'), STRIPS3); // l2 sits inside l1
+  assert.deepEqual(g(state).overlays.map(item => item.id), ['o2'], 'the targeted overlay went with its last layer; the other stays');
+  // A deleted strip works the same way.
+  let byStrip = addOverlay(nested(), 'g1', { picture: pictureEverywhere, targets: ['strip:c'] }).state;
+  byStrip = normalizeGroupings(byStrip, [strip('a', 0), strip('b', 100)]);
+  assert.equal(g(byStrip).overlays, undefined);
 });

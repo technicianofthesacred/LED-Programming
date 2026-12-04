@@ -377,15 +377,20 @@ export function normalizeGroupings(value, strips = null) {
     if (!id || groupingIds.has(id)) continue;
     groupingIds.add(id);
     const ctx = { live, layerIds, taken: new Set(), generateIds: false };
+    const layers = cleanMirrors(layersFromGrouping(grouping, ctx));
+    // An overlay's targets must still exist: a layer of this arrangement, or a
+    // strip of the piece. One whose last target went goes with it.
+    const ownLayers = new Set(allLayers(layers).map(layer => layer.id));
+    const targetExists = ref => (ref.type === 'layer' ? ownLayers.has(ref.id) : !live || live.has(ref.id));
     groupings.push({
       id,
       name: text(grouping.name) || (groupings.length ? `Arrangement ${groupings.length + 1}` : 'By GPIO'),
       seeded: grouping.seeded === true,
-      layers: cleanMirrors(layersFromGrouping(grouping, ctx)),
+      layers,
       stripLooks: normalizeStripLooks(grouping.stripLooks, live),
       // Pictures over the strip patterns (lib/overlays.js). The key is only
       // there when the arrangement has one, so older projects save unchanged.
-      ...overlaysField(normalizeOverlays(grouping.overlays, overlayIds)),
+      ...overlaysField(normalizeOverlays(grouping.overlays, overlayIds, targetExists)),
     });
   }
   if (!groupings.length) groupings.push({ id: 'g1', name: 'By GPIO', seeded: false, layers: [], stripLooks: {} });
@@ -439,7 +444,7 @@ export function addGrouping(state, name = '') {
       seeded: source.seeded,
       layers: copied,
       stripLooks: Object.fromEntries(Object.entries(source.stripLooks || {}).map(([stripId, own]) => [stripId, { ...own }])),
-      ...overlaysField(copyOverlays(state, source.overlays)),
+      ...overlaysField(copyOverlays(state, source.overlays, idMap)),
     }],
   };
 }
@@ -930,6 +935,11 @@ export function insertStripAfter(state, stripId, newStripId) {
       // The new half keeps the pattern its original strip had.
       const own = grouping.stripLooks?.[stripId];
       if (own && !grouping.stripLooks[newStripId]) next = { ...next, stripLooks: { ...grouping.stripLooks, [newStripId]: { ...own } } };
+      // An overlay on the strip stays on both halves.
+      if ((grouping.overlays || []).some(overlay => overlay.targets?.includes(stripRef(stripId)))) {
+        next = { ...next, overlays: grouping.overlays.map(overlay => (overlay.targets?.includes(stripRef(stripId)) && !overlay.targets.includes(stripRef(newStripId))
+          ? { ...overlay, targets: [...overlay.targets, stripRef(newStripId)] } : overlay)) };
+      }
       return next;
     }),
   };
@@ -1075,6 +1085,11 @@ export function remapGroupingsStripIds(value, oldToNew) {
       }
       if (grouping.stripLooks && typeof grouping.stripLooks === 'object') {
         next.stripLooks = Object.fromEntries(Object.entries(grouping.stripLooks).map(([id, look]) => [lookup(id), look]));
+      }
+      if (Array.isArray(grouping.overlays)) {
+        next.overlays = grouping.overlays.map(overlay => (Array.isArray(overlay?.targets)
+          ? { ...overlay, targets: overlay.targets.map(ref => (typeof ref === 'string' && ref.startsWith('strip:') ? stripRef(lookup(ref.slice(6))) : ref)) }
+          : overlay));
       }
       return next;
     }),

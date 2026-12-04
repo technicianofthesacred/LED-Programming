@@ -134,7 +134,7 @@ export async function hashCompOverlaySource(input = {}) {
 
 /** One mixed frame in strip order: flat `{ r, g, b }`, strip after strip. */
 export function compOverlayLogicalFrame(baseByStrip, { grouping, strips = [], symmetry = null, t = 0 } = {}) {
-  const mixed = mixOverlays({ baseByStrip, overlays: visibleOverlays(grouping), strips, t, symmetry });
+  const mixed = mixOverlays({ baseByStrip, overlays: visibleOverlays(grouping), strips, t, symmetry, grouping });
   const out = [];
   for (const strip of strips || []) {
     const leds = mixed.get(strip.id)?.leds;

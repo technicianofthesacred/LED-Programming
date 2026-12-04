@@ -33,3 +33,27 @@
 @media (hover: hover) {
   .ovl-row:not(:hover):not(:focus-within):not(.is-selected) :is(.ovl-order, .ovl-remove) { display: none; }
 }
+
+/* "Overlays on everything" when the panel is wide enough, "Overlays" when not. */
+.ovl { container-type: inline-size; }
+.ovl-k-full { display: none; }
+@container (min-width: 340px) { .ovl-k-full { display: inline; } .ovl-k-short { display: none; } }
+
+/* An overlay on some layers or strips: a child row under each of them. */
+.ovl-row.is-child { border-top: 0; border-bottom: 1px solid var(--border-hair); font-size: var(--text-small); color: var(--text-mid); }
+.ovl-row.is-child .ovl-eye { border-right: 0; }
+.ovl-shared { flex: none; color: var(--text-faint); font-size: var(--text-caption); font-variant-numeric: tabular-nums; }
+/* A child row sits deeper, so the name keeps a few letters and the blend picker gives way first. */
+.ovl-row.is-child .ovl-name { min-width: 3.5em; }
+.ovl-row.is-child .ovl-blend { flex: 0 1 68px; min-width: 0; }
+
+/* The "On" checklist. */
+.ovl-on { position: relative; display: inline-flex; flex: none; align-self: stretch; }
+.ovl-on-menu { position: absolute; top: 100%; right: 0; z-index: 30; display: flex; flex-direction: column; min-width: 180px; max-height: 50vh; overflow: auto; padding: var(--space-1) 0; border: 1px solid var(--border-soft); border-radius: var(--r-md); background: var(--bg-elev-2); color: var(--text-hi); font-size: var(--text-small); }
+.ovl-on-item { display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-2) 0 calc(var(--space-2) + var(--depth, 0) * var(--space-3)); min-height: var(--control-h-sm); white-space: nowrap; cursor: pointer; }
+.ovl-on-item:hover { background: var(--bg-elev); }
+.ovl-on-item.is-strip { color: var(--text-mid); }
+.ovl-on-item:first-child { border-bottom: 1px solid var(--border-hair); }
+@media (hover: hover) {
+  .ovl-row:not(:hover):not(:focus-within):not(.is-selected) .ovl-on:not(:has(.ovl-on-menu)) { display: none; }
+}

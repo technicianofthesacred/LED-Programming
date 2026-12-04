@@ -178,9 +178,9 @@ export function LayoutCanvas({
   );
   const overlayFrame = useMemo(
     () => (overlayActive && overlayCanvas.showing.length
-      ? mixOverlays({ baseByStrip: patternFrame, overlays: overlayCanvas.showing, strips: strips.filter(strip => !hidden[strip.id]), t: placedTime, symmetry })
+      ? mixOverlays({ baseByStrip: patternFrame, overlays: overlayCanvas.showing, strips: strips.filter(strip => !hidden[strip.id]), t: placedTime, symmetry, grouping: overlayCanvas.grouping })
       : null),
-    [overlayActive, overlayCanvas.showing, patternFrame, strips, hidden, placedTime, symmetry],
+    [overlayActive, overlayCanvas.showing, overlayCanvas.grouping, patternFrame, strips, hidden, placedTime, symmetry],
   );
   // (The look designer used to colour these dots too; it lives in Looks › Design now.)
   const litActive = placedActive || overlayActive;

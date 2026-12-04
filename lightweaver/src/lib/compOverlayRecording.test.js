@@ -92,3 +92,18 @@ test('the sidecar fingerprints the comp; a change to an overlay, a look or a str
   const hidden = { ...input, grouping: { ...grouping, overlays: [{ ...red, hidden: true }] } };
   assert.deepEqual(await verifyCompOverlayRecording(result, hidden), { ok: false, reason: 'recording-stale' });
 });
+
+test('a change of targets makes the recording out of date, and the bake honours them', async () => {
+  const compiledWiring = wired(strips);
+  const everywhere = { ...red, picture: { ...red.picture, frame: { x: 100, y: 50, halfWidth: 120, halfHeight: 10 } } };
+  const on = targets => ({ ...grouping, overlays: [normalizeOverlay({ ...everywhere, targets })] });
+  const all = await hashCompOverlaySource({ grouping: on(undefined), strips, compiledWiring });
+  const onB = await hashCompOverlaySource({ grouping: on(['strip:b']), strips, compiledWiring });
+  assert.notEqual(all, onB);
+  const result = await recordCompOverlay({ grouping: on(['strip:b']), strips, compiledWiring, renderBase, seconds: 1, fps: 1 });
+  assert.equal((await verifyCompOverlayRecording(result, { grouping: on(['strip:b']), strips, compiledWiring })).ok, true);
+  assert.equal((await verifyCompOverlayRecording(result, { grouping: on(['strip:a']), strips, compiledWiring })).reason, 'recording-stale');
+  const frame = compOverlayLogicalFrame(renderBase(10), { grouping: on(['strip:b']), strips, t: 10 });
+  assert.deepEqual(frame.slice(0, 4).map(led => [led.r, led.b]), Array(4).fill([0, 100]), 'strip a keeps its pattern');
+  assert.ok(frame.slice(4).every(led => led.r > 0 && led.b === 0), 'strip b takes the picture');
+});

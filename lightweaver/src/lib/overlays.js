@@ -10,7 +10,17 @@
 //     picture: { kind: 'placed', mode: 'rings', frame, colours, ... },   // lib/placedLook.js
 //     amount: 1,            // 0..1
 //     blend: 'cover',       // 'cover' | 'add' | 'shape'
-//     hidden: false }]
+//     hidden: false,
+//     targets: ['layer:l2', 'strip:s7'] }]   // optional; missing = everything
+//
+// Targets say which LEDs an overlay may change: every strip inside a targeted
+// layer (nested layers too) and every targeted strip. The frame still decides
+// where the picture is. No targets means the whole arrangement, and the key is
+// only written when there are some. A targeted overlay whose last target is
+// deleted goes with it, as a layer's own look goes with the layer. A mirror
+// layer as a target: the picture is mixed over that layer's LEDs as they show
+// after mirroring (the overlay mixes over the finished pattern frame). With
+// targets and Cover at 100, a picture IS that layer's pattern inside its frame.
 //
 // Mixing, per LED, with base = the strip pattern's colour, over = the
 // picture's colour there (already dimmed by its bands), a = amount:
@@ -26,6 +36,7 @@
 // project with none saves exactly as it did before. Every function is pure.
 
 import { normalizePlacedLook, placedLookSample } from './placedLook.js';
+import { findLayer, layerRef, parseRef, stripIdsIn, stripRef } from './groupings.js';
 import { mirrorSourceIndex, planSymmetrySides } from './mirrorFrame.js';
 import { flippedPatternCoordinates } from './renderGeometry.js';
 
@@ -52,11 +63,34 @@ export function overlayDefaultName(picture, palette = '') {
   return palette ? `${capital(palette)} ${mode}` : capital(mode);
 }
 
-/** One overlay, clamped and filled in, or null when it has no usable id. */
-export function normalizeOverlay(raw) {
+// Refs as stored: well formed, each once, in the order given. With `valid`,
+// only refs it accepts are kept.
+function cleanTargets(raw, valid = null) {
+  const out = [];
+  for (const item of Array.isArray(raw) ? raw : []) {
+    const ref = parseRef(item);
+    if (!ref) continue;
+    const key = ref.type === 'layer' ? layerRef(ref.id) : stripRef(ref.id);
+    if (out.includes(key) || (valid && !valid(ref))) continue;
+    out.push(key);
+  }
+  return out;
+}
+
+/** The targets key: `{ targets }` when there are any, `{}` for everything. */
+export const targetsField = targets => (Array.isArray(targets) && targets.length ? { targets } : {});
+
+/**
+ * One overlay, clamped and filled in, or null when it has no usable id.
+ * `valid(ref)`, when given, says which targets still exist; an overlay that
+ * had targets and has none left is gone (null).
+ */
+export function normalizeOverlay(raw, valid = null) {
   if (!raw || typeof raw !== 'object') return null;
   const id = text(raw.id);
   if (!id) return null;
+  const targets = cleanTargets(raw.targets, valid);
+  if (!targets.length && Array.isArray(raw.targets) && raw.targets.length && valid) return null;
   const picture = normalizePlacedLook(raw.picture);
   const amount = Number.isFinite(Number(raw.amount)) && raw.amount !== null && raw.amount !== '' ? clamp01(Number(raw.amount)) : 1;
   return {
@@ -66,6 +100,7 @@ export function normalizeOverlay(raw) {
     amount,
     blend: OVERLAY_BLENDS.includes(raw.blend) ? raw.blend : 'cover',
     hidden: raw.hidden === true,
+    ...targetsField(targets),
   };
 }
 
@@ -73,11 +108,11 @@ export function normalizeOverlay(raw) {
  * A grouping's overlays as stored: at most MAX_OVERLAYS, ids unique across
  * the whole record (`takenIds`, a Set that this adds to). Always an array.
  */
-export function normalizeOverlays(raw, takenIds = new Set()) {
+export function normalizeOverlays(raw, takenIds = new Set(), valid = null) {
   const out = [];
   for (const item of Array.isArray(raw) ? raw : []) {
     if (out.length >= MAX_OVERLAYS) break;
-    const overlay = normalizeOverlay(item);
+    const overlay = normalizeOverlay(item, valid);
     if (!overlay || takenIds.has(overlay.id)) continue;
     takenIds.add(overlay.id);
     out.push(overlay);
@@ -100,14 +135,56 @@ function freshOverlayId(taken) {
   return `o${n}`;
 }
 
-/** Copies of a grouping's overlays with ids fresh in `state` (for Save a copy). */
-export function copyOverlays(state, overlays) {
+/**
+ * Copies of a grouping's overlays with ids fresh in `state` (for Save a copy).
+ * `layerIds` maps the original's layer ids to the copy's, so a targeted
+ * overlay targets the copy's layers.
+ */
+export function copyOverlays(state, overlays, layerIds = null) {
   const taken = recordOverlayIds(state);
   return overlaysOf({ overlays }).map(overlay => {
     const id = freshOverlayId(taken);
     taken.add(id);
-    return { ...overlay, id, picture: normalizePlacedLook(overlay.picture) };
+    const { targets, ...rest } = overlay;
+    const moved = (targets || []).map(item => {
+      const ref = parseRef(item);
+      return ref?.type === 'layer' && layerIds?.has(ref.id) ? layerRef(layerIds.get(ref.id)) : item;
+    });
+    return { ...rest, id, picture: normalizePlacedLook(overlay.picture), ...targetsField(moved) };
   });
+}
+
+/** Whether an overlay plays on everything (no targets). */
+export const overlayOnEverything = overlay => !(overlay?.targets?.length);
+
+/** The overlays that sit on a layer or strip row in the panel (`ref`). */
+export const overlaysOnRef = (grouping, ref) => overlaysOf(grouping).filter(overlay => (overlay.targets || []).includes(ref));
+
+/**
+ * The strip ids an overlay may change in `grouping`, or null for every strip.
+ * A layer target covers every strip inside it, nested layers included.
+ */
+export function overlayStripIds(overlay, grouping = null) {
+  if (overlayOnEverything(overlay)) return null;
+  const out = new Set();
+  for (const item of overlay.targets) {
+    const ref = parseRef(item);
+    if (ref?.type === 'strip') out.add(ref.id);
+    else if (ref?.type === 'layer') for (const stripId of stripIdsIn(findLayer(grouping, ref.id))) out.add(stripId);
+  }
+  return out;
+}
+
+/** Point an overlay at `targets` (refs); an empty list is everything. */
+export function setOverlayTargets(state, groupingId, overlayId, targets = []) {
+  return updateOverlay(state, groupingId, overlayId, { targets: cleanTargets(targets) });
+}
+
+/** Add one ref to an overlay's targets (an overlay on everything stays as it is). */
+export function addOverlayTarget(state, groupingId, overlayId, ref) {
+  const overlay = overlaysOf(state?.groupings?.find(item => item.id === groupingId)).find(item => item.id === overlayId);
+  if (!overlay || overlayOnEverything(overlay)) return setOverlayTargets(state, groupingId, overlayId, [ref]);
+  return setOverlayTargets(state, groupingId, overlayId, [...overlay.targets, ref]);
 }
 
 // Same state back when nothing changed, so callers can tell "refused" from "done".
@@ -148,6 +225,7 @@ export function updateOverlay(state, groupingId, overlayId, patch = {}) {
     const current = list[at];
     const next = normalizeOverlay({
       ...current, ...patch, id: current.id,
+      targets: patch.targets !== undefined ? patch.targets : current.targets,
       name: patch.name !== undefined ? (text(patch.name) || current.name) : current.name,
     });
     if (JSON.stringify(next) === JSON.stringify(current)) return list;
@@ -245,22 +323,34 @@ function mixOne(base, sample, overlay) {
  * `strips` are the strips that are showing, in their usual order, each with
  * `pixels`. Returns a new Map of the same shape; the input is not changed.
  * An LED the base frame does not have stays empty unless an overlay lights it.
+ * `grouping` resolves layer targets; without it only strip targets count.
+ * `stripOf(strip, index)` names the real strip of an LED when `strips` are
+ * stand-ins (the Patterns drawing samples points along a segment).
  */
-export function mixOverlays({ baseByStrip = null, overlays = [], strips = [], t = 0, symmetry = null } = {}) {
+export function mixOverlays({ baseByStrip = null, overlays = [], strips = [], t = 0, symmetry = null, grouping = null, stripOf = null } = {}) {
   const list = (strips || []).filter(Boolean);
   const read = baseByStrip && typeof baseByStrip.get === 'function' ? id => baseByStrip.get(id) : () => null;
   const flat = [];
+  const owner = []; // the strip id of each LED in `flat`
   for (const strip of list) {
     const leds = read(strip.id)?.leds;
     const count = strip.pixels?.length || 0;
-    for (let index = 0; index < count; index += 1) flat.push(Array.isArray(leds) ? leds[index] : undefined);
+    for (let index = 0; index < count; index += 1) {
+      flat.push(Array.isArray(leds) ? leds[index] : undefined);
+      owner.push(stripOf ? stripOf(strip, index) : strip.id);
+    }
   }
   const showing = (overlays || []).map(normalizeOverlay).filter(overlay => overlay && !overlay.hidden && overlay.amount > 0);
   // Bottom first: the last overlay listed is laid down first, the top one last.
   for (let at = showing.length - 1; at >= 0; at -= 1) {
     const overlay = showing[at];
     const samples = pictureSamples(overlay.picture, list, t, symmetry);
-    for (let index = 0; index < flat.length; index += 1) flat[index] = mixOne(flat[index], samples[index], overlay);
+    // A targeted overlay changes only the LEDs of its strips.
+    const only = overlayStripIds(overlay, grouping);
+    for (let index = 0; index < flat.length; index += 1) {
+      if (only && !only.has(owner[index])) continue;
+      flat[index] = mixOne(flat[index], samples[index], overlay);
+    }
   }
   const out = new Map();
   let offset = 0;

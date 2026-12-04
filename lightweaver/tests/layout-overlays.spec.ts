@@ -93,3 +93,127 @@ test('in Patterns a comp with an overlay shows the stacked mark, the top picture
   await expect(chip).toContainText('Whole tree + Ember rings');
   await expect(chip.getByTestId('comp-overlay-note')).toHaveText('Saved to the card as a 20 second recording.');
 });
+
+// ---- overlays on some layers
+
+const PIECE = [
+  { name: 'Left inner', d: 'M 100 200 L 200 200' },
+  { name: 'Left tip', d: 'M 200 200 L 260 150' },
+  { name: 'Right inner', d: 'M 500 200 L 400 200' },
+  { name: 'Right tip', d: 'M 400 200 L 340 150' },
+];
+
+// Four strips in two layers, Left (l1) and Right (l2), each with its own pattern.
+async function twoLayers(page: any) {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/#screen=layout', { waitUntil: 'domcontentloaded' });
+  await page.evaluate(() => localStorage.clear());
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.getByTestId('layout-primitive-picker').getByRole('button', { name: 'Create line' }).click();
+  await expect(page.locator('.la-strip-row')).toHaveCount(1);
+  for (let index = 1; index < PIECE.length; index += 1) {
+    await page.locator('.la-strip-item.is-editing .la-strip-menu > summary').click();
+    await page.locator('.la-strip-item.is-editing .la-strip-menu-popover').getByRole('button', { name: 'Duplicate strip' }).click();
+    await expect(page.locator('.la-strip-row')).toHaveCount(index + 1);
+  }
+  await expect.poll(async () => (await saved(page))?.layout?.strips?.length).toBe(PIECE.length);
+  const ids: string[] = await page.evaluate((defs: typeof PIECE) => {
+    const project = JSON.parse(localStorage.getItem('lw_autosave_v3') || 'null');
+    project.layout.strips = project.layout.strips.map((strip: any, index: number) => {
+      const { pixels, ...rest } = strip;
+      return { ...rest, name: defs[index].name, pathData: defs[index].d, x: 0, y: 0, reversed: false, sourceLayerId: null, sourcePathId: null };
+    });
+    const ids = project.layout.strips.map((strip: any) => strip.id);
+    project.layout.symmetryOfferDismissed = true;
+    project.layout.groupings = { version: 3, activeId: 'g1', swatches: {}, groupings: [{ id: 'g1', name: 'Wings', seeded: true, stripLooks: {}, layers: [
+      { id: 'l1', name: 'Left', mirrorOf: null, look: { swatchId: 'ocean' }, children: [{ stripId: ids[0] }, { stripId: ids[1] }] },
+      { id: 'l2', name: 'Right', mirrorOf: null, look: { swatchId: 'fire' }, children: [{ stripId: ids[2] }, { stripId: ids[3] }] },
+    ] }] };
+    localStorage.setItem('lw_autosave_v3', JSON.stringify(project));
+    return ids;
+  }, PIECE);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect(page.getByTestId('mode-arrange')).toBeVisible();
+  await page.getByTestId('mode-arrange').click();
+  await expect(page.getByTestId('layers-panel')).toBeVisible();
+  await expect(page.locator('[data-layer-ref="layer:l2"]')).toBeVisible();
+  return ids;
+}
+
+const fillsOf = (page: any, stripIds: string[]) => page.locator(stripIds.map(id => `[data-testid^="strip-led-${id}-"] circle`).join(', '))
+  .evaluateAll((nodes: Element[]) => nodes.map(node => node.getAttribute('fill')));
+
+async function dragTo(page: any, from: any, to: any, { alt = false } = {}) {
+  const a = await from.boundingBox();
+  const b = await to.boundingBox();
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(a.x + a.width / 2 + 12, a.y + a.height / 2 + 12, { steps: 3 });
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 8 });
+  if (alt) await page.keyboard.down('Alt');
+  await page.mouse.up();
+  if (alt) await page.keyboard.up('Alt');
+}
+
+test('a picture swatch dropped on a layer plays on that layer only; the other layer keeps its pattern', async ({ page }) => {
+  const ids = await twoLayers(page);
+  await dragTo(page, page.getByTestId('placed-swatch-sweep-ember'), page.locator('[data-layer-ref="layer:l1"]'));
+  await expect.poll(async () => (await overlaysSaved(page)).map((overlay: any) => [overlay.targets, overlay.blend, overlay.amount]))
+    .toEqual([[['layer:l1'], 'cover', 1]]);
+  // It sits under Left, not in the pinned group.
+  await expect(page.locator('[data-testid="overlay-row-o1"][data-on="layer:l1"]')).toBeVisible();
+  await expect(page.getByTestId('overlays-section')).toHaveAttribute('data-everything', '0');
+  // Its frame is fitted to Left's strips.
+  const frame = (await overlaysSaved(page))[0].picture.frame;
+  expect(frame.x).toBeLessThan(300);
+
+  const shown = { left: await fillsOf(page, ids.slice(0, 2)), right: await fillsOf(page, ids.slice(2)) };
+  await page.locator('[data-testid="overlay-row-o1"][data-on="layer:l1"]').getByTestId('overlay-eye-o1').click();
+  await expect.poll(async () => (await overlaysSaved(page))[0]?.hidden).toBe(true);
+  await expect.poll(() => fillsOf(page, ids.slice(0, 2)), { message: 'Left changes with the overlay' }).not.toEqual(shown.left);
+  expect(await fillsOf(page, ids.slice(2)), 'Right keeps its own pattern').toEqual(shown.right);
+});
+
+test('the On checklist moves an overlay onto two layers and back onto everything; dragging a row moves it too', async ({ page }) => {
+  await twoLayers(page);
+  await page.getByTestId('placed-swatch-rings-tide').click();
+  await expect.poll(async () => (await overlaysSaved(page)).length).toBe(1);
+  const pinned = page.getByTestId('overlays-section');
+  await expect(pinned).toHaveAttribute('data-everything', '1');
+  await pinned.getByTestId('overlay-on-o1').click();
+  // The row moves under Left as soon as it is ticked, so the menu goes with it.
+  await page.getByTestId('overlay-on-layer:l1').click();
+  await expect.poll(async () => (await overlaysSaved(page))[0].targets).toEqual(['layer:l1']);
+  const underLeft = page.locator('[data-testid="overlay-row-o1"][data-on="layer:l1"]');
+  await expect(underLeft).toBeVisible();
+  await underLeft.hover(); // a row shows its controls on hover
+  await underLeft.getByTestId('overlay-on-o1').click();
+  await page.getByTestId('overlay-on-layer:l2').click();
+  await expect.poll(async () => (await overlaysSaved(page))[0].targets).toEqual(['layer:l1', 'layer:l2']);
+  await expect(page.locator('[data-testid="overlay-row-o1"][data-on="layer:l2"]')).toBeVisible();
+  await expect(underLeft.getByTestId('overlay-shared-o1')).toHaveText('×2');
+  // Either row is the same overlay.
+  await page.locator('[data-testid="overlay-row-o1"][data-on="layer:l2"]').getByTestId('overlay-blend-o1').selectOption('shape');
+  await expect(underLeft.getByTestId('overlay-blend-o1')).toHaveValue('shape');
+  await page.getByTestId('overlay-on-everything').click();
+  await expect.poll(async () => (await overlaysSaved(page))[0].targets).toBeUndefined();
+  await expect(pinned).toHaveAttribute('data-everything', '1');
+
+  // Drag the row from the pinned group onto Right, then back.
+  await page.keyboard.press('Escape');
+  await dragTo(page, pinned.getByTestId('overlay-name-o1'), page.locator('[data-layer-ref="layer:l2"]'));
+  await expect.poll(async () => (await overlaysSaved(page))[0].targets).toEqual(['layer:l2']);
+  await dragTo(page, page.locator('[data-testid="overlay-row-o1"][data-on="layer:l2"]').getByTestId('overlay-name-o1'), page.getByTestId('overlays-section'));
+  await expect.poll(async () => (await overlaysSaved(page))[0].targets).toBeUndefined();
+});
+
+test('deleting the last layer an overlay plays on deletes the overlay', async ({ page }) => {
+  await twoLayers(page);
+  await dragTo(page, page.getByTestId('placed-swatch-sweep-moss'), page.locator('[data-layer-ref="layer:l2"]'));
+  await expect.poll(async () => (await overlaysSaved(page)).map((overlay: any) => overlay.targets)).toEqual([['layer:l2']]);
+  await page.locator('[data-layer-ref="layer:l2"]').click();
+  await page.locator('[data-layer-ref="layer:l2"]').press('Delete');
+  await expect.poll(async () => (await saved(page))?.layout?.groupings?.groupings?.[0]?.layers?.length).toBe(1);
+  await expect.poll(async () => (await overlaysSaved(page)).length).toBe(0);
+  await expect(page.getByTestId('overlays-section')).toHaveAttribute('data-count', '0');
+});
