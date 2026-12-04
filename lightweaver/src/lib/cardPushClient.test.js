@@ -689,6 +689,19 @@ test('same-GPIO section split is structural while a single-run length remains di
   assert.equal(cardConfigStructuralWiringChangedFromInfo(current, { led: { ...base.led, outputs: [{ ...base.led.outputs[0], pixels: 44, segments: [{ id: 'one-output-full', count: 44, direction: 'forward' }] }] } }), false);
 });
 
+test('a flip is structural only on cards that cannot save direction directly', () => {
+  const current = { ledType: 'WS2812B', maxMilliamps: 1500, outputs: [{ id: 'one-output', pin: 18, pixels: 41,
+    segments: [{ id: 'one-output-full', count: 41, direction: 'forward' }] }] };
+  const flipped = { led: { type: 'WS2812B', maxMilliamps: 1500, outputs: [{ id: 'one-output', pin: 18, pixels: 41,
+    segments: [{ id: 'one-output-full', count: 41, direction: 'reverse' }] }] } };
+  assert.equal(cardConfigStructuralWiringChangedFromInfo(current, flipped), true);
+  const direct = { ...current, capabilities: { directionSavesDirectly: 1 } };
+  assert.equal(cardConfigStructuralWiringChangedFromInfo(direct, flipped), false);
+  // A renamed run is still a rewire there.
+  const renamed = { led: { ...flipped.led, outputs: [{ ...flipped.led.outputs[0], segments: [{ id: 'other', count: 41, direction: 'reverse' }] }] } };
+  assert.equal(cardConfigStructuralWiringChangedFromInfo(direct, renamed), true);
+});
+
 test('same-GPIO three-section install stages one exact candidate and resumes without another POST', { concurrency: false }, async () => {
   const originalWindow = globalThis.window;
   globalThis.window = browserWithIdentity('http:');
