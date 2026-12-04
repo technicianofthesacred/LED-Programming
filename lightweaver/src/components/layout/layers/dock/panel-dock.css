@@ -1,0 +1,122 @@
+/* Layout · the panel dock. Panels reorder by their title bars, tear off to
+   float over the canvas, and fold and resize, like Illustrator's. */
+
+.dock { flex: 1 1 auto; display: flex; flex-direction: column; min-height: min-content; }
+.dock-panel { position: relative; display: flex; flex: none; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg-panel); }
+/* Layers fills what the others leave, whenever it is docked and open. It keeps its
+   full height when the side is short, and the side scrolls, as it always did. */
+.dock-panel[data-dock-panel="layers"]:not([data-floating]) { flex: 1 0 auto; }
+/* A folded panel is only its bar. */
+.dock-panel:has(.pnl-fold[aria-expanded="false"]):not([data-floating]) { flex: none !important; height: auto !important; }
+.dock-panel:has(.pnl-fold[aria-expanded="false"]) > .dock-resize { display: none; }
+.dock-panel[data-dragging] { opacity: 0.45; }
+.dock-panel[data-dragging][data-floating] { opacity: 0.85; }
+
+/* A panel with a height of its own: the body scrolls inside it. */
+.dock-panel[data-sized] > section { flex: 1 1 auto; min-height: 0; overflow: hidden; }
+.dock-panel .sadv { max-height: none; flex: 1 1 auto; min-height: 0; }
+/* Advanced keeps its old limit, now of the dock: half of it, unless the owner sized it. */
+.dock-panel[data-dock-panel="advanced"]:not([data-sized]):not([data-floating]) { max-height: 50%; }
+.dock-panel[data-sized] .ptn-body, .dock-panel[data-floating] .ptn-body { min-height: 0; overflow-y: auto; }
+
+/* ---- title bars: a band, brighter than the body, in both themes ---- */
+.dock-panel .pnl-bar {
+  --dock-bar: color-mix(in oklch, var(--bg-elev-2) 66%, var(--text-hi));
+  position: relative;
+  box-sizing: border-box;
+  gap: var(--space-1);
+  padding: 0 var(--space-1) 0 var(--space-2);
+  border-top: 0;
+  border-bottom: 1px solid color-mix(in oklch, black 38%, var(--dock-bar));
+  background: var(--dock-bar);
+  box-shadow: inset 0 1px 0 color-mix(in oklch, var(--text-hi) 22%, transparent);
+  cursor: grab;
+  touch-action: none;
+}
+.dock-panel .pnl-bar::before {
+  content: '';
+  flex: none;
+  width: 8px;
+  height: 12px;
+  margin-right: 2px;
+  color: var(--text-mid);
+  background: radial-gradient(circle at center, currentColor 0.9px, transparent 1.3px) 0 0 / 4px 4px;
+  opacity: 0.8;
+}
+.dock-panel .pnl-bar:hover::before { opacity: 1; color: var(--text-hi); }
+.dock-panel[data-dragging] .pnl-bar, body.is-dock-dragging, body.is-dock-dragging * { cursor: grabbing !important; }
+.dock-panel .pnl-title { font-weight: 600; color: var(--text-hi); }
+:root:not([data-theme="daylight"]) .dock-panel .pnl-title { color: color-mix(in oklch, var(--text-hi) 70%, white); }
+:root:not([data-theme="daylight"]) .dock-panel .pnl-bar { --dock-bar: color-mix(in oklch, var(--bg-elev-2) 58%, var(--text-hi)); }
+.dock-panel .pnl-sub { color: var(--text-hi); }
+.dock-panel .pnl-fold { color: var(--text-mid); }
+.dock-panel .pnl-fold:hover { background: color-mix(in oklch, var(--text-hi) 14%, transparent); color: var(--text-hi); }
+.dock-panel .pnl-fold svg { width: 14px; height: 14px; stroke-width: 1.8; }
+.dock-panel[data-floating] .pnl-bar { box-shadow: inset 0 2px 0 var(--accent-hi); }
+
+.dock-menu-btn { display: inline-grid; place-items: center; flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--r-md); background: transparent; color: var(--text-mid); cursor: pointer; }
+.dock-menu-btn svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.dock-menu-btn:hover, .dock-menu-btn[aria-expanded="true"] { background: color-mix(in oklch, var(--text-hi) 14%, transparent); color: var(--text-hi); }
+.dock-panel .pnl-fold:focus-visible, .dock-menu-btn:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
+
+/* The panel menu is fixed so a floating panel's edge never clips it. */
+.dock-menu { position: fixed; right: auto; z-index: 85; width: 170px; box-shadow: 0 8px 20px oklch(0.05 0.005 60 / 0.4); }
+
+/* ---- floating ---- */
+.dock-panel[data-floating] {
+  position: fixed;
+  z-index: 35;
+  box-sizing: border-box;
+  max-height: calc(100vh - 16px);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  box-shadow: 0 10px 28px oklch(0.05 0.005 60 / 0.5), 0 0 0 1px color-mix(in oklch, var(--accent-hi) 25%, transparent);
+}
+.dock-panel[data-floating] > section { min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+.dock-panel[data-floating][data-sized] > section { flex: 1 1 auto; }
+.dock-panel[data-floating] > .lyr-scroll { min-height: 40px; }
+.dock-corner {
+  position: absolute; right: 0; bottom: 0; z-index: 4; width: 14px; height: 14px; cursor: nwse-resize; touch-action: none;
+  background: repeating-linear-gradient(135deg, transparent 0 3px, var(--text-lo) 3px 4px) 100% 100% / 100% 100% no-repeat;
+  clip-path: polygon(100% 0, 100% 100%, 0 100%);
+  opacity: 0.8;
+}
+.dock-corner:hover, .dock-corner:focus-visible { opacity: 1; background-color: color-mix(in oklch, var(--accent-hi) 30%, transparent); outline: none; }
+
+/* ---- the resize handle on a docked panel's edge ---- */
+.dock-resize { position: absolute; left: 0; right: 0; z-index: 3; height: 5px; cursor: row-resize; touch-action: none; }
+.dock-resize[data-edge="bottom"] { bottom: -2px; }
+.dock-resize[data-edge="top"] { top: -2px; }
+.dock-resize > span { position: absolute; left: 50%; top: 50%; width: 26px; height: 3px; transform: translate(-50%, -50%); border-radius: 2px; background: var(--text-lo); opacity: 0.55; transition: background 0.12s, opacity 0.12s, width 0.12s; }
+.dock-resize:hover > span, .dock-resize[data-active] > span, .dock-resize:focus-visible > span { width: 40px; background: var(--accent-hi); opacity: 1; }
+.dock-resize:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: -2px; }
+body.is-dock-resizing, body.is-dock-resizing * { cursor: row-resize !important; user-select: none; }
+
+/* The existing Pattern/Layers divider wears the same grip. */
+.dock-panel .ptn-resize { height: 7px; }
+.dock-panel .ptn-resize::after { left: 50%; right: auto; top: 50%; width: 26px; height: 3px; transform: translate(-50%, -50%); border-radius: 2px; background: var(--text-lo); opacity: 0.55; transition: background 0.12s, opacity 0.12s, width 0.12s; }
+.dock-panel .ptn-resize:hover::after, .dock-panel .ptn-resize[data-active]::after { width: 40px; height: 3px; background: var(--accent-hi); opacity: 1; }
+
+/* ---- while dragging ---- */
+.dock-line { position: fixed; z-index: 86; height: 2px; border-radius: 1px; background: var(--accent-hi); box-shadow: 0 0 0 1px color-mix(in oklch, var(--accent-hi) 35%, transparent); pointer-events: none; }
+.dock-ghost {
+  position: fixed; z-index: 87; box-sizing: border-box; height: 26px; padding: 0 var(--space-2) 0 22px; overflow: hidden;
+  border: 1px solid var(--accent-line); border-radius: var(--r-md);
+  background: color-mix(in oklch, color-mix(in oklch, var(--bg-elev-2) 84%, var(--text-hi)) 80%, transparent);
+  box-shadow: 0 6px 16px oklch(0.05 0.005 60 / 0.4); color: var(--text-hi); font-size: var(--text-small); font-weight: 600; line-height: 24px; text-overflow: ellipsis; white-space: nowrap; pointer-events: none;
+}
+
+/* Phones: no floating and no dragging; the bars stay as they are. */
+@media (max-width: 600px) {
+  .dock-panel .pnl-bar { cursor: default; touch-action: auto; }
+  .dock-panel .pnl-bar::before { display: none; }
+}
+@media (pointer: coarse), (max-width: 600px) {
+  .dock-menu-btn { width: 32px; height: 32px; }
+  .dock-panel .pnl-fold { width: 36px; height: 36px; }
+  .dock-panel .pnl-fold svg { width: 14px; height: 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dock-resize > span, .dock-panel .ptn-resize::after { transition: none; }
+}

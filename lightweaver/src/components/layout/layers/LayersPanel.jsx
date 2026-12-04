@@ -29,6 +29,8 @@ import { SelectionSection } from './SelectionSection.jsx';
 import { SwatchOptions } from './SwatchOptions.jsx';
 import { PlacedOptions } from './PlacedOptions.jsx';
 import { SymmetryOptions } from './SymmetryOptions.jsx';
+import { DockBarTools, DockPanel, PanelDock } from './dock/PanelDock.jsx';
+import { useCompsCollapsed } from './dock/useCompsCollapsed.js';
 import { LiveSwitch, liveStreamProblem, NameField, WiringPanel, useTimedMessage } from './WiringPanel.jsx';
 import { useCardStatus } from '../../../hooks/useCardStatus.js';
 import { hasArtworkPaths, isCardPlaceholderStrip } from '../../../lib/cardPlaceholderStrip.js';
@@ -188,6 +190,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
   const [ctx, setCtx] = useState(null); // { x, y, ref, refs } while the right-click menu is open
   const [treeCollapsed, setTreeCollapsedState] = useState(readLayersCollapsed);
   const setTreeCollapsed = value => { setTreeCollapsedState(value); writeLayersCollapsed(value); };
+  const [compsCollapsed, setCompsCollapsed] = useCompsCollapsed();
   const [ledError, showLedError] = useTimedMessage();
 
   // "On the lights": the real strips show the frame the artwork is drawing, live,
@@ -296,7 +299,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     return openIndex < keep ? all.slice(0, keep) : [...all.slice(0, keep - 1), openIndex];
   }, [arrangements, arrangementCount, hiddenN, openIndex]);
   const hiddenArrangements = arrangements.filter((_item, index) => !shownIndexes.includes(index));
-  const tabsKey = `${arrangements.map(item => `${item.id}:${item.name}`).join('|')}#${grouping.id}#${mode}#${treeCollapsed}#${usesKey}`;
+  const tabsKey = `${arrangements.map(item => `${item.id}:${item.name}`).join('|')}#${grouping.id}#${mode}#${compsCollapsed}#${usesKey}`;
   fitRef.current = () => {
     const row = tabsRef.current;
     if (!row) return;
@@ -321,7 +324,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     const observer = new ResizeObserver(() => fitRef.current?.());
     observer.observe(row);
     return () => observer.disconnect();
-  }, [mode, treeCollapsed]);
+  }, [mode, compsCollapsed]);
   useEffect(() => {
     const id = tabFocusRef.current;
     if (!id) return;
@@ -1585,25 +1588,26 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
   return (
     <section ref={panelRef} className={`lyr${drag || swatchDrag ? ' is-dragging' : ''}`} data-testid="layers-panel" aria-label="Layers">
       <SelectionSection state={state}/>
+      <PanelDock>
+      <DockPanel id="patterns" title="Pattern" resize={false}>
       <PatternPanel groupings={groupings} groupingId={grouping.id} target={patternTarget} update={update}
                     recent={recent} onPicked={patternClicked} onEditSwatch={setEditingSwatch}
                     swatchDrag={{ handlers: swatchHandlers, suppressClickRef: swatchSuppressClick, draggingId: swatchDrag?.swatchId }}
                     placed={{ look: placedLook, onToggle: placedToggled, onEdit: placedEdited, onOpen: openPlacedOptions, onOff: () => setPlacedLookPreview(null),
                               handlers: placedHandlers, draggingId: swatchDrag?.swatchId }}/>
+      </DockPanel>
 
-      <div className="pnl-bar" data-testid="layers-titlebar" title="Double-click to fold or unfold"
-           onDoubleClick={() => setTreeCollapsed(!treeCollapsed)}>
-        <button type="button" className="pnl-fold" data-testid="layers-fold" aria-expanded={!treeCollapsed} aria-controls="lyr-scroll"
-                aria-label={treeCollapsed ? 'Open the Layers panel' : 'Fold the Layers panel away'} title={treeCollapsed ? 'Open the Layers panel' : 'Fold the Layers panel away'}
-                onClick={() => setTreeCollapsed(!treeCollapsed)} onDoubleClick={event => event.stopPropagation()}>{Icon.chevron}</button>
-        <span className="pnl-title">Layers</span>
-        <span className="pnl-sub">{layerCount === 1 ? '1 layer' : `${layerCount} layers`}
-          <span className={`lyr-parts${partsOver ? ' is-over' : ''}`} data-testid="layers-parts"
-                title={partsProblem ? partsProblem.message : partsOver ? 'A card plays up to 12 parts at once.' : 'Parts this arrangement needs on the card, mirrors included.'}>{` · playing ${partsPlaying} of ${PARTS_AT_ONCE}`}</span>
-        </span>
+      <DockPanel id="comps" title="Comps" resize={false}>
+      <div className="pnl-bar" data-testid="comps-titlebar" title="Double-click to fold or unfold"
+           onDoubleClick={() => setCompsCollapsed(!compsCollapsed)}>
+        <button type="button" className="pnl-fold" data-testid="comps-fold" aria-expanded={!compsCollapsed} aria-controls="arr-tabs-wrap"
+                aria-label={compsCollapsed ? 'Open the Comps panel' : 'Fold the Comps panel away'} title={compsCollapsed ? 'Open the Comps panel' : 'Fold the Comps panel away'}
+                onClick={() => setCompsCollapsed(!compsCollapsed)} onDoubleClick={event => event.stopPropagation()}>{Icon.chevron}</button>
+        <span className="pnl-title">Comps</span>
+        <span className="pnl-sub" title={grouping.name}>{grouping.name}</span>
+        <DockBarTools/>
       </div>
-
-      {!treeCollapsed && <div className="arr-wrap">
+      {!compsCollapsed && <div className="arr-wrap" id="arr-tabs-wrap">
         <div className="arr-tabs" ref={tabsRef} data-testid="arrangement-tabs" role="tablist" aria-label="Arrangements" data-hide-uses={hideUses ? 'true' : undefined}>
           <div className="arr-strip">
             {shownIndexes.map(index => {
@@ -1706,6 +1710,21 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
           ))}
         </div>}
       </div>}
+      </DockPanel>
+
+      <DockPanel id="layers" title="Layers">
+      <div className="pnl-bar" data-testid="layers-titlebar" title="Double-click to fold or unfold"
+           onDoubleClick={() => setTreeCollapsed(!treeCollapsed)}>
+        <button type="button" className="pnl-fold" data-testid="layers-fold" aria-expanded={!treeCollapsed} aria-controls="lyr-scroll"
+                aria-label={treeCollapsed ? 'Open the Layers panel' : 'Fold the Layers panel away'} title={treeCollapsed ? 'Open the Layers panel' : 'Fold the Layers panel away'}
+                onClick={() => setTreeCollapsed(!treeCollapsed)} onDoubleClick={event => event.stopPropagation()}>{Icon.chevron}</button>
+        <span className="pnl-title">Layers</span>
+        <span className="pnl-sub">{layerCount === 1 ? '1 layer' : `${layerCount} layers`}
+          <span className={`lyr-parts${partsOver ? ' is-over' : ''}`} data-testid="layers-parts"
+                title={partsProblem ? partsProblem.message : partsOver ? 'A card plays up to 12 parts at once.' : 'Parts this arrangement needs on the card, mirrors included.'}>{` · playing ${partsPlaying} of ${PARTS_AT_ONCE}`}</span>
+        </span>
+        <DockBarTools/>
+      </div>
 
       {!treeCollapsed && <div className="lyr-scroll" id="lyr-scroll"
                               onClick={event => {
@@ -1765,6 +1784,13 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
                 aria-label="Delete selected layers" title="Delete the selected layers. Their strips go back to Loose strips."
                 onClick={() => deleteLayers(liveLayerSel)}>{Icon.trash}</button>
       </div>
+      </DockPanel>
+
+      <DockPanel id="advanced" title="Advanced">
+      <StripAdvanced strip={advancedStrip} selectionCount={selectedIds.size} actionsRef={actionsRef} update={update}
+                     wiringLocked={wiringLocked} onCutPreview={onCutPreview} reveal={advancedReveal}/>
+      </DockPanel>
+      </PanelDock>
       <LiveSwitch slot={liveSlot} phone={livePhone} testId="arrange-live" on={liveWanted}
                   sending={liveWanted && live?.state === 'live' && live?.delivered === true} problem={liveProblem}
                   disabled={Boolean(liveReason) || live?.state === 'stopping'}
@@ -1773,8 +1799,6 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
                     : 'Live: play what the artwork shows on the real strip')}
                   onToggle={() => chooseLive(!liveWanted)}/>
 
-      <StripAdvanced strip={advancedStrip} selectionCount={selectedIds.size} actionsRef={actionsRef} update={update}
-                     wiringLocked={wiringLocked} onCutPreview={onCutPreview} reveal={advancedReveal}/>
       {optionsTarget && (
         <LayerOptions groupings={groupings} resolved={resolved} onEditSwatch={editSwatchFromOptions}
                         target={optionsTarget} onClose={closeOptions} grouping={grouping} groupingId={grouping.id} update={update}

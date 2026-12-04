@@ -6,6 +6,7 @@ import { PLACED_SWATCHES, isPlacedSwatchOn, placedLookGradient } from '../../../
 import {
   LOOK_SPEED_SLIDER_MAX, LOOK_SPEED_SLIDER_MIN, lookSpeedToSliderValue, sliderValueToLookSpeed,
 } from '../../../lib/controlScale.js';
+import { DockBarTools } from './dock/PanelDock.jsx';
 
 // The Pattern panel, laid out like Illustrator's Color panel. The swatches are
 // light patterns instead of colours, and they are global swatches: picking one
@@ -273,6 +274,7 @@ export function PatternPanel({ groupings, groupingId, target, update, recent = [
                 onClick={() => setCollapsed(!collapsed)} onDoubleClick={event => event.stopPropagation()}>{Icon.chevron}</button>
         <span className="pnl-title">Pattern</span>
         <span className="pnl-sub" title={targetName}>{targetName}</span>
+        <DockBarTools/>
       </div>
 
       {!collapsed && (

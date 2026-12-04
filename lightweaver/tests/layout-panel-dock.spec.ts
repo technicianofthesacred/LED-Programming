@@ -1,0 +1,170 @@
+import { test, expect } from '@playwright/test';
+
+// The Layout side panel as a dock: panels reorder by their title bars, tear off
+// to float over the canvas, fold and resize, and the arrangement is remembered.
+
+test.use({ viewport: { width: 1440, height: 900 } });
+
+const FOUR_LAYER_ARTWORK = `
+  <svg xmlns="http://www.w3.org/2000/svg" width="720mm" viewBox="0 0 720 340">
+    <g id="outer" data-name="Outer ring"><path d="M 40 50 H 330" fill="none" stroke="white"/><path d="M 390 50 H 680" fill="none" stroke="white"/></g>
+    <g id="branches" data-name="Branches"><path d="M 90 125 H 330" fill="none" stroke="white"/><path d="M 390 125 H 630" fill="none" stroke="white"/></g>
+    <g id="trunk" data-name="Trunk"><path d="M 200 200 H 520" fill="none" stroke="white"/></g>
+    <g id="roots" data-name="Roots"><path d="M 140 275 H 330" fill="none" stroke="white"/><path d="M 390 275 H 580" fill="none" stroke="white"/></g>
+  </svg>`;
+
+async function openArrange(page: any) {
+  await page.goto('/#screen=layout', { waitUntil: 'domcontentloaded' });
+  await page.evaluate(() => localStorage.clear());
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.setInputFiles('input[accept=".svg"]', {
+    name: 'four-layers.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(FOUR_LAYER_ARTWORK),
+  });
+  await expect(page.getByTestId('mode-wiring')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByTestId('mode-arrange').click();
+  await expect(page.getByTestId('layers-panel')).toBeVisible();
+  await expect(page.locator('.lyr-scroll [data-testid^="layer-row-"]')).toHaveCount(4);
+}
+
+// Reload the same piece: the autosave brings it back.
+async function reloadArrange(page: any) {
+  await page.waitForTimeout(900);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  const arrange = page.getByTestId('mode-arrange');
+  await expect(arrange).toBeVisible();
+  if (await arrange.getAttribute('aria-pressed') !== 'true') await arrange.click();
+  await expect(page.getByTestId('layers-panel')).toBeVisible();
+}
+
+const order = (page: any) => page.locator('.dock > .dock-panel:not([data-floating])').evaluateAll(
+  (items: HTMLElement[]) => items.map(item => item.dataset.dockPanel));
+const bar = (page: any, id: string) => page.getByTestId(`dock-panel-${id}`).locator('.pnl-bar').first();
+
+async function dragBar(page: any, id: string, to: { x: number; y: number }, release = true) {
+  const box = await bar(page, id).boundingBox();
+  const from = { x: box!.x + 70, y: box!.y + box!.height / 2 };
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 8, from.y + 8, { steps: 3 });
+  await page.mouse.move(to.x, to.y, { steps: 10 });
+  if (release) await page.mouse.up();
+}
+
+test('the dock starts in the order patterns, comps, layers, advanced', async ({ page }) => {
+  await openArrange(page);
+  expect(await order(page)).toEqual(['patterns', 'comps', 'layers', 'advanced']);
+  // Title bars are no taller than before.
+  expect((await bar(page, 'layers').boundingBox())!.height).toBe(26);
+  await expect(page.getByTestId('comps-titlebar')).toContainText('Comps');
+});
+
+test('dragging the Pattern bar below Layers reorders the dock and survives a reload', async ({ page }) => {
+  await openArrange(page);
+  const layers = await page.getByTestId('dock-panel-layers').boundingBox();
+  const advanced = await page.getByTestId('dock-panel-advanced').boundingBox();
+  await dragBar(page, 'patterns', { x: layers!.x + 100, y: advanced!.y - 2 }, false);
+  await expect(page.getByTestId('dock-insertion-line')).toBeVisible();
+  await expect(page.getByTestId('dock-ghost')).toBeVisible();
+  await page.mouse.up();
+  await expect.poll(() => order(page)).toEqual(['comps', 'layers', 'patterns', 'advanced']);
+  await reloadArrange(page);
+  expect(await order(page)).toEqual(['comps', 'layers', 'patterns', 'advanced']);
+});
+
+test('Escape cancels a drag and leaves the dock as it was', async ({ page }) => {
+  await openArrange(page);
+  const advanced = await page.getByTestId('dock-panel-advanced').boundingBox();
+  await dragBar(page, 'patterns', { x: advanced!.x + 100, y: advanced!.y + 4 }, false);
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  expect(await order(page)).toEqual(['patterns', 'comps', 'layers', 'advanced']);
+  await expect(page.getByTestId('dock-ghost')).toHaveCount(0);
+});
+
+test('dragging the Pattern bar onto the canvas floats it; a swatch dragged from it sets a layer pattern', async ({ page }) => {
+  await openArrange(page);
+  await dragBar(page, 'patterns', { x: 500, y: 300 });
+  const floating = page.getByTestId('dock-panel-patterns');
+  await expect(floating).toHaveAttribute('data-floating', 'true');
+  expect(await order(page)).toEqual(['comps', 'layers', 'advanced']);
+  // It floats over the canvas, on top: the point under its bar is the panel.
+  const box = await floating.boundingBox();
+  const top = await page.evaluate(({ x, y }: { x: number; y: number }) => document.elementFromPoint(x, y)?.closest('[data-dock-panel]')?.getAttribute('data-dock-panel') ?? null,
+    { x: box!.x + 100, y: box!.y + 13 });
+  expect(top).toBe('patterns');
+
+  await reloadArrange(page);
+  await expect(page.getByTestId('dock-panel-patterns')).toHaveAttribute('data-floating', 'true');
+
+  const row = page.locator('.lyr-scroll [data-testid^="layer-row-"]').nth(1);
+  const swatch = await page.getByTestId('pattern-swatch-fire').boundingBox();
+  const target = await row.boundingBox();
+  await page.mouse.move(swatch!.x + swatch!.width / 2, swatch!.y + swatch!.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(swatch!.x + 20, swatch!.y + 30, { steps: 4 });
+  await page.mouse.move(target!.x + 80, target!.y + target!.height / 2, { steps: 12 });
+  await page.mouse.up();
+  await expect(row.locator('.lyr-fx')).toHaveAttribute('data-pattern', 'fire');
+});
+
+test('the panel menu docks a floating panel, and resets everything', async ({ page }) => {
+  await openArrange(page);
+  await page.getByTestId('dock-menu-patterns').click();
+  await page.getByTestId('dock-menu-float-patterns').click();
+  await expect(page.getByTestId('dock-panel-patterns')).toHaveAttribute('data-floating', 'true');
+
+  await page.getByTestId('dock-menu-patterns').click();
+  await expect(page.getByTestId('dock-menu-up-patterns')).toHaveCount(0);
+  await page.getByTestId('dock-menu-dock-patterns').click();
+  await expect(page.getByTestId('dock-panel-patterns')).not.toHaveAttribute('data-floating', 'true');
+  expect(await order(page)).toEqual(['comps', 'layers', 'advanced', 'patterns']);
+
+  // The menu holds no reorder items: reordering is by dragging.
+  await page.getByTestId('dock-menu-layers').click();
+  await expect(page.getByTestId('dock-menu-list-layers').locator('[role="menuitem"]')).toHaveText(['Float panel', 'Reset all panels']);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('dock-menu-list-layers')).toHaveCount(0);
+
+  await page.getByTestId('dock-menu-layers').click();
+  await page.getByTestId('dock-menu-reset-layers').click();
+  expect(await order(page)).toEqual(['patterns', 'comps', 'layers', 'advanced']);
+});
+
+test('Comps folds on its own, and folding Layers no longer hides the arrangement tabs', async ({ page }) => {
+  await openArrange(page);
+  const tabs = page.getByTestId('arrangement-tabs');
+  await page.getByTestId('layers-fold').click();
+  await expect(page.locator('.lyr-scroll')).toHaveCount(0);
+  await expect(tabs).toBeVisible();
+  await page.getByTestId('layers-fold').click();
+
+  await page.getByTestId('comps-fold').click();
+  await expect(tabs).toHaveCount(0);
+  await expect(page.locator('.lyr-scroll')).toBeVisible();
+  await reloadArrange(page);
+  await expect(page.getByTestId('comps-fold')).toHaveAttribute('aria-expanded', 'false');
+  await page.getByTestId('comps-fold').click();
+  await expect(tabs).toBeVisible();
+});
+
+test('resizing Advanced with its handle persists', async ({ page }) => {
+  await openArrange(page);
+  const panel = page.getByTestId('dock-panel-advanced');
+  const before = (await panel.boundingBox())!.height;
+  const handle = await page.getByTestId('dock-resize-advanced').boundingBox();
+  await expect(page.getByTestId('dock-resize-advanced')).toHaveAttribute('data-edge', 'top');
+  await page.mouse.move(handle!.x + handle!.width / 2, handle!.y + 2);
+  await page.mouse.down();
+  await page.mouse.move(handle!.x + 40, handle!.y - 60, { steps: 6 });
+  await page.mouse.up();
+  const after = (await panel.boundingBox())!.height;
+  expect(after).toBeGreaterThan(before + 40);
+  await reloadArrange(page);
+  expect(Math.abs((await page.getByTestId('dock-panel-advanced').boundingBox())!.height - after)).toBeLessThan(2);
+  // Double-click puts it back.
+  await page.getByTestId('dock-resize-advanced').dblclick();
+  await expect(page.getByTestId('dock-panel-advanced')).not.toHaveAttribute('data-sized', 'true');
+  // (Nothing is selected after a reload, so it settles to its bar and note, not to the earlier height.)
+  await expect.poll(async () => (await page.getByTestId('dock-panel-advanced').boundingBox())!.height).toBeLessThan(after - 100);
+});
