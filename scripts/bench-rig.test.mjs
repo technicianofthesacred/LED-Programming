@@ -245,3 +245,15 @@ test('--backup writes nothing; --restore posts the backup, refuses another card,
   assert.match(refused.steps.at(-1).detail, /not lw-0123456789ab/);
   assert.equal(other.state.posts.length, 0);
 });
+
+test('comparison ignores revision hashes the card mints on every write, not numbered revisions', () => {
+  const a = { endpoints: { '/api/client-playlist': { ok: true, body: { revision: 'f'.repeat(64), entries: [] } },
+    '/api/patterns': { ok: true, body: { patterns: [{ id: 'fire', savedControlsRevision: 'a'.repeat(64) }] } },
+    '/api/status': { ok: true, body: { projectRevision: 5 } } } };
+  const b = { endpoints: { '/api/client-playlist': { ok: true, body: { revision: '9'.repeat(64), entries: [] } },
+    '/api/patterns': { ok: true, body: { patterns: [{ id: 'fire', savedControlsRevision: 'b'.repeat(64) }] } },
+    '/api/status': { ok: true, body: { projectRevision: 5 } } } };
+  assert.deepEqual(compareBackups(a, b), []);
+  b.endpoints['/api/status'].body.projectRevision = 6;
+  assert.deepEqual(compareBackups(a, b), ['/api/status projectRevision']);
+});

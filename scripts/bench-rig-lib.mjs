@@ -272,11 +272,19 @@ export function reconstructConfigBody(backup) {
 
 // -------------------------------------------------------------- comparison --
 
+// A revision hash (client-playlist revision, savedControlsRevision,
+// lookTuning revision) is minted by the card on every write, so a correct
+// restore still changes it (bench card, 2026-12-04). Numbered revisions such
+// as projectRevision are compared.
+const REVISION_HASH_KEY = /(^r|R)evision$/;
+const isHash = value => typeof value === 'string' && /^[a-f0-9]{16,}$/.test(value);
+
 export function stripVolatile(value) {
   if (Array.isArray(value)) return value.map(stripVolatile);
   if (value && typeof value === 'object') {
     const out = {};
     for (const key of Object.keys(value).sort()) {
+      if (REVISION_HASH_KEY.test(key) && isHash(value[key])) continue;
       if (!VOLATILE_KEY.test(key)) out[key] = stripVolatile(value[key]);
     }
     return out;
@@ -300,7 +308,7 @@ export function diffValues(left, right, path = '', out = []) {
 // returns the list of differing paths. Empty means the card reads the same.
 // Build identity (firmware, buildId) is not project state, so a --flash run is
 // not a difference.
-const BUILD_IDENTITY = /^(firmwareVersion|buildId|buildNumber|capabilities|recipeCapabilities|firmwareUpdate|limits|crash|lastCrash)(\.|$)/;
+const BUILD_IDENTITY = /^(firmwareVersion|build|buildId|buildNumber|capabilities|recipeCapabilities|firmwareUpdate|limits|crash|lastCrash)(\.|$)/;
 export function compareBackups(before, after) {
   const names = new Set([...Object.keys(before.endpoints || {}), ...Object.keys(after.endpoints || {})]);
   const differences = [];
@@ -323,6 +331,25 @@ export const BACKUP_ENDPOINTS = Object.freeze([
   '/api/status', '/api/firmware-info', '/api/wiring/status', '/api/patterns',
   '/api/zones', '/api/client-pattern', '/api/client-playlist', '/api/update/status',
 ]);
+
+// After a write the card restarts or reloads its project; a read in that
+// window shows a card still starting (2026-12-04: brightness, phase and
+// limits all "differed" for a moment). Wait until status answers as ready.
+export async function waitForCardToSettle(deps, host, { timeoutMs = 25000 } = {}) {
+  const deadline = deps.now() + timeoutMs;
+  await deps.sleep(1500);
+  while (deps.now() < deadline) {
+    try {
+      const status = await deps.http.get(host, '/api/status');
+      if (status && (status.runtimePhase === undefined || status.runtimePhase === 'ready')) {
+        await deps.sleep(1500);
+        return true;
+      }
+    } catch { /* still restarting */ }
+    await deps.sleep(1000);
+  }
+  return false;
+}
 
 export async function takeBackup(http, host) {
   const endpoints = {};
@@ -405,7 +432,7 @@ export async function runRig(options, deps) {
       if (response?.requiresConfirmation || response?.state === 'staged') {
         throw new Error('The card staged a wiring change instead of saving. The rig does not confirm wiring. Roll back with the Studio wiring screen.');
       }
-      await deps.sleep(1500);
+      await waitForCardToSettle(deps, options.host);
       const readBack = await takeBackup(deps.http, options.host);
       const diff = compareBackups(backup, readBack);
       record('save', diff.length === 0, diff.length ? `read-back differs: ${diff.join('; ')}` : 'posted the card\'s own project; read-back matches');
@@ -466,7 +493,7 @@ export async function runRig(options, deps) {
     if (body && result.wrote) {
       const response = await postBody();
       if (response?.requiresConfirmation || response?.state === 'staged') throw new Error('The card staged a wiring change on restore.');
-      await deps.sleep(1500);
+      await waitForCardToSettle(deps, options.host);
     }
     const final = await takeBackup(deps.http, options.host);
     const diff = compareBackups(backup, final);
@@ -495,7 +522,7 @@ async function restoreFromBackup(options, deps, result, record, hello) {
     if (response?.requiresConfirmation || response?.state === 'staged') {
       throw new Error('The card staged a wiring change on restore. Confirm or roll it back from the Studio wiring screen, then compare again.');
     }
-    await deps.sleep(1500);
+    await waitForCardToSettle(deps, options.host);
     const final = await takeBackup(deps.http, options.host);
     const diff = compareBackups(saved, final);
     record('restore', diff.length === 0, diff.length ? `differs from backup: ${diff.join('; ')}` : 'every readable endpoint matches the backup');

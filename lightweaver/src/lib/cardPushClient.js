@@ -31,7 +31,7 @@ import { classifyCardReadiness } from './cardReadiness.js';
 import { assertCardOutputCapacity } from './cardHardwareContract.js';
 import { stageCardWiringCandidate } from './cardWiringSafety.js';
 import { runtimeConfigUsesKaleidoscope } from './cardKaleidoscope.js';
-import { runtimeConfigUsesArrangementLines, runtimeConfigUsesSymmetry, runtimeConfigUsesWarmFade, runtimeConfigUsesZoneSets } from './cardRuntimeContract.js';
+import { MAX_PRODUCTION_MAX_MILLIAMPS, MIN_PRODUCTION_MAX_MILLIAMPS, runtimeConfigUsesArrangementLines, runtimeConfigUsesSymmetry, runtimeConfigUsesWarmFade, runtimeConfigUsesZoneSets } from './cardRuntimeContract.js';
 import { BENCH_DEFAULT_PORT_PIXELS, BENCH_PROJECT_ID } from './benchConfig.js';
 import { hasColorJourneyRecipeCapability, runtimeConfigUsesColorJourney } from './colorJourneyNative.js';
 import { runtimeConfigUsesShape, SHAPE_NEEDS_LAYOUT_MESSAGE, SHAPE_UNSUPPORTED_MESSAGE } from './shapePatternNative.js';
@@ -593,12 +593,49 @@ async function resolveConfigRebootForCard(host, runtimePackage, options = {}) {
     await new Promise(resolve => setTimeout(resolve, options.readRetryMs ?? CARD_READ_RETRY.intervalMs));
     current = await readOnce();
   }
+  return rebootPlanFromCurrent(current, runtimePackage, options);
+}
+
+function rebootPlanFromCurrent(current, runtimePackage, options = {}) {
   const layoutChanged = current ? cardConfigRequiresWiringTest(current, runtimePackage) : false;
   const outputsChanged = current ? cardConfigNeedsRebootFromInfo(current, runtimePackage) : false;
   const projectChanged = current ? cardConfigProjectMismatchFromInfo(current, runtimePackage) : false;
   const reboot = options.reboot === true ||
     (options.reboot === 'if-needed' && outputsChanged);
   return { reboot, current, layoutChanged, projectChanged };
+}
+
+// Save to card keeps the power ceiling the card already holds (Adrian,
+// 2026-12-04). Every project carries "no limit" (NO_POWER_LIMIT_MILLIAMPS),
+// and a save used to send it as is: the bench card running from a Mac's USB
+// port went from 2000 to 20000 mA, and the change also counted as a rewire.
+// A card that holds its own ceiling (maxMilliampsSource "config") keeps it; a
+// card on the firmware default (a blank card) takes the project's.
+// The owner removes a held ceiling on purpose from Card Home: the next save
+// to that card sends the project's own ceiling instead. Kept for this page
+// only; a reload forgets an unsaved request.
+const ceilingReleases = new Set();
+export function releaseCardPowerCeiling(cardId, release = true) {
+  const id = String(cardId || '').trim();
+  if (!id) return;
+  if (release) ceilingReleases.add(id); else ceilingReleases.delete(id);
+}
+export function cardPowerCeilingReleased(cardId) {
+  return ceilingReleases.has(String(cardId || '').trim());
+}
+export function heldCardPowerCeiling(report) {
+  const held = Number(report?.maxMilliamps ?? report?.led?.maxMilliamps);
+  return report?.maxMilliampsSource === 'config' && Number.isSafeInteger(held)
+    && held >= MIN_PRODUCTION_MAX_MILLIAMPS && held < MAX_PRODUCTION_MAX_MILLIAMPS ? held : null;
+}
+
+export function keepCardPowerCeiling(runtimePackage, current) {
+  const held = Number(current?.maxMilliamps);
+  const led = runtimePackage?.config?.led;
+  if (!led || cardPowerCeilingReleased(current?.cardId) || current?.maxMilliampsSource !== 'config' || !Number.isSafeInteger(held)
+    || held < MIN_PRODUCTION_MAX_MILLIAMPS || held > MAX_PRODUCTION_MAX_MILLIAMPS
+    || Number(led.maxMilliamps) === held) return runtimePackage;
+  return { ...runtimePackage, config: { ...runtimePackage.config, led: { ...led, maxMilliamps: held } } };
 }
 
 export async function requestCardReboot(host, options = {}) {
@@ -681,7 +718,7 @@ export async function pushConfigToCard(runtimePackage, options = {}) {
   }
   // Prepare before discovery, bridge messaging, or direct HTTP so an
   // over-capacity configuration never causes an external side effect.
-  const preparedPayload = prepareCardStoragePayload(runtimePackage, { maxBytes: options.maxBytes ?? connectedCardConfigLimitBytes() });
+  let preparedPayload = prepareCardStoragePayload(runtimePackage, { maxBytes: options.maxBytes ?? connectedCardConfigLimitBytes() });
   const host = options.host || getCardHostname();
   options = { ...options, writeBinding: captureCardMutation(host, options.expectedCardId) };
   const transport = selectedTransport(options);
@@ -784,7 +821,13 @@ export async function pushConfigToCard(runtimePackage, options = {}) {
       }
     }
   }
-  const rebootPlan = await resolveConfigRebootForCard(host, runtimePackage, options);
+  let rebootPlan = await resolveConfigRebootForCard(host, runtimePackage, options);
+  const keptCeiling = keepCardPowerCeiling(runtimePackage, rebootPlan.current);
+  if (keptCeiling !== runtimePackage) {
+    runtimePackage = keptCeiling;
+    preparedPayload = prepareCardStoragePayload(runtimePackage, { maxBytes: options.maxBytes ?? connectedCardConfigLimitBytes() });
+    rebootPlan = rebootPlanFromCurrent(rebootPlan.current, runtimePackage, options);
+  }
   assertCardOutputCapacity(runtimePackage, rebootPlan.current);
   assertCardPixelAllocationCanBeTested(rebootPlan.current, runtimePackage);
   assertFreshKaleidoscopeEvidence(runtimePackage, rebootPlan.current, exactIdentity);

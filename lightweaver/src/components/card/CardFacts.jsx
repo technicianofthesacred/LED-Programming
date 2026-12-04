@@ -4,7 +4,7 @@ import { isUncountedHeadroomCount } from '../../lib/discoveryCommit.js';
 import { designPixelTotal } from '../../lib/designCapacity.js';
 import { useProject } from '../../state/ProjectContext.jsx';
 import { pushLiveHardwareToCard } from '../../lib/cardLiveControl.js';
-import { readCardStatusEnvelope } from '../../lib/cardPushClient.js';
+import { cardPowerCeilingReleased, heldCardPowerCeiling, readCardStatusEnvelope, releaseCardPowerCeiling } from '../../lib/cardPushClient.js';
 import { cardConnectionOptionsFor, cardLoadMethodForProtocol } from '../../lib/cardConnection.js';
 import { readPowerSupplySettings, withPowerSupplySettings } from '../../lib/powerSupplySettings.js';
 import { describePowerDraw, formatSupplyRange, recommendPowerRange } from '../../lib/powerRecommendation.js';
@@ -260,6 +260,18 @@ export function CardFacts({
     setStandaloneController(prev => ({ ...(prev || {}), led: { ...((prev || {}).led || {}), brightnessLimit: limit } }));
   };
 
+  // A ceiling the card already holds is kept by every save (Adrian,
+  // 2026-12-04). The row says so, and the owner can let the next save lift it.
+  const ceilingCardId = String(cardLink?.card?.id || cardLink?.readiness?.cardId || '').trim();
+  const heldCeiling = heldCardPowerCeiling(cardLink?.readiness);
+  const [, setCeilingTick] = useState(0);
+  const ceilingReleased = heldCeiling !== null && cardPowerCeilingReleased(ceilingCardId);
+  const toggleCeilingRelease = () => {
+    releaseCardPowerCeiling(ceilingCardId, !ceilingReleased);
+    setCeilingTick(tick => tick + 1);
+  };
+  const formatCeiling = mA => `${Math.round(mA / 100) / 10} A`;
+
   const lastHealth = health?.last;
   const iconBtn = (label, onClick, icon) => (
     <button type="button" className="lw-ibtn" aria-label={label} title={label} disabled={health?.busy} onClick={onClick}>{icon}</button>
@@ -454,10 +466,22 @@ export function CardFacts({
           )}
           <Row
             label="Power"
-            hint={powerRange
-              ? `${describePowerDraw(powerRange)} Advice only; the card never dims for power.`
-              : 'Advice only; the card never dims for power.'}
+            hint={heldCeiling !== null
+              ? `${powerRange ? `${describePowerDraw(powerRange)} ` : ''}This card holds its lights to ${formatCeiling(heldCeiling)}, and Save to card keeps that.`
+              : powerRange
+                ? `${describePowerDraw(powerRange)} Advice only; the card never dims for power.`
+                : 'Advice only; the card never dims for power.'}
             testId="fact-power"
+            note={heldCeiling !== null && (
+              <p className="hh lw-fact-note" data-testid="fact-power-ceiling">
+                {ceilingReleased
+                  ? `The next Save to card removes the ${formatCeiling(heldCeiling)} limit. The card then asks for a light check. `
+                  : `Limit: ${formatCeiling(heldCeiling)}. Keep it while the lights run from a computer's USB port. `}
+                <button type="button" className="btn ghost-sm" data-testid="fact-power-ceiling-toggle" onClick={toggleCeilingRelease}>
+                  {ceilingReleased ? 'Keep the limit' : 'Remove the limit on next save'}
+                </button>
+              </p>
+            )}
           >
             <Readout dim={!powerRange} testId="fact-power-range">
               {powerRange ? formatSupplyRange(powerRange) : 'Count the lights first'}

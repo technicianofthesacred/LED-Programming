@@ -205,10 +205,10 @@ export function defaultStandaloneController(overrides = {}) {
       // or corrupt file persisting a chipset the card would reject.
       type: normalizeCardLedType(overrides.led?.type, DEFAULT_STANDALONE_LED.type),
       // Power is a recommendation, never a limit (Adrian, 2026-12-02): every
-      // project sends the firmware's own ceiling so the card never dims for
-      // power. An older project's 80%-of-supply or bench value is replaced
-      // here; the card takes it on the next save (one light check, because
-      // firmware treats a ceiling change as a rewire).
+      // project carries the firmware's own ceiling so a new card never dims
+      // for power. A card that already holds a ceiling keeps it on save
+      // (keepCardPowerCeiling in cardPushClient.js; Adrian, 2026-12-04), so a
+      // save never changes it silently.
       maxMilliamps: NO_POWER_LIMIT_MILLIAMPS,
     },
     defaultLook,

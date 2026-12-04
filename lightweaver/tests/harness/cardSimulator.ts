@@ -658,7 +658,7 @@ function statusBody(state: CardSimulator['state']) {
     streaming: false,
     frameSource: 'internal',
     maxMilliamps: reportedMaxMilliamps(state),
-    maxMilliampsSource: 'default',
+    maxMilliampsSource: (state as { maxMilliampsSource?: string }).maxMilliampsSource || 'default',
     // Timed playlist (F2/F26 contract) — field-for-field with
     // normalizeCardReadiness's playlist block in src/lib/cardReadiness.js.
     // entryIndex/patternId report -1/'' when nothing is configured, never a
