@@ -40,7 +40,7 @@ export default async function proof(page, { out }) {
   // Mirror from the bottom bar: select two layers, the lower mirrors the upper.
   await layer(page, 'Left wing').click();
   await layer(page, 'Right wing').click({ modifiers: ['Shift'] });
-  await page.getByTestId('layer-mirror').click();
+  await page.getByTestId('layer-kaleidoscope').click();
   steps.mirror = await layer(page, 'Right wing').innerText();
   const right = await layer(page, 'Right wing').boundingBox();
   await layer(page, 'Right wing').click();
