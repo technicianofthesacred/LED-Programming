@@ -149,7 +149,6 @@ async function installedWithComp(page: Page) {
   await page.getByTestId('mode-arrange').click();
   await expect(page.getByTestId('overlays-section')).toHaveAttribute('data-count', '1');
   await page.getByTestId('grouping-comp').click();
-  await page.getByTestId('comp-add-to-playlist').click();
   await expect.poll(async () => ((await saved(page))?.devices?.standaloneController?.playlist || [])
     .filter((entry: any) => entry.type === 'comp').map((entry: any) => entry.groupingId)).toEqual(['g1']);
   return card;

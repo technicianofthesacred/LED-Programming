@@ -174,6 +174,15 @@ test('the Comps bar holds the comp actions, and a new comp is numbered with a co
   const bar = page.getByTestId('comps-titlebar');
   await expect(bar.getByTestId('grouping-comp')).toBeVisible();
   await expect(bar.getByTestId('grouping-menu')).toBeVisible();
+  // One press on the playlist button, no menu; the menu holds no duplicates of the plus or of double-click.
+  await expect(bar.getByTestId('grouping-comp')).toHaveAttribute('aria-pressed', 'false');
+  await bar.getByTestId('grouping-comp').click();
+  await expect(bar.getByTestId('grouping-comp')).toHaveAttribute('aria-pressed', 'true');
+  await bar.getByTestId('grouping-comp').click();
+  await expect(bar.getByTestId('grouping-comp')).toHaveAttribute('aria-pressed', 'false');
+  await bar.getByTestId('grouping-menu').click();
+  await expect(page.getByTestId('grouping-menu-list').getByRole('menuitem')).toHaveText(['New from GPIO pins', 'Symmetry', 'Delete']);
+  await page.keyboard.press('Escape');
   const tabs = page.getByTestId('arrangement-tabs');
   await expect(tabs.getByTestId('grouping-comp')).toHaveCount(0);
   await expect(tabs.getByTestId('grouping-add')).toBeVisible();

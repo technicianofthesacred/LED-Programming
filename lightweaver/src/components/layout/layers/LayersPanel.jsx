@@ -58,21 +58,6 @@ import { claimLiveStream, releaseLiveStream, useLiveFrameStream, useLiveStreamOw
 //   pixel count; every other action lives in the options dialog (double-click).
 // - The switch at the top picks which grouping is shown and played.
 
-// The name for "Save a copy as...": Enter keeps what is typed (the suggestion
-// too), Escape drops it. It never saves by losing focus.
-function CopyNameField({ value, onCommit, onDone }) {
-  const [draft, setDraft] = useState(value);
-  const ref = useRef(null);
-  useEffect(() => { ref.current?.select(); }, []);
-  return <input ref={ref} className="lyr-name-field" value={draft} aria-label="Name for the copy"
-    onChange={event => setDraft(event.target.value)}
-    onKeyDown={event => {
-      event.stopPropagation();
-      if (event.key === 'Enter') { event.preventDefault(); onCommit(draft.trim() || value); onDone(); }
-      if (event.key === 'Escape') { event.preventDefault(); onDone(); }
-    }}/>;
-}
-
 const Icon = {
   chevron: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg>,
   flip: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 5.5h10m-2.5-2.5 2.5 2.5-2.5 2.5M13.5 10.5h-10m2.5-2.5-2.5 2.5 2.5 2.5"/></svg>,
@@ -300,9 +285,8 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
   const useCounts = useMemo(() => arrangementUseCounts(playlistEntries, groupings), [playlistEntries, groupings]);
   const usesKey = arrangements.map(item => useCounts.get(item.id) || 0).join(',');
   const [hideUses, setHideUses] = useState(false);
-  const [menu, setMenu] = useState(null); // null | 'more' | 'overflow' | 'comp' | 'ctx' | 'kal'
+  const [menu, setMenu] = useState(null); // null | 'more' | 'overflow' | 'ctx' | 'kal'
   const [kalMenu, setKalMenu] = useState(null); // { layerId, x, y } while a Kaleidoscope's tag menu is open
-  const [savingCopy, setSavingCopy] = useState(false);
   // A comp is the open arrangement played from the playlist, by reference: the
   // entry holds only the arrangement's id, so tuning it here tunes the comp.
   const inPlaylist = playlistContainsComp(playlistEntries, grouping.id);
@@ -1751,10 +1735,10 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
         <span className="pnl-title">Comps</span>
         <span className="pnl-sub" title={grouping.name}>{grouping.name}</span>
         {!compsFolded && <>
-        <button type="button" className="arr-btn arr-btn-bar" data-arr-menu data-arr-menu-button="comp" data-testid="grouping-comp"
-                data-on={inPlaylist ? 'true' : undefined} aria-haspopup="menu" aria-expanded={menu === 'comp'}
-                aria-label="Comp: play this arrangement from the playlist" title={inPlaylist ? 'In the playlist as a comp' : 'Play this arrangement from the playlist'}
-                onClick={() => { setSavingCopy(false); setMenu(menu === 'comp' ? null : 'comp'); }}>{Icon.comp}</button>
+        <button type="button" className="arr-btn arr-btn-bar" data-testid="grouping-comp"
+                data-on={inPlaylist ? 'true' : undefined} aria-pressed={inPlaylist}
+                aria-label="Play this comp from the playlist" title={inPlaylist ? 'In the playlist. Press to take it out.' : 'Add this comp to the playlist'}
+                onClick={toggleComp}>{Icon.comp}</button>
         <button type="button" className="arr-btn arr-btn-bar" data-arr-menu data-arr-menu-button="more" data-testid="grouping-menu"
                 aria-haspopup="menu" aria-expanded={menu === 'more'} aria-label="Arrangement actions" title="Arrangement actions"
                 onClick={() => setMenu(menu === 'more' ? null : 'more')}>{Icon.more}</button>
@@ -1786,7 +1770,9 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
                              tabIndex={open ? 0 : -1} style={{ '--arr-tint': layerTint(index) }} data-testid={`grouping-${item.id}`} title={item.name} data-has-uses={useCounts.get(item.id) ? 'true' : undefined}
                              onClick={() => { if (mode !== 'arrange') tabFocusRef.current = item.id; openArrangement(item.id); }}
                              onDoubleClick={() => setRenaming({ kind: 'grouping', id: item.id })}
+                             aria-keyshortcuts="F2"
                              onKeyDown={event => {
+                               if (event.key === 'F2') { event.preventDefault(); setRenaming({ kind: 'grouping', id: item.id }); return; }
                                const at = shownIndexes.indexOf(index);
                                let target = null;
                                if (event.key === 'ArrowRight') target = arrangements[shownIndexes[(at + 1) % shownIndexes.length]];
@@ -1815,28 +1801,13 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
           </div>
         </div>
         {menu && menu !== 'ctx' && <div className="arr-menu" ref={menuListRef} role="menu" data-arr-menu
-                      data-testid={menu === 'more' ? 'grouping-menu-list' : menu === 'comp' ? 'grouping-comp-list' : 'grouping-overflow-list'}
-                      aria-label={menu === 'more' ? 'Arrangement actions' : menu === 'comp' ? 'Comp' : 'More arrangements'}
+                      data-testid={menu === 'more' ? 'grouping-menu-list' : 'grouping-overflow-list'}
+                      aria-label={menu === 'more' ? 'Arrangement actions' : 'More arrangements'}
                       onKeyDown={menuKeyDown}>
-          {menu === 'comp' ? <>
-            <button type="button" role="menuitem" className="arr-item" data-testid="comp-add-to-playlist" aria-checked={inPlaylist}
-                    title={inPlaylist ? 'Taken out of the playlist when you press this' : 'Plays this arrangement from the playlist, with whatever you tune here'}
-                    onClick={toggleComp}>{inPlaylist ? '\u2713 ' : ''}Add to playlist</button>
-            {savingCopy
-              ? <span className="arr-item arr-item-edit" data-testid="comp-copy-name">
-                  <CopyNameField value={`${grouping.name} copy`}
-                                 onCommit={name => update(current => addGrouping(current, name))}
-                                 onDone={() => { setSavingCopy(false); setMenu(null); }}/>
-                </span>
-              : <button type="button" role="menuitem" className="arr-item" data-testid="comp-save-copy"
-                        title="A separate arrangement that starts as a copy of this one" onClick={() => setSavingCopy(true)}>Save a copy as{'\u2026'}</button>}
-          </> : menu === 'more' ? <>
-            <button type="button" role="menuitem" className="arr-item" data-testid="grouping-duplicate" onClick={duplicateArrangement}>Duplicate "{grouping.name}"</button>
+          {menu === 'more' ? <>
             <button type="button" role="menuitem" className="arr-item" data-testid="grouping-from-pins" onClick={arrangementFromPins}>New from GPIO pins</button>
             <button type="button" role="menuitem" className="arr-item" data-testid="arrange-symmetry"
                     onClick={() => { closeMenu(); openSymmetryOptions(); }}>Symmetry</button>
-            <button type="button" role="menuitem" className="arr-item" data-testid="grouping-rename-open"
-                    onClick={() => { setMenu(null); setRenaming({ kind: 'grouping', id: grouping.id }); }}>Rename</button>
             <button type="button" role="menuitem" className="arr-item" data-testid="grouping-remove" aria-disabled={arrangementCount < 2 || undefined}
                     title={arrangementCount < 2 ? 'The last arrangement cannot be deleted' : `Delete "${grouping.name}". The strips are not touched.`}
                     onClick={() => {
