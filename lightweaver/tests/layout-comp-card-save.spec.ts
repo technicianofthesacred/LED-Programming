@@ -149,26 +149,23 @@ const compEntries = async (page: Page) => ((await saved(page))?.devices?.standal
 test('a comp added in Layout shows in Patterns, follows a change made there, and saves to the card as the arrangement', async ({ page }) => {
   const { card } = await blankCardAndWings(page);
 
-  // Layout: the comp button at the end of the arrangement tabs.
+  // Layout: the comp button in the Comps bar, one press.
   await openArrange(page);
-  await page.getByTestId('grouping-comp').click();
-  await expect(page.getByTestId('grouping-comp-list')).toBeVisible();
+  await expect(page.getByTestId('grouping-comp')).toHaveAttribute('aria-pressed', 'false');
   if (SHOTS) {
     fs.mkdirSync(SHOTS, { recursive: true });
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.screenshot({ path: `${SHOTS}layout-comp-menu.png` });
   }
   expect(await compEntries(page), 'nothing is added until the owner asks').toHaveLength(0);
-  await page.getByTestId('comp-add-to-playlist').click();
+  await page.getByTestId('grouping-comp').click();
   await expect.poll(async () => (await compEntries(page)).map((entry: any) => entry.groupingId)).toEqual(['g1']);
   const entry = (await compEntries(page))[0];
   expect(entry.id).toBe('comp-g1');
   expect(entry, 'a comp holds the arrangement id and no copy of its looks').not.toHaveProperty('lookId');
   expect(entry).not.toHaveProperty('sectionLooks');
-  // The tick shows, and pressing it again takes the comp out.
-  await page.getByTestId('grouping-comp').click();
-  await expect(page.getByTestId('comp-add-to-playlist')).toContainText('Add to playlist');
-  await expect(page.getByTestId('comp-add-to-playlist')).toHaveText(/^✓/);
+  // The button shows as on; pressing it again takes the comp out.
+  await expect(page.getByTestId('grouping-comp')).toHaveAttribute('aria-pressed', 'true');
 
   // Patterns: a Comps chip for the arrangement, previewed with Layout's function.
   await page.goto('/#screen=pattern', { waitUntil: 'domcontentloaded' });
@@ -234,9 +231,7 @@ test('taking the comp out in Layout, or deleting its arrangement, leaves no entr
   await blankCardAndWings(page);
   await openArrange(page);
   await page.getByTestId('grouping-comp').click();
-  await page.getByTestId('comp-add-to-playlist').click();
   await expect.poll(async () => (await compEntries(page)).length).toBe(1);
   await page.getByTestId('grouping-comp').click();
-  await page.getByTestId('comp-add-to-playlist').click();
   await expect.poll(async () => (await compEntries(page)).length).toBe(0);
 });
