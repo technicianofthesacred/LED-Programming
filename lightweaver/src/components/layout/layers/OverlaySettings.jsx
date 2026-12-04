@@ -5,11 +5,12 @@ import {
 } from '../../../lib/overlays.js';
 import { flattenGrouping, layerRef, parseRef, stripRef, unsortedStripIds } from '../../../lib/groupings.js';
 import { overlayHistoryStep } from './overlayStore.js';
+import { overlayEffectsSummary } from '../../../lib/overlayEffects.js';
 
-// The selected overlay's settings, where the Pattern panel shows what is
-// selected: Amount, how it mixes, what it plays on, Edit and Remove. The
-// overlay rows in the Layers panel carry none of these, so they read like
-// layer rows.
+// The selected overlay's quick settings, where the Pattern panel shows what
+// is selected: how it mixes, Amount, Options... and Remove. The On checklist
+// (OverlayTargetsMenu) lives in Overlay options. The overlay rows in the
+// Layers panel carry none of these, so they read like layer rows.
 
 /** What an overlay can sit on, in panel order: every layer (indented), then the strips. */
 export function overlayTargetChoices(grouping, strips = []) {
@@ -37,7 +38,7 @@ export function overlayTargetSummary(overlay, choices = []) {
 // "On": a checklist of what the overlay plays on. Everything, or any layers
 // and strips. The keyboard and touch way to do what a drag does. The list is
 // placed against the window, so no panel edge cuts it off.
-function OverlayTargetsMenu({ overlay, grouping, update, choices }) {
+export function OverlayTargetsMenu({ overlay, grouping, update, choices }) {
   const [open, setOpen] = useState(false);
   const [place, setPlace] = useState(null);
   const box = useRef(null);
@@ -53,7 +54,9 @@ function OverlayTargetsMenu({ overlay, grouping, update, choices }) {
   useLayoutEffect(() => {
     if (!open || !button.current) return;
     const rect = button.current.getBoundingClientRect();
-    setPlace({ top: rect.bottom + 2, right: Math.max(0, window.innerWidth - rect.right) });
+    const right = Math.max(0, window.innerWidth - rect.right);
+    // Low on the screen it opens upward; it is at most half the screen high, so one side always fits.
+    setPlace(rect.top > window.innerHeight / 2 ? { bottom: window.innerHeight - rect.top + 2, right } : { top: rect.bottom + 2, right });
   }, [open]);
   const targets = overlay.targets || [];
   const everything = overlayOnEverything(overlay);
@@ -71,7 +74,7 @@ function OverlayTargetsMenu({ overlay, grouping, update, choices }) {
       </button>
       {open && (
         <div className="ovl-on-menu" role="group" aria-label={`${overlay.name} plays on`} data-testid="overlay-on-menu"
-             style={place ? { top: place.top, right: place.right } : { visibility: 'hidden' }}>
+             style={place || { visibility: 'hidden' }}>
           <label className="ovl-on-item">
             <input type="checkbox" checked={everything} data-testid="overlay-on-everything"
                    onChange={() => update(current => setOverlayTargets(current, grouping.id, overlay.id, []))}/>
@@ -90,12 +93,14 @@ function OverlayTargetsMenu({ overlay, grouping, update, choices }) {
 }
 
 /**
- * Two lines: how it mixes and what it plays on, then Amount, Edit and Remove.
- * `onOpen` opens the picture options; `onRemove` removes the overlay.
+ * The quick controls, in two lines: how it mixes (and which effects are on),
+ * then Amount, Options... and Remove. Everything else is in Overlay options
+ * (OverlayOptions.jsx), which `onOpen` opens; `onRemove` removes the overlay.
  */
-export function OverlaySettings({ overlay, grouping, update, choices = [], onOpen, onRemove }) {
+export function OverlaySettings({ overlay, grouping, update, onOpen, onRemove }) {
   const amount = Math.round(overlay.amount * 100);
   const change = patch => current => updateOverlay(current, grouping.id, overlay.id, patch);
+  const summary = overlayEffectsSummary(overlay.effects);
   return (
     <div className="ovl-set" data-testid="placed-status" data-overlay={overlay.id} role="group" aria-label={`${overlay.name} settings`}>
       <div className="ovl-set-line">
@@ -106,7 +111,9 @@ export function OverlaySettings({ overlay, grouping, update, choices = [], onOpe
                     onClick={() => update(change({ blend }))}>{OVERLAY_BLEND_WORDS[blend].label}</button>
           ))}
         </span>
-        <OverlayTargetsMenu overlay={overlay} grouping={grouping} update={update} choices={choices}/>
+        <span className="ovl-set-sum" data-testid="overlay-effects-summary" title={summary ? `Effects: ${summary}` : 'No effects. Options... sets them.'}>
+          {summary || 'No effects'}
+        </span>
       </div>
       <div className="ovl-set-line">
         <label className="ovl-set-amount">
@@ -116,7 +123,7 @@ export function OverlaySettings({ overlay, grouping, update, choices = [], onOpe
                  onChange={event => update(change({ amount: Number(event.target.value) / 100 }), { history: overlayHistoryStep(overlay.id) })}/>
           <span className="ptn-slider-value" data-testid="overlay-amount-value">{amount}%</span>
         </label>
-        <button type="button" className="ovl-set-button" data-testid="placed-edit" title="Picture options" onClick={onOpen}>Edit</button>
+        <button type="button" className="ovl-set-button" data-testid="placed-edit" title="All of this overlay's options" onClick={onOpen}>Options...</button>
         <button type="button" className="ovl-set-button" data-testid="placed-off" title="Remove this overlay" onClick={onRemove}>Remove</button>
       </div>
     </div>

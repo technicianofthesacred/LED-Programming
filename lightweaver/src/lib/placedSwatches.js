@@ -3,6 +3,7 @@
 // would turn on. Pure helpers only; the store lives in canvas/mirrorEcho.js.
 
 import { PLACED_LOOK_PALETTES, normalizePlacedLook, placedLookStops } from './placedLook.js';
+import { colourEffects } from './overlayEffects.js';
 
 const MODES = ['sweep', 'rings'];
 const STOP_COUNT = 16;
@@ -15,9 +16,12 @@ const sameColours = (a, b) => JSON.stringify(a) === JSON.stringify(b);
  * rings run from the centre out. Each stop is the full colour scaled by its
  * brightness, so the dark parts of the picture are dark here too.
  */
-export function placedLookGradient(look) {
+export function placedLookGradient(look, effects = null) {
+  // An overlay's Hue and Tint show in its thumbnail (lib/overlayEffects.js).
+  const recolour = colourEffects(effects) || (sample => sample);
   const stops = placedLookStops(look, 0, STOP_COUNT)
-    .map(stop => `rgb(${stop.rgb.map(channel => Math.round(channel * stop.level)).join(', ')}) ${(stop.offset * 100).toFixed(1)}%`)
+    .map(stop => ({ ...recolour({ rgb: stop.rgb.map(channel => channel * stop.level), level: stop.level }), offset: stop.offset }))
+    .map(stop => `rgb(${stop.rgb.map(channel => Math.round(channel)).join(', ')}) ${(stop.offset * 100).toFixed(1)}%`)
     .join(', ');
   return look.mode === 'rings' ? `radial-gradient(circle closest-side, ${stops})` : `linear-gradient(90deg, ${stops})`;
 }
@@ -40,6 +44,8 @@ export const PLACED_SWATCHES = Object.freeze(Object.keys(PLACED_LOOK_PALETTES).f
 
 /** Whether this swatch is the placed look that is on now. */
 export function isPlacedSwatchOn(look, swatch) {
+  // A saved preset is a starting point, never "on": a click adds or applies it.
+  if (swatch?.preset) return false;
   return Boolean(look) && look.mode === swatch.mode && sameColours(look.colours, swatch.colours);
 }
 
@@ -67,4 +73,25 @@ export function placedLookFromSwatch(current, swatch, fitStrips = [], { refit = 
   if (current && !refit) return normalizePlacedLook({ ...current, ...base });
   if (current) return normalizePlacedLook({ ...current, ...base, frame: undefined }, { strips: fitStrips });
   return normalizePlacedLook(base, { strips: fitStrips });
+}
+
+/**
+ * The owner's saved overlay presets (lib/overlayPresets.js) as placed
+ * swatches, after the six built-in ones. Each carries its `preset`; its
+ * picture shows with its Hue and Tint.
+ */
+export function presetSwatches(presets = []) {
+  return (presets || []).map(preset => {
+    const look = normalizePlacedLook(preset.picture || {});
+    return Object.freeze({
+      id: `preset-${preset.id}`,
+      dragId: `placed-preset-${preset.id}`,
+      mode: look.mode,
+      colours: look.colours,
+      label: preset.name,
+      title: `${preset.name}. Click to place it on the artwork.`,
+      gradient: placedLookGradient(look, preset.effects || null),
+      preset,
+    });
+  });
 }

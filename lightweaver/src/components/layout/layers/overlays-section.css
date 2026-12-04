@@ -46,3 +46,45 @@
 @media (pointer: coarse) {
   .ovl-set-blend button, .ovl-set-button, .ovl-on-item { min-height: var(--control-h); }
 }
+
+/* The quick settings' summary of the effects that are on, beside the blend. */
+.ovl-set-sum { flex: 1; min-width: 0; overflow: hidden; color: var(--text-mid); white-space: nowrap; text-overflow: ellipsis; }
+
+/* Overlay options (OverlayOptions.jsx): Layer options' box, wider sections.
+   Labels left, the control, its value right. Tokens only. */
+.oopt-top { display: grid; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border-hair); }
+.oopt-preview { display: block; width: 100%; height: var(--control-h-sm); border: 1px solid var(--border-soft); border-radius: var(--r-md); background: var(--bg-canvas); }
+.oopt-presets { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
+.oopt-chip { display: inline-flex; align-items: center; min-height: var(--control-h-sm); padding: 0 var(--space-2); border: 1px solid var(--border-soft); border-radius: var(--r-md); background: transparent; color: var(--text-mid); font-size: var(--text-small); white-space: nowrap; cursor: pointer; }
+.oopt-chip:hover { color: var(--text-hi); background: var(--bg-elev-2); }
+.oopt-chip[aria-pressed="true"] { border-color: var(--control-selected-edge); background: var(--control-selected); color: var(--control-selected-ink); }
+.oopt-chip:focus-visible, .oopt-chip-remove:focus-visible, .oopt-quiet:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.oopt-chip.is-quiet { border-style: dashed; }
+.oopt-chip-wrap { position: relative; display: inline-flex; }
+.oopt-chip-remove { position: absolute; top: calc(var(--space-1) * -1); right: calc(var(--space-1) * -1); display: none; width: var(--space-4); height: var(--space-4); padding: 0; border: 1px solid var(--border-soft); border-radius: 50%; background: var(--bg-elev-2); color: var(--text-hi); font-size: var(--text-small); cursor: pointer; }
+.oopt-chip-wrap:hover .oopt-chip-remove, .oopt-chip-wrap:focus-within .oopt-chip-remove, .oopt-chip-remove[data-open] { display: inline-flex; align-items: center; justify-content: center; }
+.oopt-save { display: inline-flex; align-items: center; gap: var(--space-1); }
+.oopt-save .lopt-input { width: 14ch; }
+.oopt-save .btn { min-height: var(--control-h-sm); padding: 0 var(--space-2); font-size: var(--text-small); }
+.oopt-section { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border-hair); }
+.oopt-head { margin: 0 0 var(--space-1); color: var(--text-lo); font-size: var(--text-small); font-weight: 600; }
+.oopt-grid { display: grid; grid-template-columns: 96px minmax(0, 1fr) 6ch; align-items: center; gap: var(--space-1) var(--space-2); }
+.oopt-label { color: var(--text-mid); }
+.oopt-control { display: flex; align-items: center; min-width: 0; min-height: var(--control-h-sm); }
+.oopt-control.is-wide { grid-column: 2 / -1; }
+.oopt-control input[type="range"] { width: 100%; min-width: 0; margin: 0; accent-color: var(--accent-hi); }
+.oopt-control input[type="range"]:focus-visible, .oopt-switch:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.oopt-value { color: var(--text-hi); font: var(--text-small) var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; }
+.oopt-seg button { min-height: var(--control-h-sm); }
+.oopt-colours { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); min-width: 0; }
+.oopt-well { width: var(--control-h-sm); height: var(--control-h-sm); padding: 0; border: 1px solid var(--border-soft); border-radius: var(--r-sm); background: transparent; cursor: pointer; }
+.oopt-switch { margin: 0; accent-color: var(--accent-hi); }
+.oopt .ovl-on { flex: 1; }
+.oopt-foot { justify-content: space-between; }
+.oopt-quiet { padding: 0; border: 0; background: none; color: var(--text-mid); font-size: var(--text-small); text-decoration: underline; cursor: pointer; }
+.oopt-quiet:hover { color: var(--text-hi); }
+
+@media (pointer: coarse) {
+  .oopt-chip, .oopt-control, .oopt-seg button, .oopt-well { min-height: var(--control-h); }
+  .oopt-chip-remove { display: inline-flex; align-items: center; justify-content: center; }
+}

@@ -36,6 +36,10 @@
 // project with none saves exactly as it did before. Every function is pure.
 
 import { normalizePlacedLook, placedLookSample } from './placedLook.js';
+import {
+  colourEffects, createOverlayTrails, effectsField, hasOverlayEffects, normalizeOverlayEffects, overlayLoopPlan,
+  sampleWithEffects, softenOffsets,
+} from './overlayEffects.js';
 import { findLayer, layerRef, parseRef, stripIdsIn, stripRef } from './groupings.js';
 import { mirrorSourceIndex, planSymmetrySides } from './mirrorFrame.js';
 import { flippedPatternCoordinates } from './renderGeometry.js';
@@ -101,6 +105,7 @@ export function normalizeOverlay(raw, valid = null) {
     blend: OVERLAY_BLENDS.includes(raw.blend) ? raw.blend : 'cover',
     hidden: raw.hidden === true,
     ...targetsField(targets),
+    ...effectsField(normalizeOverlayEffects(raw.effects)),
   };
 }
 
@@ -217,7 +222,7 @@ export function addOverlay(state, groupingId, overlay = {}, { palette = '' } = {
   return { state: withOverlays(state, groupingId, list => [made, ...list]), overlayId: id };
 }
 
-/** Change one overlay. `patch` may hold picture, name, amount, blend, hidden. */
+/** Change one overlay. `patch` may hold picture, name, amount, blend, hidden, effects (the whole set). */
 export function updateOverlay(state, groupingId, overlayId, patch = {}) {
   return withOverlays(state, groupingId, list => {
     const at = list.findIndex(overlay => overlay.id === overlayId);
@@ -270,16 +275,17 @@ export function soloOverlay(state, groupingId, overlayId) {
 // ---- mixing
 
 // The picture under every LED of the strips, in strip order, as one flat list
-// of `{ rgb, level }` (null outside the frame). With "alike on sides" and the
-// piece's symmetry, sides 2..n take side 1's samples through the same plan and
-// stretch the preview uses, so an overlay agrees with the placed look itself.
-function pictureSamples(picture, strips, t, symmetry) {
+// of `{ rgb, level }` (null outside the frame). `sampleAt(point)` samples one
+// artwork point. With "alike on sides" and the piece's symmetry, sides 2..n
+// take side 1's samples through the same plan and stretch the preview uses,
+// so an overlay agrees with the placed look itself.
+function pictureSamples(picture, strips, symmetry, sampleAt) {
   const samples = [];
   for (const strip of strips) {
     (strip.pixels || []).forEach((point, index) => {
       const sampling = flippedPatternCoordinates(strip, index);
       const at = sampling ? { x: sampling.patternX, y: sampling.patternY } : point;
-      samples.push(Number.isFinite(at?.x) && Number.isFinite(at?.y) ? placedLookSample(picture, at, t) : null);
+      samples.push(Number.isFinite(at?.x) && Number.isFinite(at?.y) ? sampleAt(at) : null);
     });
   }
   if (!picture.alikeOnSides || !symmetry) return samples;
@@ -299,6 +305,70 @@ function pictureSamples(picture, strips, t, symmetry) {
   }
   return samples;
 }
+
+const lerpSample = (a, b, w) => (a && b
+  ? { rgb: [0, 1, 2].map(i => a.rgb[i] + (b.rgb[i] - a.rgb[i]) * w), level: a.level + (b.level - a.level) * w }
+  : a || b);
+
+/**
+ * `sampleAt(t)` for one overlay: every LED's picture at `t` seconds with its
+ * effects (Slow, Soften, Hue, Tint) but before Trails. With `loopSeconds` (a
+ * recording) and effects set, the picture's time wraps to the loop and the
+ * loop closes (overlayLoopPlan): its speed nudged to whole passes, or its last
+ * second crossfaded into its first.
+ */
+export function overlaySampler(overlay, strips, { symmetry = null, loopSeconds = 0 } = {}) {
+  const picture = overlay.picture;
+  const effects = overlay.effects || null;
+  const offsets = softenOffsets(effects, picture.frame);
+  const recolour = colourEffects(effects);
+  const raw = t => pictureSamples(picture, strips, symmetry,
+    at => sampleWithEffects((point, time) => placedLookSample(picture, point, time), at, t, effects, offsets));
+  const processed = recolour ? t => raw(t).map(recolour) : raw;
+  if (!(loopSeconds > 0) || !hasOverlayEffects(overlay)) return processed;
+  const L = loopSeconds;
+  const plan = overlayLoopPlan((picture.speed || 0) * (effects?.slow ?? 1), L);
+  return t => {
+    const at = ((t % L) + L) % L;
+    const now = processed(at * plan.scale);
+    if (!plan.crossfade || at < L - plan.crossfade) return now;
+    const w = (at - (L - plan.crossfade)) / plan.crossfade;
+    const head = processed((at - L) * plan.scale);
+    return now.map((sample, index) => lerpSample(sample, head[index], w));
+  };
+}
+
+const trailKey = (overlay, strips) => JSON.stringify([overlay.picture, overlay.effects || null, overlay.targets || null,
+  strips.map(strip => [strip.id, strip.pixels?.length || 0])]);
+
+/** The overlay's samples at `t`, trailed through `trails` (createOverlayTrails) when it has Trails. */
+function overlaySamplesAt(overlay, strips, t, { symmetry, trails, loopSeconds }) {
+  const sampleAt = overlaySampler(overlay, strips, { symmetry, loopSeconds });
+  if (!trails || !(overlay.effects?.trails > 0)) return sampleAt(t);
+  return trails.stepper(overlay.id, trailKey(overlay, strips), overlay.effects.trails).advance(t, sampleAt);
+}
+
+const showingOverlays = overlays => (overlays || []).map(overlay => normalizeOverlay(overlay))
+  .filter(overlay => overlay && !overlay.hidden && overlay.amount > 0);
+
+/**
+ * Run the trails of every showing overlay through one whole loop before a
+ * recording starts, so its first frame carries the trail its last frame
+ * leaves and the loop has no seam. `trails` is the recording's own memory.
+ */
+export function preRollOverlayTrails({ overlays = [], strips = [], symmetry = null, trails, loopSeconds, fps } = {}) {
+  if (!trails || !(loopSeconds > 0) || !(fps > 0)) return;
+  const list = (strips || []).filter(Boolean);
+  const frames = Math.round(loopSeconds * fps);
+  for (const overlay of showingOverlays(overlays)) {
+    if (!(overlay.effects?.trails > 0)) continue;
+    for (let frame = -frames; frame < 0; frame += 1) {
+      overlaySamplesAt(overlay, list, frame / fps, { symmetry, trails, loopSeconds });
+    }
+  }
+}
+
+export { createOverlayTrails };
 
 const channel = value => Math.max(0, Math.min(255, Math.round(value)));
 
@@ -326,8 +396,14 @@ function mixOne(base, sample, overlay) {
  * `grouping` resolves layer targets; without it only strip targets count.
  * `stripOf(strip, index)` names the real strip of an LED when `strips` are
  * stand-ins (the Patterns drawing samples points along a segment).
+ * Effects (lib/overlayEffects.js) apply to each picture before it mixes.
+ * `trails` (createOverlayTrails) is the memory Trails needs; without it an
+ * overlay shows no trail (the still drawings in Patterns). `loopSeconds`, for
+ * a recording, closes the loop of an overlay with effects.
  */
-export function mixOverlays({ baseByStrip = null, overlays = [], strips = [], t = 0, symmetry = null, grouping = null, stripOf = null } = {}) {
+export function mixOverlays({
+  baseByStrip = null, overlays = [], strips = [], t = 0, symmetry = null, grouping = null, stripOf = null, trails = null, loopSeconds = 0,
+} = {}) {
   const list = (strips || []).filter(Boolean);
   const read = baseByStrip && typeof baseByStrip.get === 'function' ? id => baseByStrip.get(id) : () => null;
   const flat = [];
@@ -340,12 +416,12 @@ export function mixOverlays({ baseByStrip = null, overlays = [], strips = [], t 
       owner.push(stripOf ? stripOf(strip, index) : strip.id);
     }
   }
-  // Called without the list position: normalizeOverlay takes a target check second.
-  const showing = (overlays || []).map(overlay => normalizeOverlay(overlay)).filter(overlay => overlay && !overlay.hidden && overlay.amount > 0);
+  const showing = showingOverlays(overlays);
+  trails?.keep?.(new Set(showing.map(overlay => overlay.id)));
   // Bottom first: the last overlay listed is laid down first, the top one last.
   for (let at = showing.length - 1; at >= 0; at -= 1) {
     const overlay = showing[at];
-    const samples = pictureSamples(overlay.picture, list, t, symmetry);
+    const samples = overlaySamplesAt(overlay, list, t, { symmetry, trails, loopSeconds });
     // A targeted overlay changes only the LEDs of its strips.
     const only = overlayStripIds(overlay, grouping);
     for (let index = 0; index < flat.length; index += 1) {
