@@ -10,8 +10,13 @@ import { derivePlaylistLookIds, makePatternPlaylistItem, normalizeCardPlaylist }
 export function promotePatternFirst(controller, patternId) {
   if (!patternId) return controller;
   const controllerLooks = normalizeSavedLooks(controller?.looks);
+  // Recordings in the playlist (an owner's, or a comp with an overlay that the
+  // save swapped to its recording) are kept: without the assets the playlist
+  // would drop every one of them.
+  const sequenceAssets = Array.isArray(controller?.sequenceAssets) ? controller.sequenceAssets : [];
   const currentPlaylist = normalizeCardPlaylist(controller?.playlist, {
     savedLooks: controllerLooks,
+    sequenceAssets,
     fallbackPatternIds: [
       patternId,
       ...(Array.isArray(controller?.controls?.encoder?.patternCycleIds) ? controller.controls.encoder.patternCycleIds : []),
@@ -21,7 +26,7 @@ export function promotePatternFirst(controller, patternId) {
   const nextPlaylist = normalizeCardPlaylist([
     item,
     ...currentPlaylist.filter(entry => !(entry.type === 'pattern' && entry.patternId === patternId)),
-  ].filter(Boolean), { savedLooks: controllerLooks, fallbackPatternIds: [patternId] });
+  ].filter(Boolean), { savedLooks: controllerLooks, sequenceAssets, fallbackPatternIds: [patternId] });
   return {
     ...(controller || {}),
     playlist: nextPlaylist,
