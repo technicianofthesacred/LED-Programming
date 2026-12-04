@@ -32,3 +32,24 @@ test('the production output ceiling cannot exceed the authoring capacity', () =>
     /defaultOutputLimit cannot exceed limits.maxOutputs/,
   );
 });
+
+test('the config file capacity is a uint32_t and never below the NVS capacity', () => {
+  // 65536 does not fit the uint16_t the NVS capacity uses, so it has its own type.
+  assert.equal(validateCardHardwareManifest(manifest).limits.configFileCapacityBytes, 65536);
+  assert.throws(
+    () => validateCardHardwareManifest({
+      ...manifest,
+      limits: { ...manifest.limits, configFileCapacityBytes: manifest.limits.configCapacityBytes - 1 },
+    }),
+    /configFileCapacityBytes cannot be smaller/,
+  );
+  assert.throws(
+    () => validateCardHardwareManifest({ ...manifest, limits: { ...manifest.limits, configFileCapacityBytes: undefined } }),
+    /positive integer/,
+  );
+});
+
+test('the generated header declares the config file capacity as uint32_t', async () => {
+  const { generateCardHardwareHeader } = await import('./generate-card-hardware-contract.mjs');
+  assert.match(generateCardHardwareHeader(manifest), /constexpr uint32_t LW_CARD_HARDWARE_CONFIG_FILE_CAPACITY_BYTES = 65536;/);
+});

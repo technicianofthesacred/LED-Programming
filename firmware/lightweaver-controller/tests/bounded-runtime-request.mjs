@@ -9,55 +9,65 @@ const web = readFileSync(new URL('../src/LightweaverWeb.cpp', import.meta.url), 
 const parserGuard = readFileSync(new URL('../scripts/guard-webserver-control-body.py', import.meta.url), 'utf8');
 const platformio = readFileSync(new URL('../platformio.ini', import.meta.url), 'utf8');
 
-function receiveBoundedBody(declaredLength, chunks, limit = 3968) {
+// Firmware 1.4.0: a project is up to the config file store's 65,536 bytes
+// (LW_CARD_HARDWARE_CONFIG_FILE_CAPACITY_BYTES), no longer the 3,968-byte NVS
+// limit, and the body buffer is allocated from Content-Length at RAW_START
+// instead of being a fixed array. The protections are the same: no allocation
+// before the declared length is checked, nothing past the declared length is
+// accepted, and a partial body is refused.
+const CONFIG_LIMIT = 65536;
+const CANDIDATE_LIMIT = CONFIG_LIMIT + 14;
+
+function receiveBoundedBody(declaredLength, chunks, limit = CONFIG_LIMIT) {
   if (!Number.isInteger(declaredLength) || declaredLength <= 0) return { ok: false, reason: 'length-required', allocated: 0 };
   if (declaredLength > limit) return { ok: false, reason: 'too-large', allocated: 0 };
-  const fixed = new Uint8Array(limit + 1);
+  const buffer = new Uint8Array(declaredLength + 1);
   let received = 0;
   for (const size of chunks) {
     if (received + size > limit || received + size > declaredLength) {
-      return { ok: false, reason: 'too-large', allocated: fixed.byteLength };
+      return { ok: false, reason: 'too-large', allocated: buffer.byteLength };
     }
     received += size;
   }
-  if (received !== declaredLength) return { ok: false, reason: 'partial', allocated: fixed.byteLength };
-  return { ok: true, received, allocated: fixed.byteLength };
+  if (received !== declaredLength) return { ok: false, reason: 'partial', allocated: buffer.byteLength };
+  return { ok: true, received, allocated: buffer.byteLength };
 }
 
-assert.deepEqual(receiveBoundedBody(3969, [1]), { ok: false, reason: 'too-large', allocated: 0 });
+assert.deepEqual(receiveBoundedBody(CONFIG_LIMIT + 1, [1]), { ok: false, reason: 'too-large', allocated: 0 });
 assert.deepEqual(receiveBoundedBody(0, [100]), { ok: false, reason: 'length-required', allocated: 0 });
-assert.equal(receiveBoundedBody(3968, [1024, 1024, 1024, 896]).ok, true);
-assert.equal(receiveBoundedBody(3968, [3969]).ok, false);
+assert.equal(receiveBoundedBody(CONFIG_LIMIT, [16384, 16384, 16384, 16384]).ok, true);
+assert.equal(receiveBoundedBody(CONFIG_LIMIT, [CONFIG_LIMIT + 1]).ok, false);
 assert.equal(receiveBoundedBody(100, [40, 40]).reason, 'partial');
 assert.equal(receiveBoundedBody(100, [60, 41]).reason, 'too-large');
+assert.equal(receiveBoundedBody(100, [100]).allocated, 101, 'a small request costs only its own size');
 
 function preParserGuard(path, contentType, contentLength) {
-  const limit = path === '/api/wiring/candidate' ? 3982 : 3968;
+  const limit = path === '/api/wiring/candidate' ? CANDIDATE_LIMIT : CONFIG_LIMIT;
   const mediaType = String(contentType || '').split(';')[0].trim().toLowerCase();
   if (mediaType !== 'application/json') return { status: 415, allocated: 0 };
   if (!contentLength) return { status: 411, allocated: 0 };
   if (contentLength > limit) return { status: 413, allocated: 0 };
-  return { status: 0, allocated: limit + 1 };
+  return { status: 0, allocated: contentLength + 1 };
 }
 assert.deepEqual(preParserGuard('/api/config', 'multipart/form-data; boundary=x', 40), { status: 415, allocated: 0 });
 assert.deepEqual(preParserGuard('/api/wiring/candidate', 'application/x-www-form-urlencoded', 40), { status: 415, allocated: 0 });
 assert.deepEqual(preParserGuard('/api/config', 'application/json', 0), { status: 411, allocated: 0 });
-assert.deepEqual(preParserGuard('/api/config', 'application/json', 3969), { status: 413, allocated: 0 });
+assert.deepEqual(preParserGuard('/api/config', 'application/json', CONFIG_LIMIT + 1), { status: 413, allocated: 0 });
 
 const envelopeOverhead = Buffer.byteLength('{"candidate":}');
 assert.equal(envelopeOverhead, 14);
 const validConfigBase = { led: { outputs: [{ pin: 16, pixels: 1 }] }, pad: '' };
 const validConfigOverhead = Buffer.byteLength(JSON.stringify(validConfigBase));
-const exactConfig = JSON.stringify({ ...validConfigBase, pad: 'a'.repeat(3968 - validConfigOverhead) });
-const oversizedConfig = JSON.stringify({ ...validConfigBase, pad: 'a'.repeat(3969 - validConfigOverhead) });
-assert.equal(Buffer.byteLength(exactConfig), 3968);
-assert.equal(Buffer.byteLength(oversizedConfig), 3969);
-assert.equal(receiveBoundedBody(Buffer.byteLength(exactConfig), [3968], 3968).ok, true, 'an exact maximum raw config must pass');
-assert.equal(receiveBoundedBody(Buffer.byteLength(oversizedConfig), [3969], 3968).ok, false, 'a raw config one byte over policy must fail');
-assert.equal(receiveBoundedBody(3968 + envelopeOverhead, [3982], 3982).ok, true,
+const exactConfig = JSON.stringify({ ...validConfigBase, pad: 'a'.repeat(CONFIG_LIMIT - validConfigOverhead) });
+const oversizedConfig = JSON.stringify({ ...validConfigBase, pad: 'a'.repeat(CONFIG_LIMIT + 1 - validConfigOverhead) });
+assert.equal(Buffer.byteLength(exactConfig), CONFIG_LIMIT);
+assert.equal(Buffer.byteLength(oversizedConfig), CONFIG_LIMIT + 1);
+assert.equal(receiveBoundedBody(Buffer.byteLength(exactConfig), [CONFIG_LIMIT], CONFIG_LIMIT).ok, true, 'an exact maximum raw config must pass');
+assert.equal(receiveBoundedBody(Buffer.byteLength(oversizedConfig), [CONFIG_LIMIT + 1], CONFIG_LIMIT).ok, false, 'a raw config one byte over policy must fail');
+assert.equal(receiveBoundedBody(CONFIG_LIMIT + envelopeOverhead, [CANDIDATE_LIMIT], CANDIDATE_LIMIT).ok, true,
   'the candidate route must reserve exactly the fixed wrapper overhead');
-assert.equal(receiveBoundedBody(3969 + envelopeOverhead, [3983], 3982).ok, false,
-  'the wrapper must not make a 3969-byte candidate acceptable');
+assert.equal(receiveBoundedBody(CONFIG_LIMIT + 1 + envelopeOverhead, [CANDIDATE_LIMIT + 1], CANDIDATE_LIMIT).ok, false,
+  'the wrapper must not make a candidate one byte over the limit acceptable');
 assert.equal(canonicalCandidateEnvelope(`{"candidate":${exactConfig}}`), true);
 
 function canonicalCandidateEnvelope(body) {
@@ -78,13 +88,16 @@ const utf8Base = '灯'.repeat(1000);
 const utf8BaseJson = JSON.stringify({ ...validConfigBase, pad: utf8Base });
 const exactUtf8Config = JSON.stringify({
   ...validConfigBase,
-  pad: utf8Base + 'a'.repeat(3968 - Buffer.byteLength(utf8BaseJson)),
+  pad: utf8Base + 'a'.repeat(CONFIG_LIMIT - Buffer.byteLength(utf8BaseJson)),
 });
-assert.equal(Buffer.byteLength(exactUtf8Config), 3968);
+assert.equal(Buffer.byteLength(exactUtf8Config), CONFIG_LIMIT);
 assert.equal(canonicalCandidateEnvelope(`{"candidate":${exactUtf8Config}}`), true,
-  'an exact 3968-byte UTF-8 config must pass in the fixed candidate envelope');
+  'an exact maximum-size UTF-8 config must pass in the fixed candidate envelope');
 
-assert.match(web, /constexpr size_t LW_MAX_RUNTIME_REQUEST_BODY_BYTES\s*=\s*3968/);
+assert.match(web, /constexpr size_t LW_MAX_RUNTIME_REQUEST_BODY_BYTES\s*=\s*65536/);
+assert.match(web, /static_assert\(LW_MAX_RUNTIME_REQUEST_BODY_BYTES == LW_CARD_HARDWARE_CONFIG_FILE_CAPACITY_BYTES/);
+assert.doesNotMatch(web, /uint8_t runtimeRequestBody\[/, 'the body buffer is sized per request, not a fixed array');
+assert.match(web, /allocateRuntimeRequestBody\(runtimeRequestExpectedLength\)/);
 assert.match(web, /constexpr size_t LW_CANDIDATE_ENVELOPE_BYTES\s*=\s*14/);
 assert.match(web, /LW_MAX_CANDIDATE_REQUEST_BODY_BYTES\s*=\s*LW_MAX_RUNTIME_REQUEST_BODY_BYTES\s*\+\s*LW_CANDIDATE_ENVELOPE_BYTES/);
 assert.match(web, /class BoundedRuntimeRequestHandler/);
@@ -106,8 +119,8 @@ assert.match(parserGuard, /isEncoded/);
 assert.match(parserGuard, /_clientContentLength\s*==\s*0/);
 assert.match(parserGuard, /LW_WEB_CONFIG_MAX_BODY_BYTES/);
 assert.match(parserGuard, /LW_WEB_CANDIDATE_MAX_BODY_BYTES/);
-assert.match(platformio, /-DLW_WEB_CONFIG_MAX_BODY_BYTES=3968/);
-assert.match(platformio, /-DLW_WEB_CANDIDATE_MAX_BODY_BYTES=3982/);
+assert.match(platformio, /-DLW_WEB_CONFIG_MAX_BODY_BYTES=65536/);
+assert.match(platformio, /-DLW_WEB_CANDIDATE_MAX_BODY_BYTES=65550/);
 
 for (const [name, next] of [
   ['handleConfigPost', 'readWiringRequest'],

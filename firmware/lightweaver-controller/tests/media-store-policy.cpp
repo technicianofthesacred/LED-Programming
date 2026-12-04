@@ -69,10 +69,17 @@ void budget() {
   assert(LW_FLASH_MEDIA_PROJECT_WORST_BYTES == 2424832u);
   assert(LW_FLASH_MEDIA_MAX_BYTES == 655360u);
   assert(LW_FLASH_MEDIA_MAX_FILE_BYTES == 654080u);
-  // A full-size project save still fits the store's own 3 MiB quota when
-  // recordings and filesystem overhead are both at their largest.
+  // A full-size project save still fits the store's own quota (3 MiB + the
+  // 256 KiB config slot file reserve) when recordings, filesystem overhead and
+  // the config slot files are all at their largest.
+  assert(LW_FLASH_MEDIA_CONFIG_FILE_RESERVE_BYTES == 262144u);
+  assert(LW_FLASH_MEDIA_PROJECT_QUOTA_BYTES == 3407872u);
+  assert(LW_FLASH_MEDIA_MAX_BYTES + LW_FLASH_MEDIA_FS_OVERHEAD_BYTES +
+         LW_FLASH_MEDIA_PROJECT_WORST_BYTES + LW_FLASH_MEDIA_CONFIG_FILE_RESERVE_BYTES ==
+         LW_FLASH_MEDIA_PROJECT_QUOTA_BYTES);
+  assert(LW_FLASH_MEDIA_PROJECT_QUOTA_BYTES < LW_FLASH_MEDIA_PARTITION_BYTES);
   const size_t othersUsed = LW_FLASH_MEDIA_MAX_BYTES + LW_FLASH_MEDIA_FS_OVERHEAD_BYTES +
-      2u * LW_FLASH_MEDIA_PROJECT_MAX_BYTES;
+      2u * LW_FLASH_MEDIA_PROJECT_MAX_BYTES + LW_FLASH_MEDIA_CONFIG_FILE_RESERVE_BYTES;
   assert(LW_FLASH_MEDIA_PROJECT_MAX_BYTES + LW_FLASH_MEDIA_PROJECT_HEADROOM_BYTES <=
       LW_FLASH_MEDIA_PROJECT_QUOTA_BYTES - othersUsed);
   assert(LW_FLASH_MEDIA_PROJECT_MAX_BYTES + LW_FLASH_MEDIA_PROJECT_HEADROOM_BYTES <=

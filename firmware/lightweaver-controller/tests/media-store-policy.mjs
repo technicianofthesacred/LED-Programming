@@ -5,8 +5,10 @@
 // (framework-arduinoespressif32/tools/partitions/default_16MB.csv):
 //   spiffs, data, spiffs, 0xc90000, 0x360000   -> 3,538,944 bytes of LittleFS
 // The project store can hold three 768 KiB copies at once (current, known-good,
-// staging) plus 64 KiB of headroom = 2,424,832 bytes, and it checks its 3 MiB
-// quota against the whole filesystem's used bytes. That leaves 720,896 bytes;
+// staging) plus 64 KiB of headroom = 2,424,832 bytes, and it checks its quota
+// against the whole filesystem's used bytes. Since firmware 1.4.0 the quota is
+// 3 MiB + a 256 KiB reserve for the playable project's slot files (/lw-config)
+// = 3,407,872 bytes. 3,407,872 - 2,424,832 - 262,144 leaves 720,896 bytes;
 // 64 KiB is held for LittleFS's own blocks, so recordings get 640 KiB.
 //
 // media-store-policy.cpp runs the shipped LightweaverMediaStorePolicy.h: store
@@ -48,7 +50,11 @@ if (existsSync(partitionTable)) {
 }
 
 // --- The project store limits the budget was worked out from ----------------
-assert.match(repositoryHeader, /LW_PROJECT_REPOSITORY_QUOTA_BYTES = 3u \* 1024u \* 1024u;/);
+assert.match(repositoryHeader, /LW_PROJECT_REPOSITORY_QUOTA_BYTES = 3u \* 1024u \* 1024u \+ 256u \* 1024u;/);
+assert.match(repositoryHeader, /LW_PROJECT_CONFIG_FILE_RESERVE_BYTES = 256u \* 1024u;/);
+assert.match(policy, /LW_FLASH_MEDIA_CONFIG_FILE_RESERVE_BYTES = 256u \* 1024u;/);
+assert.match(media, /LW_FLASH_MEDIA_CONFIG_FILE_RESERVE_BYTES == LW_PROJECT_CONFIG_FILE_RESERVE_BYTES/,
+  'the config slot file reserve the budget counts must be the one the repository holds');
 assert.match(repositoryHeader, /LW_PROJECT_RECOVERY_HEADROOM_BYTES = 64u \* 1024u;/);
 assert.match(repositoryHeader, /LW_PROJECT_MAX_BYTES = 768u \* 1024u;/);
 assert.match(media, /static_assert\(LW_FLASH_MEDIA_PROJECT_MAX_BYTES == LW_PROJECT_MAX_BYTES &&\s*LW_FLASH_MEDIA_PROJECT_HEADROOM_BYTES == LW_PROJECT_RECOVERY_HEADROOM_BYTES &&\s*LW_FLASH_MEDIA_PROJECT_QUOTA_BYTES == LW_PROJECT_REPOSITORY_QUOTA_BYTES/,

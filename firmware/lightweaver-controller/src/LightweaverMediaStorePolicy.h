@@ -15,12 +15,19 @@
 //   project store, worst moment          current + known-good + staging,
 //                                        3 x 768 KiB, + 64 KiB recovery
 //                                        headroom = 2,424,832 bytes
-//   project store's own quota            3 MiB counted against the WHOLE
-//                                        filesystem's used bytes
+//   playable project slot files          256 KiB reserve (firmware 1.4.0):
+//   (/lw-config)                         live 64 KiB + candidate 64 KiB +
+//                                        temp 64 KiB + block rounding
+//   project store's own quota            3 MiB + the 256 KiB reserve =
+//                                        3,407,872 bytes, counted against the
+//                                        WHOLE filesystem's used bytes
 // The quota is the tighter of the two: recordings count against it, so
-//   recordings + filesystem overhead <= 3 MiB - 2,424,832 = 720,896 bytes.
+//   recordings + filesystem overhead <= 3,407,872 - 2,424,832 - 262,144
+//                                     = 720,896 bytes.
 // 64 KiB is held back for LittleFS's own blocks (directories, the per-file
 // block chain), leaving 640 KiB = 655,360 bytes for every recording together.
+// 655,360 + 65,536 + 2,424,832 + 262,144 = 3,407,872 = the quota exactly, and
+// 131,072 bytes under the partition.
 
 static constexpr size_t LW_FLASH_MEDIA_PARTITION_BYTES = 0x360000;
 static constexpr size_t LW_FLASH_MEDIA_BLOCK_BYTES = 4096;
@@ -37,16 +44,19 @@ static constexpr size_t LW_FLASH_MEDIA_SPACE_MARGIN_BYTES = 4096;
 // needs no Arduino. LightweaverMedia.cpp static_asserts they still agree.
 static constexpr size_t LW_FLASH_MEDIA_PROJECT_MAX_BYTES = 768u * 1024u;
 static constexpr size_t LW_FLASH_MEDIA_PROJECT_HEADROOM_BYTES = 64u * 1024u;
-static constexpr size_t LW_FLASH_MEDIA_PROJECT_QUOTA_BYTES = 3u * 1024u * 1024u;
+static constexpr size_t LW_FLASH_MEDIA_CONFIG_FILE_RESERVE_BYTES = 256u * 1024u;
+static constexpr size_t LW_FLASH_MEDIA_PROJECT_QUOTA_BYTES = 3u * 1024u * 1024u + 256u * 1024u;
 static constexpr size_t LW_FLASH_MEDIA_PROJECT_WORST_BYTES =
     3u * LW_FLASH_MEDIA_PROJECT_MAX_BYTES + LW_FLASH_MEDIA_PROJECT_HEADROOM_BYTES;
 
 static_assert(LW_FLASH_MEDIA_MAX_BYTES + LW_FLASH_MEDIA_FS_OVERHEAD_BYTES +
-    LW_FLASH_MEDIA_PROJECT_WORST_BYTES <= LW_FLASH_MEDIA_PROJECT_QUOTA_BYTES,
-    "recordings must never push a full-size project save past the store's quota");
+    LW_FLASH_MEDIA_PROJECT_WORST_BYTES + LW_FLASH_MEDIA_CONFIG_FILE_RESERVE_BYTES <=
+    LW_FLASH_MEDIA_PROJECT_QUOTA_BYTES,
+    "recordings and the config slot files must never push a full-size project save past the store's quota");
 static_assert(LW_FLASH_MEDIA_MAX_BYTES + LW_FLASH_MEDIA_FS_OVERHEAD_BYTES +
-    LW_FLASH_MEDIA_PROJECT_WORST_BYTES <= LW_FLASH_MEDIA_PARTITION_BYTES,
-    "recordings and a full-size project store must fit the partition together");
+    LW_FLASH_MEDIA_PROJECT_WORST_BYTES + LW_FLASH_MEDIA_CONFIG_FILE_RESERVE_BYTES <=
+    LW_FLASH_MEDIA_PARTITION_BYTES,
+    "recordings, the config slot files and a full-size project store must fit the partition together");
 
 enum class LwMediaStore : uint8_t { None, Sd, Flash };
 
