@@ -15,11 +15,16 @@
 //   has a sublayer or a strip with its own look), the line is sent as one more
 //   zone marked `sourceOnly`: it draws nothing and only names the pixels to
 //   read. That needs card capability `layerArrangements`.
+//   A KALEIDOSCOPE group chains its strips into one line (neighbouring runs
+//   joined) and cuts it into equal parts by LED count. Part 1 is a played zone
+//   (`kal-<group>`); each other part is a mirror zone of it, flipped when the
+//   Kaleidoscope reflects and the part is odd. A group uses one card part per
+//   side. No firmware change: they are ordinary zones and mirrors.
 //   Strips in no layer keep the zone they had, less any placed strip.
 //
 // Contract: docs/layout-layers-design.md, "How it plays on the card".
 import { getCardPatternRuntimeId } from './cardPatternBank.js';
-import { groupingLines, playsOwnLook, lookWithPattern, normalizeGroupings, resolveGrouping, resolvedActiveGrouping } from './groupings.js';
+import { groupingLines, kaleidoscopeParts, playsOwnLook, lookWithPattern, normalizeGroupings, resolveGrouping, resolvedActiveGrouping } from './groupings.js';
 import { entryArrangementId } from './playlistArrangements.js';
 import { CARD_HARDWARE_CAPABILITIES } from './cardRuntimeContract.js';
 import { sanitizeProjectId } from './projectIdentity.js';
@@ -74,6 +79,25 @@ function lineRanges(stripIds, rangesByStrip) {
     }
   }
   return ranges;
+}
+
+// The LEDs `start` to `start + count` of a line given as ranges, as ranges.
+export function sliceRanges(ranges, start, count) {
+  const out = [];
+  let at = 0;
+  const end = start + count;
+  for (const range of ranges) {
+    const from = Math.max(start, at);
+    const to = Math.min(end, at + range.count);
+    if (to > from) {
+      const piece = { start: range.start + (from - at), count: to - from };
+      const last = out[out.length - 1];
+      if (last && last.start + last.count === piece.start) last.count += piece.count;
+      else out.push(piece);
+    }
+    at += range.count;
+  }
+  return out;
 }
 
 const sameRanges = (a, b) => a.length === b.length && a.every((range, i) => range.start === b[i].start && range.count === b[i].count);
@@ -158,7 +182,7 @@ export function arrangementCardZones({ groupings, zones = [], compiled, playlist
 // when it carries looks). Returns null when that arrangement asks for nothing.
 export function arrangementCardZonesForGrouping({ grouping, zones = [], compiled, capabilities = CARD_HARDWARE_CAPABILITIES } = {}) {
   if (!groupingPlays(grouping) || !compiled?.ok) return null;
-  const { players, mirrors, strips: ownStrips } = groupingLines(grouping);
+  const { players, mirrors, strips: ownStrips, kaleidoscopes } = groupingLines(grouping);
   const rangesByStrip = stripRanges(compiled);
   const zoneOfStrip = new Map();
   for (const zone of zones) {
@@ -171,6 +195,7 @@ export function arrangementCardZonesForGrouping({ grouping, zones = [], compiled
   const collect = layer => { for (const node of layer.children) { if (typeof node.stripId === 'string') placed.add(node.stripId); else collect(node); } };
   for (const layer of grouping.layers || []) collect(layer);
   for (const { stripId } of ownStrips) placed.add(stripId);
+  for (const { stripIds } of kaleidoscopes) stripIds.forEach(stripId => placed.add(stripId));
 
   const taken = new Set();
   const idFor = (prefix, raw) => {
@@ -243,6 +268,40 @@ export function arrangementCardZonesForGrouping({ grouping, zones = [], compiled
     plan.set(zone.id, { fromZoneId: from?.id || '', ownLook: true });
   }
 
+  // Kaleidoscope groups: part 0 plays, the others mirror it.
+  const kaleidoscopeMirrors = [];
+  for (const { groupId, groupName, stripIds, sides, reflect, look } of kaleidoscopes) {
+    const line = lineRanges(stripIds, rangesByStrip);
+    const parts = kaleidoscopeParts(lengthOf(line), sides);
+    if (!parts.length) continue;
+    const from = fromZoneOf(stripIds);
+    const head = sliceRanges(line, parts[0].start, parts[0].count);
+    const headZone = {
+      ...withLook(lookFieldsOf(from), look),
+      id: idFor('kal', groupId),
+      label: String(groupName || 'Kaleidoscope'),
+      ...(head.length > 1 ? { continuous: true } : {}),
+      ranges: head,
+    };
+    played.push(headZone);
+    plan.set(headZone.id, { fromZoneId: from?.id || '', ownLook: Boolean(look) });
+    parts.slice(1).forEach((part, at) => {
+      const flip = reflect && (at + 1) % 2 === 1;
+      const ranges = sliceRanges(line, part.start, part.count);
+      const zone = {
+        ...lookFieldsOf(from),
+        id: idFor('kal', `${groupId}-${at + 2}`),
+        label: `${groupName || 'Kaleidoscope'} ${at + 2}`,
+        ...(ranges.length > 1 ? { continuous: true } : {}),
+        mirrorOf: headZone.id,
+        mirrorFlip: flip,
+        ranges,
+      };
+      kaleidoscopeMirrors.push(zone);
+      plan.set(zone.id, { fromZoneId: from?.id || '', ownLook: false, mirrorOf: headZone.id, mirrorFlip: flip });
+    });
+  }
+
   // Mirrors, each after any mirror whose strips sit in its source line, so
   // the card's one copy pass (in zone order) copies an already copied line.
   const pending = mirrors.map(entry => ({
@@ -285,7 +344,7 @@ export function arrangementCardZonesForGrouping({ grouping, zones = [], compiled
     plan.set(id, { fromZoneId: from?.id || '', ownLook: false, mirrorOf: sourceId, mirrorFlip: entry.flip === true });
   }
 
-  const result = [...played, ...kept, ...mirrorZones, ...lineZones];
+  const result = [...played, ...kept, ...mirrorZones, ...kaleidoscopeMirrors, ...lineZones];
   const tooLong = result.find(zone => zone.ranges.length > capabilities.maxRangesPerZone);
   if (tooLong) {
     throw new CardArrangementError(
@@ -295,7 +354,7 @@ export function arrangementCardZonesForGrouping({ grouping, zones = [], compiled
   }
   if (result.length > capabilities.maxZones) {
     throw new CardArrangementError(
-      `This arrangement needs ${result.length} parts on the card, and a card plays up to ${capabilities.maxZones}. Put more strips into layers, or choose a smaller arrangement.`,
+      `This arrangement needs ${result.length} parts on the card, and a card plays up to ${capabilities.maxZones}. Put more strips into layers, or choose a smaller arrangement.${kaleidoscopes.length ? ' Each group in a Kaleidoscope uses one card part per side.' : ''}`,
       'arrangement-zone-limit',
     );
   }
@@ -350,10 +409,11 @@ export function arrangementCardFit({ groupings, groupingId = null, compiled, cap
     return { parts: 0, maxParts, problem: null };
   }
   const tooLong = zones.find(zone => (zone.ranges || []).length > maxRanges);
+  const hasKaleidoscope = zones.some(zone => /^kal-/.test(zone.id));
   const problem = tooLong
     ? { code: 'arrangement-range-limit', message: `${tooLong.label} crosses ${tooLong.ranges.length} separate runs of wiring; a card part holds ${maxRanges}.` }
     : zones.length > maxParts
-      ? { code: 'arrangement-zone-limit', message: `This needs ${zones.length} parts on the card; a card plays up to ${maxParts}.` }
+      ? { code: 'arrangement-zone-limit', message: `This needs ${zones.length} parts on the card; a card plays up to ${maxParts}.${hasKaleidoscope ? ' Each group in a Kaleidoscope uses one card part per side.' : ''}` }
       : null;
   return { parts: zones.length, maxParts, problem };
 }
