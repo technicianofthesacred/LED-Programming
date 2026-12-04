@@ -87,6 +87,8 @@ import {
   ensureCardEditAuthorization,
   renewCardEditAuthorization,
 } from '../lib/cardEditAuthorization.js';
+import { cardRewire } from '../lib/cardRewireRule.js';
+import { cardSaveLightTestSentence } from '../lib/cardSaveOutcome.js';
 import { buildCardConfigHandoffUrl, cardConfigRequiresWiringTest, cardStorageJson, pushConfigToCard, readCardProjectEvidence, readCardStatusEnvelope, withCardReadRetry, CARD_READ_RETRY, cardGaveNoAnswer } from '../lib/cardPushClient.js';
 import { getCardLinkState, noteCardCheckHold, noteCardCheckRelease, noteCardRestartPlanned, noteCardRestartSettled } from '../lib/cardLink.js';
 import { prepareCardStoragePayload } from '../lib/cardStoragePayload.js';
@@ -2558,6 +2560,13 @@ function writeSectionDisplayOrder(projectId, ids) {
           // The Card status installer owns staging, activation, the timed real-
           // light test, and confirmation. Patterns has no authority to confirm
           // a changed physical section layout or re-post an existing candidate.
+          setStatusKind('info');
+          setStatus(wiringStatus.hasCandidate
+            ? 'A wiring change is waiting for its light test. Opening it now.'
+            : cardSaveLightTestSentence({
+              reason: 'layout-mismatch',
+              rewireReasons: cardRewire({ ...cardStatus, outputs: wiringStatus.outputs }, packageForCard, cardStatus.capabilities).reasons,
+            }));
           window.location.hash = wiringStatus.hasCandidate
             ? '#screen=card&section=setup&task=install-project&next=patterns&resume=candidate'
             : '#screen=card&section=setup&task=install-project&next=patterns';
@@ -2600,6 +2609,8 @@ function writeSectionDisplayOrder(projectId, ids) {
           response = { ok: true, rebooting: true, replyLost: true };
         }
         if (response?.state === 'staged') {
+          setStatusKind('info');
+          setStatus('The card kept this change for its light test. Opening it now.');
           window.location.hash = '#screen=card&section=setup&task=install-project&next=patterns&resume=candidate';
           return;
         }

@@ -5,6 +5,7 @@
 import { deriveSectionTargets } from './sectionLookModel.js';
 import { cardSectionDifference } from './cardSectionSync.js';
 import { formatGpio } from './cardPinout.js';
+import { cardRewire } from './cardRewireRule.js';
 
 export const LAYOUT_PINS_ROUTE = '#screen=layout&mode=draw&panel=specs';
 
@@ -49,7 +50,16 @@ export function summarizeWiringProblems(errors = [], { stripCount = 0 } = {}) {
   return lines;
 }
 
-function lightsLine({ installedOutputs, draftPixels, draftPins }) {
+function pinPixelsText(outputs) {
+  return outputs.map(output => `${output.pixels} on ${formatGpio(output.pin)}`).join(', ');
+}
+
+// The lights the card holds against the lights the draft would put on it. The
+// "unchanged" verdict uses the same rule the card does when it saves
+// (cardRewire): outputs, pins by position, the order and cuts of the strips on
+// each output, and their direction. Per-output counts are compared too, so a
+// swap of counts between two pins is never called unchanged.
+function lightsLine({ installedOutputs, draftOutputs, draftPixels, draftPins, capabilities }) {
   const comparable = Array.isArray(installedOutputs) && installedOutputs.length > 0
     && installedOutputs.every(output => Number.isInteger(output?.pin) && Number.isInteger(output?.pixels));
   if (!comparable) {
@@ -58,13 +68,25 @@ function lightsLine({ installedOutputs, draftPixels, draftPins }) {
   const installedPixels = installedOutputs.reduce((sum, output) => sum + output.pixels, 0);
   const installedPins = installedOutputs.map(output => output.pin).sort((a, b) => a - b);
   const sortedDraft = [...draftPins].sort((a, b) => a - b);
-  const pinsSame = JSON.stringify(installedPins) === JSON.stringify(sortedDraft);
+  const pinsSetSame = JSON.stringify(installedPins) === JSON.stringify(sortedDraft);
   const pixelsSame = installedPixels === draftPixels;
+  const segmentsKnown = installedOutputs.every(output => Array.isArray(output.segments) && output.segments.length > 0);
+  const rewire = cardRewire({ outputs: installedOutputs, segmentsKnown }, { led: { outputs: draftOutputs } }, capabilities);
+  const pinsSame = pinsSetSame && !rewire.reasons.includes('pin') && !rewire.reasons.includes('outputs');
+  const perOutputSame = installedOutputs.length === draftOutputs.length
+    && installedOutputs.every((output, index) => output.pin === draftOutputs[index]?.pin && output.pixels === Number(draftOutputs[index]?.count ?? draftOutputs[index]?.pixels));
+  const notes = [];
+  if (pinsSetSame && !pinsSame) notes.push('outputs in a different order');
+  if (rewire.reasons.includes('cuts') || rewire.reasons.includes('order')) notes.push('strips cut or ordered differently');
+  if (rewire.directionChanged) notes.push('a strip runs the other way');
   let text;
-  if (pinsSame && pixelsSame) text = `${draftPixels} on ${pinsText(sortedDraft)}, unchanged`;
-  else if (pinsSame) text = `${installedPixels} → ${draftPixels} on ${pinsText(sortedDraft)}`;
+  if (pinsSetSame && pixelsSame && !perOutputSame && pinsSame) {
+    text = `${pinPixelsText(installedOutputs)} → ${pinPixelsText(draftOutputs.map(output => ({ pin: output.pin, pixels: Number(output.count ?? output.pixels) })))}`;
+  } else if (pinsSame && pixelsSame && !notes.length) text = `${draftPixels} on ${pinsText(sortedDraft)}, unchanged`;
+  else if (pinsSetSame && pixelsSame) text = `${draftPixels} on ${pinsText(sortedDraft)}, ${notes.join(' and ')}`;
+  else if (pinsSetSame) text = `${installedPixels} → ${draftPixels} on ${pinsText(sortedDraft)}${notes.length ? `, ${notes.join(' and ')}` : ''}`;
   else text = `${installedPixels} on ${pinsText(installedPins)} → ${draftPixels} on ${pinsText(sortedDraft)}`;
-  return { comparable: true, installedPixels, installedPins, pinsSame, pixelsSame, text };
+  return { comparable: true, installedPixels, installedPins, pinsSame, pixelsSame, layoutSame: !notes.length && perOutputSame && pinsSame, rewire, text };
 }
 
 /**
@@ -81,6 +103,7 @@ export function deriveDraftDifference(input) {
   compiledWiring = null,
   symmetry = null,
   installedOutputs = null,
+  capabilities = null,
   zones = null,
   mappedStripCount = null,
   dataWireCountNeedsReview = false,
@@ -88,7 +111,7 @@ export function deriveDraftDifference(input) {
     const outputs = Array.isArray(compiledWiring?.outputs) ? compiledWiring.outputs : [];
     const draftPixels = outputs.reduce((sum, output) => sum + Number(output?.count || 0), 0);
     const draftPins = outputs.map(output => output?.pin);
-    const lights = lightsLine({ installedOutputs, draftPixels, draftPins });
+    const lights = lightsLine({ installedOutputs, draftOutputs: outputs, draftPixels, draftPins, capabilities });
     const stripCount = Array.isArray(strips) ? strips.length : 0;
     const problems = summarizeWiringProblems(compiledWiring?.errors, { stripCount });
     const unplaced = mappedStripCount != null && stripCount > mappedStripCount ? stripCount - mappedStripCount : 0;

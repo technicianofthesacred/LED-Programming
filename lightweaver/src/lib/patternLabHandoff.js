@@ -170,10 +170,16 @@ function validPositiveInteger(value, maximum = Number.MAX_SAFE_INTEGER) {
 function normalizeManifest(value) {
   // A placed look from Layout (placedLookRecording.js): the look itself is
   // the source, kept whole so it can be opened and recorded again.
-  if (record(value) && (value.format === 'lightweaver-placed-lwseq-sidecar' || value.format === 'lightweaver-designed-lwseq-sidecar')) {
+  // A comp with overlays (compOverlayRecording.js) has the same shape; its
+  // `look` names the comp and the overlays it was recorded with.
+  if (record(value) && (value.format === 'lightweaver-placed-lwseq-sidecar' || value.format === 'lightweaver-designed-lwseq-sidecar'
+    || value.format === 'lightweaver-comp-overlay-lwseq-sidecar')) {
     const designed = value.format === 'lightweaver-designed-lwseq-sidecar';
+    const comp = value.format === 'lightweaver-comp-overlay-lwseq-sidecar';
     if (value.version !== 1 || value.hashAlgorithm !== 'SHA-256' || !record(value.look)
-      || (designed ? !record(value.look.areas) || !record(value.piece) || !Array.isArray(value.piece.stripIds) : value.look.kind !== 'placed')
+      || (designed ? !record(value.look.areas) || !record(value.piece) || !Array.isArray(value.piece.stripIds)
+        : comp ? value.look.kind !== 'comp-overlay' || typeof value.look.groupingId !== 'string' || !value.look.groupingId
+        : value.look.kind !== 'placed')
       || !SHA256_PATTERN.test(value.lookSha256)
       || !SHA256_PATTERN.test(value.layoutPhysicalOrderSha256)
       || !SHA256_PATTERN.test(value.lwseqSha256)
@@ -295,7 +301,8 @@ function normalizeSequenceAsset(value) {
   const expectedBytes = LWSEQ_HEADER_BYTES + manifest.pixelCount * manifest.frameCount * 3;
   const isFlow = manifest.format === 'lightweaver-flow-lwseq-sidecar';
   const isDesigned = manifest.format === 'lightweaver-designed-lwseq-sidecar';
-  const isPlaced = isDesigned || manifest.format === 'lightweaver-placed-lwseq-sidecar';
+  const isComp = manifest.format === 'lightweaver-comp-overlay-lwseq-sidecar';
+  const isPlaced = isDesigned || isComp || manifest.format === 'lightweaver-placed-lwseq-sidecar';
   const recipeId = boundedString(value.recipe?.id, MAX_ID_LENGTH);
   const recipeName = boundedString(value.recipe?.name, MAX_LABEL_LENGTH);
   const outputs = normalizeAssetOutputs(value.outputs, manifest.pixelCount);
@@ -308,7 +315,7 @@ function normalizeSequenceAsset(value) {
     || (!isFlow && !isPlaced && (!recipeId || !recipeName || value.recipe?.sha256 !== manifest.recipeSha256))
     || !outputs) return null;
   const source = isPlaced
-    ? { kind: isDesigned ? 'designed-look' : 'placed-look', payload: clone(manifest.look), sha256: manifest.lookSha256 }
+    ? { kind: isDesigned ? 'designed-look' : isComp ? 'comp-overlay' : 'placed-look', payload: clone(manifest.look), sha256: manifest.lookSha256 }
     : isFlow
     ? { kind: 'expression-scene', payload: clone(manifest.scene), sha256: manifest.sceneSha256 }
     : { kind: 'pattern-lab', payload: clone(manifest.recipe), sha256: manifest.recipeSha256 };

@@ -3615,28 +3615,28 @@ bool runtimeConfigJsonChangesWiring(const String& json, const RuntimeConfig& cur
     message = "first wiring applied directly";
     return true;
   }
-  // Topology is a rewire: GPIO, output identity, added/removed outputs,
-  // chipset, and segment splits. Direction is not: a flipped run changes
-  // which end a pattern starts from on LEDs that are already proven, so it
-  // saves and restarts like a length change (capability directionSavesDirectly).
-  // Staging it sent every flip through a light test, and an unconfirmed test
-  // quietly restored the old direction. The current ceiling is not either: it
-  // changes how bright the card may drive, not where pixels are or what
-  // colour they show, so a light check proves nothing new about it. It saves
-  // and restarts like a length change (capability powerSavesDirectly). Pixel count on
-  // the same outputs is the length the owner typed — save and reboot, do not
-  // send them through the LED-check candidate dance. Revision and digest
-  // follow that length, so they are not a staging trigger on their own.
+  // A rewire is a data wire that moved: a different number of outputs, a
+  // different GPIO for an output, or a different chipset. Those can leave a
+  // strip dark or driven with the wrong signal, and only a light check on the
+  // real strips can prove them, so they are staged.
+  //
+  // Everything else is how the pixels on already-proven wires are named and
+  // ordered, and saves directly then restarts, like a length change:
+  //   - direction (capability directionSavesDirectly): a flipped run changes
+  //     which end a pattern starts from.
+  //   - segment count and segment ids (capability segmentsSaveDirectly): a
+  //     cut, a join, or strips reordered along one wire. The light check
+  //     paints each OUTPUT green with a blue first and red last LED, so it
+  //     cannot show a changed order or a cut inside one wire; staging these
+  //     asked the owner to confirm something the test never displayed, and an
+  //     unconfirmed test quietly restored the old order.
+  //   - output ids on the same GPIO: a name, not a wire.
+  //   - the current ceiling (capability powerSavesDirectly) and pixel counts.
+  // Revision and digest follow those, so they are not a trigger on their own.
   changes = parsed->outputCount != current.outputCount;
   changes = changes || parsed->ledType != current.ledType;
   for (uint8_t i = 0; !changes && i < parsed->outputCount; i++) {
-    const OutputConfig& next = parsed->outputs[i];
-    const OutputConfig& active = current.outputs[i];
-    changes = next.id != active.id || next.pin != active.pin ||
-              next.segmentCount != active.segmentCount;
-    for (uint8_t segment = 0; !changes && segment < next.segmentCount; segment++) {
-      changes = next.segments[segment].id != active.segments[segment].id;
-    }
+    changes = parsed->outputs[i].pin != current.outputs[i].pin;
   }
   delete parsed;
   message = changes ? "physical wiring changed" : "physical wiring unchanged";
@@ -4049,6 +4049,7 @@ String runtimeStatusJson(const RuntimeConfig& config, ErrorCode errorCode, uint1
   doc["capabilities"]["cardNameBridge"] = lightweaver::kCardNameBridgeVersion;
   doc["capabilities"]["powerSavesDirectly"] = 1;
   doc["capabilities"]["directionSavesDirectly"] = 1;
+  doc["capabilities"]["segmentsSaveDirectly"] = 1;
   doc["cardName"] = runtimeCardName();
   doc["capabilities"]["warmFade"] = 1;
   lightweaverReportRecordedMedia(doc["capabilities"].as<JsonObject>());

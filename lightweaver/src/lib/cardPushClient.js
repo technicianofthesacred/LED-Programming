@@ -37,6 +37,7 @@ import { hasColorJourneyRecipeCapability, runtimeConfigUsesColorJourney } from '
 import { runtimeConfigUsesShape, SHAPE_NEEDS_LAYOUT_MESSAGE, SHAPE_UNSUPPORTED_MESSAGE } from './shapePatternNative.js';
 import { assignProductionWiringIdentity, productionWiringDigest } from './productionWiringIdentity.js';
 import { WARM_FADE_UPDATE_MESSAGE } from './cardAction.js';
+import { cardRewire } from './cardRewireRule.js';
 
 export function getCardHostname() {
   return readStoredCardHost();
@@ -396,40 +397,16 @@ export function assertCardPixelAllocationCanBeTested(current, runtimePackage) {
   }
 }
 
-export function cardConfigRequiresWiringTest(current = {}, runtimePackage = {}) {
-  return cardConfigStructuralWiringChangedFromInfo(current, runtimePackage)
+export function cardConfigRequiresWiringTest(current = {}, runtimePackage = {}, capabilities = current?.capabilities) {
+  return cardConfigStructuralWiringChangedFromInfo(current, runtimePackage, capabilities)
     || cardPixelAllocationNeedsTest(current, runtimePackage);
 }
 
-// Compare the physical identity the card actually reports. A lone run may
-// change length on its existing output without a candidate; changing section
-// boundaries, names, direction, protocol, or current ceiling needs one.
-export function cardConfigStructuralWiringChangedFromInfo(current = {}, runtimePackage = {}) {
-  const targetLed = (runtimePackage.config || runtimePackage)?.led || {};
-  const target = Array.isArray(targetLed.outputs) ? targetLed.outputs : [];
-  if (!target.length) return false;
-  const active = Array.isArray(current.outputs) ? current.outputs : [];
-  if (active.length !== target.length) return true;
-  const activeType = current.ledType || current.led?.type;
-  const activeLimit = current.maxMilliamps ?? current.led?.maxMilliamps;
-  if (activeType && activeType !== targetLed.type) return true;
-  if (activeLimit !== undefined && Number(activeLimit) !== Number(targetLed.maxMilliamps)) return true;
-  return target.some((next, index) => {
-    const prior = active[index] || {};
-    if (Number(prior.pin ?? prior.gpio) !== Number(next.pin)) return true;
-    if (prior.id && prior.id !== next.id) return true;
-    const priorSegments = Array.isArray(prior.segments) && prior.segments.length
-      ? prior.segments : [{ id: `${prior.id || next.id}-full`, count: prior.pixels ?? prior.count, direction: prior.direction || 'forward' }];
-    const nextSegments = Array.isArray(next.segments) && next.segments.length
-      ? next.segments : [{ id: `${next.id}-full`, count: next.pixels, direction: next.direction || 'forward' }];
-    if (priorSegments.length !== nextSegments.length) return true;
-    return nextSegments.some((segment, segmentIndex) => {
-      const previous = priorSegments[segmentIndex];
-      if (previous.id !== segment.id || (previous.direction || 'forward') !== (segment.direction || 'forward')) return true;
-      // Only a one-run output may grow or shrink without changing boundaries.
-      return nextSegments.length > 1 && Number(previous.count) !== Number(segment.count);
-    });
-  });
+// Whether this save is a rewire the card will stage for the light test. The
+// rule itself lives in cardRewireRule.js and mirrors the firmware; this reads
+// the card's reported capabilities from the same evidence unless told others.
+export function cardConfigStructuralWiringChangedFromInfo(current = {}, runtimePackage = {}, capabilities = current?.capabilities) {
+  return cardRewire(current, runtimePackage, capabilities).staged;
 }
 
 export async function assignCardWiringIdentityForChange(config, current = {}, { cryptoImpl } = {}) {
@@ -509,6 +486,8 @@ function layoutMismatchError(current = {}, runtimePackage = {}) {
     `Stopped before saving: this would change the card output layout from ${currentSummary} to ${targetSummary}. Use Settings or Send split preview when you intentionally want to change LED wiring.`,
   );
   err.layout = { current: currentSummary, target: targetSummary };
+  err.rewireReasons = cardRewire(current, runtimePackage, current?.capabilities).reasons;
+  err.delivery = 'not-sent';
   return err;
 }
 

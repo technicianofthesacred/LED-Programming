@@ -14,8 +14,12 @@ import {
   prepareWiringForPhysicalEdit,
   physicalChangeKindForCompatField,
   standaloneControllerPhysicalChangeKind,
+  reconcileWiringToStrips,
+  moveStripRunsInOutputOrder,
 } from './wiringModel.js';
 import { createDefaultProject, migrateProject } from './projectModel.js';
+import { compileWiring } from './wiringCompiler.js';
+import { buildCardRuntimePackageFromProject } from './cardRuntimeProject.js';
 
 const strips = [
   { id: 'a', name: 'A', pixelCount: 3 },
@@ -288,4 +292,173 @@ test('normalization preserves independent direction policy, direction, seam, and
   });
   assert.equal(wiring.locked, true);
   assert.equal(wiring.verified, true);
+});
+
+// ── reconcileWiringToStrips: the wiring always covers the strips exactly ──
+const mk = (id, pixelCount) => ({ id, name: id, pixelCount, pixels: Array.from({ length: pixelCount }, (_, i) => ({ x: i, y: 0 })) });
+const stripRun = (stripId, from, to, extra = {}) => ({
+  id: `run-${stripId}-${from}`, type: 'strip', source: { stripId, from, to },
+  directionPolicy: 'flexible', physicalDirection: 'source-forward', seamLed: null, verified: false, ...extra,
+});
+const compiles = (wiring, strs) => {
+  const compiled = compileWiring({ wiring, strips: strs });
+  assert.equal(compiled.ok, true, JSON.stringify(compiled.errors));
+  return compiled;
+};
+const covers = compiled => compiled.pixels.map(p => `${p.stripId}:${p.sourceLed}`).sort();
+
+test('reconcile returns the very same object when nothing needs to change', () => {
+  const wiring = normalizeWiring(makeDefaultWiring(strips));
+  assert.equal(reconcileWiringToStrips(wiring, strips), wiring);
+  // An unnormalized input comes back normalized, and that result is then stable.
+  const once = reconcileWiringToStrips(makeDefaultWiring(strips), strips);
+  assert.equal(reconcileWiringToStrips(once, strips), once);
+});
+
+test('reconcile is idempotent across repaired inputs', () => {
+  const cases = [
+    [makeDefaultWiring([mk('a', 4)]), [mk('a', 4), mk('b', 3)]],
+    [makeDefaultWiring([mk('a', 4), mk('b', 3)]), [mk('a', 4)]],
+    [{ ...makeDefaultWiring([mk('a', 10)]), runs: [stripRun('a', 0, 4), stripRun('a', 5, 9)], outputs: [{ id: 'out1', pin: 16, runIds: ['run-a-0', 'run-a-5'] }] }, [mk('a', 7)]],
+  ];
+  for (const [wiring, strs] of cases) {
+    const once = reconcileWiringToStrips(wiring, strs);
+    assert.deepEqual(reconcileWiringToStrips(once, strs), once);
+  }
+});
+
+test('a strip added without a run gets a whole-strip run on the first output', () => {
+  const wiring = makeDefaultWiring([mk('a', 4)]);
+  const next = [mk('a', 4), mk('b', 3)];
+  const fixed = reconcileWiringToStrips(wiring, next);
+  assert.deepEqual(fixed.outputs[0].runIds, ['run-a', 'run-b']);
+  assert.equal(compiles(fixed, next).totalPixels, 7);
+});
+
+test('a new strip whose run id is taken still gets a unique run', () => {
+  const wiring = makeDefaultWiring([mk('a', 4)]);
+  wiring.runs.push({ id: 'cable', type: 'cable', verified: false });
+  wiring.runs.push({ id: 'run-b', type: 'inactive', count: 2, verified: false });
+  wiring.outputs[0].runIds.push('cable', 'run-b');
+  const fixed = reconcileWiringToStrips(wiring, [mk('a', 4), mk('b', 3)]);
+  const ids = fixed.runs.map(run => run.id);
+  assert.equal(new Set(ids).size, ids.length);
+  assert.equal(fixed.runs.some(run => run.type === 'inactive'), true);
+  assert.equal(fixed.runs.some(run => run.type === 'cable'), true);
+  compiles(fixed, [mk('a', 4), mk('b', 3)]);
+});
+
+test('with strips but no outputs an output is created; a run on no output is attached; a chosen pin with nothing on it stays', () => {
+  const bare = { ...makeDefaultWiring([mk('a', 4)]), outputs: [] };
+  const fixed = reconcileWiringToStrips(bare, [mk('a', 4)]);
+  assert.deepEqual(fixed.outputs, [{ id: 'out1', name: 'Output 1', pin: 16, runIds: ['run-a'] }]);
+  const orphan = makeDefaultWiring([mk('a', 4), mk('b', 3)]);
+  orphan.outputs = [{ id: 'out1', pin: 16, runIds: ['run-a'] }, { id: 'out2', pin: 17, runIds: [] }];
+  const fixed2 = reconcileWiringToStrips(orphan, [mk('a', 4), mk('b', 3)]);
+  assert.deepEqual(fixed2.outputs.map(o => [o.pin, o.runIds]), [[16, ['run-a', 'run-b']], [17, []]]);
+});
+
+test('a strip removed takes its run, and its id, off every output', () => {
+  const both = [mk('a', 4), mk('b', 3)];
+  const wiring = makeDefaultWiring(both);
+  wiring.outputs = [{ id: 'out1', pin: 16, runIds: ['run-a'] }, { id: 'out2', pin: 17, runIds: ['run-b'] }];
+  const fixed = reconcileWiringToStrips(wiring, [mk('a', 4)]);
+  assert.deepEqual(fixed.runs.map(run => run.id), ['run-a']);
+  assert.deepEqual(fixed.outputs.map(o => o.runIds), [['run-a'], []]);
+  compiles(fixed, [mk('a', 4)]);
+});
+
+test('references to runs that do not exist are dropped', () => {
+  const wiring = makeDefaultWiring([mk('a', 4)]);
+  wiring.outputs[0].runIds.push('ghost');
+  assert.deepEqual(reconcileWiringToStrips(wiring, [mk('a', 4)]).outputs[0].runIds, ['run-a']);
+});
+
+test('removing every strip leaves one valid empty output; a 0-LED strip compiles and packages', () => {
+  const wiring = makeDefaultWiring([mk('a', 4)]);
+  const none = reconcileWiringToStrips(wiring, []);
+  assert.equal(none.outputs.length, 1);
+  assert.equal(compiles(none, []).totalPixels, 0);
+  const zero = [mk('a', 4), mk('z', 0)];
+  const fixed = reconcileWiringToStrips(wiring, zero);
+  assert.equal(fixed.runs.some(run => run.source?.stripId === 'z'), false);
+  assert.equal(compiles(fixed, zero).totalPixels, 4);
+  const config = buildCardRuntimePackageFromProject({ strips: zero, wiring: fixed, standaloneController: {} }).config;
+  assert.equal(config.led.outputs.reduce((sum, o) => sum + o.pixels, 0), 4);
+});
+
+test('the last strip going to 0 LEDs still compiles', () => {
+  const fixed = reconcileWiringToStrips(makeDefaultWiring([mk('a', 4)]), [mk('a', 0)]);
+  assert.equal(compiles(fixed, [mk('a', 0)]).totalPixels, 0);
+});
+
+test('single-run strips follow the count and clamp the seam', () => {
+  const wiring = makeDefaultWiring([mk('a', 8)]);
+  wiring.runs[0].seamLed = 7;
+  const fixed = reconcileWiringToStrips(wiring, [mk('a', 3)]);
+  assert.deepEqual(fixed.runs[0].source, { stripId: 'a', from: 0, to: 2 });
+  assert.equal(fixed.runs[0].seamLed, 2);
+});
+
+test('a split strip shrinking drops runs past the end and clamps the one holding the last LED', () => {
+  const wiring = {
+    ...makeDefaultWiring([mk('a', 12)]),
+    runs: [stripRun('a', 0, 3, { seamLed: 1 }), stripRun('a', 4, 7, { seamLed: 6 }), stripRun('a', 8, 11, { seamLed: 10 })],
+    outputs: [{ id: 'out1', pin: 16, runIds: ['run-a-0', 'run-a-4', 'run-a-8'] }],
+  };
+  const smaller = [mk('a', 6)];
+  const fixed = reconcileWiringToStrips(wiring, smaller);
+  assert.deepEqual(fixed.runs.map(run => [run.id, run.source.from, run.source.to, run.seamLed]), [['run-a-0', 0, 3, 1], ['run-a-4', 4, 5, null]]);
+  assert.deepEqual(fixed.outputs[0].runIds, ['run-a-0', 'run-a-4']);
+  assert.equal(compiles(fixed, smaller).totalPixels, 6);
+  // Shrinking to one run's worth leaves one run that is the whole strip.
+  const tiny = reconcileWiringToStrips(wiring, [mk('a', 2)]);
+  assert.deepEqual(tiny.runs.map(run => [run.source.from, run.source.to]), [[0, 1]]);
+});
+
+test('a split strip growing extends the run with the highest end', () => {
+  const wiring = {
+    ...makeDefaultWiring([mk('a', 8)]),
+    runs: [stripRun('a', 4, 7), stripRun('a', 0, 3)],
+    outputs: [{ id: 'out1', pin: 16, runIds: ['run-a-4', 'run-a-0'] }],
+  };
+  const bigger = [mk('a', 11)];
+  const fixed = reconcileWiringToStrips(wiring, bigger);
+  assert.deepEqual(fixed.runs.map(run => [run.id, run.source.from, run.source.to]), [['run-a-4', 4, 10], ['run-a-0', 0, 3]]);
+  assert.deepEqual(covers(compiles(fixed, bigger)), Array.from({ length: 11 }, (_, i) => `a:${i}`).sort());
+});
+
+test('a split strip with an interior gap keeps the gap and stays valid', () => {
+  const wiring = normalizeWiring({
+    ...makeDefaultWiring([mk('a', 10)]),
+    runs: [stripRun('a', 0, 2), stripRun('a', 6, 9)],
+    outputs: [{ id: 'out1', pin: 16, runIds: ['run-a-0', 'run-a-6'] }],
+  });
+  const same = [mk('a', 10)];
+  assert.equal(reconcileWiringToStrips(wiring, same), wiring);
+  assert.equal(compiles(wiring, same).totalPixels, 7);
+});
+
+test('a repair reopens a locked, verified plan; no repair leaves it locked', () => {
+  const locked = { ...makeDefaultWiring([mk('a', 4)]), locked: true, verified: true };
+  locked.runs[0].verified = true;
+  assert.equal(reconcileWiringToStrips(locked, [mk('a', 4)]).locked, true);
+  const reopened = reconcileWiringToStrips(locked, [mk('a', 5)]);
+  assert.equal(reopened.locked, false);
+  assert.equal(reopened.verified, false);
+  assert.equal(reopened.runs[0].verified, false);
+});
+
+test('moving a split strip moves every one of its runs, in order, beside the target', () => {
+  const draft = {
+    ...makeDefaultWiring([mk('a', 6), mk('b', 4), mk('c', 3)]),
+    runs: [stripRun('a', 0, 2), stripRun('a', 3, 5), stripRun('b', 0, 3), stripRun('c', 0, 2)],
+    outputs: [{ id: 'out1', pin: 16, runIds: ['run-a-0', 'run-b-0', 'run-a-3', 'run-c-0'] }],
+  };
+  assert.equal(moveStripRunsInOutputOrder(draft, { stripIds: ['a'], targetStripId: 'c', placement: 'after' }), true);
+  assert.deepEqual(draft.outputs[0].runIds, ['run-b-0', 'run-c-0', 'run-a-0', 'run-a-3']);
+  moveStripRunsInOutputOrder(draft, { stripIds: ['b'], targetStripId: 'a', placement: 'after' });
+  assert.deepEqual(draft.outputs[0].runIds, ['run-c-0', 'run-a-0', 'run-a-3', 'run-b-0']);
+  moveStripRunsInOutputOrder(draft, { stripIds: ['b'], targetStripId: 'a', placement: 'before' });
+  assert.deepEqual(draft.outputs[0].runIds, ['run-c-0', 'run-b-0', 'run-a-0', 'run-a-3']);
 });

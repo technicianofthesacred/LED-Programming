@@ -28,13 +28,13 @@ import {
 import { isClosedPathData } from '../../../lib/pathClosure.js';
 import { flattenPenPath, penPathCurves, polylinePathData } from '../../../lib/penCurve.js';
 import { useProject } from '../../../state/ProjectContext.jsx';
-import { normalizeProjectRenderStrips } from '../../../lib/renderGeometry.js';
-import { buildPatternPreviewSegments, resolvePreviewPatternId } from '../../../lib/patternPiecePreview.js';
 import { useIsolatedLayoutFrame } from './useIsolatedLayoutFrame.js';
 import { REAL_PATTERN_BY_ID } from '../../../v3/v3-data.js';
 import { resolvedActiveGrouping } from '../../../lib/groupings.js';
-import { applyGroupingToPreviewSegments } from '../../../lib/groupingPreview.js';
+import { layoutFrameInputs, layoutFrameStrips, layoutPerStripPalettes, layoutPreviewSegments, layoutRenderSegments } from '../../../lib/layoutFrameInputs.js';
 import { useGroupings } from './useGroupings.js';
+
+const previewPalette = patternId => REAL_PATTERN_BY_ID.get(patternId)?.pal;
 
 // Wire drawing — deep-linked via `#screen=layout&mode=draw`.
 // Old `mode=wire` is a Card install entrance, not a Layout mode.
@@ -693,19 +693,9 @@ export function useLayoutCanvasInteraction(ctx, deps) {
 
   // ── Memoised visualisation data ────────────────────────────────────────────
   const isEditingGesture = movingStripIds.length > 0 || !!rubberBand;
-  const previewSegments = useMemo(() => {
-    if (!strips.length) return [];
-    return buildPatternPreviewSegments({
-      previewPlaybackDirection: true,
-      strips,
-      patchBoard,
-      wiring,
-      compiledWiring,
-      targets: sectionTargets,
-      resolvePatternId: resolvePreviewPatternId,
-      paletteForPattern: patternId => REAL_PATTERN_BY_ID.get(patternId)?.pal,
-    }).filter(segment => segment.pixels.some(pixel => !hidden[pixel.stripId]));
-  }, [strips, patchBoard, wiring, compiledWiring, sectionTargets, hidden]);
+  const previewSegments = useMemo(() => layoutPreviewSegments({
+    strips, patchBoard, wiring, compiledWiring, sectionTargets, hidden, paletteForPattern: previewPalette,
+  }), [strips, patchBoard, wiring, compiledWiring, sectionTargets, hidden]);
   // A side compiles to one card zone that runs through its strips in order,
   // so its preview segment already spans them. When the sides mirror, only
   // side 1 has a segment; its colours are copied onto the other sides below.
@@ -714,32 +704,17 @@ export function useLayoutCanvasInteraction(ctx, deps) {
   const { projectId } = useProject();
   const [groupingState] = useGroupings(projectId, strips);
   const renderSegments = useMemo(
-    () => applyGroupingToPreviewSegments(previewSegments, resolvedActiveGrouping(groupingState), {
-      paletteForPattern: patternId => REAL_PATTERN_BY_ID.get(patternId)?.pal,
-      resolvePatternId: resolvePreviewPatternId,
-    }),
+    () => layoutRenderSegments(previewSegments, resolvedActiveGrouping(groupingState), { paletteForPattern: previewPalette }),
     [previewSegments, groupingState],
   );
-  const frameStrips = useMemo(() => normalizeProjectRenderStrips(
-    renderSegments.length ? renderSegments : strips, { hidden }),
-  [renderSegments, strips, hidden]);
-  const perStripPalettes = useMemo(() => new Map(frameStrips.filter(strip => strip.palette)
-    .map(strip => [strip.id, normalizePalette(strip.palette)])), [frameStrips]);
+  const frameStrips = useMemo(() => layoutFrameStrips(renderSegments, strips, hidden), [renderSegments, strips, hidden]);
+  const perStripPalettes = useMemo(() => layoutPerStripPalettes(frameStrips), [frameStrips]);
   const paletteNorm = useMemo(() => normalizePalette(palette), [palette]);
   const gammaLUT = useMemo(() => buildGammaLut(gammaEnabled, gammaValue), [gammaEnabled, gammaValue]);
 
-  const frameInputs = useMemo(() => ({
-    options: {
-      strips: frameStrips,
-      patternId: activePatternId,
-      params: patternParams?.[activePatternId] || {},
-      patternParamsById: patternParams,
-      paletteNorm, bpm, masterSpeed, masterBrightness, masterSaturation,
-      masterHueShift, gammaLUT, symSettings, audioBands: null, perStripPalettes,
-      // Segment frames are mapped and mirrored below; raw strips use the engine.
-      ...(renderSegments.length ? {} : { symmetry, sidesMirrored: mirrorSides }),
-    },
-    mapping: { strips, renderSegments, symmetry, mirrorSides, hidden },
+  const frameInputs = useMemo(() => layoutFrameInputs({
+    strips, frameStrips, renderSegments, perStripPalettes, paletteNorm, gammaLUT, symmetry, mirrorSides, hidden,
+    pattern: { activePatternId, patternParams, bpm, masterSpeed, masterBrightness, masterSaturation, masterHueShift, symSettings },
   }), [strips, frameStrips, renderSegments, perStripPalettes, paletteNorm, gammaLUT,
     symmetry, mirrorSides, hidden, activePatternId, patternParams, bpm,
     masterSpeed, masterBrightness, masterSaturation, masterHueShift, symSettings]);

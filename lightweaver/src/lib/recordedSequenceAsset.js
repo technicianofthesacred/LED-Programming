@@ -90,6 +90,7 @@ export async function verifyStoredSequenceAsset(asset, options = {}) {
 export async function createRecordedSequenceAsset({ kind, bakeResult, controller = {}, label = '', sourceSnapshot = null, replaceId = '' } = {}) {
   if (kind === 'placed-look') return createLookRecordingAsset({ bakeResult, controller, label, replaceId, spec: LOOK_RECORDINGS['placed-look'] });
   if (kind === 'designed-look') return createLookRecordingAsset({ bakeResult, controller, label, replaceId, spec: LOOK_RECORDINGS['designed-look'] });
+  if (kind === 'comp-overlay') return createLookRecordingAsset({ bakeResult, controller, label, replaceId, spec: LOOK_RECORDINGS['comp-overlay'] });
   if (kind !== 'expression-scene') throw new Error('A supported recording source kind is required.');
   const { bytes, sidecar, sidecarJson, outputs, estimate } = bakeResult || {};
   if (!(bytes instanceof Uint8Array) || bytes.byteLength > MAX_STORED_SEQUENCE_BYTES
@@ -156,6 +157,9 @@ const LOOK_RECORDINGS = Object.freeze({
     lookOk: look => look?.kind === 'placed' },
   'designed-look': { kind: 'designed-look', format: 'lightweaver-designed-lwseq-sidecar', name: 'designed look', title: 'Designed look',
     lookOk: look => Boolean(look && typeof look === 'object' && look.areas && typeof look.areas === 'object') },
+  // A comp with overlays, recorded whole for the card (compOverlayRecording.js).
+  'comp-overlay': { kind: 'comp-overlay', format: 'lightweaver-comp-overlay-lwseq-sidecar', name: 'comp', title: 'Comp recording',
+    lookOk: look => look?.kind === 'comp-overlay' && typeof look.groupingId === 'string' && look.groupingId.length > 0 },
 });
 async function createLookRecordingAsset({ bakeResult, controller = {}, label = '', replaceId = '', spec } = {}) {
   const { bytes, sidecar, sidecarJson, outputs, estimate } = bakeResult || {};

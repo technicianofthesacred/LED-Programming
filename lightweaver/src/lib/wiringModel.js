@@ -26,45 +26,100 @@ export function makeDefaultWiring(strips = [], options = {}) {
   };
 }
 
+// The single owner of "the wiring covers the strips exactly". Pure and
+// idempotent: every strip LED is addressed once, no run points at a missing
+// strip or LED, no output is left empty (unless it is the only one). Returns
+// the input object itself when nothing needed to change, so callers can tell
+// "unchanged" from "repaired" by reference. Any repair reopens a locked plan.
 export function reconcileWiringToStrips(wiring, strips = []) {
   const model = normalizeWiring(wiring);
+  const before = JSON.stringify(model);
   const stripById = new Map(strips.map(strip => [String(strip.id), strip]));
-  const runsByStrip = new Map();
-  for (const run of model.runs) {
-    if (run.type !== 'strip') continue;
-    const stripId = String(run.source?.stripId || '');
-    const runs = runsByStrip.get(stripId) || [];
-    runs.push(run);
-    runsByStrip.set(stripId, runs);
+
+  // 1. Strip runs of strips that no longer exist leave; references to nothing
+  //    (or to a run a second time) leave every output.
+  model.runs = model.runs.filter(run => run.type !== 'strip' || stripById.has(run.source?.stripId));
+  const knownRunIds = new Set(model.runs.map(run => run.id));
+  const seenRef = new Set();
+  for (const output of model.outputs) {
+    output.runIds = output.runIds.filter(runId => {
+      if (!knownRunIds.has(runId) || seenRef.has(runId)) return false;
+      seenRef.add(runId);
+      return true;
+    });
   }
 
-  let changed = false;
-  for (const [stripId, runs] of runsByStrip) {
-    // Split runs carry intentional Advanced-wiring boundaries. A single Draw
-    // run represents the complete strip and must follow its live LED count.
-    if (runs.length !== 1) continue;
-    const strip = stripById.get(stripId);
-    if (!strip) continue;
-    const lastLed = Math.max(0, stripCount(strip) - 1);
-    const run = runs[0];
-    if (run.source.from !== 0 || run.source.to !== lastLed) {
-      run.source.from = 0;
-      run.source.to = lastLed;
-      changed = true;
+  // 2. Each strip's runs follow its live LED count.
+  const removed = new Set();
+  const newRuns = [];
+  for (const strip of strips) {
+    const stripId = String(strip.id);
+    const count = stripCount(strip);
+    const lastLed = count - 1;
+    let runs = model.runs.filter(run => run.type === 'strip' && run.source.stripId === stripId);
+    if (count < 1) {
+      // A 0-LED run is invalid; the strip has nothing to address.
+      runs.forEach(run => removed.add(run.id));
+      continue;
     }
-    if (run.seamLed != null) {
-      const seamLed = Math.max(0, Math.min(lastLed, run.seamLed));
-      if (seamLed !== run.seamLed) {
-        run.seamLed = seamLed;
-        changed = true;
+    if (runs.length > 1) {
+      for (const run of runs) {
+        run.source.from = Math.max(0, run.source.from);
+        if (run.source.from > lastLed) removed.add(run.id);
+        else if (run.source.to > lastLed) run.source.to = lastLed;
+      }
+      runs = runs.filter(run => !removed.has(run.id));
+      if (runs.length > 1) {
+        const tail = runs.reduce((best, run) => (run.source.to > best.source.to ? run : best), runs[0]);
+        if (tail.source.to < lastLed) tail.source.to = lastLed;
       }
     }
+    if (runs.length === 1) {
+      // One run is the whole strip and follows the count.
+      runs[0].source.from = 0;
+      runs[0].source.to = lastLed;
+    }
+    for (const run of runs) {
+      if (run.seamLed != null) {
+        run.seamLed = runs.length === 1
+          ? Math.max(0, Math.min(lastLed, run.seamLed))
+          : (run.seamLed >= run.source.from && run.seamLed <= run.source.to ? run.seamLed : null);
+      }
+    }
+    if (!runs.length) {
+      let id = `run-${stripId}`;
+      for (let suffix = 2; model.runs.some(run => run.id === id) || newRuns.some(run => run.id === id); suffix += 1) id = `run-${stripId}-${suffix}`;
+      newRuns.push({
+        id,
+        type: 'strip',
+        source: { stripId, from: 0, to: lastLed },
+        directionPolicy: 'flexible',
+        physicalDirection: 'source-forward',
+        seamLed: null,
+        verified: false,
+      });
+    }
   }
-  if (changed) {
-    model.locked = false;
-    model.verified = false;
-    model.runs.forEach(run => { run.verified = false; });
+  if (removed.size) {
+    model.runs = model.runs.filter(run => !removed.has(run.id));
+    model.outputs.forEach(output => { output.runIds = output.runIds.filter(runId => !removed.has(runId)); });
   }
+  model.runs.push(...newRuns);
+
+  // 3. Runs no output carries ride at the end of the first output.
+  if (!model.outputs.length) model.outputs.push({ id: 'out1', name: 'Output 1', pin: 16, runIds: [] });
+  const referenced = new Set(model.outputs.flatMap(output => output.runIds));
+  for (const run of model.runs) if (!referenced.has(run.id)) model.outputs[0].runIds.push(run.id);
+
+  // An output with nothing on it stays: the owner may have chosen its pin
+  // first. The card package leaves empty outputs out.
+
+  if (JSON.stringify(model) === before) {
+    return wiring && typeof wiring === 'object' && JSON.stringify(wiring) === before ? wiring : model;
+  }
+  model.locked = false;
+  model.verified = false;
+  model.runs.forEach(run => { run.verified = false; });
   return model;
 }
 
@@ -411,19 +466,26 @@ export function stripMoveTarget(wiring, strips, stripId, direction) {
 // run on the target's output. Outputs left empty are dropped, except the
 // target's own.
 export function moveStripRunsInOutputOrder(draft, { stripIds = [], targetStripId, placement = 'before' } = {}) {
-  const ids = stripIds.filter(id => id && id !== targetStripId);
-  if (!ids.length) return false;
-  const runsByStrip = new Map(draft.runs.filter(run => run.type === 'strip').map(run => [run.source.stripId, run]));
-  const targetRun = runsByStrip.get(targetStripId);
-  const targetOutput = draft.outputs.find(output => output.runIds.includes(targetRun?.id));
-  const movedRuns = ids.map(id => runsByStrip.get(id)).filter(Boolean);
-  if (!targetOutput || !movedRuns.length) return false;
-  draft.outputs.forEach(output => { output.runIds = output.runIds.filter(runId => !movedRuns.some(run => run.id === runId)); });
-  const targetIndex = targetOutput.runIds.indexOf(targetRun.id);
-  const insertAt = targetIndex < 0
+  const ids = new Set(stripIds.filter(id => id && id !== targetStripId));
+  if (!ids.size) return false;
+  const stripRuns = draft.runs.filter(run => run.type === 'strip');
+  const targetRuns = stripRuns.filter(run => run.source.stripId === targetStripId).map(run => run.id);
+  const targetOutput = draft.outputs.find(output => targetRuns.some(id => output.runIds.includes(id)));
+  // Every run of a moved strip travels, in the order the wire already has them.
+  const wireOrder = draft.outputs.flatMap(output => output.runIds);
+  const rank = id => (wireOrder.indexOf(id) < 0 ? Infinity : wireOrder.indexOf(id));
+  const movedIds = stripRuns
+    .filter(run => ids.has(run.source.stripId))
+    .map(run => run.id)
+    .sort((x, y) => rank(x) - rank(y));
+  if (!targetOutput || !movedIds.length) return false;
+  const moving = new Set(movedIds);
+  draft.outputs.forEach(output => { output.runIds = output.runIds.filter(runId => !moving.has(runId)); });
+  const positions = targetRuns.map(id => targetOutput.runIds.indexOf(id)).filter(index => index >= 0);
+  const insertAt = !positions.length
     ? targetOutput.runIds.length
-    : targetIndex + (placement === 'after' ? 1 : 0);
-  targetOutput.runIds.splice(insertAt, 0, ...movedRuns.map(run => run.id));
+    : placement === 'after' ? Math.max(...positions) + 1 : Math.min(...positions);
+  targetOutput.runIds.splice(insertAt, 0, ...movedIds);
   draft.outputs = draft.outputs.filter(output => output.runIds.length || output.id === targetOutput.id);
   return true;
 }

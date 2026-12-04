@@ -56,7 +56,10 @@ import { setLightTestActivity } from '../../../lib/lightTestActivity.js';
 import { mergeCardLooksIntoController, readCardLooksController } from '../../../lib/lookLossGuard.js';
 import { getCardLinkState, noteCardCheckHold, noteCardCheckRelease, noteCardRestartPlanned, noteCardRestartSettled, reportCardStatusEnvelope } from '../../../lib/cardLink.js';
 import { installRecordedMediaForRuntimePackage } from '../../../lib/cardRecordedMedia.js';
+import { prepareCardDeploymentForComps } from '../../../lib/compOverlayCardSave.js';
+import { prepareCompOverlaysForSave, showCompSaveNotice } from '../../../v3/compOverlaySave.js';
 import { resolveShapeMapForProject } from '../../../lib/shapePatternNative.js';
+import { cardSaveProject } from '../../../lib/cardSaveProject.js';
 import { formatGpio } from '../../../lib/cardPinout.js';
 import { recordInstallerWiringConfirmation } from '../../../lib/installerWiringSheet.js';
 import { displayStripName } from '../../../lib/stripLabels.js';
@@ -192,7 +195,7 @@ export function CardPushControl({
   const openCardProject = useOpenCardProject();
   const { projectLifecycle, readProjectLifecycle, markProjectInstalled, markCardLookConfirmed,
     wiring, layoutLayerGroups, sectionFamilies, palette, hidden, bpm,
-    gammaEnabled, gammaValue, symSettings, sectionTargets, setStandaloneController, serializeProject } = useProject();
+    gammaEnabled, gammaValue, symSettings, sidesMirrored, sectionTargets, setStandaloneController, serializeProject, commitProjectStateWithoutEdit } = useProject();
   const cloudSession = useOptionalCloudLibrary()?.session;
   // The quiet second stage of a verified save: a small layout-only copy (no
   // artwork) goes into the card's own project store so the layout can be
@@ -420,7 +423,11 @@ export function CardPushControl({
         // when no look uses one; a shape look with no layout is refused by the
         // card client with its own sentence.
         const shapeMap = await resolveShapeMapForProject({ standaloneController, strips, compiledWiring });
-        const project = {
+        // A comp with an overlay plays on the card as a recording (v3/compOverlaySave.js).
+        const compSave = await prepareCompOverlaysForSave({ snapshot: serializeProject(), compiledWiring, sectionTargets, cardLink: getCardLinkState(), host: cleanHost });
+        // The recording is kept for the next save; keeping it is not an edit.
+        if (compSave?.recorded.length) commitProjectStateWithoutEdit(() => setStandaloneController(current => ({ ...current, sequenceAssets: compSave.storedController.sequenceAssets })));
+        const project = cardSaveProject({
           projectId,
           projectName,
           projectRevision: projectLifecycle.editedRevision,
@@ -429,10 +436,11 @@ export function CardPushControl({
           wiring,
           compiledWiring,
           symSettings,
-          standaloneController,
+          sidesMirrored,
+          standaloneController: compSave?.swapped ? compSave.cardController : standaloneController,
           shapeMap,
           palette,
-        };
+        });
         const mediaProject = { strips, patchBoard: board, wiring, compiledWiring,
           layoutLayerGroups, sectionFamilies, palette, hidden, bpm,
           gammaEnabled, gammaValue, symSettings, sectionTargets };
@@ -464,7 +472,7 @@ export function CardPushControl({
           wiringStatus = null;
           handoffOnly = true;
         }
-        let prepared = prepareCardDeployment(project, {
+        let prepared = prepareCardDeploymentForComps(project, standaloneController, {
           cardId: before.cardId,
           buildId: before.buildId,
           capabilities: before.capabilities,
@@ -527,6 +535,7 @@ export function CardPushControl({
           replaceProjectIntent,
           readMs,
           verifyTestOutputs: status.pixelCapacity?.candidateRollback === true,
+          compSentences: compSave?.sentences || [],
           bootBeforeTest: hasCandidate && wiringStatus?.state !== 'staged' ? '' : (status.bootId || ''),
         };
       }
@@ -773,6 +782,7 @@ export function CardPushControl({
         failedAttemptRef.current = null;
         setInstallRestarting(false);
         setPushStatus(`Installed revision ${attempt.revision} on card · ${attempt.zoneCount} zone${attempt.zoneCount === 1 ? '' : 's'} at ${cleanHost}`);
+        if (attempt.compSentences?.length) showCompSaveNotice(attempt.compSentences);
         onInstalled?.();
         writeOfflineBackup(cleanHost);
       } catch (postVerifyError) {
@@ -883,6 +893,7 @@ export function CardPushControl({
       markCardLookConfirmed({ ...(standaloneController?.defaultLook || {}), syncZones: true });
       failedAttemptRef.current = null;
       setPushStatus(`Installed revision ${pending.revision} on card · ${pending.zoneCount} zone${pending.zoneCount === 1 ? '' : 's'} at ${pending.host}`);
+      if (pending.compSentences?.length) showCompSaveNotice(pending.compSentences);
       onInstalled?.();
       writeOfflineBackup(pending.host);
     } catch (error) {

@@ -14,6 +14,7 @@ import { openCardFlow } from '../lib/cardFlowEntry.js';
 import { useProject } from '../state/ProjectContext.jsx';
 import { REAL_PATTERN_BY_ID, adaptPattern, adaptSavedLook } from './v3-data.js';
 import { normalizeGroupings, resolveGrouping, selectGrouping } from '../lib/groupings.js';
+import { OVERLAY_CARD_NOTE, hasVisibleOverlays } from '../lib/overlays.js';
 import { entryArrangementId, stampArrangement } from '../lib/playlistArrangements.js';
 import { normalizePlaylistTuning, PLAYLIST_TUNING_LIMITS } from '../lib/cardPlaylist.js';
 import { CARD_PATTERN_BANK, getCardPatternById } from '../lib/cardPatternBank.js';
@@ -192,7 +193,8 @@ function compPatternId(grouping, state) {
 }
 function compSummary(grouping) {
   const count = (grouping?.layers || []).length;
-  return count ? `${count} ${count === 1 ? 'layer' : 'layers'} from Layout` : 'The strips as wired';
+  const words = count ? `${count} ${count === 1 ? 'layer' : 'layers'} from Layout` : 'The strips as wired';
+  return hasVisibleOverlays(grouping) ? `${words} · saved to the card as a 20 second recording` : words;
 }
 
 function realPatternShape(patternId) {
@@ -1444,7 +1446,7 @@ function realPatternShape(patternId) {
                         </div>
                         {stackSummary ? <StackArtwork summary={stackSummary} /> : <span className="pl-art"><LedRow pal={p.pal} n={5} /></span>}
                         <div className="pl-copy">
-                          <strong>{displayLabel}{item.type === 'combo' && <span className="mixtag pl-look-kind">Look</span>}{item.type === 'sequence' && <span className="mixtag">recording</span>}{item.type === 'comp' && <span className="mixtag" title="Plays a Layout arrangement. Tune it in Layout or Patterns.">Comp</span>}</strong>
+                          <strong>{displayLabel}{item.type === 'combo' && <span className="mixtag pl-look-kind">Look</span>}{item.type === 'sequence' && <span className="mixtag" title="Recording, plays over everything" aria-label="Recording, plays over everything">recording</span>}{item.type === 'comp' && <span className="mixtag" title="Plays a Layout arrangement. Tune it in Layout or Patterns.">Comp</span>}{item.type === 'comp' && hasVisibleOverlays(compArrangement) && <span className="mixtag pl-overlay-mark" data-testid="playlist-comp-overlays" title={OVERLAY_CARD_NOTE}>Overlays</span>}</strong>
                           {item.type !== 'pattern' && <span className="pl-row-summary">{item.type === 'comp' ? compSummary(compArrangement) : item.type === 'sequence' ? `${recorded?.manifest?.fps || 24} fps recorded playback${recordingStore ? ` · ${recordingStore}` : ''}` : `${stackSummary?.sectionCount || 0} ${stackSummary?.sectionCount === 1 ? 'section' : 'sections'}`}</span>}
                           {recorded && <RecordedSequenceChoice asset={recorded} />}
                         </div>
