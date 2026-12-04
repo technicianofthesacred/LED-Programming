@@ -88,7 +88,7 @@ export function OverlayRow({
       )}
       <span className={`lyr-pixels${selected ? ' is-selected' : ''}`} data-testid={`overlay-amount-${overlay.id}`} title="Amount">{amount}%</span>
       <span className="lyr-fx is-own" data-testid={`overlay-thumb-${overlay.id}`} title="Picture. Double-click for its options."
-            style={{ background: placedLookGradient(overlay.picture) }}
+            style={{ background: placedLookGradient(overlay.picture, overlay.effects) }}
             onDoubleClick={event => { event.stopPropagation(); open(); }}/>
       <span className={`lyr-target${selected ? ' is-on' : ''}`} title="Select" aria-hidden="true"
             onClick={event => { event.stopPropagation(); pick(); }}><i/></span>

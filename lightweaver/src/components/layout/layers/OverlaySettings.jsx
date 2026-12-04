@@ -5,6 +5,9 @@ import {
 } from '../../../lib/overlays.js';
 import { flattenGrouping, layerRef, parseRef, stripRef, unsortedStripIds } from '../../../lib/groupings.js';
 import { overlayHistoryStep } from './overlayStore.js';
+import {
+  DEFAULT_TINT, OVERLAY_EFFECT_LIMITS, overlayEffectValues, overlayEffectsSummary,
+} from '../../../lib/overlayEffects.js';
 
 // The selected overlay's settings, where the Pattern panel shows what is
 // selected: Amount, how it mixes, what it plays on, Edit and Remove. The
@@ -89,8 +92,100 @@ function OverlayTargetsMenu({ overlay, grouping, update, choices }) {
   );
 }
 
+// The Effects fold remembers whether it is open, for this browser.
+const EFFECTS_OPEN_KEY = 'lw_layout_overlay_effects_open';
+function readEffectsOpen() {
+  try { return window.localStorage.getItem(EFFECTS_OPEN_KEY) === '1'; } catch { return false; }
+}
+function writeEffectsOpen(value) {
+  try { window.localStorage.setItem(EFFECTS_OPEN_KEY, value ? '1' : '0'); } catch { /* Kept in memory for this visit. */ }
+}
+
+const toHex = rgb => `#${rgb.map(value => Math.round(value).toString(16).padStart(2, '0')).join('')}`;
+const fromHex = hex => {
+  const match = /^#?([0-9a-f]{6})$/i.exec(String(hex || ''));
+  if (!match) return null;
+  const n = parseInt(match[1], 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+};
+const secondsText = value => `${Number(value.toFixed(2))} s`;
+
+function EffectSlider({ id, label, min, max, step = 1, value, text, name, onChange }) {
+  return (
+    <label className="ptn-slider ovl-fx-slider">
+      <span className="ptn-slider-label">{label}</span>
+      <input type="range" min={min} max={max} step={step} value={value} data-testid={`overlay-fx-${id}`}
+             aria-label={`${label} of ${name}`} aria-valuetext={text}
+             onChange={event => onChange(Number(event.target.value))}/>
+      <span className="ptn-slider-value" data-testid={`overlay-fx-${id}-value`}>{text}</span>
+    </label>
+  );
+}
+
+/**
+ * Effects: a fold, closed by default, whose closed line names the effects
+ * that are on. Speed (Slow), Trails, Soften, Hue and Tint
+ * (lib/overlayEffects.js). A slider drag is one Undo step.
+ */
+function OverlayEffects({ overlay, grouping, update }) {
+  const [open, setOpen] = useState(readEffectsOpen);
+  const values = overlayEffectValues(overlay.effects);
+  const summary = overlayEffectsSummary(overlay.effects);
+  const set = patch => update(
+    current => updateOverlay(current, grouping.id, overlay.id, { effects: { ...(overlay.effects || {}), ...patch } }),
+    { history: overlayHistoryStep(overlay.id) },
+  );
+  const toggle = () => setOpen(value => { writeEffectsOpen(!value); return !value; });
+  const tint = values.tint || DEFAULT_TINT;
+  const name = overlay.name;
+  const L = OVERLAY_EFFECT_LIMITS;
+  return (
+    <div className={`ovl-fx${open ? ' is-open' : ''}`} data-testid="overlay-effects" data-open={open ? 'true' : 'false'}>
+      <button type="button" className="ovl-fx-head" data-testid="overlay-effects-fold" aria-expanded={open} aria-controls={`ovl-fx-${overlay.id}`}
+              title={open ? 'Fold the effects away' : 'Effects: speed, trails, soften, hue and tint'} onClick={toggle}>
+        <span className="ovl-fx-chevron" aria-hidden="true">{open ? '▾' : '▸'}</span>
+        <span className="ovl-fx-k">Effects</span>
+        {summary && <span className="ovl-fx-sum" data-testid="overlay-effects-summary">{summary}</span>}
+      </button>
+      {open && (
+        <div className="ovl-fx-body" id={`ovl-fx-${overlay.id}`} role="group" aria-label={`Effects on ${name}`}>
+          <EffectSlider id="speed" label="Speed" name={name} min={Math.round(L.slow[0] * 100)} max={100}
+                        value={Math.round(values.slow * 100)} text={`${Math.round(values.slow * 100)}%`}
+                        onChange={value => set({ slow: value / 100 })}/>
+          <EffectSlider id="trails" label="Trails" name={name} min={0} max={L.trails[1] * 100} step={5}
+                        value={Math.round(values.trails * 100)} text={secondsText(values.trails)}
+                        onChange={value => set({ trails: value / 100 })}/>
+          <EffectSlider id="soften" label="Soften" name={name} min={0} max={100}
+                        value={Math.round(values.soften * 100)} text={`${Math.round(values.soften * 100)}%`}
+                        onChange={value => set({ soften: value / 100 })}/>
+          <EffectSlider id="hue" label="Hue" name={name} min={L.hue[0]} max={L.hue[1]}
+                        value={values.hue} text={`${values.hue > 0 ? '+' : ''}${values.hue}°`}
+                        onChange={value => set({ hue: value })}/>
+          <div className="ovl-fx-tint">
+            <label className="ovl-fx-check">
+              <input type="checkbox" checked={Boolean(values.tint)} data-testid="overlay-fx-tint"
+                     onChange={event => set({ tint: event.target.checked ? tint.map(colour => [...colour]) : null })}/>
+              <span>Tint</span>
+            </label>
+            {values.tint && [0, 1].map(index => (
+              <input key={index} type="color" className="ovl-fx-well" value={toHex(tint[index])} data-testid={`overlay-fx-tint-${index}`}
+                     aria-label={index === 0 ? `Tint colour for the dark parts of ${name}` : `Tint colour for the bright parts of ${name}`}
+                     title={index === 0 ? 'Dark parts' : 'Bright parts'}
+                     onChange={event => {
+                       const colour = fromHex(event.target.value);
+                       if (colour) set({ tint: tint.map((current, at) => (at === index ? colour : [...current])) });
+                     }}/>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /**
  * Two lines: how it mixes and what it plays on, then Amount, Edit and Remove.
+ * Under them, the Effects fold.
  * `onOpen` opens the picture options; `onRemove` removes the overlay.
  */
 export function OverlaySettings({ overlay, grouping, update, choices = [], onOpen, onRemove }) {
@@ -119,6 +214,7 @@ export function OverlaySettings({ overlay, grouping, update, choices = [], onOpe
         <button type="button" className="ovl-set-button" data-testid="placed-edit" title="Picture options" onClick={onOpen}>Edit</button>
         <button type="button" className="ovl-set-button" data-testid="placed-off" title="Remove this overlay" onClick={onRemove}>Remove</button>
       </div>
+      <OverlayEffects overlay={overlay} grouping={grouping} update={update}/>
     </div>
   );
 }

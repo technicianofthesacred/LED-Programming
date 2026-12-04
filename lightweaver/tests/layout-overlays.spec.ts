@@ -316,3 +316,59 @@ test('deleting the last layer an overlay plays on deletes the overlay', async ({
   await expect.poll(async () => (await overlaysSaved(page)).length).toBe(0);
   await expect(page.getByTestId('overlays-section')).toHaveAttribute('data-count', '0');
 });
+
+// ---- effects on an overlay
+
+// How many LEDs are lit, over a few frames. A dark LED is drawn in the resting
+// colour, so a trail behind a sweep leaves more lit LEDs.
+async function litLeds(page: any, frames = 10) {
+  let lit = 0;
+  for (let i = 0; i < frames; i += 1) {
+    lit += await page.locator('[data-testid^="strip-led-"] circle').evaluateAll((nodes: Element[]) => nodes.filter(node => {
+      const match = /^rgb\((\d+)[ ,]+(\d+)[ ,]+(\d+)/.exec(node.getAttribute('fill') || '');
+      return Boolean(match) && Math.max(Number(match![1]), Number(match![2]), Number(match![3])) >= 24;
+    }).length);
+    await page.waitForTimeout(120);
+  }
+  return lit / frames;
+}
+
+test('Effects: a fold under the overlay settings; Trails smear the picture over time, and the values are kept', async ({ page }) => {
+  await openArrange(page);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.getByTestId('placed-swatch-sweep-ember').click();
+  await expect.poll(async () => (await overlaysSaved(page)).length).toBe(1);
+
+  const fold = page.getByTestId('overlay-effects-fold');
+  await expect(fold).toHaveAttribute('aria-expanded', 'false');
+  await expect(fold).toHaveText(/^.?Effects$/);
+  await expect(page.getByTestId('overlay-fx-trails')).toHaveCount(0);
+  await fold.click();
+  await expect(fold).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByTestId('overlay-fx-trails-value')).toHaveText('0 s');
+  await expect(page.getByTestId('overlay-fx-speed-value')).toHaveText('100%');
+
+  const plain = await litLeds(page);
+  await page.getByTestId('overlay-fx-trails').fill('150');
+  await expect(page.getByTestId('overlay-fx-trails-value')).toHaveText('1.5 s');
+  await page.getByTestId('overlay-fx-speed').fill('40');
+  await expect(fold).toContainText('Trails 1.5 s, Speed 40%');
+  await expect.poll(async () => (await overlaysSaved(page))[0]?.effects).toEqual({ slow: 0.4, trails: 1.5 });
+  await page.waitForTimeout(1500);
+  const trailed = await litLeds(page);
+  expect(trailed).toBeGreaterThan(plain + 2);
+
+  // The row is still a layer row: its eye is its only control.
+  const row = page.getByTestId('overlay-row-o1');
+  await expect(row.locator('input, select')).toHaveCount(0);
+  await expect(row.locator('button')).toHaveCount(1);
+
+  // After a reload the effects are in the project and the fold is still open.
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect(page.getByTestId('layers-panel')).toBeVisible();
+  await page.getByTestId('overlay-row-o1').click();
+  await expect(page.getByTestId('overlay-effects-fold')).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByTestId('overlay-fx-trails')).toHaveValue('150');
+  await expect(page.getByTestId('overlay-fx-speed-value')).toHaveText('40%');
+  expect((await overlaysSaved(page))[0]?.effects).toEqual({ slow: 0.4, trails: 1.5 });
+});

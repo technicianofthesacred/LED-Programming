@@ -46,3 +46,22 @@
 @media (pointer: coarse) {
   .ovl-set-blend button, .ovl-set-button, .ovl-on-item { min-height: var(--control-h); }
 }
+
+/* Effects: a fold under the two lines, closed by default. Closed it is one
+   slim line that names the effects that are on. */
+.ovl-fx { border-top: 1px solid var(--border-hair); }
+.ovl-fx-head { display: flex; align-items: center; gap: var(--space-1); width: 100%; min-height: var(--control-h-sm); padding: 0; border: 0; background: transparent; color: var(--text-mid); font-size: var(--text-small); text-align: left; cursor: pointer; }
+.ovl-fx-head:hover { color: var(--text-hi); }
+.ovl-fx-head:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.ovl-fx-chevron { flex: none; width: 1.5ch; color: var(--text-lo); }
+.ovl-fx-k { flex: none; color: var(--text-hi); }
+.ovl-fx-sum { flex: 1; min-width: 0; overflow: hidden; color: var(--text-mid); white-space: nowrap; text-overflow: ellipsis; }
+.ovl-fx-body { display: grid; gap: var(--space-1); padding-bottom: var(--space-1); }
+.ovl-fx-slider .ptn-slider-value { text-align: right; font-variant-numeric: tabular-nums; }
+.ovl-fx-tint { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-h-sm); }
+.ovl-fx-check { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--text-mid); cursor: pointer; }
+.ovl-fx-well { width: var(--control-h-sm); height: var(--space-6); padding: 0; border: 1px solid var(--border-soft); border-radius: var(--r-sm); background: transparent; cursor: pointer; }
+
+@media (pointer: coarse) {
+  .ovl-fx-head, .ovl-fx-tint { min-height: var(--control-h); }
+}
