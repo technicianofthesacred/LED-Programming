@@ -509,6 +509,13 @@ export function addBlankGrouping(state, name = '') {
   };
 }
 
+// An Empty comp: no layers, and marked seeded so nothing ever fills it. Every
+// strip in it is loose and plays on its own, as wired. It becomes the open one.
+export function addEmptyGrouping(state, name = '') {
+  const made = addBlankGrouping(state, name || 'Empty');
+  return withGrouping(made, made.activeId, item => ({ ...item, seeded: true }));
+}
+
 export function renameGrouping(state, groupingId, name) {
   const clean = text(name);
   return clean ? withGrouping(state, groupingId, grouping => ({ ...grouping, name: clean })) : state;
@@ -1179,15 +1186,17 @@ export function compileGroupingMap(grouping, strips) {
 // ---- saving in the project
 
 // A record that carries no choice: one grouping, no layers, no strip looks, no overlays, no swatch settings, no saved overlay presets. Its
-// name and `seeded` flag do not count. Such a record is never stored in the
-// project, so a project that never used layers saves exactly as it did before.
+// name does not count. A `seeded` grouping with no layers does: it is an Empty
+// comp, or one the owner emptied, and must not be filled by GPIO again. Such a
+// record is never stored in the project, so a project that never used layers
+// saves exactly as it did before.
 export function groupingsAreEmpty(state) {
   if (Object.keys(state?.swatches || {}).length) return false;
   if (state?.overlayPresets?.length) return false;
   const list = state?.groupings;
   if (!Array.isArray(list) || list.length !== 1) return !Array.isArray(list) || list.length === 0;
   const [only] = list;
-  return !(only?.layers?.length) && !Object.keys(only?.stripLooks || {}).length && !(only?.overlays?.length);
+  return !only?.seeded && !(only?.layers?.length) && !Object.keys(only?.stripLooks || {}).length && !(only?.overlays?.length);
 }
 
 // What the project stores for a record: the normalised record, or undefined

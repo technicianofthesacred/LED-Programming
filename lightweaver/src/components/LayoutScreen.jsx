@@ -367,9 +367,12 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
   );
 
   // Mode and lock, per project. Until a mode is chosen: Wiring for a project with
-  // nothing arranged yet and wiring still open, Arrange otherwise.
+  // nothing arranged yet and wiring still open, Arrange otherwise. A comp Studio
+  // filled by itself (one layer per GPIO) is not an arrangement yet, so drawing
+  // the first strip does not jump away from Wiring.
   const [groupings] = useGroupings(projectId, strips);
-  const hasLayers = activeGrouping(groupings).layers.length > 0;
+  const openComp = activeGrouping(groupings);
+  const hasLayers = openComp.layers.length > 0 && !openComp.seeded;
   const [modeStore, setModeStore] = useState(() => ({ key: projectKey(projectId), mode: readMode(projectId), locked: readLocked(projectId) }));
   const modeNow = modeStore.key === projectKey(projectId)
     ? modeStore

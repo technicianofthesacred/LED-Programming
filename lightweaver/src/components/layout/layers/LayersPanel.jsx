@@ -2,7 +2,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useCal
 import './layers-panel.css';
 import { useProject } from '../../../state/ProjectContext.jsx';
 import {
-  activeGrouping, addBlankGrouping, addGrouping, addKaleidoscope, insertStripAfter, addLayer, canMoveNodes, findLayer, flattenGrouping, isKaleidoscope, KALEIDOSCOPE_SIDES,
+  activeGrouping, addBlankGrouping, addEmptyGrouping, addGrouping, addKaleidoscope, insertStripAfter, addLayer, canMoveNodes, findLayer, flattenGrouping, isKaleidoscope, KALEIDOSCOPE_SIDES,
   kaleidoscopeReflects, kaleidoscopeSidesOf, layerRef, removeKaleidoscope, setKaleidoscope,
   compileGroupingMap, duplicateLayer, moveNodes, playsOwnLook, releaseNodes, removeGrouping, removeLayer, renameGrouping, renameLayer, seedGrouping,
   resolveGrouping, selectGrouping, setLayerLook, setLayerLookOn, setStripLook, stripIdsIn, stripLookOf, stripRef, swatchOf, unsortedStripIds,
@@ -494,19 +494,34 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     return selection.includes(ref) ? selection : [ref];
   };
 
-  // Imported artwork makes layers: one per vector layer, once.
+  // A comp nobody has arranged yet starts as one layer per GPIO pin, once, so
+  // every project opens with the By GPIO comp ready to use. A layer whose strips
+  // are exactly one artwork layer's takes that layer's name. Without pins yet,
+  // imported artwork gives one layer per vector layer instead. An Empty comp is
+  // marked seeded when it is made, so it is never filled.
   useEffect(() => {
     if (grouping.layers.length || grouping.seeded || !strips.length || seededFor.current.has(grouping.id)) return;
     const vectorOf = strip => svgLayerStripId(strip) ?? strip.sourceLayerId ?? null;
-    if (!strips.some(vectorOf)) return;
-    const buckets = (vectorLayers || [])
-      .map(vector => ({ name: vector.name, stripIds: wireOrder.filter(strip => vectorOf(strip) === vector.layerId).map(strip => strip.id) }))
-      .filter(bucket => bucket.stripIds.length);
+    const vectorName = new Map((vectorLayers || []).map(vector => [vector.layerId, vector.name]));
+    const vectorCount = new Map();
+    for (const strip of strips) { const key = vectorOf(strip); if (key != null) vectorCount.set(key, (vectorCount.get(key) || 0) + 1); }
+    const byStrip = new Map(strips.map(strip => [strip.id, strip]));
+    let buckets = pinBuckets().map(bucket => {
+      const keys = new Set(bucket.stripIds.map(id => vectorOf(byStrip.get(id) || {})));
+      const [only] = keys;
+      const named = keys.size === 1 && only != null && vectorName.get(only) && vectorCount.get(only) === bucket.stripIds.length;
+      return named ? { ...bucket, name: vectorName.get(only) } : bucket;
+    });
+    if (!buckets.length) {
+      buckets = (vectorLayers || [])
+        .map(vector => ({ name: vector.name, stripIds: wireOrder.filter(strip => vectorOf(strip) === vector.layerId).map(strip => strip.id) }))
+        .filter(bucket => bucket.stripIds.length);
+    }
     if (!buckets.length) return;
     seededFor.current.add(grouping.id);
-    // Filling the first arrangement from the artwork is not the owner's edit: no Undo step.
+    // Filling a comp nobody has arranged is not the owner's edit: no Undo step.
     update(current => seedGrouping(current, grouping.id, buckets), { history: false });
-  }, [grouping.id, grouping.layers.length, grouping.seeded, strips, vectorLayers, wireOrder]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [grouping.id, grouping.layers.length, grouping.seeded, strips, vectorLayers, wireOrder, gpioColors]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Escape or Done in Swatch options hands focus back to the swatch that was edited.
   useEffect(() => {
@@ -1637,6 +1652,19 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     update(current => addGrouping(current, nextCompNumber(current.groupings)));
   }
 
+  // An Empty comp holds no layers and is never filled: every strip plays on
+  // its own, as wired, which is what lies underneath any comp.
+  function emptyArrangement() {
+    setMenu(null);
+    if (mode !== 'arrange') onMode?.('arrange');
+    update(current => {
+      const taken = new Set(current.groupings.map(item => item.name));
+      let name = 'Empty';
+      for (let n = 2; taken.has(name); n += 1) name = `Empty ${n}`;
+      return addEmptyGrouping(current, name);
+    });
+  }
+
   // A new arrangement with one layer per GPIO pin, as one undo step. It is named By GPIO, then By GPIO 2, 3...
   function arrangementFromPins() {
     setMenu(null);
@@ -1818,6 +1846,8 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
                       aria-label={menu === 'more' ? 'Arrangement actions' : 'More arrangements'}
                       onKeyDown={menuKeyDown}>
           {menu === 'more' ? <>
+            <button type="button" role="menuitem" className="arr-item" data-testid="grouping-empty" onClick={emptyArrangement}
+                    title="A comp with no layers: every strip plays on its own, as wired">New empty comp</button>
             <button type="button" role="menuitem" className="arr-item" data-testid="grouping-from-pins" onClick={arrangementFromPins}>New from GPIO pins</button>
             <button type="button" role="menuitem" className="arr-item" data-testid="arrange-symmetry"
                     onClick={() => { closeMenu(); openSymmetryOptions(); }}>Symmetry</button>
@@ -1848,14 +1878,14 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
                        // The combined strip takes the place of the first one in every arrangement.
                        const made = actionsRef?.current?.combine?.(stripIds);
                        if (!made || made.error) return made?.error || 'These strips could not be combined.';
-                       update(current => insertStripAfter(current, stripIds[0], made.id));
+                       update(current => insertStripAfter(current, stripIds[0], made.id), { history: false });
                        return '';
                      }}
                      onSplit={stripId => {
                        // Split where the wiring is set up; the new half stays beside its strip in every arrangement.
                        const made = actionsRef?.current?.split?.(stripId);
                        if (!made) return actionsRef?.current?.splitReason?.(stripId) || 'This strip could not be split.';
-                       update(current => insertStripAfter(current, stripId, made));
+                       update(current => insertStripAfter(current, stripId, made), { history: false });
                        // Keep the new half right after its strip on the wire, once the project knows it.
                        requestAnimationFrame(() => requestAnimationFrame(() => {
                          actionsRef?.current?.moveStripsInGpioOrder?.([made], stripId, 'after');

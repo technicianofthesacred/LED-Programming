@@ -34,12 +34,19 @@ test('a default project has no groupings key and saves in its old shape', () => 
 });
 
 test('an empty record is dropped on load, whatever its name', () => {
-  const empty = { version: 2, activeId: 'g1', groupings: [{ id: 'g1', name: 'My tree', seeded: true, layers: [], stripLooks: {} }] };
+  const empty = { version: 2, activeId: 'g1', groupings: [{ id: 'g1', name: 'My tree', seeded: false, layers: [], stripLooks: {} }] };
   assert.equal(groupingsAreEmpty(normalizeGroupings(empty)), true);
   const loaded = migrateProject(savedProject({ groupings: empty }));
   assert.equal(Object.hasOwn(loaded.layout, 'groupings'), false);
   const noise = migrateProject(savedProject({ groupings: 'nonsense' }));
   assert.equal(Object.hasOwn(noise.layout, 'groupings'), false);
+});
+
+test('an Empty comp, or one the owner emptied, is a choice and is kept, so it is not filled by GPIO again', () => {
+  const chosen = { version: 3, activeId: 'g1', groupings: [{ id: 'g1', name: 'Empty', seeded: true, layers: [], stripLooks: {} }] };
+  assert.equal(groupingsAreEmpty(normalizeGroupings(chosen)), false);
+  const loaded = migrateProject(savedProject({ groupings: chosen }));
+  assert.equal(loaded.layout.groupings.groupings[0].seeded, true);
 });
 
 test('a record whose only content is a swatch override is a choice and is kept', () => {
