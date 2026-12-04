@@ -531,7 +531,7 @@ function statusBody(state: CardSimulator['state']) {
       ...(state.cardNameSupported ? { cardName: 1 } : {}),
       // Opt-in: firmware 1.3.3 saves a flipped run without staging it.
       ...((state as { directionSavesDirectly?: boolean }).directionSavesDirectly ? { directionSavesDirectly: 1 } : {}),
-      // Opt-in: the next card update saves cuts, joins and reordering without staging them.
+      // Opt-in: firmware 1.3.4 saves cuts, joins and reordering without staging them.
       ...((state as { segmentsSaveDirectly?: boolean }).segmentsSaveDirectly
         ? { segmentsSaveDirectly: 1, directionSavesDirectly: 1, powerSavesDirectly: 1 } : {}),
       ...(state.cardNameSupported && state.cardNameBridgeSupported ? { cardNameBridge: 1 } : {}),
