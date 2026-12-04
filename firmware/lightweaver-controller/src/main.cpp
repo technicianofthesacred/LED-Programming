@@ -8,6 +8,7 @@
 #include "LightweaverHardwareCapabilities.h"
 #include "LightweaverColorPipeline.h"
 #include "LightweaverStorage.h"
+#include "LightweaverConfigFileStore.h"
 #include "LightweaverPatterns.h"
 #include "LightweaverControls.h"
 #include "LightweaverWeb.h"
@@ -3105,6 +3106,7 @@ String runtimeFirmwareInfo() {
   doc["capabilities"]["layerArrangements"] = LW_LAYER_ARRANGEMENTS_VERSION;
   doc["capabilities"]["lookZoneSets"] = LW_LOOK_ZONE_SETS_VERSION;
   doc["capabilities"]["frameReadback"] = LW_FRAME_READBACK_VERSION;
+  doc["capabilities"]["configFileStore"] = lightweaver::kConfigFileStoreVersion;
   doc["capabilities"]["shapePatterns"] = LW_SHAPE_PATTERNS_VERSION;
   doc["capabilities"]["soundLevels"] = LW_SOUND_LEVELS_VERSION;
   doc["capabilities"]["cardMic"] = LW_CARD_MIC_VERSION;
@@ -3150,6 +3152,7 @@ String runtimeFirmwareInfo() {
   doc["limits"]["zoneSets"] = LW_MAX_ZONE_SETS;
   doc["limits"]["rangesPerZone"] = LW_MAX_RANGES_PER_ZONE;
   doc["limits"]["configStorageBytes"] = runtimeConfigStorageLimitBytes();
+  doc["limits"]["configStore"] = runtimeConfigStoreName();
   doc["freeHeap"] = ESP.getFreeHeap();
   doc["rssi"] = WiFi.RSSI();
   doc["wifi"]["ip"] = runtimeConfig.activeIp;
@@ -3269,6 +3272,21 @@ FactoryResetResult runtimeFactoryReset() {
       result.message = "sd config staging rename failed; factory reset not started";
       return result;
     }
+  }
+
+  // The playable project lives in /lw-config slot files since firmware 1.4.0,
+  // outside NVS. They go first: once NVS is erased the slot pointers are gone
+  // and slot 0 is read as live, so a file left behind would bring the old
+  // project back. If they cannot be removed nothing else is erased.
+  String configFilesMessage;
+  if (!clearRuntimeConfigFiles(configFilesMessage)) {
+    bool sdRestored = !sdConfigStaged || (sdMounted && SD.rename(
+        LW_FACTORY_RESET_RECOVERY_PATH, LW_FACTORY_CONFIG_PATH));
+    restartTransitionPending = false;
+    result.message = configFilesMessage + (sdRestored
+        ? "; factory reset not started"
+        : "; sd restore failed; config remains at /lightweaver.reset-recovery.json; recover manually");
+    return result;
   }
 
   Preferences prefs;

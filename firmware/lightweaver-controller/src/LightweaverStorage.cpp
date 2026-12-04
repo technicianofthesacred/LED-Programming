@@ -20,6 +20,9 @@
 #include "LightweaverWifiChannelPolicy.h"
 #include "LightweaverCardNamePolicy.h"
 #include "LightweaverProjectStore.h"
+#include "LightweaverConfigFileStore.h"
+#include "LightweaverHardwareContract.h"
+#include <FS.h>
 #include <cstring>
 #include <new>
 #include <esp_system.h>
@@ -120,32 +123,62 @@ uint8_t candidateSlot(Preferences& prefs) {
   return prefs.isKey(NVS_CANDIDATE_CONFIG_KEY) ? 1 : NO_SLOT;
 }
 
+// Config file store (firmware 1.4.0). Each slot's project bytes live in
+// /lw-config/slotN.json when the built-in filesystem is mounted, and in the
+// NVS blob above otherwise (and until the first save on a card updated from
+// older firmware). LightweaverConfigFileStore.h holds the read, write and
+// power-cut rules; this file only picks the slot. Every slot read, write and
+// removal goes through the five calls below, so the write order (file
+// committed, then NVS copy removed) holds for saves, staging, promotion and
+// rollback alike. Nothing here formats: lightweaverConfigFilesystem() mounts
+// without formatting, and returns nullptr while there is nothing mounted.
+//
+// Probation: a firmware-probation boot reads slots exactly as it reads NVS
+// (loadRuntimeConfig skips migration, repair and cleanup then), so the file
+// store adds no write on a boot that may still roll back.
+fs::FS* configFs() { return lightweaverConfigFilesystem(); }
+lightweaver::ConfigStoreMode currentConfigStoreMode(Preferences& prefs) {
+  return lightweaver::configStoreMode(configFs(), prefs);
+}
+
+String readSlotJson(Preferences& prefs, uint8_t slot) {
+  return lightweaver::readSlotProject(configFs(), prefs, slot, slotBlobKey(slot), slotStringKey(slot));
+}
+size_t writeSlotJson(Preferences& prefs, uint8_t slot, const String& json) {
+  return lightweaver::writeSlotProject(configFs(), prefs, slot, slotBlobKey(slot), slotStringKey(slot), json);
+}
+bool slotJsonStored(Preferences& prefs, uint8_t slot) {
+  return lightweaver::slotProjectStored(configFs(), prefs, slot, slotBlobKey(slot), slotStringKey(slot));
+}
+bool slotJsonNonEmpty(Preferences& prefs, uint8_t slot) {
+  return lightweaver::slotProjectNonEmpty(configFs(), prefs, slot, slotBlobKey(slot), slotStringKey(slot));
+}
+bool removeSlotJson(Preferences& prefs, uint8_t slot) {
+  return lightweaver::removeSlotProject(configFs(), prefs, slot, slotBlobKey(slot), slotStringKey(slot));
+}
+
 String readKnownGood(Preferences& prefs) {
-  uint8_t slot = liveSlot(prefs);
-  return lightweaver::readProject(prefs, slotBlobKey(slot), slotStringKey(slot));
+  return readSlotJson(prefs, liveSlot(prefs));
 }
 size_t writeKnownGood(Preferences& prefs, const String& json) {
-  uint8_t slot = liveSlot(prefs);
-  return lightweaver::writeProject(prefs, slotBlobKey(slot), slotStringKey(slot), json);
+  return writeSlotJson(prefs, liveSlot(prefs), json);
 }
 bool hasKnownGood(Preferences& prefs) {
-  uint8_t slot = liveSlot(prefs);
-  return lightweaver::projectStored(prefs, slotBlobKey(slot), slotStringKey(slot));
+  return slotJsonStored(prefs, liveSlot(prefs));
 }
 bool removeKnownGood(Preferences& prefs) {
-  uint8_t slot = liveSlot(prefs);
-  return lightweaver::removeProject(prefs, slotBlobKey(slot), slotStringKey(slot));
+  return removeSlotJson(prefs, liveSlot(prefs));
 }
 String readCandidate(Preferences& prefs) {
   uint8_t slot = candidateSlot(prefs);
   if (slot == NO_SLOT) return String("");
-  return lightweaver::readProject(prefs, slotBlobKey(slot), slotStringKey(slot));
+  return readSlotJson(prefs, slot);
 }
 // Stage into the slot the live project is not in; name it only once written.
 size_t writeCandidate(Preferences& prefs, const String& json) {
   uint8_t slot = otherSlot(liveSlot(prefs));
   if (prefs.isKey(NVS_CD_SLOT_KEY)) prefs.remove(NVS_CD_SLOT_KEY);
-  size_t written = lightweaver::writeProject(prefs, slotBlobKey(slot), slotStringKey(slot), json);
+  size_t written = writeSlotJson(prefs, slot, json);
   if (written != json.length()) return 0;
   return prefs.putUChar(NVS_CD_SLOT_KEY, slot) > 0 ? written : 0;
 }
@@ -156,13 +189,13 @@ bool removeCandidate(Preferences& prefs) {
   uint8_t slot = candidateSlot(prefs);
   bool ok = true;
   uint8_t erase = slot == NO_SLOT ? otherSlot(live) : (slot == live ? otherSlot(live) : slot);
-  if (!lightweaver::removeProject(prefs, slotBlobKey(erase), slotStringKey(erase))) ok = false;
+  if (!removeSlotJson(prefs, erase)) ok = false;
   if (prefs.isKey(NVS_CD_SLOT_KEY) && !prefs.remove(NVS_CD_SLOT_KEY)) ok = false;
   return ok;
 }
 bool hasCandidateConfig(Preferences& prefs) {
   uint8_t slot = candidateSlot(prefs);
-  return slot != NO_SLOT && lightweaver::projectStored(prefs, slotBlobKey(slot), slotStringKey(slot));
+  return slot != NO_SLOT && slotJsonStored(prefs, slot);
 }
 // The journal is the live slot before a promotion, not a copy of it.
 bool hasPrevious(Preferences& prefs) { return prefs.isKey(NVS_PREV_SLOT_KEY); }
@@ -181,13 +214,24 @@ size_t nvsFreeEntries() {
   nvs_stats_t stats;
   return nvs_get_stats(nullptr, &stats) == ESP_OK ? stats.free_entries : 0;
 }
+// NVS room kept back for the small records every transaction writes (slot
+// pointers, candidate state and ids, the Wi-Fi record and its kept previous
+// copy) once the project itself no longer needs NVS room.
+constexpr size_t NVS_SMALL_RECORD_RESERVE_BYTES = 1024;
 // Saved looks and the playlist share the partition with the project. Neither
 // may grow into the room a full-size project needs to replace the current one.
+// When the project is saved as a file (the file store is mounted, so the next
+// save goes there even if the current project is still an NVS blob), it needs
+// no NVS room and only the small-record reserve is held back.
 bool clientRecordLeavesProjectRoom(Preferences& prefs, const char* key, size_t newBytes) {
   const bool hadOld = prefs.isKey(key);
   const size_t oldBytes = hadOld ? prefs.getString(key, "").length() : 0;
+  const size_t reserve =
+      currentConfigStoreMode(prefs) == lightweaver::ConfigStoreMode::File
+          ? NVS_SMALL_RECORD_RESERVE_BYTES
+          : NVS_STRING_LIMIT;
   return lightweaver::recordLeavesProjectRoom(
-      nvsFreeEntries(), oldBytes, hadOld, newBytes, NVS_STRING_LIMIT);
+      nvsFreeEntries(), oldBytes, hadOld, newBytes, reserve);
 }
 
 // LW_PLAYLIST_RECORD_MAX_ENTRIES (LightweaverStorage.h, Arduino-free) and
@@ -1872,10 +1916,16 @@ ProvisioningStorageState readNvsString(Preferences& prefs,
                                        String& message) {
   if (isKnownGoodKey(key)) {
     if (!hasKnownGood(prefs)) return ProvisioningStorageState::Absent;
+    if (currentConfigStoreMode(prefs) == lightweaver::ConfigStoreMode::Unavailable) {
+      message = String("project file store unavailable: ") + key;
+      return ProvisioningStorageState::Error;
+    }
     const char* liveBlob = slotBlobKey(liveSlot(prefs));
-    if (prefs.isKey(liveBlob)
+    // A slot file shadows the slot's NVS keys, so their type is irrelevant.
+    if (!lightweaver::slotProjectInFile(configFs(), prefs, liveSlot(prefs)) &&
+        (prefs.isKey(liveBlob)
             ? prefs.getType(liveBlob) != PT_BLOB
-            : prefs.getType(slotStringKey(liveSlot(prefs))) != PT_STR) {
+            : prefs.getType(slotStringKey(liveSlot(prefs))) != PT_STR)) {
       message = String("nvs value has invalid type: ") + key;
       return ProvisioningStorageState::Error;
     }
@@ -1888,11 +1938,16 @@ ProvisioningStorageState readNvsString(Preferences& prefs,
   }
   if (isCandidateKey(key)) {
     if (!hasCandidateConfig(prefs)) return ProvisioningStorageState::Absent;
+    if (currentConfigStoreMode(prefs) == lightweaver::ConfigStoreMode::Unavailable) {
+      message = String("project file store unavailable: ") + key;
+      return ProvisioningStorageState::Error;
+    }
     const uint8_t cdSlot = candidateSlot(prefs);
     const char* cdBlob = slotBlobKey(cdSlot);
-    if (prefs.isKey(cdBlob)
+    if (!lightweaver::slotProjectInFile(configFs(), prefs, cdSlot) &&
+        (prefs.isKey(cdBlob)
             ? prefs.getType(cdBlob) != PT_BLOB
-            : prefs.getType(slotStringKey(cdSlot)) != PT_STR) {
+            : prefs.getType(slotStringKey(cdSlot)) != PT_STR)) {
       message = String("nvs value has invalid type: ") + key;
       return ProvisioningStorageState::Error;
     }
@@ -2782,11 +2837,94 @@ bool saveClientPattern(RuntimeConfig& config, const String& patternId, JsonVaria
   return true;
 }
 
+// The file store's room never promises more than the generated contract's
+// config file capacity, and the reserve the project repository's quota holds
+// for the slot files covers the worst moment: both slots and a temp copy at
+// full size, each rounded up to whole blocks, plus the margin.
+static_assert(LW_PROJECT_CONFIG_FILE_RESERVE_BYTES >=
+                  3u * (((LW_CARD_HARDWARE_CONFIG_FILE_CAPACITY_BYTES +
+                          lightweaver::CONFIG_FILE_BLOCK_USABLE_BYTES - 1) /
+                         lightweaver::CONFIG_FILE_BLOCK_USABLE_BYTES) *
+                        lightweaver::CONFIG_FILE_BLOCK_BYTES) +
+                      lightweaver::CONFIG_FILE_MARGIN_BYTES,
+              "the filesystem reserve must hold two full-size slot files and a temp copy");
+static_assert(LW_CARD_HARDWARE_CONFIG_FILE_CAPACITY_BYTES >= NVS_STRING_LIMIT,
+              "a file-backed project can never be smaller than the NVS one it replaces");
+
+namespace {
+// Which backing a project save would use right now.
+lightweaver::ConfigStoreMode runtimeConfigStoreModeNow() {
+  if (configFs()) return lightweaver::ConfigStoreMode::File;
+  Preferences prefs;
+  if (!prefs.begin(NVS_NAMESPACE, true)) return lightweaver::ConfigStoreMode::Nvs;
+  const lightweaver::ConfigStoreMode mode = currentConfigStoreMode(prefs);
+  prefs.end();
+  return mode;
+}
+
+size_t configFileRoomNow() {
+  size_t total = 0;
+  size_t used = 0;
+  lightweaverConfigFilesystemUsage(total, used);
+  return lightweaver::configFileRoomBytes(total, used, LW_CARD_HARDWARE_CONFIG_FILE_CAPACITY_BYTES);
+}
+
+// The project bytes a save may send right now, measured fresh. File store:
+// the room the filesystem has (at most 65,536). NVS: the per-string limit, as
+// before 1.4.0; NVS room itself is reported by limits.configStorageBytes and
+// enforced by the blob write and its readback, which answer with the room.
+// Unavailable: nothing, so the save is refused before anything is touched.
+size_t runtimeConfigSaveLimitBytes(lightweaver::ConfigStoreMode mode) {
+  switch (mode) {
+    case lightweaver::ConfigStoreMode::File: return configFileRoomNow();
+    case lightweaver::ConfigStoreMode::Nvs: return NVS_STRING_LIMIT;
+    case lightweaver::ConfigStoreMode::Unavailable:
+    default: return 0;
+  }
+}
+}
+
+const char* runtimeConfigStoreName() {
+  return lightweaver::configStoreModeName(runtimeConfigStoreModeNow());
+}
+
 // What limits.configStorageBytes reports: the largest project a save can take
-// right now, never more. On a healthy card this is NVS_STRING_LIMIT, because
-// saved looks and the playlist are refused before they grow into that room.
+// right now, never more. NVS: on a healthy card this is NVS_STRING_LIMIT,
+// because saved looks and the playlist are refused before they grow into that
+// room. File store: the filesystem's room for a temp copy, at most 65,536.
+// Measuring the filesystem walks it, so a status poll re-measures at most once
+// every ten seconds (as recordedMediaFreeBytes does); a save always measures
+// fresh, so a stale report can only make a save fail with the real number.
 size_t runtimeConfigStorageLimitBytes() {
-  return lightweaver::projectRoomBytes(nvsFreeEntries(), NVS_STRING_LIMIT);
+  const lightweaver::ConfigStoreMode mode = runtimeConfigStoreModeNow();
+  if (mode == lightweaver::ConfigStoreMode::Nvs) {
+    return lightweaver::projectRoomBytes(nvsFreeEntries(), NVS_STRING_LIMIT);
+  }
+  if (mode != lightweaver::ConfigStoreMode::File) return 0;
+  static uint32_t measuredAt = 0;
+  static size_t room = 0;
+  static bool measured = false;
+  if (!measured || millis() - measuredAt > 10000U) {
+    room = configFileRoomNow();
+    measuredAt = millis();
+    measured = true;
+  }
+  return room;
+}
+
+// The "config too large" refusal shared by save and staging. Returns true
+// when the JSON may proceed.
+static bool runtimeConfigFitsStorage(const String& json, String& message, const char* advice) {
+  const lightweaver::ConfigStoreMode mode = runtimeConfigStoreModeNow();
+  if (mode == lightweaver::ConfigStoreMode::Unavailable) {
+    message = "project file store unavailable; previous project and runtime unchanged";
+    return false;
+  }
+  const size_t limit = runtimeConfigSaveLimitBytes(mode);
+  if (json.length() <= limit) return true;
+  message = String("config too large for card storage (") + json.length() +
+            " bytes, max " + limit + ")" + advice;
+  return false;
 }
 
 bool patchLookTuning(JsonVariantConst value, LookTuning& tuning) {
@@ -2917,10 +3055,8 @@ bool saveLookTuning(const RuntimeConfig& config, const String& patternId,
 
 bool saveRuntimeConfigJson(const String& json, RuntimeConfig& config, String& message) {
   // Reject an over-limit project up front, before any deserialize or heap
-  // allocation, with an actionable error.
-  if (json.length() > NVS_STRING_LIMIT) {
-    message = String("config too large for card storage (") + json.length() +
-              " bytes, max " + NVS_STRING_LIMIT + ") — remove some looks or zones";
+  // allocation, with an actionable error naming the real room.
+  if (!runtimeConfigFitsStorage(json, message, " — remove some looks or zones")) {
     return false;
   }
   RuntimeConfig* parsed = new (std::nothrow) RuntimeConfig();
@@ -3075,6 +3211,13 @@ bool clearRuntimeProjectStorage(String& message) {
     message = "nvs clear-project open failed";
     return false;
   }
+  // A project saved as a file cannot be cleared while the filesystem is not
+  // mounted; refuse before any key is touched rather than half-clear.
+  if (currentConfigStoreMode(prefs) == lightweaver::ConfigStoreMode::Unavailable) {
+    prefs.end();
+    message = "clear-project could not reach the project file store; nothing was cleared";
+    return false;
+  }
   bool ok = true;
   const char* orderedKeys[] = {
     NVS_CANDIDATE_STATE_KEY,
@@ -3101,14 +3244,43 @@ bool clearRuntimeProjectStorage(String& message) {
   for (const char* key : orderedKeys) {
     if (prefs.isKey(key) && !prefs.remove(key)) ok = false;
   }
+  // The project bytes themselves go last, after every bootable marker above.
+  // Both slots: with the pointers gone, slot 0 is the live one, and a slot 1
+  // file left behind would come back as the project after a later promotion.
+  fs::FS* files = configFs();
+  if (files && !lightweaver::removeAllConfigSlotFiles(*files)) ok = false;
   bool projectGone = !hasKnownGood(prefs) &&
-                     !hasCandidateConfig(prefs);
+                     !hasCandidateConfig(prefs) &&
+                     !(files && (lightweaver::configSlotFileExists(*files, 0) ||
+                                 lightweaver::configSlotFileExists(*files, 1)));
   prefs.end();
   if (!ok || !projectGone) {
     message = "clear-project could not remove all project keys";
     return false;
   }
   message = "project cleared; wifi and piece name preserved";
+  return true;
+}
+
+bool clearRuntimeConfigFiles(String& message) {
+  fs::FS* files = configFs();
+  if (!files) {
+    Preferences prefs;
+    const bool savedAsFile = prefs.begin(NVS_NAMESPACE, true) &&
+                             prefs.isKey(lightweaver::CONFIG_FILE_MARKER_KEY);
+    prefs.end();
+    if (savedAsFile) {
+      message = "project file store unavailable; the project file could not be removed";
+      return false;
+    }
+    message = "no project file store mounted; nothing to remove";
+    return true;
+  }
+  if (!lightweaver::removeAllConfigSlotFiles(*files)) {
+    message = "project file removal failed";
+    return false;
+  }
+  message = "project files removed";
   return true;
 }
 
@@ -3171,9 +3343,7 @@ String currentConfirmedInstallationId() {
 }
 
 bool stageRuntimeConfigJson(const String& json, String& activationId, String& message) {
-  if (json.length() > NVS_STRING_LIMIT) {
-    message = String("config too large for card storage (") + json.length() +
-              " bytes, max " + NVS_STRING_LIMIT + ")";
+  if (!runtimeConfigFitsStorage(json, message, "")) {
     return false;
   }
   RuntimeConfig* parsed = new (std::nothrow) RuntimeConfig();
@@ -3359,10 +3529,8 @@ WiringSafetyStatus getRuntimeWiringSafetyStatus() {
   Preferences prefs;
   if (!prefs.begin(NVS_NAMESPACE, true)) return status;
   status.candidateState = readCandidateState(prefs);
-  status.hasKnownGood = hasKnownGood(prefs) &&
-                        readKnownGood(prefs).length() > 0;
-  status.hasCandidate = hasCandidateConfig(prefs) &&
-                        readCandidate(prefs).length() > 0;
+  status.hasKnownGood = hasKnownGood(prefs) && slotJsonNonEmpty(prefs, liveSlot(prefs));
+  status.hasCandidate = hasCandidateConfig(prefs) && slotJsonNonEmpty(prefs, candidateSlot(prefs));
   if (status.hasCandidate) status.activationId = prefs.getString(NVS_CANDIDATE_ID_KEY, "");
   status.bootedCandidate = status.candidateState == WIRING_CANDIDATE_AWAITING_CONFIRMATION;
   status.discoveryActive = prefs.getBool(NVS_DISCOVERY_ACTIVE_KEY, false);
@@ -3873,6 +4041,7 @@ String runtimeStatusJson(const RuntimeConfig& config, ErrorCode errorCode, uint1
   doc["capabilities"]["layerArrangements"] = LW_LAYER_ARRANGEMENTS_VERSION;
   doc["capabilities"]["lookZoneSets"] = LW_LOOK_ZONE_SETS_VERSION;
   doc["capabilities"]["frameReadback"] = LW_FRAME_READBACK_VERSION;
+  doc["capabilities"]["configFileStore"] = lightweaver::kConfigFileStoreVersion;
   doc["capabilities"]["shapePatterns"] = LW_SHAPE_PATTERNS_VERSION;
   doc["capabilities"]["soundLevels"] = LW_SOUND_LEVELS_VERSION;
   doc["capabilities"]["cardMic"] = LW_CARD_MIC_VERSION;
@@ -3920,6 +4089,7 @@ String runtimeStatusJson(const RuntimeConfig& config, ErrorCode errorCode, uint1
   doc["zoneSet"] = runtimeActiveZoneSet();
   doc["limits"]["rangesPerZone"] = LW_MAX_RANGES_PER_ZONE;
   doc["limits"]["configStorageBytes"] = runtimeConfigStorageLimitBytes();
+  doc["limits"]["configStore"] = runtimeConfigStoreName();
   serializeKaleidoscopeMappings(
       doc["kaleidoscopeMappings"].to<JsonArray>(), config);
   lightweaver::writeNativeRecipeCapabilities(

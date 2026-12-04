@@ -5,7 +5,13 @@
 
 class WebServer;
 
-static constexpr size_t LW_PROJECT_REPOSITORY_QUOTA_BYTES = 3u * 1024u * 1024u;
+// The quota is counted against the WHOLE filesystem's used bytes, so it also
+// covers the playable project's slot files (/lw-config, see
+// LightweaverConfigFileStore.h): 256 KiB is reserved for them on top of the
+// original 3 MiB (live 64 KiB + staged candidate 64 KiB + temp copy 64 KiB,
+// plus block rounding and directory metadata).
+static constexpr size_t LW_PROJECT_CONFIG_FILE_RESERVE_BYTES = 256u * 1024u;
+static constexpr size_t LW_PROJECT_REPOSITORY_QUOTA_BYTES = 3u * 1024u * 1024u + 256u * 1024u;
 static constexpr size_t LW_PROJECT_RECOVERY_HEADROOM_BYTES = 64u * 1024u;
 static constexpr size_t LW_PROJECT_MAX_BYTES = 768u * 1024u;
 static constexpr size_t LW_PROJECT_MAX_CHUNK_BYTES = 2048;
@@ -72,4 +78,14 @@ class LightweaverProjectRepository {
 };
 
 LightweaverProjectRepository& lightweaverProjectRepository();
+
+// The playable project's slot files reach the filesystem only through these
+// two calls (LightweaverStorage.cpp never names the filesystem itself). The
+// first call mounts WITHOUT formatting; formatting stays in begin() above,
+// with its probation rule. Returns nullptr while the filesystem is not
+// mounted, and tries again once begin() has mounted (or formatted) it, so a
+// card whose partition is formatted at first boot uses files without a reboot.
+fs::FS* lightweaverConfigFilesystem();
+// Total and used bytes of that filesystem; both 0 while it is not mounted.
+void lightweaverConfigFilesystemUsage(size_t& totalBytes, size_t& usedBytes);
 void registerLightweaverProjectRepository(WebServer& server);

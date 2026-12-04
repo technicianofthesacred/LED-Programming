@@ -90,7 +90,7 @@ import {
 import { buildCardConfigHandoffUrl, cardConfigRequiresWiringTest, cardStorageJson, pushConfigToCard, readCardProjectEvidence, readCardStatusEnvelope, withCardReadRetry, CARD_READ_RETRY, cardGaveNoAnswer } from '../lib/cardPushClient.js';
 import { getCardLinkState, noteCardCheckHold, noteCardCheckRelease, noteCardRestartPlanned, noteCardRestartSettled } from '../lib/cardLink.js';
 import { prepareCardStoragePayload } from '../lib/cardStoragePayload.js';
-import { connectedCardEvidence, studioFingerprintForCard, studioFingerprintsForCard } from '../lib/cardCapabilityEvidence.js';
+import { connectedCardConfigLimitBytes, connectedCardEvidence, studioFingerprintForCard, studioFingerprintsForCard } from '../lib/cardCapabilityEvidence.js';
 import { assertCardDeploymentPreflightIdentity, CARD_RESTART_WAIT_MS, prepareCardDeployment, waitForCardDeploymentVerification } from '../lib/cardDeployment.js';
 import { getCardWiringStatus } from '../lib/cardWiringSafety.js';
 import { runtimePackageForCardOperation } from '../lib/testStrip.js';
@@ -2516,7 +2516,7 @@ function writeSectionDisplayOrder(projectId, ids) {
         setHandoffUrl('');
         setStatusKind('');
         setStatus('');
-        prepareCardStoragePayload(packageForCard);
+        prepareCardStoragePayload(packageForCard, { maxBytes: connectedCardConfigLimitBytes() });
         const safety = await checkCardLayoutWriteSafety(packageForCard, 'saving');
         if (!safety.ok) return;
         if (currentPatternInstallAccess() !== 'ready') {

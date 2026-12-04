@@ -3,7 +3,7 @@ import { getFirstInstallState, setFirstInstallState, subscribeFirstInstallState 
 import { useProject } from '../../state/ProjectContext.jsx';
 import { StackSectionLinks } from '../patterns/StackSectionLink.jsx';
 import { pushConfigToCard, readCardProjectEvidence, readCardStatusEnvelope } from '../../lib/cardPushClient.js';
-import { connectedCardCapabilities } from '../../lib/cardCapabilityEvidence.js';
+import { connectedCardCapabilities, connectedCardConfigLimitBytes } from '../../lib/cardCapabilityEvidence.js';
 import { prepareCardDeployment, waitForCardDeploymentVerification, correlateCardDeploymentReadinessEvidence, CARD_RESTART_WAIT_MS } from '../../lib/cardDeployment.js';
 import { prepareCardStoragePayload } from '../../lib/cardStoragePayload.js';
 import { withStudioHardwareOperation } from '../../lib/studioHardwareOperation.js';
@@ -79,7 +79,7 @@ export function BlankCardFirstInstall({ host, transport, board, controller, clas
           const card = getCardLinkState().card || {};
           return { cardId: identity?.id || card.cardId || '', buildId: identity?.buildId || card.buildId || '', capabilities };
         })());
-        prepareCardStoragePayload(prepared.runtimePackage);
+        prepareCardStoragePayload(prepared.runtimePackage, { maxBytes: connectedCardConfigLimitBytes() });
         const link = getCardLinkState();
         const fromBootId = link.validatedBootId || link.readiness?.bootId || '';
         noteCardRestartPlanned();

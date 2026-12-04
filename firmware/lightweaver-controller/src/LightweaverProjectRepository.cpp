@@ -18,6 +18,9 @@ constexpr const char* LW_PROJECT_HEAD_PATH = "/lw-projects/head.json";
 constexpr const char* LW_PROJECT_HEAD_TMP_PATH = "/lw-projects/head.tmp";
 
 LightweaverProjectRepository g_projectRepository;
+// Set by the first successful mount from either path below.
+bool configFilesystemMounted = false;
+bool configFilesystemMountTried = false;
 
 String hexDigest(const uint8_t digest[32]) {
   static const char* digits = "0123456789abcdef";
@@ -32,6 +35,29 @@ String hexDigest(const uint8_t digest[32]) {
 
 LightweaverProjectRepository& lightweaverProjectRepository() {
   return g_projectRepository;
+}
+
+fs::FS* lightweaverConfigFilesystem() {
+  // One attempt before begin() runs (loadRuntimeConfig reads the slots first
+  // at boot), then again only once begin() has made the filesystem usable, so
+  // an unformatted partition is not re-probed (and logged) on every status
+  // poll. begin(false) never formats, and returns true at once when the
+  // filesystem is already mounted.
+  if (!configFilesystemMounted &&
+      (!configFilesystemMountTried || g_projectRepository.available())) {
+    configFilesystemMountTried = true;
+    configFilesystemMounted = LittleFS.begin(false);
+  }
+  return configFilesystemMounted ? &LittleFS : nullptr;
+}
+
+void lightweaverConfigFilesystemUsage(size_t& totalBytes, size_t& usedBytes) {
+  if (!lightweaverConfigFilesystem()) {
+    totalBytes = usedBytes = 0;
+    return;
+  }
+  totalBytes = LittleFS.totalBytes();
+  usedBytes = LittleFS.usedBytes();
 }
 
 bool LightweaverProjectRepository::validProjectId(const String& value) const {
@@ -85,14 +111,18 @@ bool LightweaverProjectRepository::begin(String& message, bool readOnlyProbation
     // "spiffs" (see LittleFS.h), and default_16MB.csv (platformio.ini:
     // board_build.partitions = default_16MB.csv) defines exactly one
     // data/spiffs partition — this one. The owner's WiFi credentials,
-    // project config, piece name, and every other setting live in the
-    // separate "nvs" partition, read through Arduino Preferences in
-    // LightweaverStorage.cpp (NVS_NAMESPACE "lightweaver"), never through
-    // LittleFS. This is the only LittleFS.begin() call anywhere in this
-    // firmware. Formatting this partition can only erase a project that was
-    // never successfully committed to this repository (an unformatted
-    // filesystem holds nothing readable to begin with) — it cannot touch
-    // Wi-Fi, config, settings, or OTA app slots.
+    // piece name, and every other setting live in the separate "nvs"
+    // partition, read through Arduino Preferences in LightweaverStorage.cpp
+    // (NVS_NAMESPACE "lightweaver"). Since firmware 1.4.0 the playable
+    // project's slot files (/lw-config) live here too; they reach this
+    // filesystem only through lightweaverConfigFilesystem() above, which
+    // mounts without ever formatting. This file holds the only
+    // LittleFS.begin() calls in this firmware, and this is the only one that
+    // may format. A mount that fails has nothing readable to lose: a project
+    // file on a filesystem that cannot be mounted is already unreadable, and
+    // the NVS marker cfgFileStore makes that card boot in safe mode rather
+    // than as a blank card. Formatting cannot touch Wi-Fi, settings, or OTA
+    // app slots.
     //
     // Deliberately skipped during firmware-boot probation: formatting is a
     // mutation, and a probation boot may still roll back. If the partition
@@ -105,6 +135,7 @@ bool LightweaverProjectRepository::begin(String& message, bool readOnlyProbation
     }
     formattedOnMount = true;
   }
+  configFilesystemMounted = true;
   if (!LittleFS.exists(LW_PROJECT_DIR) &&
       !readOnlyProbation && !LittleFS.mkdir(LW_PROJECT_DIR)) {
     message = "project directory unavailable";

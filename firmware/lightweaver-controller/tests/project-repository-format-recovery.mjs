@@ -25,10 +25,13 @@ assert.match(repository,
   /!LittleFS\.begin\(false\)[\s\S]{0,2000}readOnlyProbation \|\| !LittleFS\.begin\(true\)/,
   'a failed first mount retries once with format-on-fail, but not during firmware-boot probation');
 
-// Partition safety: this must stay the only LittleFS.begin() call in the
-// firmware, and the WiFi/config/settings path must stay on Preferences
-// (the "nvs" partition), never LittleFS — otherwise formatting on a mount
-// failure could erase more than the project repository.
+// Partition safety: the repository must stay the only owner of
+// LittleFS.begin() in the firmware, and the WiFi/settings path must stay on
+// Preferences (the "nvs" partition), never LittleFS, so formatting on a mount
+// failure can erase nothing but this filesystem. Since firmware 1.4.0 the
+// playable project's slot files live on it too; LightweaverStorage.cpp reaches
+// them only through the repository's never-format lightweaverConfigFilesystem()
+// (tests/config-file-store.mjs pins that mount).
 for (const name of [
   'main.cpp', 'LightweaverWeb.cpp', 'LightweaverStorage.cpp',
   'LightweaverFirmwareUpdate.cpp', 'LightweaverCardStudio.cpp',
@@ -40,7 +43,7 @@ for (const name of [
 assert.match(read('LightweaverStorage.cpp'), /Preferences\s+prefs/,
   'WiFi/config/settings must be read through Preferences (the separate nvs partition)');
 assert.doesNotMatch(read('LightweaverStorage.cpp'), /LittleFS/,
-  'storage.cpp must never touch LittleFS — a format-on-fail retry there must be unable to reach it');
+  'storage.cpp must never touch LittleFS itself: it may only use the repository\'s never-format mount');
 
 // The outcome (success or failure, and why) must always be recorded, on
 // every return path, so a caller reading lastMessage() after begin() never

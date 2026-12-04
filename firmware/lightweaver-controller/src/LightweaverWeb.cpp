@@ -36,6 +36,7 @@
 #include <atomic>
 #include <climits>
 #include <cstdlib>
+#include <esp_heap_caps.h>
 
 namespace {
 class ClientOriginGuard final : public RequestHandler {
@@ -129,23 +130,52 @@ uint8_t soundLevelsRequestBody[LW_MAX_SOUND_LEVELS_BODY_BYTES + 1] = {};
 size_t soundLevelsRequestBodyLength = 0;
 bool soundLevelsRequestBodyReady = false;
 bool soundLevelsRequestBodyRejected = false;
-constexpr size_t LW_MAX_RUNTIME_REQUEST_BODY_BYTES = 3968;
+// /api/config and /api/wiring/candidate carry a whole project, up to the
+// config file store's 65,536 bytes (firmware 1.4.0; the NVS limit before was
+// 3,968). The storage layer then refuses anything over the room the card has
+// right now, with "config too large for card storage (N bytes, max M)".
+constexpr size_t LW_MAX_RUNTIME_REQUEST_BODY_BYTES = 65536;
 constexpr size_t LW_CANDIDATE_ENVELOPE_BYTES = 14;
 constexpr size_t LW_MAX_CANDIDATE_REQUEST_BODY_BYTES =
   LW_MAX_RUNTIME_REQUEST_BODY_BYTES + LW_CANDIDATE_ENVELOPE_BYTES;
-static_assert(LW_MAX_RUNTIME_REQUEST_BODY_BYTES == LW_CARD_HARDWARE_CONFIG_CAPACITY_BYTES,
+static_assert(LW_MAX_RUNTIME_REQUEST_BODY_BYTES == LW_CARD_HARDWARE_CONFIG_FILE_CAPACITY_BYTES,
               "runtime request capacity must match the generated hardware contract");
-static_assert(LW_WEB_CONFIG_MAX_BODY_BYTES == LW_CARD_HARDWARE_CONFIG_CAPACITY_BYTES,
+static_assert(LW_WEB_CONFIG_MAX_BODY_BYTES == LW_CARD_HARDWARE_CONFIG_FILE_CAPACITY_BYTES,
               "parser request capacity must match the generated hardware contract");
 static_assert(LW_WEB_CANDIDATE_MAX_BODY_BYTES ==
-                  LW_CARD_HARDWARE_CONFIG_CAPACITY_BYTES + LW_CANDIDATE_ENVELOPE_BYTES,
+                  LW_CARD_HARDWARE_CONFIG_FILE_CAPACITY_BYTES + LW_CANDIDATE_ENVELOPE_BYTES,
               "candidate parser capacity must match the generated hardware contract");
-uint8_t runtimeRequestBody[LW_MAX_CANDIDATE_REQUEST_BODY_BYTES + 1] = {};
+// The body is held in a buffer sized from Content-Length at RAW_START, in
+// PSRAM when there is some, so a 64 KiB project costs no internal RAM and an
+// idle card holds no body at all. Exactly one buffer exists at a time: it is
+// freed when the handler has consumed it, when the request is rejected or
+// aborted, and before the next request allocates its own.
+uint8_t* runtimeRequestBody = nullptr;
 size_t runtimeRequestBodyLength = 0;
 size_t runtimeRequestExpectedLength = 0;
 size_t runtimeRequestBodyLimit = 0;
 bool runtimeRequestBodyReady = false;
 bool runtimeRequestBodyRejected = false;
+
+void releaseRuntimeRequestBody() {
+  if (runtimeRequestBody) free(runtimeRequestBody);
+  runtimeRequestBody = nullptr;
+  runtimeRequestBodyLength = 0;
+  runtimeRequestBodyReady = false;
+}
+
+bool allocateRuntimeRequestBody(size_t bytes) {
+  releaseRuntimeRequestBody();
+  void* buffer = heap_caps_malloc(bytes + 1, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  if (!buffer) buffer = malloc(bytes + 1);
+  runtimeRequestBody = static_cast<uint8_t*>(buffer);
+  return runtimeRequestBody != nullptr;
+}
+
+// Frees the body on every return path of a handler that consumes it.
+struct RuntimeRequestBodyRelease {
+  ~RuntimeRequestBodyRelease() { releaseRuntimeRequestBody(); }
+};
 constexpr size_t LW_MAX_WIFI_REQUEST_BODY_BYTES = LW_WEB_WIFI_MAX_BODY_BYTES;
 constexpr size_t LW_MAX_WIFI_ACK_REQUEST_BODY_BYTES = LW_WEB_WIFI_ACK_MAX_BODY_BYTES;
 static_assert(LW_MAX_WIFI_REQUEST_BODY_BYTES >= 320,
@@ -1653,13 +1683,21 @@ void handleStatus() {
 
 void handleConfigPost() {
   sendCors();
-  if (!runtimeRequestBodyReady || runtimeRequestBodyRejected) {
+  RuntimeRequestBodyRelease bodyRelease;
+  if (!runtimeRequestBodyReady || runtimeRequestBodyRejected || !runtimeRequestBody) {
     server.send(400, "application/json", "{\"ok\":false,\"error\":\"missing json body\"}");
     return;
   }
+  const size_t requestBytes = runtimeRequestBodyLength;
   String requestJson(reinterpret_cast<const char*>(runtimeRequestBody));
-  runtimeRequestBodyReady = false;
-  runtimeRequestBodyLength = 0;
+  // The String now holds its own copy; free the body before the save path
+  // makes its own allocations for a project of up to 64 KiB.
+  releaseRuntimeRequestBody();
+  if (requestJson.length() != requestBytes) {
+    server.send(503, "application/json",
+                "{\"ok\":false,\"error\":\"not enough memory to read the project; runtime unchanged\"}");
+    return;
+  }
   String message;
   bool wiringChanged = false;
   if (!runtimeConfigJsonChangesWiring(requestJson, *runtimeConfigPtr, wiringChanged, message)) {
@@ -1741,13 +1779,13 @@ void handleWiringCandidate() {
   sendCors();
   JsonDocument doc;
   String message;
-  if (!runtimeRequestBodyReady || runtimeRequestBodyRejected) {
+  RuntimeRequestBodyRelease bodyRelease;
+  if (!runtimeRequestBodyReady || runtimeRequestBodyRejected || !runtimeRequestBody) {
     sendWiringOperation(false, "known-good", "", "missing json body");
     return;
   }
   DeserializationError parseError = deserializeJson(doc, runtimeRequestBody, runtimeRequestBodyLength);
   runtimeRequestBodyReady = false;
-  runtimeRequestBodyLength = 0;
   if (parseError) {
     message = String("json parse failed: ") + parseError.c_str();
     sendWiringOperation(false, "known-good", "", message);
@@ -1768,6 +1806,8 @@ void handleWiringCandidate() {
     sendWiringOperation(false, "known-good", "", "candidate envelope must be canonical and within config capacity");
     return;
   }
+  // candidateJson is its own copy; free the body before staging allocates.
+  releaseRuntimeRequestBody();
   String activationId;
   bool ok = stageRuntimeConfigJson(candidateJson, activationId, message);
   sendWiringOperation(ok, ok ? "staged" : "known-good", activationId, message);
@@ -2160,8 +2200,7 @@ class BoundedWifiRequestHandler final : public RequestHandler {
 
 void handleRuntimeRequestRaw(const String& uri, HTTPRaw& raw) {
   if (raw.status == RAW_START) {
-    runtimeRequestBodyLength = 0;
-    runtimeRequestBodyReady = false;
+    releaseRuntimeRequestBody();
     runtimeRequestBodyRejected = false;
     runtimeRequestExpectedLength = server.clientContentLength();
     runtimeRequestBodyLimit = uri == "/api/wiring/candidate"
@@ -2175,14 +2214,23 @@ void handleRuntimeRequestRaw(const String& uri, HTTPRaw& raw) {
       const char* error = runtimeRequestExpectedLength == 0 ? "content length required" : "runtime request too large";
       server.send(status, "application/json", String("{\"ok\":false,\"error\":\"") + error + "\"}");
       server.client().stop();
+      return;
+    }
+    if (!allocateRuntimeRequestBody(runtimeRequestExpectedLength)) {
+      runtimeRequestBodyRejected = true;
+      sendCors();
+      server.send(503, "application/json",
+                  "{\"ok\":false,\"error\":\"not enough memory to receive the project; runtime unchanged\"}");
+      server.client().stop();
     }
     return;
   }
   if (raw.status == RAW_WRITE) {
-    if (runtimeRequestBodyRejected) return;
+    if (runtimeRequestBodyRejected || !runtimeRequestBody) return;
     if (runtimeRequestBodyLength + raw.currentSize > runtimeRequestExpectedLength ||
         runtimeRequestBodyLength + raw.currentSize > runtimeRequestBodyLimit) {
       runtimeRequestBodyRejected = true;
+      releaseRuntimeRequestBody();
       sendCors();
       server.send(413, "application/json", "{\"ok\":false,\"error\":\"runtime request too large\"}");
       server.client().stop();
@@ -2193,9 +2241,10 @@ void handleRuntimeRequestRaw(const String& uri, HTTPRaw& raw) {
     return;
   }
   if (raw.status == RAW_END) {
-    if (runtimeRequestBodyRejected) return;
+    if (runtimeRequestBodyRejected || !runtimeRequestBody) return;
     if (runtimeRequestBodyLength != runtimeRequestExpectedLength) {
       runtimeRequestBodyRejected = true;
+      releaseRuntimeRequestBody();
       sendCors();
       server.send(400, "application/json", "{\"ok\":false,\"error\":\"partial runtime request\"}");
       server.client().stop();
@@ -2206,9 +2255,8 @@ void handleRuntimeRequestRaw(const String& uri, HTTPRaw& raw) {
     return;
   }
   if (raw.status == RAW_ABORTED) {
-    runtimeRequestBodyLength = 0;
+    releaseRuntimeRequestBody();
     runtimeRequestExpectedLength = 0;
-    runtimeRequestBodyReady = false;
     runtimeRequestBodyRejected = false;
   }
 }

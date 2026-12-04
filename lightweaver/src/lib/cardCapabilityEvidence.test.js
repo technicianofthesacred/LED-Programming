@@ -15,7 +15,7 @@ import {
   matchesCardProjectEvidence,
   reconcileCardProjectFingerprint,
 } from './cardProjectResolver.js';
-import { connectedCardCapabilities, connectedCardEvidence, studioFingerprintsForCard } from './cardCapabilityEvidence.js';
+import { connectedCardCapabilities, connectedCardConfigLimitBytes, connectedCardEvidence, studioFingerprintsForCard } from './cardCapabilityEvidence.js';
 import { createProjectLifecycle, markInstalled, reverifyInstallation, structurallyInstalledRecord } from './projectLifecycle.js';
 import { addBlankGrouping, activeGrouping, addLayer, normalizeGroupings, setLayerMirror } from './groupings.js';
 import { createDefaultPatchBoard } from './patchBoard.js';
@@ -180,4 +180,10 @@ test('re-verifying a restored record accepts either variant, and still needs car
 test('studioFingerprintsForCard with no connected card is the plain fingerprint', () => {
   const project = twoArrangementProject();
   assert.deepEqual(studioFingerprintsForCard(project, { state: 'disconnected' }), [cardProjectFingerprint(project)]);
+});
+
+test('connectedCardConfigLimitBytes keeps the fixed limit without a connected card', () => {
+  const readiness = { capabilities: { configFileStore: 1 }, limits: { configStorageBytes: 65536 } };
+  assert.equal(connectedCardConfigLimitBytes({ state: 'disconnected', readiness }), 3968);
+  assert.equal(connectedCardConfigLimitBytes(null), 3968);
 });

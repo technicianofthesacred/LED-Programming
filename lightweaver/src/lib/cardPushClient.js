@@ -26,6 +26,7 @@ import {
   CardConfigCapacityError,
   prepareCardStoragePayload,
 } from './cardStoragePayload.js';
+import { connectedCardConfigLimitBytes } from './cardCapabilityEvidence.js';
 import { classifyCardReadiness } from './cardReadiness.js';
 import { assertCardOutputCapacity } from './cardHardwareContract.js';
 import { stageCardWiringCandidate } from './cardWiringSafety.js';
@@ -701,7 +702,7 @@ export async function pushConfigToCard(runtimePackage, options = {}) {
   }
   // Prepare before discovery, bridge messaging, or direct HTTP so an
   // over-capacity configuration never causes an external side effect.
-  const preparedPayload = prepareCardStoragePayload(runtimePackage);
+  const preparedPayload = prepareCardStoragePayload(runtimePackage, { maxBytes: options.maxBytes ?? connectedCardConfigLimitBytes() });
   const host = options.host || getCardHostname();
   options = { ...options, writeBinding: captureCardMutation(host, options.expectedCardId) };
   const transport = selectedTransport(options);

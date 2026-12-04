@@ -130,7 +130,7 @@ import { deriveCardSessionView } from '../lib/cardSessionView.js';
 import { cardSurfaceForLifecycle } from '../lib/cardActionAuthority.js';
 import { activeLightTestPhase, getLightTestActivity, subscribeLightTestActivity } from '../lib/lightTestActivity.js';
 import { reconcileCardProjectFingerprint } from '../lib/cardProjectResolver.js';
-import { connectedCardCapabilities, connectedCardEvidence, studioFingerprintForCard, studioFingerprintsForCard } from '../lib/cardCapabilityEvidence.js';
+import { connectedCardCapabilities, connectedCardConfigLimitBytes, connectedCardEvidence, studioFingerprintForCard, studioFingerprintsForCard } from '../lib/cardCapabilityEvidence.js';
 import { applyTypedLedCountToCard } from '../lib/applyLedCountToCard.js';
 import { prepareCardDeployment, waitForCardDeploymentVerification } from '../lib/cardDeployment.js';
 import { prepareCardStoragePayload } from '../lib/cardStoragePayload.js';
@@ -1853,7 +1853,7 @@ function Shell({ offlineUpdateController = null }) {
           symmetry: snapshot.layout?.symmetry || null, sidesMirrored: snapshot.pattern?.sidesMirrored !== false,
           standaloneController: snapshot.devices?.standaloneController,
         }, connectedCardEvidence(cardLink));
-        prepareCardStoragePayload(prepared.runtimePackage);
+        prepareCardStoragePayload(prepared.runtimePackage, { maxBytes: connectedCardConfigLimitBytes(cardLink) });
         const packageForCard = runtimePackageForCardOperation(prepared.runtimePackage, { operation: 'save' });
         // A slow or briefly quiet card is asked again (F-C1), and the footer
         // does not call it gone while this save is checking it.
