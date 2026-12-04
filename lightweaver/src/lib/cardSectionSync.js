@@ -122,10 +122,17 @@ export async function syncRuntimePackageToCard({
     mediaVerified: Boolean(mediaReceipt),
   });
   if (response?.state === 'staged') {
-    throw new CardPushError(
+    // The card's own answer decides: it staged what Studio expected to save
+    // directly. Nothing is installed, and the staged change is waiting for
+    // its light test. Carry the card's answer so the caller can open the test.
+    const staged = new CardPushError(
       'wiring-test-required',
       'The card kept this wiring change staged and did not install it. Open Test & Install, run the physical light check, and confirm the wiring there.',
     );
+    staged.delivery = 'staged';
+    staged.response = response;
+    staged.activationId = response.activationId || '';
+    throw staged;
   }
   if (response?.rebooting && awaitRestart) {
     // Every accepted save restarts the card (about 14 s on the real card).

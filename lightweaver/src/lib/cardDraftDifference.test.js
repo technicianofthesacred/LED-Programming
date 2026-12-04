@@ -77,3 +77,30 @@ test('garbage input returns known:false instead of throwing', () => {
 test('layout fix route is the pin-specs panel', () => {
   assert.equal(LAYOUT_PINS_ROUTE, '#screen=layout&mode=draw&panel=specs');
 });
+
+test('"unchanged" is never said when the card holds a different order, cuts, direction or per-pin counts', () => {
+  const two = compileWiring({
+    wiring: { ...goodWiring, outputs: [
+      { id: 'o1', name: 'One', pin: 18, runIds: ['strip-1', 'strip-2'] },
+      { id: 'o2', name: 'Two', pin: 17, runIds: ['strip-3'] },
+    ] },
+    strips, capabilities,
+  });
+  const seg = (id, count, direction = 'forward') => ({ id, count, direction });
+  const same = [
+    { id: 'o1', pin: 18, pixels: 20, segments: [seg('strip-1', 10), seg('strip-2', 10)] },
+    { id: 'o2', pin: 17, pixels: 10, segments: [seg('strip-3', 10)] },
+  ];
+  const text = installedOutputs => deriveDraftDifference({ strips, wiring: goodWiring, compiledWiring: two, installedOutputs, capabilities: { directionSavesDirectly: 1 } }).lights.text;
+  assert.equal(text(same), '30 on GPIO 17, GPIO 18, unchanged');
+  // Counts swapped between the two pins: same total, same pins.
+  assert.match(text([{ ...same[0], pixels: 10, segments: [seg('strip-1', 10)] }, { ...same[1], pixels: 20, segments: [seg('strip-3', 10), seg('x', 10)] }]), /→/);
+  // Same pins and counts, the strips on the first output run in another order.
+  assert.match(text([{ ...same[0], segments: [seg('strip-2', 10), seg('strip-1', 10)] }, same[1]]), /cut or ordered differently/);
+  // Cut in a different place.
+  assert.match(text([{ ...same[0], segments: [seg('strip-1', 20)] }, same[1]]), /cut or ordered differently/);
+  // A strip running the other way.
+  assert.match(text([{ ...same[0], segments: [seg('strip-1', 10), seg('strip-2', 10, 'reverse')] }, same[1]]), /runs the other way/);
+  // Outputs listed in a different order.
+  assert.match(text([same[1], same[0]]), /different order/);
+});
