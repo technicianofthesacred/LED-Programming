@@ -130,7 +130,7 @@
   .status-bar .card-status-control { flex: 0 0 auto; }
   .status-bar .sb-card-project { display: inline-flex; align-items: center; min-width: 0; flex: 0 1 auto; white-space: nowrap; padding-inline: var(--space-1, 4px); }
   .status-bar .sb-card-project > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  .status-bar .sb-copy-versions { width: 26px; height: 34px; margin-left: -4px; }
+  .status-bar .sb-copy-versions { width: 26px; align-self: stretch; height: auto; margin-left: calc(-1 * var(--space-1)); }
   /* The short-strip preview is a bench tool with its own row of
      controls; there is no room for it beside three facts. */
   .status-bar .sb-teststrip { display: none; }
