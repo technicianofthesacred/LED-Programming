@@ -142,20 +142,72 @@ lightweaver::ConfigStoreMode currentConfigStoreMode(Preferences& prefs) {
   return lightweaver::configStoreMode(configFs(), prefs);
 }
 
+// Whether each slot has a file, remembered between calls. The wiring safety
+// status asks "is there a project" from the render loop (the blank-card beacon
+// every 100 ms, and every local transition check), and a filesystem lookup
+// there costs frame time. A slot file changes only through writeSlotJson,
+// removeSlotJson and forgetSlotFileStates below, so the answer is exact; it is
+// also dropped whenever the filesystem handle changes (mounted later, or lost).
+enum : int8_t { SLOT_FILE_UNKNOWN = -1, SLOT_FILE_ABSENT = 0, SLOT_FILE_EMPTY = 1, SLOT_FILE_PRESENT = 2 };
+fs::FS* slotFileStateFs = nullptr;
+int8_t slotFileState[2] = {SLOT_FILE_UNKNOWN, SLOT_FILE_UNKNOWN};
+void forgetSlotFileStates() {
+  slotFileState[0] = SLOT_FILE_UNKNOWN;
+  slotFileState[1] = SLOT_FILE_UNKNOWN;
+}
+int8_t slotFileStateFor(fs::FS* files, uint8_t slot) {
+  const uint8_t index = slot == 1 ? 1 : 0;
+  if (files != slotFileStateFs) {
+    slotFileStateFs = files;
+    forgetSlotFileStates();
+  }
+  if (slotFileState[index] == SLOT_FILE_UNKNOWN) {
+    if (!lightweaver::configSlotFileExists(*files, index)) {
+      slotFileState[index] = SLOT_FILE_ABSENT;
+    } else {
+      File file = files->open(lightweaver::configSlotPath(index), "r");
+      slotFileState[index] = file && file.size() > 0 ? SLOT_FILE_PRESENT : SLOT_FILE_EMPTY;
+      if (file) file.close();
+    }
+  }
+  return slotFileState[index];
+}
+
 String readSlotJson(Preferences& prefs, uint8_t slot) {
   return lightweaver::readSlotProject(configFs(), prefs, slot, slotBlobKey(slot), slotStringKey(slot));
 }
 size_t writeSlotJson(Preferences& prefs, uint8_t slot, const String& json) {
-  return lightweaver::writeSlotProject(configFs(), prefs, slot, slotBlobKey(slot), slotStringKey(slot), json);
+  forgetSlotFileStates();
+  const size_t written =
+      lightweaver::writeSlotProject(configFs(), prefs, slot, slotBlobKey(slot), slotStringKey(slot), json);
+  forgetSlotFileStates();
+  return written;
 }
 bool slotJsonStored(Preferences& prefs, uint8_t slot) {
-  return lightweaver::slotProjectStored(configFs(), prefs, slot, slotBlobKey(slot), slotStringKey(slot));
+  fs::FS* files = configFs();
+  if (files) {
+    return slotFileStateFor(files, slot) != SLOT_FILE_ABSENT ||
+           lightweaver::projectStored(prefs, slotBlobKey(slot), slotStringKey(slot));
+  }
+  return lightweaver::slotProjectStored(files, prefs, slot, slotBlobKey(slot), slotStringKey(slot));
 }
 bool slotJsonNonEmpty(Preferences& prefs, uint8_t slot) {
-  return lightweaver::slotProjectNonEmpty(configFs(), prefs, slot, slotBlobKey(slot), slotStringKey(slot));
+  fs::FS* files = configFs();
+  if (files) {
+    const int8_t state = slotFileStateFor(files, slot);
+    // A slot with a file is that file (it shadows any NVS copy); a slot with
+    // none is still read from NVS, the migration path.
+    if (state != SLOT_FILE_ABSENT) return state == SLOT_FILE_PRESENT;
+    return lightweaver::readProject(prefs, slotBlobKey(slot), slotStringKey(slot)).length() > 0;
+  }
+  return lightweaver::slotProjectNonEmpty(files, prefs, slot, slotBlobKey(slot), slotStringKey(slot));
 }
 bool removeSlotJson(Preferences& prefs, uint8_t slot) {
-  return lightweaver::removeSlotProject(configFs(), prefs, slot, slotBlobKey(slot), slotStringKey(slot));
+  forgetSlotFileStates();
+  const bool removed =
+      lightweaver::removeSlotProject(configFs(), prefs, slot, slotBlobKey(slot), slotStringKey(slot));
+  forgetSlotFileStates();
+  return removed;
 }
 
 String readKnownGood(Preferences& prefs) {
@@ -3249,6 +3301,7 @@ bool clearRuntimeProjectStorage(String& message) {
   // Both slots: with the pointers gone, slot 0 is the live one, and a slot 1
   // file left behind would come back as the project after a later promotion.
   fs::FS* files = configFs();
+  forgetSlotFileStates();
   if (files && !lightweaver::removeAllConfigSlotFiles(*files)) ok = false;
   bool projectGone = !hasKnownGood(prefs) &&
                      !hasCandidateConfig(prefs) &&
@@ -3277,6 +3330,7 @@ bool clearRuntimeConfigFiles(String& message) {
     message = "no project file store mounted; nothing to remove";
     return true;
   }
+  forgetSlotFileStates();
   if (!lightweaver::removeAllConfigSlotFiles(*files)) {
     message = "project file removal failed";
     return false;
