@@ -3,6 +3,7 @@
 // would turn on. Pure helpers only; the store lives in canvas/mirrorEcho.js.
 
 import { PLACED_LOOK_PALETTES, normalizePlacedLook, placedLookStops } from './placedLook.js';
+import { colourEffects } from './overlayEffects.js';
 
 const MODES = ['sweep', 'rings'];
 const STOP_COUNT = 16;
@@ -15,9 +16,12 @@ const sameColours = (a, b) => JSON.stringify(a) === JSON.stringify(b);
  * rings run from the centre out. Each stop is the full colour scaled by its
  * brightness, so the dark parts of the picture are dark here too.
  */
-export function placedLookGradient(look) {
+export function placedLookGradient(look, effects = null) {
+  // An overlay's Hue and Tint show in its thumbnail (lib/overlayEffects.js).
+  const recolour = colourEffects(effects) || (sample => sample);
   const stops = placedLookStops(look, 0, STOP_COUNT)
-    .map(stop => `rgb(${stop.rgb.map(channel => Math.round(channel * stop.level)).join(', ')}) ${(stop.offset * 100).toFixed(1)}%`)
+    .map(stop => ({ ...recolour({ rgb: stop.rgb.map(channel => channel * stop.level), level: stop.level }), offset: stop.offset }))
+    .map(stop => `rgb(${stop.rgb.map(channel => Math.round(channel)).join(', ')}) ${(stop.offset * 100).toFixed(1)}%`)
     .join(', ');
   return look.mode === 'rings' ? `radial-gradient(circle closest-side, ${stops})` : `linear-gradient(90deg, ${stops})`;
 }

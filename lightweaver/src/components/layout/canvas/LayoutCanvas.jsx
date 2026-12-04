@@ -26,7 +26,7 @@ import { symmetryEchoes } from '../../../lib/symmetryTurns.js';
 import { requestSymmetryReveal, setSymmetryFocus, useMirrorEchoFocus, usePlacedLookPreview, useSymmetryFocus } from './mirrorEcho.js';
 import { placedLookFrame } from '../../../lib/placedLook.js';
 import { PlacedLookFrame, PlacedLookPicture, usePlacedLookClock } from './PlacedLookOverlay.jsx';
-import { mixOverlays } from '../../../lib/overlays.js';
+import { createOverlayTrails, mixOverlays } from '../../../lib/overlays.js';
 import { useOverlayCanvas } from './useOverlayCanvas.js';
 import { SvgJumperLines, SvgWirePorts } from './SvgLayerWiringOverlay.jsx';
 import { LedStyleStrip, readLedStyle } from './LedStyles.jsx';
@@ -176,9 +176,16 @@ export function LayoutCanvas({
     () => (placedActive ? placedLookFrame(placedLook, strips.filter(strip => !hidden[strip.id]), placedTime, { symmetry }).byStrip : null),
     [placedActive, placedLook, strips, hidden, placedTime, symmetry],
   );
+  // Trails remember the frames before (lib/overlayEffects.js); the canvas
+  // keeps that memory, and Live reads the same frame.
+  const overlayTrailsRef = useRef(null);
+  overlayTrailsRef.current ||= createOverlayTrails();
   const overlayFrame = useMemo(
     () => (overlayActive && overlayCanvas.showing.length
-      ? mixOverlays({ baseByStrip: patternFrame, overlays: overlayCanvas.showing, strips: strips.filter(strip => !hidden[strip.id]), t: placedTime, symmetry, grouping: overlayCanvas.grouping })
+      ? mixOverlays({
+        baseByStrip: patternFrame, overlays: overlayCanvas.showing, strips: strips.filter(strip => !hidden[strip.id]),
+        t: placedTime, symmetry, grouping: overlayCanvas.grouping, trails: overlayTrailsRef.current,
+      })
       : null),
     [overlayActive, overlayCanvas.showing, overlayCanvas.grouping, patternFrame, strips, hidden, placedTime, symmetry],
   );
@@ -694,7 +701,7 @@ export function LayoutCanvas({
             {/* ── Placed look: the picture the lights are looking at, faint ── */}
             {placedActive && <PlacedLookPicture look={placedLook} time={placedTime}/>}
             {overlayActive && overlayCanvas.showing.map(overlay => (
-              <PlacedLookPicture key={overlay.id} look={overlay.picture} time={placedTime}/>
+              <PlacedLookPicture key={overlay.id} look={overlay.picture} time={placedTime * (overlay.effects?.slow ?? 1)}/>
             ))}
 
             {/* ── Light visualization ── */}
