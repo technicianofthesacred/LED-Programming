@@ -291,7 +291,7 @@ export function PatternPanel({ groupings, groupingId, target, update, recent = [
           {placed && (
             <div className="ptn-recent-row ptn-placed-row" data-testid="pattern-placed" role="group" aria-label="Placed looks">
               <span className="ptn-recent-label">Placed</span>
-              {PLACED_SWATCHES.map(placedSwatch)}
+              {[...PLACED_SWATCHES, ...(placed.presets || [])].map(placedSwatch)}
             </div>
           )}
           <div className="ptn-swatches" data-testid="pattern-swatches" role="group" aria-label="Patterns"

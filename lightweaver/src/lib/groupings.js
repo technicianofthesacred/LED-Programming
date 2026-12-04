@@ -48,6 +48,7 @@
 // Every function is pure and returns new objects.
 
 import { copyOverlays, normalizeOverlays, overlaysField } from './overlays.js';
+import { normalizeOverlayPresets, overlayPresetsField } from './overlayPresets.js';
 
 export const GROUPINGS_VERSION = 3;
 
@@ -437,7 +438,12 @@ export function normalizeGroupings(value, strips = null) {
   if (!groupings.length) groupings.push({ id: 'g1', name: 'By GPIO', seeded: false, layers: [], stripLooks: {} });
   const activeId = groupings.some(grouping => grouping.id === value?.activeId) ? value.activeId : groupings[0].id;
   const finished = finishLooks(groupings, normalizeSwatches(value?.swatches));
-  return { version: GROUPINGS_VERSION, activeId, swatches: finished.swatches, groupings: finished.groupings };
+  // Saved overlay presets (lib/overlayPresets.js), next to the pattern swatches.
+  // The key is only there when there is one.
+  return {
+    version: GROUPINGS_VERSION, activeId, swatches: finished.swatches, groupings: finished.groupings,
+    ...overlayPresetsField(normalizeOverlayPresets(value?.overlayPresets)),
+  };
 }
 
 export const activeGrouping = state => state.groupings.find(grouping => grouping.id === state.activeId) || state.groupings[0];
@@ -1172,11 +1178,12 @@ export function compileGroupingMap(grouping, strips) {
 
 // ---- saving in the project
 
-// A record that carries no choice: one grouping, no layers, no strip looks, no overlays, no swatch settings. Its
+// A record that carries no choice: one grouping, no layers, no strip looks, no overlays, no swatch settings, no saved overlay presets. Its
 // name and `seeded` flag do not count. Such a record is never stored in the
 // project, so a project that never used layers saves exactly as it did before.
 export function groupingsAreEmpty(state) {
   if (Object.keys(state?.swatches || {}).length) return false;
+  if (state?.overlayPresets?.length) return false;
   const list = state?.groupings;
   if (!Array.isArray(list) || list.length !== 1) return !Array.isArray(list) || list.length === 0;
   const [only] = list;

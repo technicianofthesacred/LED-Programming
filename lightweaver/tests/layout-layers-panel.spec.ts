@@ -343,8 +343,8 @@ test('a placed swatch puts the frame on the artwork and the status line in the p
   await expect(swatch).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('placed-look-frame')).toBeVisible();
   await expect(page.getByTestId('placed-status')).toBeVisible();
-  // The new strip is selected, so the overlay plays on it.
-  await expect(page.getByTestId('overlay-on')).toContainText('Line');
+  // The new strip is selected, so the overlay plays on it: its row is listed under the strip.
+  await expect(page.locator('[data-testid="overlay-row-o1"][data-on^="strip:"]')).toBeVisible();
   await expect(page.getByTestId('placed-look-picture')).toHaveAttribute('data-mode', 'sweep');
 
   await swatch.click();
@@ -377,17 +377,19 @@ test('with a placed look on, another swatch changes only its mode and colours an
   await expect(frame).toHaveAttribute('data-half-height', before.halfHeight!);
 });
 
-test('Edit opens Placed look options over the side panel with the whole control, and Done closes it', async ({ page }) => {
+test('Options... opens Overlay options over the side panel with the whole control, and Done closes it', async ({ page }) => {
   await openArrange(page);
   await page.getByTestId('placed-swatch-rings-moss').click();
+  await expect(page.getByTestId('placed-edit')).toHaveText('Options...');
   await page.getByTestId('placed-edit').click();
-  const dialog = page.getByTestId('placed-options-dialog');
+  const dialog = page.getByTestId('overlay-options-dialog');
   await expect(dialog).toBeVisible();
   await expect(dialog).toHaveAttribute('data-placement', 'side');
-  await expect(dialog.getByTestId('placed-look-record')).toBeVisible();
-  await expect(dialog.getByTestId('placed-look-width')).toBeVisible();
+  await expect(dialog.getByTestId('overlay-opt-name')).toBeFocused();
+  await expect(dialog.getByTestId('overlay-opt-width')).toBeVisible();
+  await expect(dialog.getByTestId('overlay-opt-speed')).toBeVisible();
 
-  await dialog.getByTestId('placed-options-done').click();
+  await dialog.getByTestId('overlay-opt-done').click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByTestId('placed-edit')).toBeFocused();
 });

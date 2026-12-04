@@ -1,10 +1,8 @@
-import { useState } from 'react';
 import './overlays-section.css';
 import {
-  MAX_OVERLAYS, OVERLAY_CARD_NOTE, OVERLAY_RULE, overlayOnEverything, overlaysOf, removeOverlay, setOverlayHidden, soloOverlay, updateOverlay,
+  MAX_OVERLAYS, OVERLAY_CARD_NOTE, OVERLAY_RULE, overlayOnEverything, overlaysOf, removeOverlay, setOverlayHidden, soloOverlay,
 } from '../../../lib/overlays.js';
 import { placedLookGradient } from '../../../lib/placedSwatches.js';
-import { NameField } from './WiringPanel.jsx';
 import { selectOverlay } from './overlayStore.js';
 
 export { overlayTargetChoices } from './OverlaySettings.jsx';
@@ -16,8 +14,10 @@ export { overlayTargetChoices } from './OverlaySettings.jsx';
 // layer row, in the layer row's own columns: eye, a stacked-layers mark where
 // a layer shows its GPIO, the name, the amount where a layer shows its LED
 // count, and the picture where a layer shows its pattern. Its settings are in
-// the Pattern panel while it is selected (OverlaySettings.jsx). Drag a row to
-// reorder it or to move it onto a layer or strip.
+// the Pattern panel while it is selected (OverlaySettings.jsx), and all of
+// them in Overlay options (OverlayOptions.jsx), which a double-click anywhere
+// on the row opens (its name is the first field there). Drag a row to reorder
+// it or to move it onto a layer or strip.
 
 const Icon = {
   eye: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.500 8S4 3.500 8 3.500 14.500 8 14.500 8 12 12.500 8 12.500 1.500 8 1.500 8z"/><circle cx="8" cy="8" r="2"/></svg>,
@@ -25,6 +25,42 @@ const Icon = {
   stack: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.500 14 5.500 8 8.500 2 5.500zM2 8.500l6 3 6-3M2 11l6 3 6-3"/></svg>,
   link: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.500 9.500 9.500 6.500M7 4.500l1-1a2.800 2.800 0 0 1 4 4l-1 1M9 11.500l-1 1a2.800 2.800 0 0 1-4-4l1-1"/></svg>,
 };
+
+// Selecting a row shows its settings above the list, which moves the row
+// down before a double-click's second press. So the second press of a
+// double-click counts for the row it started on, wherever the row has gone:
+// within the system's double-click time and a few pixels of the first, it is
+// kept from whatever is under it now, and the row's options open.
+const SECOND_PRESS_MS = 500;
+const SECOND_PRESS_PX = 6;
+function armSecondPress(event, open) {
+  if (typeof window === 'undefined') return;
+  const { clientX: x, clientY: y } = event;
+  const started = performance.now();
+  let caught = false;
+  const near = next => performance.now() - started <= SECOND_PRESS_MS && Math.hypot(next.clientX - x, next.clientY - y) <= SECOND_PRESS_PX;
+  const keep = next => { next.preventDefault(); next.stopPropagation(); };
+  const onPress = next => {
+    if (!near(next)) { stop(); return; }
+    caught = true;
+    keep(next);
+  };
+  let opened = false;
+  const onRelease = next => { if (caught) keep(next); };
+  const onClick = next => {
+    if (!caught) return;
+    keep(next);
+    if (!opened) { opened = true; open(); }
+  };
+  const onDouble = next => {
+    if (caught) keep(next);
+    stop();
+  };
+  const types = [['pointerdown', onPress], ['mousedown', onPress], ['pointerup', onRelease], ['mouseup', onRelease], ['click', onClick], ['dblclick', onDouble]];
+  function stop() { types.forEach(([type, handler]) => window.removeEventListener(type, handler, true)); clearTimeout(timer); }
+  types.forEach(([type, handler]) => window.addEventListener(type, handler, true));
+  const timer = setTimeout(stop, SECOND_PRESS_MS + 200);
+}
 
 /**
  * One overlay's row. `onRef` names the layer or strip it is listed under
@@ -34,7 +70,6 @@ const Icon = {
 export function OverlayRow({
   overlay, grouping, update, selected = false, onOpen, onSelect = null, dragHandlers = null, onRef = null, depth = 0, names = null,
 }) {
-  const [renaming, setRenaming] = useState(false);
   const amount = Math.round(overlay.amount * 100);
   const others = onRef ? (overlay.targets || []).filter(ref => ref !== onRef) : [];
   const pick = () => { onSelect?.(); selectOverlay(grouping.id, overlay.id); };
@@ -49,19 +84,23 @@ export function OverlayRow({
          role="treeitem" aria-level={depth + 1} aria-selected={selected} tabIndex={0}
          data-testid={`overlay-row-${overlay.id}`} data-overlay-id={overlay.id} data-on={onRef || undefined} data-blend={overlay.blend}
          style={{ '--depth': depth }}
-         title={`${overlay.name}: an overlay${onRef ? '' : ' on everything'}. Drag to reorder it, or onto a layer or strip to play there.`}
-         onClick={event => { if (!busy(event.target)) pick(); }}
-         onDoubleClick={event => { if (!busy(event.target) && !event.target.closest('.lyr-name')) open(); }}
+         title={`${overlay.name}: an overlay${onRef ? '' : ' on everything'}. Double-click for its options. Drag to reorder it, or onto a layer or strip to play there.`}
+         onClick={event => {
+           if (busy(event.target)) return;
+           pick();
+           if (event.detail === 1) armSecondPress(event, open);
+         }}
+         onDoubleClick={event => { if (!busy(event.target)) open(); }}
          onKeyDown={event => {
            if (event.target !== event.currentTarget) return;
-           const run = { F2: () => setRenaming(true), Enter: open, ' ': pick, Delete: remove, Backspace: remove }[event.key];
+           const run = { F2: open, Enter: open, ' ': pick, Delete: remove, Backspace: remove }[event.key];
            if (!run) return;
            // The row's own keys: nothing behind the panel acts on them too.
            event.preventDefault();
            event.stopPropagation();
            run();
          }}
-         onPointerDown={event => { if (dragHandlers && !busy(event.target) && !renaming) dragHandlers.onPointerDown(event); }}
+         onPointerDown={event => { if (dragHandlers && !busy(event.target)) dragHandlers.onPointerDown(event); }}
          onPointerMove={dragHandlers?.onPointerMove} onPointerUp={dragHandlers?.onPointerUp} onPointerCancel={dragHandlers?.onPointerCancel}>
       <span className="lyr-colorbar" aria-hidden="true"/>
       <button type="button" className="lyr-eye" data-testid={`overlay-eye-${overlay.id}`} aria-pressed={!overlay.hidden}
@@ -76,11 +115,7 @@ export function OverlayRow({
       <span className="lyr-tab ovl-tab" title="Overlay" aria-hidden="true">{Icon.stack}</span>
       <span className="lyr-indent" aria-hidden="true"/>
       <span className="lyr-arrow-gap" aria-hidden="true"/>
-      {renaming
-        ? <NameField value={overlay.name} label={`New name for ${overlay.name}`}
-                     onCommit={name => update(current => updateOverlay(current, grouping.id, overlay.id, { name }))} onDone={() => setRenaming(false)}/>
-        : <span className="lyr-name" data-testid={`overlay-name-${overlay.id}`}
-                onDoubleClick={event => { event.stopPropagation(); setRenaming(true); }}>{overlay.name}</span>}
+      <span className="lyr-name" data-testid={`overlay-name-${overlay.id}`}>{overlay.name}</span>
       {others.length > 0 && (
         <span className="lyr-mark ovl-shared" data-testid={`overlay-shared-${overlay.id}`} role="img"
               aria-label={`Also on ${others.map(ref => names?.get(ref) || ref).join(', ')}`}
@@ -88,8 +123,7 @@ export function OverlayRow({
       )}
       <span className={`lyr-pixels${selected ? ' is-selected' : ''}`} data-testid={`overlay-amount-${overlay.id}`} title="Amount">{amount}%</span>
       <span className="lyr-fx is-own" data-testid={`overlay-thumb-${overlay.id}`} title="Picture. Double-click for its options."
-            style={{ background: placedLookGradient(overlay.picture, overlay.effects) }}
-            onDoubleClick={event => { event.stopPropagation(); open(); }}/>
+            style={{ background: placedLookGradient(overlay.picture, overlay.effects) }}/>
       <span className={`lyr-target${selected ? ' is-on' : ''}`} title="Select" aria-hidden="true"
             onClick={event => { event.stopPropagation(); pick(); }}><i/></span>
     </div>
