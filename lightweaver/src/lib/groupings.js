@@ -224,45 +224,10 @@ export function syncMirrorGroups(layers) {
       nextSource = { ...rest, mirrorOf: null };
       if (adopts) { nextSource.look = groupLook; if (self.lookOn === false) nextSource.lookOn = false; }
     }
-    // Links that point at the inside of another side of this group were made
-    // by pairing; they are cleared wherever pairing no longer applies.
-    const sideKidIds = new Set(kids.flatMap(kid => layerKids(kid).map(inner => inner.id)));
-    const unpair = layer => {
-      let touched = false;
-      const children = layer.children.map(node => {
-        if (isStrip(node) || !node.mirrorOf || !sideKidIds.has(node.mirrorOf)) return node;
-        touched = true;
-        const { mirrorFlip, ...rest } = node;
-        return { ...rest, mirrorOf: null };
-      });
-      return touched ? { ...layer, children } : layer;
-    };
-    // A side PAIRS with the source, layer by layer in listed order, when both
-    // hold only layers and the same number of them (two or more): the first
-    // layer of the copy shows the first of the source, and so on.
-    const sourceInner = layerKids(nextSource);
-    const pairs = kid => sourceInner.length >= 2 && !nextSource.children.some(isStrip)
-      && !kid.children.some(isStrip) && layerKids(kid).length === sourceInner.length;
-    const unpairedSource = unpair(nextSource);
-    if (unpairedSource !== nextSource) nextSource = unpairedSource;
     const copies = new Map([[source, nextSource]]);
     for (const kid of kids.slice(1)) {
-      if (pairs(kid)) {
-        let touched = Boolean(kid.mirrorOf || kid.mirrorFlip || kid.look);
-        const { mirrorFlip: _flip, lookOn: _on, ...base } = kid;
-        const children = kid.children.map((inner, index) => {
-          const target = sourceInner[index].id;
-          if (inner.mirrorOf === target && !inner.look) return inner;
-          touched = true;
-          const { mirrorFlip, lookOn, ...rest } = inner;
-          return { ...rest, mirrorOf: target, look: null, ...(inner.mirrorOf === target && mirrorFlip ? { mirrorFlip } : {}) };
-        });
-        if (touched) copies.set(kid, { ...base, mirrorOf: null, look: null, children });
-        continue;
-      }
-      const cleared = unpair(kid);
-      if (cleared === kid && kid.mirrorOf === source.id && !kid.look) continue;
-      const { mirrorFlip, lookOn, ...rest } = cleared;
+      if (kid.mirrorOf === source.id && !kid.look) continue;
+      const { mirrorFlip, lookOn, ...rest } = kid;
       copies.set(kid, { ...rest, mirrorOf: source.id, look: null, ...(kid.mirrorOf === source.id && mirrorFlip ? { mirrorFlip } : {}) });
     }
     if (groupLook) {
@@ -1169,20 +1134,7 @@ export function moveNodes(state, groupingId, refs, { parentId = null, beforeRef 
   if (!grouping || stripsIntoMirror(grouping, refs, parentId)) return state;
   const next = relocate(grouping, refs, { parentId, beforeRef }, nodes => nodes);
   if (!next || sameShape(next, grouping.layers)) return state;
-  // A layer that leaves its Mirror group stops copying: the group gave it its
-  // link (as a side, or as a layer of a side that pairs). Inside a group the
-  // sync sets the link again.
-  const groupLinked = new Set();
-  for (const ref of Array.isArray(refs) ? refs : []) {
-    const parsed = parseRef(ref);
-    if (!parsed || parsed.type !== 'layer') continue;
-    const path = pathTo(grouping.layers, parsed.id) || [];
-    const layer = path[path.length - 1];
-    if (layer?.mirrorOf && (isMirrorGroup(path[path.length - 2]) || isMirrorGroup(path[path.length - 3]))) groupLinked.add(layer.id);
-  }
-  let layers = next;
-  for (const id of groupLinked) layers = updateLayer(layers, id, layer => { const { mirrorFlip, ...rest } = layer; return { ...rest, mirrorOf: null }; });
-  return withGrouping(state, groupingId, item => ({ ...item, layers: cleanMirrors(layers) }));
+  return withGrouping(state, groupingId, item => ({ ...item, layers: cleanMirrors(next) }));
 }
 
 // Takes rows out of their layer, one level up, set down right after that layer.

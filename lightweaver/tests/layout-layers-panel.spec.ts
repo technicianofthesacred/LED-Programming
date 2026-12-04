@@ -247,36 +247,6 @@ test('Mirror puts two selected layers in a Mirror group: the top one plays, the 
   await expect(page.locator('.lyr-scroll [data-testid^="layer-row-"]')).toHaveCount(4 + 1);
 });
 
-test('two sides holding the same number of layers pair them in listed order: first with first, second with second', async ({ page }) => {
-  const rows = await arrangeFourLayers(page);
-  const names = await rows.locator('.lyr-layer-name').allInnerTexts();
-  const row = (name: string) => page.locator('.lyr-scroll [data-testid^="layer-row-"]').filter({ has: page.locator('.lyr-layer-name', { hasText: new RegExp(`^${name}$`) }) });
-  const side = async (a: string, b: string, name: string) => {
-    await row(a).click();
-    await row(b).click({ modifiers: ['Shift'] });
-    await page.getByTestId('layer-new').click();
-    await page.keyboard.type(name);
-    await page.keyboard.press('Enter');
-    await expect(row(name)).toHaveCount(1);
-  };
-  await side(names[0], names[1], 'Left');
-  await side(names[2], names[3], 'Right');
-  await row('Left').click();
-  await row('Right').click({ modifiers: ['Shift'] });
-  await page.getByTestId('layer-mirror').click();
-
-  await expect(page.locator('[data-testid^="layer-fx-mirror-"]')).toHaveCount(1);
-  await expect(row('Left').locator('.lyr-side')).toHaveAttribute('data-role', 'source');
-  await expect(row('Right').locator('.lyr-side')).toHaveAttribute('data-role', 'copy');
-  // Right carries no link of its own: each of its layers copies the matching layer of Left.
-  await expect(row('Right').locator('[data-testid^="layer-side-flip-"]')).toHaveCount(0);
-  await expect(row(names[2]).locator('.lyr-side')).toHaveAttribute('data-role', 'copy');
-  await expect(row(names[3]).locator('.lyr-side')).toHaveAttribute('data-role', 'copy');
-  await expect(row(names[2]).locator('.lyr-side')).toHaveAttribute('title', `Copies ${names[0]}`);
-  await expect(row(names[3]).locator('.lyr-side')).toHaveAttribute('title', `Copies ${names[1]}`);
-  await expect(row(names[2]).locator('[data-testid^="layer-side-flip-"]')).toBeVisible();
-});
-
 test('Mirror with nothing selected adds an empty Mirror group', async ({ page }) => {
   await arrangeFourLayers(page);
   const mirror = page.getByTestId('layer-mirror');
