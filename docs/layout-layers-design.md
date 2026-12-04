@@ -21,7 +21,7 @@ nesting, and above it a **Pattern** panel whose swatches are patterns.
 - **A piece has several groupings** (like Photoshop layer comps). One is shown
   and played at a time. Each has a name the owner types.
 - **Kaleidoscope is how symmetry is made.** A layer can be a Kaleidoscope with
-  2, 3, 4 or 6 sides (2 is a mirror). Each group inside it plays as one strip,
+  2, 3, 4, 6 or 8 sides (2 is a mirror). Each group inside it plays as one strip,
   cut into equal parts. See "Kaleidoscope" below. The older mirror link (a layer
   that shows what another layer shows) still plays and can be removed, but no
   new ones can be made.
@@ -154,7 +154,7 @@ Replaces mirror links and mirror halves as the way to make symmetry. Code:
 `kaleidoscopeParts`), `lib/groupingPreview.js`, `lib/cardArrangement.js`.
 
 - **Record.** A layer with `effect: 'kaleidoscope'`, `sides` (an integer 2 to 8,
-  default 2; the panel offers 2, 3, 4 and 6) and, only for repeat,
+  default 2; the panel offers 2, 3, 4, 6 and 8) and, only for repeat,
   `kaleidoscopeMode: 'repeat'`. Without that key the parts reflect. Any invalid
   value is read as the default.
 - **Groups.** Each direct child layer of a Kaleidoscope is a group: every strip

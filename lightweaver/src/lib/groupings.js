@@ -96,7 +96,7 @@ const isStrip = node => typeof node?.stripId === 'string';
 
 // ---- kaleidoscope rules
 
-export const KALEIDOSCOPE_SIDES = [2, 3, 4, 6];
+export const KALEIDOSCOPE_SIDES = [2, 3, 4, 6, 8];
 export const MIN_KALEIDOSCOPE_SIDES = 2;
 export const MAX_KALEIDOSCOPE_SIDES = 8;
 export const isKaleidoscope = layer => layer?.effect === 'kaleidoscope';
