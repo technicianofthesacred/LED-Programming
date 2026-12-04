@@ -141,6 +141,13 @@ function makeInitialLayoutState(layout) {
   };
 }
 
+// Every path that installs a wiring next to its strips passes through here, so
+// the plan can never leave a strip unaddressed or point at one that is gone.
+const wholeWiring = (wiring, strips) => (
+  wiring && typeof wiring === 'object' ? reconcileWiringToStrips(wiring, strips) : wiring
+);
+const sameWiring = (a, b) => a === b || (a && b && JSON.stringify(a) === JSON.stringify(b));
+
 function layoutRootReducer(state, action) {
   const physicalChangeKinds = {
     'layout/addStrip': 'geometry',
@@ -170,7 +177,9 @@ function layoutRootReducer(state, action) {
     const boundaryWiring = stripsChanged
       ? reconcileWiringToStrips(boundary.wiring, next.strips)
       : boundary.wiring;
-    const withWiring = boundaryWiring !== state.wiring ? { ...next, wiring: boundaryWiring } : next;
+    // prepareWiringForPhysicalEdit hands back a fresh copy every time; only a
+    // real change should make a new state.
+    const withWiring = !sameWiring(boundaryWiring, state.wiring) ? { ...next, wiring: boundaryWiring } : next;
     const withBoardOnly = stripsChanged
       ? { ...withWiring, patchBoard: normalizePatchBoard(withWiring.patchBoard, withWiring.strips) }
       : withWiring;
@@ -238,7 +247,7 @@ function layoutRootReducer(state, action) {
       };
       return {
         ...finishMutation(next),
-        wiring: action.wiring,
+        wiring: wholeWiring(action.wiring, next.strips),
         // An import that wires itself is one step for Undo: the import already recorded it.
         _history: action.history === false ? state._history : { past: pushSnapshotStack(state._history.past, snapshot), future: [] },
       };
@@ -250,7 +259,7 @@ function layoutRootReducer(state, action) {
       } };
       return {
         ...state,
-        strips: result.strips, wiring: result.wiring, patchBoard: result.patchBoard,
+        strips: result.strips, wiring: wholeWiring(result.wiring, result.strips), patchBoard: result.patchBoard,
         layerGroups: result.layerGroups, sectionFamilies: result.sectionFamilies,
         // Separating a strip retires its id; it leaves its side.
         symmetry: removeStripsFromSymmetry(state.symmetry || null, Object.keys(result.identityMap || {})),
@@ -275,7 +284,7 @@ function layoutRootReducer(state, action) {
         sectionFamilies: [],
         layerOrder: [],
         patchBoard: action.patchBoard,
-        wiring: action.wiring,
+        wiring: wholeWiring(action.wiring, action.strips),
         selection: { kind: 'none', ids: [], entries: [], name: '' },
         nextStripSeq: action.nextStripSeq,
         _history: {
@@ -292,7 +301,7 @@ function layoutRootReducer(state, action) {
         ...(snap.runConversion ? { runConversion: snap.runConversion } : {}),
       });
       const applied = applyLayoutSnapshot(state, snap, rebuildSnapshotStrip);
-      return { ...applied, wiring: snap.wiring || state.wiring, _history: { past, future } };
+      return { ...applied, wiring: wholeWiring(snap.wiring || state.wiring, applied.strips), _history: { past, future } };
     }
     case 'layout/redo': {
       if (!state._history.future.length) return state;
@@ -302,11 +311,13 @@ function layoutRootReducer(state, action) {
         ...(snap.runConversion ? { runConversion: snap.runConversion } : {}),
       });
       const applied = applyLayoutSnapshot(state, snap, rebuildSnapshotStrip);
-      return { ...applied, wiring: snap.wiring || state.wiring, _history: { past, future } };
+      return { ...applied, wiring: wholeWiring(snap.wiring || state.wiring, applied.strips), _history: { past, future } };
     }
     // Load a project: reset the slice AND clear history (not undoable back).
-    case 'layout/reset':
-      return { ...createLayoutState(action.init), wiring: action.init.wiring, _history: createLayoutHistory() };
+    case 'layout/reset': {
+      const created = createLayoutState(action.init);
+      return { ...created, wiring: wholeWiring(action.init.wiring, created.strips), _history: createLayoutHistory() };
+    }
     // Selection + any structured layout action flow through the pure reducer
     // (selection actions never create undo entries).
     default:

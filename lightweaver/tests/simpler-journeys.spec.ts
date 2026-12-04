@@ -31,7 +31,10 @@ export const PRESSES = {
   // That's mine replaces pin + Yes; one colour row replaces two answers; Stop
   // replaces typing the count plus "Check the last LED". − / + are not presses.
   'first-setup': { 390: 8, 1280: 8 },
-  'change-count': { 390: 2, 1280: 2 },
+  // 2 → 1: a count change is not a rewire. The card saves it directly, and
+  // Studio now follows the card's rule (lib/cardRewireRule.js) instead of
+  // sending it through a light test the card never asked for.
+  'change-count': { 390: 1, 1280: 1 },
   'fresh-browser-pickup': { 390: 2, 1280: 2 },
   'card-update': { 390: 2, 1280: 2 },
   rename: { 390: 3, 1280: 3 },

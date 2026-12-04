@@ -1,7 +1,7 @@
 // Drives Wiring mode: type pixel counts with Tab, reverse, move a strip to a free pin, lock.
 export default async function proof(page, { out }) {
   const steps = {};
-  steps.mode = await page.getByTestId('mode-wiring').getAttribute('aria-pressed');
+  steps.mode = await page.getByTestId('mode-wiring').getAttribute('aria-selected');
   const fields = page.locator('[data-testid^="wire-pixels-"]');
   await fields.nth(0).click();
   await page.keyboard.type('21');
@@ -36,7 +36,7 @@ export default async function proof(page, { out }) {
   await page.screenshot({ path: out.replace('.png', '-wiring.png') });
   await page.getByTestId('wire-lock').click();
   await page.waitForTimeout(200);
-  steps.afterLock = await page.getByTestId('mode-arrange').getAttribute('aria-pressed');
+  steps.afterLock = await page.getByTestId('mode-wiring').getAttribute('aria-selected');
   await page.screenshot({ path: out.replace('.png', '-arrange.png') });
   return steps;
 }

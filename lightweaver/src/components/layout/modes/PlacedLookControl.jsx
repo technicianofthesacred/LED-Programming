@@ -7,6 +7,7 @@ import {
   placedLookOnCentre,
   placedLookPhysicalFrame,
 } from '../../../lib/placedLook.js';
+import { CardWiringDiffersLine, useCardWiringGuard } from '../layers/CardWiringGuard.jsx';
 import { claimLiveStream, releaseLiveStream, useLiveFrameStream, useLiveStreamOwner } from '../hooks/useLiveFrameStream.js';
 import { useCardStatus } from '../../../hooks/useCardStatus.js';
 import { stripsBoundsCentre } from '../../../lib/mirrorPartners.js';
@@ -96,16 +97,24 @@ function Dial({ uid, id, label, min, max, step = 1, value, onChange }) {
 // A placed look sits under Symmetry in the strip list: one more thing about
 // how the piece plays, not a screen of its own. Turning it on puts a frame on
 // the artwork; the dials here and the frame there edit the same look.
-export function PlacedLookControl({ strips, hidden = {}, symmetry = null, compiledWiring = null, artworkCentre = null }) {
+//
+// With `overlay` ({ id, look, onChange }) the control edits that overlay's
+// picture (lib/overlays.js) instead of the try-out. An overlay is saved with
+// its arrangement, so there is no None / On here, and its lights go through
+// the Layers panel's Live switch with the strip patterns under it.
+export function PlacedLookControl({ strips, hidden = {}, symmetry = null, compiledWiring = null, artworkCentre = null, overlay = null }) {
   const uid = useId();
-  const look = usePlacedLookPreview();
+  const tryOut = usePlacedLookPreview();
+  const look = overlay ? overlay.look : tryOut;
+  const write = next => (overlay ? overlay.onChange(next) : setPlacedLookPreview(next));
   const symmetryFocus = useSymmetryFocus();
   const { standaloneController, setStandaloneController, projectId } = useProject();
-  const card = useCardStatus({ enabled: Boolean(look) });
+  const card = useCardStatus({ enabled: Boolean(look) && !overlay });
   const cardId = card.status?.cardId;
+  const wiringGuard = useCardWiringGuard(card);
   const [liveWanted, setLiveWanted] = useState(false);
   const live = usePlacedLookLive({
-    enabled: liveWanted && card.connected, look, strips, compiledWiring, symmetry, host: card.host || '', cardId, projectId,
+    enabled: liveWanted && card.connected && !wiringGuard.blocked, look, strips, compiledWiring, symmetry, host: card.host || '', cardId, projectId,
   });
   // One card shows one stream: the wiring marker's "On the lights" stands this one down.
   const streamOwner = useLiveStreamOwner();
@@ -119,8 +128,16 @@ export function PlacedLookControl({ strips, hidden = {}, symmetry = null, compil
   // The recording this try-out was last saved as (or opened from): saving
   // again updates it.
   const savedAs = usePlacedLookSavedAs();
+  // Another overlay is another picture: Save starts a new recording for it.
+  const overlayId = overlay?.id || null;
+  const firstOverlay = useRef(overlayId);
+  useEffect(() => {
+    if (firstOverlay.current === overlayId) return;
+    firstOverlay.current = overlayId;
+    setPlacedLookSavedAs(null);
+  }, [overlayId]);
   const shown = useMemo(() => strips.filter(strip => !hidden[strip.id]), [strips, hidden]);
-  const set = patch => setPlacedLookPreview(normalizePlacedLook({ ...look, ...patch }));
+  const set = patch => write(normalizePlacedLook({ ...look, ...patch }));
   // A recording is of one exact look: any change makes it out of date.
   useEffect(() => {
     if (recording?.state === 'saved' && recordedFor.current !== look) {
@@ -165,21 +182,24 @@ export function PlacedLookControl({ strips, hidden = {}, symmetry = null, compil
   };
   return (
     <section className="la-placed" data-testid="layout-placed-look" aria-label="Placed look">
-      <span className="la-symmetry-k" id={`${uid}-label`}>Placed look</span>
-      <div className="la-symmetry-seg is-pair" role="group" aria-labelledby={`${uid}-label`}>
+      {!overlay && <span className="la-symmetry-k" id={`${uid}-label`}>Placed look</span>}
+      {!overlay && <div className="la-symmetry-seg is-pair" role="group" aria-labelledby={`${uid}-label`}>
         <button type="button" className="btn" aria-pressed={!look} data-testid="placed-look-off"
                 onClick={() => setPlacedLookPreview(null)}>None</button>
         <button type="button" className="btn" aria-pressed={Boolean(look)} data-testid="placed-look-on"
                 onClick={() => { if (!look) setPlacedLookPreview(normalizePlacedLook({}, { strips: shown })); }}>On the artwork</button>
-      </div>
+      </div>}
       {!look && <p className="la-symmetry-note">
         A frame you drag over the strips. A sweep or rings move inside it, and each light takes the colour under it.
       </p>}
       {look && (
         <div className="la-placed-body">
           <p className="la-symmetry-note" data-testid="placed-look-session-note">
-            Drag the frame on the artwork to move it, or a corner to size it. It is a try-out until you save it as a look.
+            {overlay
+              ? 'Drag the frame on the artwork to move it, or a corner to size it. It is kept with this arrangement.'
+              : 'Drag the frame on the artwork to move it, or a corner to size it. It is a try-out until you save it as a look.'}
           </p>
+          {wiringGuard.showLine(liveWanted) && <CardWiringDiffersLine guard={wiringGuard}/>}
           <div className="la-placed-field">
             <span className="la-symmetry-k" id={`${uid}-mode-label`}>This look moves as</span>
             <div className="la-symmetry-seg is-pair" role="group" aria-labelledby={`${uid}-mode-label`}>
@@ -224,13 +244,13 @@ export function PlacedLookControl({ strips, hidden = {}, symmetry = null, compil
                 {sideCount === 2 ? 'Play it alike on both sides' : `Play it alike on all ${sideCount} sides`}
               </label>
             )}
-            <label className="la-placed-check">
+            {!overlay && <label className="la-placed-check">
               <input type="checkbox" data-testid="placed-look-live" checked={liveWanted}
                      disabled={!card.connected || !compiledWiring?.ok || live?.state === 'stopping'}
                      onChange={event => { if (event.target.checked) claimLiveStream('placed'); setLiveWanted(event.target.checked); }}/>
               Show it on the lights
-            </label>
-            <p className="la-symmetry-note" role="status" data-testid="placed-look-live-note"
+            </label>}
+            {!overlay && <p className="la-symmetry-note" role="status" data-testid="placed-look-live-note"
                data-state={live?.state || (liveWanted && card.connected ? 'starting' : 'off')}>
               {!card.connected
                 ? 'Connect the card to see this look on the strips.'
@@ -242,9 +262,9 @@ export function PlacedLookControl({ strips, hidden = {}, symmetry = null, compil
                 : LIVE_WORDS[live?.state] && live?.state !== 'stopped' ? LIVE_WORDS[live.state]
                 : live?.state === 'error' ? `The card's own look could not be put back: ${live.error?.message?.replace(/\.$/, '') || 'no answer'}. Recover lights on Card Home.`
                 : 'Nothing is sent to the card until you tick this.'}
-            </p>
+            </p>}
             <button type="button" className="btn la-placed-quiet" data-testid="placed-look-centre"
-                    onClick={() => setPlacedLookPreview(normalizePlacedLook(placedLookOnCentre(look, centre())))}>
+                    onClick={() => write(normalizePlacedLook(placedLookOnCentre(look, centre())))}>
               {symmetry ? 'Put it on the centre mark' : 'Put it on the centre of the piece'}
             </button>
           </div>

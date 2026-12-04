@@ -70,6 +70,12 @@ export async function assertRecordedMediaCurrentLayout(asset, project, bytes) {
     if (!result.ok) throw new Error(`Recording “${asset.label}” no longer matches this project's artwork or wiring (${result.reason}). Record it again.`);
     return true;
   }
+  if (asset.manifest?.format === 'lightweaver-comp-overlay-lwseq-sidecar') {
+    const { compOverlayRecordingCurrent } = await import('./compOverlayCardSave.js');
+    const result = await compOverlayRecordingCurrent({ bytes, sidecar: asset.manifest }, project);
+    if (!result.ok) throw new Error(`Recording “${asset.label}” no longer matches its comp (${result.reason}). Save to card again to record it again.`);
+    return true;
+  }
   if (asset.manifest?.format === 'lightweaver-flow-lwseq-sidecar') {
     const sidecar = asset.manifest;
     const result = await verifySceneExpressionFlowBake({
@@ -209,17 +215,28 @@ export async function installRecordedMediaForRuntimePackage(runtimePackage, {
       ...authBody(identity, capability), ...body,
     }, { host, timeoutMs });
   } else {
-    const authority = activeAuthority(host) || await authorityFactory({ host, expectedCardId: evidence.cardId });
-    if (!authority?.connected || authority.cardId !== evidence.cardId) throw new Error('The exact paired card is unavailable for recording upload.');
-    identity = {
-      cardId: authority.cardId, bootId: authority.bootId,
-      ownerSessionId: authority.ownerSessionId,
-      operationGeneration: authority.operationGeneration,
-      expectedHead: String(authority.readiness?.projectHead || ''),
+    let authority = activeAuthority(host) || await authorityFactory({ host, expectedCardId: evidence.cardId });
+    const issue = async () => {
+      if (!authority?.connected || authority.cardId !== evidence.cardId) throw new Error('The exact paired card is unavailable for recording upload.');
+      identity = {
+        cardId: authority.cardId, bootId: authority.bootId,
+        ownerSessionId: authority.ownerSessionId,
+        operationGeneration: authority.operationGeneration,
+        expectedHead: String(authority.readiness?.projectHead || ''),
+      };
+      return authority.issueOwnerCapability({
+        commissioningProof: 'owner-confirmed-physical-control', expectedProjectHead: identity.expectedHead,
+      });
     };
-    capability = await authority.issueOwnerCapability({
-      commissioningProof: 'owner-confirmed-physical-control', expectedProjectHead: identity.expectedHead,
-    });
+    try {
+      capability = await issue();
+    } catch (error) {
+      // The connection Studio held is from before the card last restarted (a
+      // save restarts it). Nothing reached the card, so connect again once.
+      if (error?.reason !== 'card-restarted' || error.requestSent) throw error;
+      authority = await authorityFactory({ host, expectedCardId: evidence.cardId });
+      capability = await issue();
+    }
     request = async (verb, body = {}, timeoutMs = 10000) => {
       return authority.request(`/api/media/${verb}`, {
         method: 'POST', headers: authHeaders(identity, capability),

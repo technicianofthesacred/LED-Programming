@@ -133,6 +133,9 @@ import { activeLightTestPhase, getLightTestActivity, subscribeLightTestActivity 
 import { reconcileCardProjectFingerprint } from '../lib/cardProjectResolver.js';
 import { connectedCardCapabilities, connectedCardEvidence, studioFingerprintForCard, studioFingerprintsForCard } from '../lib/cardCapabilityEvidence.js';
 import { applyTypedLedCountToCard } from '../lib/applyLedCountToCard.js';
+import { cardSaveProjectFromSnapshot } from '../lib/cardSaveProject.js';
+import { cardSaveOutcome } from '../lib/cardSaveOutcome.js';
+import { resolveShapeMapForProject } from '../lib/shapePatternNative.js';
 import { prepareCardDeployment, waitForCardDeploymentVerification } from '../lib/cardDeployment.js';
 import { prepareCardStoragePayload } from '../lib/cardStoragePayload.js';
 import { syncRuntimePackageToCard } from '../lib/cardSectionSync.js';
@@ -168,6 +171,7 @@ import {
   compareSceneExpressionPreviewSourceMapping,
   compareSceneExpressionPreviewTopology,
 } from '../scene-expression/sceneExpressionPreviewTopology.js';
+import { prepareCompOverlaysForSave, showCompSaveNotice } from './compOverlaySave.js';
 
 const MapperScreen = __LIGHTWEAVER_BUILD_TARGET__ === 'card-local'
   ? () => <p>Open the public Studio to use Mapper.</p>
@@ -994,7 +998,7 @@ function Shell({ offlineUpdateController = null }) {
     projectName, setProjectName, serializeProject, flushProjectAutosave, replaceProject, replaceWithNewProject, requestReplacementConfirmation,
     projectLifecycle, projectLifecycleLabel, markProjectPersisted, markProjectEdited, markProjectInstalled, isProjectLifecycleMarkerCurrent,
     projectHasUnsavedChanges, reverifyProjectInstallation, setExpressionScenes, readProjectLifecycle,
-    compiledWiring, sectionTargets, starterPending,
+    compiledWiring, sectionTargets, starterPending, setStandaloneController, commitProjectStateWithoutEdit,
   } = useProject();
   const offlineUpdateState = useSyncExternalStore(
     offlineUpdateController?.subscribe || subscribeDisabledOfflineUpdate,
@@ -1905,21 +1909,32 @@ function Shell({ offlineUpdateController = null }) {
     if (!host) return;
     cardSaveRef.current = true;
     setCardSavePending(true);
+    dismissNoticeKey('card-save-error');
     try {
       await withStudioHardwareOperation('save-project', async () => {
         const snapshot = serializeProject();
         const studioFingerprint = studioFingerprintForCard(snapshot, cardLink);
-        const prepared = prepareCardDeployment({
-          projectId: snapshot.id,
-          projectName: snapshot.name,
+        // A comp with an overlay plays on the card as a recording (v3/compOverlaySave.js).
+        const compSave = await prepareCompOverlaysForSave({ snapshot, compiledWiring, sectionTargets, cardLink, host });
+        // The recording is kept for the next save; keeping it is not an edit.
+        if (compSave?.recorded.length) commitProjectStateWithoutEdit(() => setStandaloneController(current => ({ ...current, sequenceAssets: compSave.storedController.sequenceAssets })));
+        const cardSnapshot = compSave?.cardController
+          ? { ...snapshot, devices: { ...snapshot.devices, standaloneController: compSave.cardController } }
+          : snapshot;
+        // The same project input Layout's Save to card builds
+        // (lib/cardSaveProject.js), so both write identical sections and the
+        // install is never marked verified for a config Layout would not send.
+        const shapeMap = await resolveShapeMapForProject({
+          standaloneController: cardSnapshot.devices?.standaloneController,
+          strips: snapshot.layout?.strips || [],
+          compiledWiring,
+        });
+        const prepared = prepareCardDeployment(cardSaveProjectFromSnapshot(cardSnapshot, {
+          compiledWiring,
           projectRevision: projectLifecycle.editedRevision,
           projectFingerprint: studioFingerprint,
-          strips: snapshot.layout?.strips || [],
-          patchBoard: snapshot.layout?.patchBoard,
-          wiring: snapshot.layout?.wiring,
-          symmetry: snapshot.layout?.symmetry || null, sidesMirrored: snapshot.pattern?.sidesMirrored !== false,
-          standaloneController: snapshot.devices?.standaloneController,
-        }, connectedCardEvidence(cardLink));
+          shapeMap,
+        }), connectedCardEvidence(cardLink));
         prepareCardStoragePayload(prepared.runtimePackage);
         const packageForCard = runtimePackageForCardOperation(prepared.runtimePackage, { operation: 'save' });
         // A slow or briefly quiet card is asked again (F-C1), and the footer
@@ -1938,6 +1953,7 @@ function Shell({ offlineUpdateController = null }) {
               patchBoard: snapshot.layout?.patchBoard,
               wiring: snapshot.layout?.wiring,
               compiledWiring,
+              groupings: snapshot.layout?.groupings ?? null,
               layoutLayerGroups: snapshot.layout?.layerGroups || [],
               symmetry: snapshot.layout?.symmetry || null, sidesMirrored: snapshot.pattern?.sidesMirrored !== false,
               sectionFamilies: snapshot.layout?.sectionFamilies || [],
@@ -1966,9 +1982,18 @@ function Shell({ offlineUpdateController = null }) {
           studioFingerprint,
           verified: true,
         });
+        if (compSave?.sentences.length) showCompSaveNotice(compSave.sentences);
       });
-    } catch {
-      // Chip stays on Save to card until a later write succeeds.
+    } catch (error) {
+      // Never silent. A change the card keeps for its light test opens that
+      // test with one sentence; anything else says what went wrong. The chip
+      // stays on Save to card until a later write succeeds.
+      const outcome = cardSaveOutcome(error);
+      publishNotice(outcome.notice);
+      if (outcome.needsLightTest) {
+        flushProjectAutosave();
+        openCardFlow('install-project', { startProjectInstall: true });
+      }
     } finally {
       cardSaveRef.current = false;
       setCardSavePending(false);
@@ -1976,12 +2001,16 @@ function Shell({ offlineUpdateController = null }) {
   }, [
     cardLink.host,
     cardStatus.host,
+    cardLink,
+    flushProjectAutosave,
     compiledWiring,
     markProjectInstalled,
     projectLifecycle.editedRevision,
     projectLifecycle.generation,
     serializeProject,
     sectionTargets,
+    setStandaloneController,
+    commitProjectStateWithoutEdit,
   ]);
   // The card holds what this browser last saved to it, and the owner has since
   // edited that same project. Only then does the footer offer Save to card
