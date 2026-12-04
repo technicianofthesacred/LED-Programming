@@ -54,19 +54,23 @@ test('arrangement tabs always fit: no sideways scroll, the open tab stays visibl
   expect(after.scroll).toBeLessThanOrEqual(after.client);
 });
 
-test('the X on a tab asks before it deletes an arrangement, and the last one has no X', async ({ page }) => {
+test('tabs carry no X; Delete in the arrangement menu asks first, and the last arrangement cannot go', async ({ page }) => {
   await openArrange(page);
-  await expect(page.locator('[data-testid^="grouping-close-"]')).toHaveCount(0);
   await addArrangement(page, 'Second');
+  await expect(page.locator('[data-testid^="grouping-close-"]')).toHaveCount(0);
 
   page.once('dialog', dialog => dialog.dismiss());
-  await page.locator('[data-testid^="grouping-close-"]').last().click();
+  await page.getByTestId('grouping-menu').click();
+  await page.getByTestId('grouping-remove').click();
   await expect(tab(page, 'Second')).toBeVisible();
 
   page.once('dialog', dialog => dialog.accept());
-  await page.locator('[data-testid^="grouping-close-"]').last().click();
+  await page.getByTestId('grouping-menu').click();
+  await page.getByTestId('grouping-remove').click();
   await expect(tab(page, 'Second')).toHaveCount(0);
-  await expect(page.locator('[data-testid^="grouping-close-"]')).toHaveCount(0);
+
+  await page.getByTestId('grouping-menu').click();
+  await expect(page.getByTestId('grouping-remove')).toHaveAttribute('aria-disabled', 'true');
 });
 
 test('choosing a swatch never moves the swatches; recently used has its own line', async ({ page }) => {
@@ -239,7 +243,8 @@ async function arrangeFourLayers(page: any) {
 }
 
 test.describe('a finger picks rows up by holding', () => {
-  test.use({ hasTouch: true });
+  // Tall enough that the rows being dragged sit clear of the bottom edge, where a held drag scrolls the list.
+  test.use({ hasTouch: true, viewport: { width: 1280, height: 900 } });
 
   test('holding a layer row and dragging above the first reorders; a quick swipe does not', async ({ page }) => {
     const rows = await arrangeFourLayers(page);

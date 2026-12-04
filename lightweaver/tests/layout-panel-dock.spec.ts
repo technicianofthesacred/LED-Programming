@@ -186,18 +186,23 @@ test('the Comps bar holds the comp actions, and a new comp is numbered with a co
   expect(new Set(colours).size).toBe(colours.length);
 });
 
-test('Wiring stays in reach: a folded Comps bar keeps the Wiring tab, and Wiring always shows the tabs', async ({ page }) => {
+test('the Wiring and Arrange switch is fixed on top: it is outside the dock and stays when Comps folds or a panel floats', async ({ page }) => {
   await openArrange(page);
+  const modes = page.getByTestId('layers-modes');
+  await expect(modes).toBeVisible();
+  // First thing in the side panel, and no panel of the dock holds it.
+  await expect(page.locator('[data-dock-panel] [data-testid="layers-modes"]')).toHaveCount(0);
+  const top = (await modes.boundingBox())!.y;
+  const firstBar = (await page.locator('[data-dock-panel] .pnl-bar').first().boundingBox())!.y;
+  expect(top).toBeLessThan(firstBar);
+
   await page.getByTestId('comps-fold').click();
   await expect(page.getByTestId('arrangement-tabs')).toHaveCount(0);
-  const wiring = page.getByTestId('comps-titlebar').getByTestId('mode-wiring');
-  await expect(wiring).toBeVisible();
-  await wiring.click();
+  await modes.getByTestId('mode-wiring').click();
   await expect(page.getByTestId('wiring-panel')).toBeVisible();
-  // In Wiring the tabs are the way back, so they show even though Comps was folded.
-  const tabs = page.getByTestId('arrangement-tabs');
-  await expect(tabs).toBeVisible();
-  await tabs.locator('[role="tab"].arr-tab').first().click();
+  await expect(page.getByTestId('layers-modes')).toBeVisible();
+  expect((await page.getByTestId('layers-modes').boundingBox())!.y).toBe(top);
+  await page.getByTestId('mode-arrange-tab').click();
   await expect(page.getByTestId('wiring-panel')).toHaveCount(0);
-  await expect(page.getByTestId('comps-fold')).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByTestId('mode-arrange-tab')).toHaveAttribute('aria-selected', 'true');
 });

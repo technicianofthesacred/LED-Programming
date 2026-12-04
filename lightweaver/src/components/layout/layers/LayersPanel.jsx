@@ -365,7 +365,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     const id = tabFocusRef.current;
     if (!id) return;
     tabFocusRef.current = null;
-    (panelRef.current || shellRef.current)?.querySelector(id === 'wiring' ? '[data-testid="mode-wiring"]' : `[data-testid="grouping-${id}"]`)?.focus();
+    (panelRef.current || shellRef.current)?.querySelector(id === 'wiring' ? '[data-testid="mode-wiring"]' : id === 'arrange' ? '[data-testid="mode-arrange-tab"]' : `[data-testid="grouping-${id}"]`)?.focus();
   });
   const openerOf = kind => (kind === 'ctx'
     ? (ctx ? panelRef.current?.querySelector(`[data-layer-ref="${ctx.ref}"]`) : null)
@@ -1649,11 +1649,10 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
               title="How it is plugged in: pins, wire order, direction and pixel counts"
               onClick={() => { if (mode !== 'wiring') tabFocusRef.current = 'wiring'; onMode?.('wiring'); }}
               onKeyDown={event => {
-                const first = arrangements[shownIndexes[0]];
-                if (event.key !== 'ArrowRight' || !first) return;
+                if (event.key !== 'ArrowRight') return;
                 event.preventDefault();
-                tabFocusRef.current = first.id;
-                openArrangement(first.id);
+                tabFocusRef.current = 'arrange';
+                onMode?.('arrange');
               }}>
         <span className="arr-wire-icon">{WIRING_TAB_ICON}</span>
         <span className="arr-wire-name">Wiring</span>
@@ -1666,8 +1665,26 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
       </button>
     </span>
   );
-  // The Comps bar (Arrange only): its fold, the open arrangement's name and the comp actions. Folded, it
-  // keeps the Wiring tab in reach. Wiring shows the tab row alone, so the way back is always there.
+  // The switch between Wiring and Arrange. It is fixed at the top of the side panel in both views
+  // and is not part of the dock, so it never moves, folds or floats.
+  const modeRow = (
+    <div className="arr-tabs lyr-modes" data-testid="layers-modes" role="tablist" aria-label="Wiring or Arrange">
+      {wiringTab}
+      <button type="button" role="tab" className={`arr-tab lyr-mode-tab${mode === 'arrange' ? ' is-open' : ''}`} data-testid="mode-arrange-tab"
+              aria-selected={mode === 'arrange'} tabIndex={mode === 'arrange' ? 0 : -1}
+              title="Layers, comps and patterns"
+              onClick={() => { if (mode !== 'arrange') tabFocusRef.current = 'arrange'; onMode?.('arrange'); }}
+              onKeyDown={event => {
+                if (event.key !== 'ArrowLeft') return;
+                event.preventDefault();
+                tabFocusRef.current = 'wiring';
+                onMode?.('wiring');
+              }}>
+        <span className="arr-tab-name">Arrange</span>
+      </button>
+    </div>
+  );
+  // The Comps bar (Arrange only): its fold, the open comp's name and the comp actions.
   const compsBar = (
       <div className="pnl-bar" data-testid="comps-titlebar" title="Double-click to fold or unfold"
            onDoubleClick={() => setCompsCollapsed(!compsCollapsed)}>
@@ -1676,7 +1693,6 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
                 onClick={() => setCompsCollapsed(!compsCollapsed)} onDoubleClick={event => event.stopPropagation()}>{Icon.chevron}</button>
         <span className="pnl-title">Comps</span>
         <span className="pnl-sub" title={grouping.name}>{grouping.name}</span>
-        {compsFolded && wiringTab}
         {!compsFolded && <>
         <button type="button" className="arr-btn arr-btn-bar" data-arr-menu data-arr-menu-button="comp" data-testid="grouping-comp"
                 data-on={inPlaylist ? 'true' : undefined} aria-haspopup="menu" aria-expanded={menu === 'comp'}
@@ -1691,9 +1707,8 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
   );
   const tabRow = (
 <div className="arr-wrap is-top" id="arr-tabs-wrap" data-testid="layers-tabs">
-        <div className="arr-tabs" ref={tabsRef} data-testid="arrangement-tabs" role="tablist" aria-label="Wiring and arrangements" data-hide-uses={hideUses ? 'true' : undefined}>
+        <div className="arr-tabs" ref={tabsRef} data-testid="arrangement-tabs" role="tablist" aria-label="Comps" data-hide-uses={hideUses ? 'true' : undefined}>
           <div className="arr-strip">
-            {wiringTab}
             {shownIndexes.map(index => {
               const item = arrangements[index];
               const open = item.id === grouping.id && mode === 'arrange';
@@ -1730,15 +1745,6 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
                 {!hideUses && useCounts.get(item.id) > 0 && (
                   <span className="arr-tab-uses" data-testid={`grouping-uses-${item.id}`}
                         title={`Used by ${useCounts.get(item.id)} playlist ${useCounts.get(item.id) === 1 ? 'entry' : 'entries'}`}>{'▸'}{useCounts.get(item.id)}</span>
-                )}
-                {arrangements.length > 1 && (
-                  <span className="arr-tab-x" data-testid={`grouping-close-${item.id}`} role="button" aria-label={`Delete the arrangement ${item.name}`}
-                        title={`Delete "${item.name}"`}
-                        onDoubleClick={event => event.stopPropagation()}
-                        onClick={event => {
-                          event.stopPropagation();
-                          deleteArrangement(item);
-                        }}>{'×'}</span>
                 )}
               </button>;
             })}
@@ -1792,7 +1798,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
   if (mode === 'wiring') {
     return (
       <section ref={shellRef} className="lyr lyr-shell" data-testid="layers-panel" aria-label="Layers">
-        {tabRow}
+        {modeRow}
         <SelectionSection state={state}/>
         <WiringPanel state={state} actionsRef={actionsRef} locked={wiringLocked} reveal={wiringReveal} selectedPin={selectedPin} onSelectPin={setSelectedPin} liveSlot={liveSlot} livePhone={livePhone} onGuideStrip={onGuideStrip}
                      onLock={onLockWiring} onUnlock={onUnlockWiring}
@@ -1832,6 +1838,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
 
   return (
     <section ref={panelRef} className={`lyr${drag || swatchDrag ? ' is-dragging' : ''}`} data-testid="layers-panel" aria-label="Layers">
+      {modeRow}
       <SelectionSection state={state}/>
       <PanelDock>
       <DockPanel id="patterns" title="Pattern" resize={false}>
