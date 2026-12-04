@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createLightsDirector, LIGHTS_LEVEL } from './lightsDirector.js';
+import { createLightsDirector, LIGHTS_LEVEL, lightsHeld } from './lightsDirector.js';
+import { suspendLights } from './lightsHold.js';
 
 // A clock and timers the test advances by hand.
 function makeClock() {
@@ -253,4 +254,169 @@ test('subscribers hear changes and can unsubscribe', async () => {
   const seen = heard;
   claimOf(director, 'wiring', '#222222');
   assert.equal(heard, seen);
+});
+
+test('prewarm fetches the permission once, and the session start does not repeat it', async () => {
+  const { director, clock, log } = setup();
+  await director.prewarm({ host: 'card.local' });
+  await director.prewarm({ host: 'card.local' });
+  assert.equal(log.filter(entry => entry === 'permission:card.local').length, 1);
+  claimOf(director, 'arrange', '#111111');
+  await director.whenSettled();
+  assert.equal(log.filter(entry => entry === 'permission:card.local').length, 1, 'a permission fetched under 30 s ago is reused');
+  assert.ok(log.indexOf('create') > -1);
+  // Past 30 s a new start asks again.
+  await clock.advance(31_000);
+  const second = setup();
+  await second.director.prewarm({ host: 'a.local' });
+  await second.clock.advance(31_000);
+  claimOf(second.director, 'x', '#222222', { host: 'a.local' });
+  await second.director.whenSettled();
+  assert.equal(second.log.filter(entry => entry === 'permission:a.local').length, 2);
+});
+
+test('a prewarm that fails is swallowed and the start asks again', async () => {
+  let asks = 0;
+  const { director, log } = setup({ director: { ensurePermission: async () => { asks += 1; if (asks === 1) throw new Error('slow card'); } } });
+  await director.prewarm({ host: 'card.local' });
+  claimOf(director, 'arrange', '#111111');
+  await director.whenSettled();
+  assert.equal(asks, 2);
+  assert.equal(director.getState().state, 'live');
+  assert.ok(log.includes('create'));
+});
+
+test('a prewarm in flight is shared by the session start', async () => {
+  let release;
+  let asks = 0;
+  const { director } = setup({ director: { ensurePermission: () => { asks += 1; return new Promise(resolve => { release = resolve; }); } } });
+  const warming = director.prewarm({ host: 'card.local' });
+  claimOf(director, 'arrange', '#111111');
+  await settleMicrotasks();
+  release();
+  await warming;
+  await director.whenSettled();
+  assert.equal(asks, 1);
+  assert.equal(director.getState().state, 'live');
+});
+
+test('setLevel lets a claim win or lose without being made again', async () => {
+  const { director, sessions } = setup();
+  claimOf(director, 'arrange', '#111111');
+  const wiring = claimOf(director, 'wiring', '#222222');
+  await director.whenSettled();
+  assert.equal(director.getState().driver, 'wiring', 'the later claim of the same level drives');
+  const arrange = claimOf(director, 'arrange', '#111111', { level: 'test' });
+  await director.whenSettled();
+  assert.equal(director.getState().driver, 'arrange');
+  arrange.setLevel('screen');
+  assert.equal(director.getState().driver, 'arrange', 'same level again, and it is the newest claim');
+  wiring.setLevel('test');
+  assert.equal(director.getState().driver, 'wiring');
+  assert.deepEqual(sessions[0].pushed.at(-1), ['#222222']);
+  assert.equal(sessions.length, 1);
+});
+
+test('suspend stops the session, parks the claims, and only a new claim or takeBack brings the lights back', async () => {
+  const { director, clock, log, sessions } = setup();
+  claimOf(director, 'arrange', '#111111');
+  await director.whenSettled();
+  await director.suspend('stop');
+  assert.deepEqual(log.filter(entry => entry.startsWith('stop')), ['stop:user']);
+  assert.equal(director.getState().state, 'idle');
+  assert.equal(director.getState().driver, null);
+  const parked = director.statusFor('arrange');
+  assert.equal(parked.state, 'superseded');
+  assert.equal(parked.active, false);
+  await clock.advance(5000);
+  await director.whenSettled();
+  assert.equal(sessions.length, 1, 'nothing restarts by itself');
+  await director.takeBack();
+  assert.equal(sessions.length, 2);
+  assert.equal(director.getState().state, 'live');
+  assert.equal(director.statusFor('arrange').state, 'live');
+  await director.suspend('stop');
+  claimOf(director, 'wiring', '#222222');
+  await director.whenSettled();
+  assert.equal(sessions.length, 3);
+  assert.equal(director.getState().driver, 'wiring');
+});
+
+test('lightsHeld is true while starting or live, and false once let go', async () => {
+  const { director } = setup();
+  assert.equal(lightsHeld(), false);
+  const handle = claimOf(director, 'arrange', '#111111');
+  assert.equal(lightsHeld(), true, 'starting counts');
+  await director.whenSettled();
+  assert.equal(lightsHeld(), true);
+  await suspendLights('stop');
+  assert.equal(lightsHeld(), false);
+  assert.equal(director.getState().state, 'idle');
+  handle.release();
+});
+
+function makeVisibility(initiallyHidden = false) {
+  let hidden = initiallyHidden;
+  const listeners = new Set();
+  return {
+    isHidden: () => hidden,
+    subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
+    set(next) { hidden = next; for (const listener of [...listeners]) listener(); },
+  };
+}
+
+test('three minutes hidden lets go of the lights, and coming back does not restart them', async () => {
+  const visibility = makeVisibility();
+  const { director, clock, log, sessions } = setup({ director: { visibility } });
+  claimOf(director, 'arrange', '#111111');
+  await director.whenSettled();
+  visibility.set(true);
+  await clock.advance(3 * 60_000 - 1000);
+  assert.equal(director.getState().state, 'live');
+  await clock.advance(2000);
+  await director.whenSettled();
+  assert.equal(director.getState().state, 'idle');
+  assert.deepEqual(log.filter(entry => entry.startsWith('stop')), ['stop:user']);
+  visibility.set(false);
+  await clock.advance(5000);
+  await director.whenSettled();
+  assert.equal(sessions.length, 1);
+  const status = director.statusFor('arrange');
+  assert.equal(status.state, 'superseded');
+  assert.equal(status.error.message, 'Studio let go of the lights while this window was hidden');
+  await director.takeBack();
+  assert.equal(director.getState().state, 'live');
+});
+
+test('a window that comes back inside the three minutes keeps the lights', async () => {
+  const visibility = makeVisibility();
+  const { director, clock, log } = setup({ director: { visibility } });
+  claimOf(director, 'arrange', '#111111');
+  await director.whenSettled();
+  visibility.set(true);
+  await clock.advance(2 * 60_000);
+  visibility.set(false);
+  await clock.advance(5 * 60_000);
+  await director.whenSettled();
+  assert.equal(director.getState().state, 'live');
+  assert.equal(log.filter(entry => entry.startsWith('stop')).length, 0);
+});
+
+test('a window hidden with no lights on does nothing when the time passes', async () => {
+  const visibility = makeVisibility(true);
+  const { director, clock, log } = setup({ director: { visibility } });
+  await clock.advance(10 * 60_000);
+  assert.equal(director.getState().state, 'idle');
+  assert.equal(log.length, 0);
+});
+
+test('lights that start while the window is hidden are let go after the same wait', async () => {
+  const visibility = makeVisibility(true);
+  const { director, clock } = setup({ director: { visibility } });
+  claimOf(director, 'arrange', '#111111');
+  await director.whenSettled();
+  assert.equal(director.getState().state, 'live');
+  await clock.advance(3 * 60_000 + 10);
+  await director.whenSettled();
+  assert.equal(director.getState().state, 'idle');
 });

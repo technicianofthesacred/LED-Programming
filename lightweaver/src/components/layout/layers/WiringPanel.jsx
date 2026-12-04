@@ -248,9 +248,13 @@ export function WiringPanel({ state, actionsRef, locked, reveal = null, selected
   const live = useLiveFrameStream({
     running: liveWanted && card.connected && Boolean(compiledWiring?.ok) && !wiringGuard.blocked,
     host: card.host || '', cardId, projectId,
+    // A test the owner just asked for holds the lights over whatever else is on them.
+    level: guide || pinTest || testLights ? 'test' : 'screen',
     getFrame: () => wiringMarkerPhysicalFrame(markerRef.current.strips, markerRef.current.compiledWiring, { selectedIds: markerRef.current.selected }),
   });
-  useEffect(() => { if (streamOwner && streamOwner !== 'wiring') setLiveWanted(false); }, [streamOwner]);
+  // Another control taking the lights stands the Live switch down, but never a
+  // test in progress: a test holds the lights at its own level.
+  useEffect(() => { if (streamOwner && streamOwner !== 'wiring' && !activeRef.current) setLiveWanted(false); }, [streamOwner]);
   useEffect(() => { if (!liveWanted) releaseLiveStream('wiring'); }, [liveWanted]);
   useEffect(() => () => releaseLiveStream('wiring'), []);
   useEffect(() => { setLiveWanted(false); }, [projectId, cardId]);
@@ -314,7 +318,10 @@ export function WiringPanel({ state, actionsRef, locked, reveal = null, selected
   const autoLiveOn = () => {
     window.clearTimeout(autoOffTimer.current);
     autoOffTimer.current = null;
-    if (!liveWanted && !liveReason) { claimLiveStream('wiring'); setLiveProblem(''); setLiveWanted(true); autoLiveRef.current = true; }
+    if (liveReason) return;
+    // Always take the owner mark, so the other switches show off whatever was on before.
+    claimLiveStream('wiring');
+    if (!liveWanted) { setLiveProblem(''); setLiveWanted(true); autoLiveRef.current = true; }
   };
   const autoLiveOff = () => {
     if (!autoLiveRef.current) return;

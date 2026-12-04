@@ -1,4 +1,5 @@
-import { createPatternLabPreviewSession } from './patternLabPreviewSession.js';
+import { createLeanLightsSession } from './lightsDirectorSession.js';
+import { lightsHeld, registerLightsHolder } from './lightsHold.js';
 import { reclaimCardFrameStreams } from './cardFrameStream.js';
 import { getActiveCardTransportAuthority } from './cardTransport.js';
 import { canPushDirectlyToCard } from './cardConnection.js';
@@ -11,6 +12,16 @@ import { canPushDirectlyToCard } from './cardConnection.js';
 // changing the driver only changes which frame source the pump reads.
 
 export const LIGHTS_LEVEL = Object.freeze({ screen: 1, test: 2 });
+const levelNumber = level => (typeof level === 'string' ? LIGHTS_LEVEL[level] ?? LIGHTS_LEVEL.screen : level);
+
+export { lightsHeld };
+
+const PERMISSION_FRESH_MS = 30_000;
+const HIDDEN_LET_GO_MS = 3 * 60_000;
+const LET_GO_MESSAGES = {
+  hidden: 'Studio let go of the lights while this window was hidden',
+};
+const letGoError = reason => new Error(LET_GO_MESSAGES[reason] || 'Studio let go of the lights');
 
 // A card reached directly (not through its own page) takes live frames only
 // from a caller holding its owner permission, which lasts a minute. Without it
@@ -44,6 +55,9 @@ export function createLightsDirector({
   fps = 18,
   releaseGraceMs = 400,
   permissionRenewMs = 40_000,
+  permissionFreshMs = PERMISSION_FRESH_MS,
+  hiddenLetGoMs = HIDDEN_LET_GO_MS,
+  visibility = null, // { isHidden(): boolean, subscribe(listener): unsubscribe }
   setIntervalImpl = (...args) => setInterval(...args),
   clearIntervalImpl = (...args) => clearInterval(...args),
   setTimeoutImpl = (...args) => setTimeout(...args),
@@ -63,6 +77,23 @@ export function createLightsDirector({
   let graceTimer = null;
   let winding = false; // the grace window has closed and the session is on its way out
   let chain = Promise.resolve();
+  let parked = null; // { reason, driver, error } while the lights are let go on purpose
+  let hiddenTimer = null;
+  const permissionAt = new Map(); // host -> when a permission was last fetched
+  const permissionInFlight = new Map(); // host -> the fetch in progress
+  const prewarmAt = new Map();
+
+  // The permission for a host, fetched at most once in permissionFreshMs.
+  function permissionFor(host) {
+    const fetchedAt = permissionAt.get(host);
+    if (fetchedAt !== undefined && now() - fetchedAt < permissionFreshMs) return Promise.resolve();
+    if (permissionInFlight.has(host)) return permissionInFlight.get(host);
+    const fetching = Promise.resolve().then(() => ensurePermission(host)).then(() => {
+      permissionAt.set(host, now());
+    }).finally(() => { permissionInFlight.delete(host); });
+    permissionInFlight.set(host, fetching);
+    return fetching;
+  }
 
   const emit = () => { for (const listener of [...listeners]) { try { listener(); } catch { /* a listener must not stop the others */ } } };
   function commit(patch) {
@@ -105,7 +136,7 @@ export function createLightsDirector({
     stopTimers();
     pumpTimer = setIntervalImpl(pushNow, Math.round(1000 / fps));
     renewTimer = setIntervalImpl(() => {
-      void Promise.resolve().then(() => ensurePermission(host)).catch(() => {});
+      void Promise.resolve().then(() => ensurePermission(host)).then(() => { permissionAt.set(host, now()); }).catch(() => {});
     }, permissionRenewMs);
   }
   function cancelGrace() {
@@ -157,7 +188,8 @@ export function createLightsDirector({
       await ending.stop('user');
       const status = ending.status();
       dropSession();
-      commit({ state: 'idle', delivered: false, error: null, restored: status.restored ?? null });
+      if (status.state === 'error') commit({ state: 'error', delivered: false, error: status.error, restored: false });
+      else commit({ state: 'idle', delivered: false, error: null, restored: status.restored ?? null });
     } catch (error) {
       dropSession();
       commit({ state: 'error', delivered: false, error, restored: false });
@@ -175,8 +207,12 @@ export function createLightsDirector({
       // session picks its route to the card. A live session of ours is never
       // reclaimed: this only runs when there is none.
       await reclaim(winner.host);
-      await ensurePermission(winner.host);
+      await permissionFor(winner.host);
       const driver = pickWinner();
+      if (parked) {
+        commit({ state: 'idle', delivered: false });
+        return;
+      }
       if (!driver || keyOf(driver) !== key) {
         // The claims moved on while we were asking. Let the loop decide again.
         commit({ state: 'idle', delivered: false });
@@ -195,6 +231,7 @@ export function createLightsDirector({
       const status = made.status();
       startTimers(winner.host);
       commit({ state: 'live', driver: pickWinner()?.id ?? null, delivered: status.delivered === true });
+      armHiddenTimer();
     } catch (error) {
       if (snapshot.state === 'stood-down' && current !== token) return;
       if (current === token || session) dropSession();
@@ -205,7 +242,7 @@ export function createLightsDirector({
   async function settle() {
     for (let round = 0; round < 8; round += 1) {
       const winner = pickWinner();
-      if (!winner) return;
+      if (!winner || parked) return;
       if (snapshot.state === 'stood-down' || snapshot.state === 'error') return;
       if (session && sessionKey !== keyOf(winner)) { await stopSession(); continue; }
       if (!session) { await startSession(winner); continue; }
@@ -239,8 +276,9 @@ export function createLightsDirector({
 
   function claim({ id, level = LIGHTS_LEVEL.screen, getFrame, host = '', cardId = '', projectId = '' } = {}) {
     if (id === undefined || id === null) throw new Error('A lights claim needs an id');
-    const entry = { id, level, getFrame, host, cardId, projectId, seq: (sequence += 1), startedAt: now() };
+    const entry = { id, level: levelNumber(level), getFrame, host, cardId, projectId, seq: (sequence += 1), startedAt: now() };
     claims.set(id, entry);
+    parked = null;
     cancelGrace();
     // A claim made now is a deliberate act in this window, so it may take the
     // lights back after standing down or a failure.
@@ -257,6 +295,7 @@ export function createLightsDirector({
         statusCache.delete(id);
         const moved = syncDriver();
         if (claims.size === 0) {
+          parked = null;
           if (snapshot.state === 'stood-down' || snapshot.state === 'error') {
             resetStoppedState();
           } else if (session || snapshot.state === 'starting' || snapshot.state === 'stopping') {
@@ -272,10 +311,20 @@ export function createLightsDirector({
         if (claims.size > 0) void kick();
       },
       isDriving: () => claims.get(id) === entry && snapshot.driver === id,
+      // A claim can change its level without being made again.
+      setLevel(next) {
+        if (claims.get(id) !== entry) return;
+        const level = levelNumber(next);
+        if (entry.level === level) return;
+        entry.level = level;
+        if (syncDriver()) pushNow();
+        emit();
+      },
     };
   }
 
   function takeBack() {
+    parked = null;
     resetStoppedState();
     if (claims.size && snapshot.state === 'idle' && !session) commit({ state: 'starting' });
     return kick();
@@ -285,7 +334,9 @@ export function createLightsDirector({
     const entry = claims.get(id);
     if (!entry) { statusCache.delete(id); return null; }
     let next;
-    if (snapshot.driver !== id) {
+    if (parked && parked.driver === id) {
+      next = { state: 'superseded', active: false, delivered: false, error: parked.error, restored: null };
+    } else if (snapshot.driver !== id) {
       next = { state: 'waiting', active: false };
     } else {
       let state = STATUS_STATE[snapshot.state] || 'starting';
@@ -301,9 +352,52 @@ export function createLightsDirector({
     return next;
   }
 
-  return {
+  // Lets go of the lights on purpose: the session stops (the card's own look
+  // resumes) and the claims stay, parked, until the next claim() or takeBack().
+  function suspend(reason = 'suspend') {
+    cancelGrace();
+    clearHiddenTimer();
+    parked = { reason, driver: snapshot.driver, error: letGoError(reason) };
+    return enqueue(async () => {
+      winding = false;
+      if (session) await stopSession();
+      dropSession();
+      commit({ state: 'idle', driver: null, delivered: false, error: null, restored: null });
+      emit();
+    });
+  }
+
+  // Ask for the permission ahead of the first claim. Sends nothing to the lights.
+  function prewarm({ host = '' } = {}) {
+    const last = prewarmAt.get(host);
+    if (last !== undefined && now() - last < permissionFreshMs) return Promise.resolve();
+    prewarmAt.set(host, now());
+    return permissionFor(host).catch(() => {});
+  }
+
+  function clearHiddenTimer() {
+    if (hiddenTimer !== null) { clearTimeoutImpl(hiddenTimer); hiddenTimer = null; }
+  }
+  // Nobody is looking: after a few minutes hidden the lights are let go.
+  function armHiddenTimer() {
+    if (!visibility || hiddenTimer !== null || !visibility.isHidden() || snapshot.state !== 'live') return;
+    hiddenTimer = setTimeoutImpl(() => {
+      hiddenTimer = null;
+      if (visibility.isHidden() && (session || snapshot.state === 'live' || snapshot.state === 'starting')) void suspend('hidden');
+    }, hiddenLetGoMs);
+  }
+  if (visibility) {
+    visibility.subscribe(() => {
+      if (visibility.isHidden()) armHiddenTimer();
+      else clearHiddenTimer();
+    });
+  }
+
+  const director = {
     claim,
     takeBack,
+    suspend,
+    prewarm,
     getState: () => snapshot,
     subscribe(listener) {
       listeners.add(listener);
@@ -313,15 +407,24 @@ export function createLightsDirector({
     // Resolves when the work queued so far has finished.
     whenSettled: () => chain,
   };
+  registerLightsHolder({
+    isHeld: () => snapshot.state === 'starting' || snapshot.state === 'live',
+    suspend,
+  });
+  return director;
 }
 
 let shared = null;
 export function getLightsDirector() {
   if (!shared) {
     shared = createLightsDirector({
-      createSession: options => createPatternLabPreviewSession(options),
+      createSession: options => createLeanLightsSession(options),
       ensurePermission: host => ensureLiveStreamPermission(host),
       reclaim: host => reclaimCardFrameStreams(host),
+      visibility: typeof document === 'undefined' ? null : {
+        isHidden: () => document.visibilityState === 'hidden',
+        subscribe: listener => { document.addEventListener('visibilitychange', listener); return () => document.removeEventListener('visibilitychange', listener); },
+      },
     });
   }
   return shared;
@@ -331,6 +434,8 @@ export function getLightsDirector() {
 export const lightsDirector = {
   claim: options => getLightsDirector().claim(options),
   takeBack: () => getLightsDirector().takeBack(),
+  suspend: reason => getLightsDirector().suspend(reason),
+  prewarm: options => getLightsDirector().prewarm(options),
   getState: () => getLightsDirector().getState(),
   subscribe: listener => getLightsDirector().subscribe(listener),
   statusFor: id => getLightsDirector().statusFor(id),
