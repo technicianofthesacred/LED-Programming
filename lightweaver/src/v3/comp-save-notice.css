@@ -1,0 +1,5 @@
+/* The line Save to card leaves when a comp went to the card as a recording,
+   or could not. Tokens only (v3-styles.css). */
+.comp-save-notice { position: fixed; right: var(--space-3); bottom: calc(var(--space-3) * 4); z-index: 60; display: flex; align-items: flex-start; gap: var(--space-2); max-width: min(420px, calc(100vw - var(--space-3) * 2)); padding: var(--space-2) var(--space-3); border: 1px solid var(--border-soft); border-radius: var(--r-md); background: var(--bg-elev-2); color: var(--text-hi); font-size: var(--text-small); }
+.comp-save-notice p { margin: 0; }
+.comp-save-notice button { flex: none; color: var(--text-lo); }
