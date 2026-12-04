@@ -300,7 +300,12 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
     const readiness = getCardLinkState()?.readiness;
     if (!readiness || !standaloneController?.outputs?.length) return null;
     if (cardPixelAllocationNeedsTest(readiness, { led: { outputs: compiledWiring.outputs } })) return 'hardware';
-    const previousConfig = cardStatusAsConfig(readiness);
+    // This sentence only compares pins, count and power, so the card's runs
+    // are left out; the next config below carries none either.
+    const previousConfig = cardStatusAsConfig({
+      ...readiness,
+      outputs: (readiness.outputs || []).map(({ segments, ...output }) => output),
+    });
     const nextConfig = {
       led: {
         outputs: standaloneController.outputs.map((output, index) => ({
@@ -811,21 +816,44 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
     if (layersMode !== 'arrange') chooseLayersMode('arrange');
     setOpenSymmetry(count => count + 1);
   }); // eslint-disable-line react-hooks/exhaustive-deps
-  const sideSwitch = layersAvailable && (
+  // The tab row lives inside the Layers panel: Wiring is its first tab and the
+  // arrangements follow. What stays out here is the way in while the panel is
+  // not on screen (the older inspector, in the legacy test lane), the phone's
+  // legacy Advanced button, and two hidden hooks specs use to navigate.
+  const layersShown = showLayers && !specsOpen;
+  const legacySwitch = layersAvailable && legacyDefault && !layersShown;
+  const sideSwitch = layersAvailable && (legacySwitch ? (
     <div className="la-side-switch" role="group" aria-label="Side panel view">
-      <button type="button" data-testid="mode-wiring" aria-pressed={showLayers && !specsOpen && layersMode === 'wiring'}
+      <button type="button" data-testid="mode-wiring" aria-pressed={false}
               title="Pins, wire order, direction and pixel counts" onClick={() => chooseLayersMode('wiring')}>
         Wiring
         {wiringLocked && <span className="lyr-mode-lock" role="img" aria-label="Locked" title="Wiring is locked">{LayersLockIcon}</span>}
       </button>
-      <button type="button" data-testid="mode-arrange" data-testid-alt="layout-tab-layers" aria-pressed={showLayers && !specsOpen && layersMode === 'arrange'}
+      <button type="button" data-testid="mode-arrange" aria-pressed={false}
               title="Layers, arrangements and patterns" onClick={() => chooseLayersMode('arrange')}>Arrange</button>
-      {phone && legacyDefault && <button type="button" data-testid="layout-tab-details" aria-pressed={detailsPressed}
+      {phone && <button type="button" data-testid="layout-tab-details" aria-pressed={detailsPressed}
               title="The full inspector" onClick={openDetails}>Advanced</button>}
       <button type="button" className="la-side-switch-hidden" data-testid="layout-tab-layers" tabIndex={-1} aria-hidden="true"
               onClick={() => chooseLayersMode(layersMode)}>Layers</button>
     </div>
-  );
+  ) : (
+    <>
+      {phone && legacyDefault && (
+        <div className="la-side-switch" role="group" aria-label="Side panel view">
+          <button type="button" data-testid="layout-tab-details" aria-pressed={detailsPressed}
+                  title="The full inspector" onClick={openDetails}>Advanced</button>
+        </div>
+      )}
+      {/* Zero-height anchor. The hooks are a pixel in the corner, there for specs
+          and scripts that only navigate; the tab row is what people use. */}
+      <div className="la-mode-hooks">
+        <button type="button" className="la-mode-hook" data-testid="mode-arrange" tabIndex={-1} aria-hidden="true"
+                onClick={() => chooseLayersMode('arrange')}>Arrange</button>
+        <button type="button" className="la-side-switch-hidden" data-testid="layout-tab-layers" tabIndex={-1} aria-hidden="true"
+                onClick={() => chooseLayersMode(layersMode)}>Layers</button>
+      </div>
+    </>
+  ));
 
   // The side panel's width, dragged from its left edge like an Illustrator dock.
   const [sideWidth, setSideWidth] = useState(() => {
@@ -1041,8 +1069,9 @@ export function LayoutScreen({ connected, cardHost, onConnectCard, onOpenConnect
           {showLayers && !specsOpen && <LayersPanel state={state} actionsRef={wiringActionsRef} liveFrameRef={liveFrameRef} liveSlot={liveSlot} livePhone={phone} onGuideStrip={setGuideStripId} onCutPreview={setCutPreview}
                                                  onPatternDrop={setPatternDrop} onPatternLanded={setPatternLanded}
                                                  mode={layersMode} wiringLocked={wiringLocked}
-                                                 onLockWiring={() => changeLayersMode('arrange', true)}
-                                                 onUnlockWiring={() => changeLayersMode('wiring', false)}
+                                                 onMode={chooseLayersMode}
+                                                 onLockWiring={() => changeLayersMode(layersMode, true)}
+                                                 onUnlockWiring={() => changeLayersMode(layersMode, false)}
                                                  symmetryRequest={openSymmetry}/>}
           <div className={`la-inspector-main${shapesOpen && !state.starterLayoutActive ? ' is-choosing-shape' : ''}`} hidden={specsOpen || showLayers}>
             <DrawModePanel state={state}

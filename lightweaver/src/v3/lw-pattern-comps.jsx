@@ -14,10 +14,21 @@ import {
   customSwatches, groupingLines, playsOwnLook, resolveGrouping, setLayerLook, setStripLook, updateSwatch,
 } from '../lib/groupings.js';
 import { REAL_PATTERNS, REAL_PATTERN_BY_ID } from './v3-data.js';
+import { OVERLAY_CARD_NOTE, hasVisibleOverlays, visibleOverlays } from '../lib/overlays.js';
+import { compOverlayStops } from '../lib/compOverlayPreview.js';
+import { placedLookGradient } from '../lib/placedSwatches.js';
+import './comp-overlays.css';
+
 
 // The arrangements that ask for something on the card; the others would play
 // the plain sections, which Layout and the section list already show.
-export const playingArrangements = groupings => (groupings?.groupings || []).filter(groupingPlays);
+export const playingArrangements = groupings => (groupings?.groupings || []).filter(grouping => groupingPlays(grouping) || hasVisibleOverlays(grouping));
+
+// "Whole tree + Ember rings": the comp with its top overlay showing.
+export const compTitle = grouping => {
+  const top = visibleOverlays(grouping)[0];
+  return top ? `${grouping.name} + ${top.name}` : grouping.name;
+};
 
 // The preview segments for one arrangement: Layout's own function.
 export function compPreviewSegments(segments, groupings, groupingId, options) {
@@ -134,6 +145,10 @@ export function CompShelf({
   const artwork = useMemo(() => new Map(playing.map(grouping => [
     grouping.id, compPreviewSegments(segments, groupings, grouping.id, previewOptions),
   ])), [playing, segments, groupings, previewOptions]);
+  // With overlays, the drawing shows the patterns with the pictures mixed in.
+  const mixedStops = useMemo(() => new Map(playing.map(grouping => [
+    grouping.id, compOverlayStops(artwork.get(grouping.id) || [], grouping),
+  ])), [playing, artwork]);
   if (!playing.length) return null;
   const playlist = standaloneController?.playlist;
   return (
@@ -143,17 +158,27 @@ export function CompShelf({
           const selected = selectedId === grouping.id;
           const inPlaylist = playlistContainsComp(playlist, grouping.id);
           const art = artwork.get(grouping.id) || [];
+          const mixed = mixedStops.get(grouping.id);
+          const top = visibleOverlays(grouping)[0] || null;
+          const title = compTitle(grouping);
           return (
-            <article key={grouping.id} className={`project-stack-card comp-chip${selected ? ' is-active' : ''}`} data-testid="comp-chip" data-grouping-id={grouping.id}>
+            <article key={grouping.id} className={`project-stack-card comp-chip${selected ? ' is-active' : ''}`} data-testid="comp-chip" data-grouping-id={grouping.id}
+                     data-overlays={top ? visibleOverlays(grouping).length : undefined}>
               <button type="button" className="project-stack-name-button project-stack-card-head" aria-pressed={selected}
-                      aria-label={`Preview the comp ${grouping.name}`} title="A Layout arrangement. Tuning it here or in Layout changes both."
+                      aria-label={`Preview the comp ${title}`}
+                      title={top ? `A Layout arrangement with overlays on top. ${OVERLAY_CARD_NOTE}` : 'A Layout arrangement. Tuning it here or in Layout changes both.'}
                       onClick={() => onSelect(selected ? null : grouping.id)}>
-                <strong>{grouping.name}</strong>
+                {top && <span className="comp-overlay-mark" data-testid="comp-overlay-mark" aria-hidden="true">
+                  <svg viewBox="0 0 16 16"><path d="M8 2.500 14 5.500 8 8.500 2 5.500zM2 8.500l6 3 6-3M2 11l6 3 6-3"/></svg>
+                  <span className="comp-overlay-thumb" style={{ background: placedLookGradient(top.picture) }}/>
+                </span>}
+                <strong>{title}</strong>
               </button>
               <div className="project-stack-art" aria-hidden="true">
                 <LookArtwork segments={art} viewBox={viewBox}
-                             colorsForTarget={id => art.find(segment => (segment.targetId || segment.id) === id)?.palette || null}/>
+                             colorsForTarget={id => mixed?.get(id) || art.find(segment => (segment.targetId || segment.id) === id)?.palette || null}/>
               </div>
+              {top && <p className="comp-note comp-overlay-note" data-testid="comp-overlay-note">{OVERLAY_CARD_NOTE}</p>}
               <div className="project-stack-card-actions">
                 {inPlaylist
                   ? <button type="button" className="btn" data-testid="comp-remove-from-playlist" disabled={disabled} aria-label={`Take ${grouping.name} out of the playlist`}

@@ -184,6 +184,20 @@ export function placedLookColour(look, point, t = 0) {
   return colourAtPhase(look, point, t * look.speed);
 }
 
+/**
+ * The picture under one artwork point at time `t`: `{ rgb, level }`, or null
+ * outside the frame. `rgb` is the colour as placedLookColour gives it (already
+ * dimmed by the band), `level` the band's own brightness 0..1, so an overlay
+ * can use the picture as a shape without reading its colours.
+ */
+export function placedLookSample(look, point, t = 0) {
+  const { u, v } = toPlacedFrame(look, point);
+  const hit = levelAt(look, u, v, t * look.speed);
+  if (!hit) return null;
+  const [a, b] = look.colours;
+  return { rgb: [0, 1, 2].map(index => Math.round((a[index] + (b[index] - a[index]) * hit.mix) * hit.level)), level: hit.level };
+}
+
 function frameAtPhase(look, strips, phase, { symmetry = null } = {}) {
   const pixels = [];
   for (const strip of strips) {
