@@ -19,7 +19,7 @@ import { setPlacedLookPreview, usePlacedLookPreview } from '../canvas/mirrorEcho
 import { getLookDesigner, setLookDesigner } from '../canvas/lookDesignerStore.js';
 import { schematicStripColor } from '../shared/gpioColors.js';
 import { useGroupings } from '../hooks/useGroupings.js';
-import { arrangeTints } from './layerTints.js';
+import { arrangeTints, layerTint } from './layerTints.js';
 import { usePointerDrag, useRowShift, startTouchHold } from './usePointerDrag.js';
 import { PatternPanel, patternGradient, useRecentPatterns } from './PatternPanel.jsx';
 import { LayerOptions } from './LayerOptions.jsx';
@@ -100,7 +100,7 @@ function writeLayersCollapsed(value) {
 }
 
 // Arrangement tabs: each keeps at least this width, and the overflow button has a fixed width (see layers-panel.css).
-const TAB_MIN_PX = 64;
+const TAB_MIN_PX = 44;
 const OVERFLOW_PX = 30;
 // The `▸N` count on a tab. A tab that carries one needs this much more than TAB_MIN_PX.
 const USES_PX = 22;
@@ -117,6 +117,14 @@ const LANDED_MS = 520;
 const isLayerRef = ref => ref.startsWith('layer:');
 const idOfRef = ref => ref.slice(ref.indexOf(':') + 1);
 const nodeRef = node => (node.stripId ? stripRef(node.stripId) : layerRef(node.id));
+
+// The lowest whole number no arrangement is named yet: 1, 2, 3...
+export function nextCompNumber(groupings) {
+  const taken = new Set((groupings || []).map(item => String(item.name).trim()));
+  let n = 1;
+  while (taken.has(String(n))) n += 1;
+  return String(n);
+}
 
 export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiringLocked, onLockWiring, onUnlockWiring, symmetryRequest = 0, onPatternDrop, onPatternLanded, liveSlot = null, livePhone = false, onGuideStrip = null, onCutPreview = null }) {
   const { projectId, selectStrips, sectionTargets, standaloneController, setStandaloneController, compiledWiring, layoutSymmetry } = useProject();
@@ -1481,15 +1489,11 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     });
   };
 
-  // A new arrangement starts as a copy of the open one and asks for its name straight away.
+  // A new arrangement starts as a copy of the open one and takes the next number as its name.
+  // A double-click on the tab renames it.
   function duplicateArrangement() {
     setMenu(null);
-    update(current => {
-      const open = activeGrouping(current);
-      const next = addGrouping(current, `${open.name} copy`);
-      setRenaming({ kind: 'grouping', id: next.activeId });
-      return next;
-    });
+    update(current => addGrouping(current, nextCompNumber(current.groupings)));
   }
 
   // A new arrangement with one layer per GPIO pin, as one undo step. It is named By GPIO, then By GPIO 2, 3...
@@ -1605,6 +1609,15 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
                 onClick={() => setCompsCollapsed(!compsCollapsed)} onDoubleClick={event => event.stopPropagation()}>{Icon.chevron}</button>
         <span className="pnl-title">Comps</span>
         <span className="pnl-sub" title={grouping.name}>{grouping.name}</span>
+        {!compsCollapsed && <>
+        <button type="button" className="arr-btn arr-btn-bar" data-arr-menu data-arr-menu-button="comp" data-testid="grouping-comp"
+                data-on={inPlaylist ? 'true' : undefined} aria-haspopup="menu" aria-expanded={menu === 'comp'}
+                aria-label="Comp: play this arrangement from the playlist" title={inPlaylist ? 'In the playlist as a comp' : 'Play this arrangement from the playlist'}
+                onClick={() => { setSavingCopy(false); setMenu(menu === 'comp' ? null : 'comp'); }}>{Icon.comp}</button>
+        <button type="button" className="arr-btn arr-btn-bar" data-arr-menu data-arr-menu-button="more" data-testid="grouping-menu"
+                aria-haspopup="menu" aria-expanded={menu === 'more'} aria-label="Arrangement actions" title="Arrangement actions"
+                onClick={() => setMenu(menu === 'more' ? null : 'more')}>{Icon.more}</button>
+        </>}
         <DockBarTools/>
       </div>
       {!compsCollapsed && <div className="arr-wrap" id="arr-tabs-wrap">
@@ -1627,7 +1640,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
                 </span>;
               }
               return <button key={item.id} type="button" role="tab" className={`arr-tab${open ? ' is-open' : ''}`} aria-selected={open}
-                             tabIndex={open ? 0 : -1} data-testid={`grouping-${item.id}`} title={item.name} data-has-uses={useCounts.get(item.id) ? 'true' : undefined}
+                             tabIndex={open ? 0 : -1} style={{ '--arr-tint': layerTint(index) }} data-testid={`grouping-${item.id}`} title={item.name} data-has-uses={useCounts.get(item.id) ? 'true' : undefined}
                              onClick={() => update(current => selectGrouping(current, item.id))}
                              onDoubleClick={() => setRenaming({ kind: 'grouping', id: item.id })}
                              onKeyDown={event => {
@@ -1665,13 +1678,6 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
                                     onClick={() => setMenu(menu === 'overflow' ? null : 'overflow')}>{'»'}{hiddenN}</button>}
             <button type="button" className="arr-btn" data-arr-fixed data-testid="grouping-add" aria-label="New arrangement"
                     title="New arrangement, a copy of this one" onClick={duplicateArrangement}>{Icon.plus}</button>
-            <button type="button" className="arr-btn" data-arr-fixed data-arr-menu data-arr-menu-button="comp" data-testid="grouping-comp"
-                    data-on={inPlaylist ? 'true' : undefined} aria-haspopup="menu" aria-expanded={menu === 'comp'}
-                    aria-label="Comp: play this arrangement from the playlist" title={inPlaylist ? 'In the playlist as a comp' : 'Play this arrangement from the playlist'}
-                    onClick={() => { setSavingCopy(false); setMenu(menu === 'comp' ? null : 'comp'); }}>{Icon.comp}</button>
-            <button type="button" className="arr-btn" data-arr-fixed data-arr-menu data-arr-menu-button="more" data-testid="grouping-menu"
-                    aria-haspopup="menu" aria-expanded={menu === 'more'} aria-label="Arrangement actions" title="Arrangement actions"
-                    onClick={() => setMenu(menu === 'more' ? null : 'more')}>{Icon.more}</button>
           </div>
         </div>
         {menu && menu !== 'ctx' && <div className="arr-menu" ref={menuListRef} role="menu" data-arr-menu

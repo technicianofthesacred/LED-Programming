@@ -24,7 +24,12 @@ const tab = (page: any, name: string) => page.getByTestId('arrangement-tabs').lo
   .filter({ has: page.locator('.arr-tab-name').getByText(name, { exact: true }) });
 
 async function addArrangement(page: any, name: string) {
+  // A new arrangement takes the next free number as its name; a double-click on its tab renames it.
   await page.getByTestId('grouping-add').click();
+  const made = page.getByTestId('arrangement-tabs').locator('[role="tab"][aria-selected="true"]');
+  await expect(made.locator('.arr-tab-name')).toHaveText(/^\d+$/);
+  await made.locator('.arr-tab-name').dblclick();
+  await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.type(name);
   await page.keyboard.press('Enter');
   await expect(tab(page, name)).toHaveAttribute('aria-selected', 'true');
@@ -32,7 +37,8 @@ async function addArrangement(page: any, name: string) {
 
 test('arrangement tabs always fit: no sideways scroll, the open tab stays visible, the rest sit in a menu', async ({ page }) => {
   await openArrange(page, 280);
-  for (const name of ['Mirrored halves', 'Rings', 'Roots only', 'Party']) await addArrangement(page, name);
+  // The row is all tabs but the plus, so it takes more of them before any go to the menu.
+  for (const name of ['Mirrored halves', 'Rings', 'Roots only', 'Halves', 'Quarters', 'Trunk', 'Tips', 'Party']) await addArrangement(page, name);
 
   const tabs = page.getByTestId('arrangement-tabs');
   const fit = await tabs.evaluate((element: HTMLElement) => ({ scroll: element.scrollWidth, client: element.clientWidth }));
@@ -41,9 +47,9 @@ test('arrangement tabs always fit: no sideways scroll, the open tab stays visibl
 
   await page.getByTestId('grouping-overflow').click();
   const hidden = page.getByTestId('grouping-overflow-list');
-  await expect(hidden).toContainText('Rings');
-  await hidden.getByText('Rings', { exact: true }).click();
-  await expect(tab(page, 'Rings')).toHaveAttribute('aria-selected', 'true');
+  const moved = (await hidden.locator('[role="menuitem"]').first().innerText()).trim();
+  await hidden.getByText(moved, { exact: true }).click();
+  await expect(tab(page, moved)).toHaveAttribute('aria-selected', 'true');
   const after = await tabs.evaluate((element: HTMLElement) => ({ scroll: element.scrollWidth, client: element.clientWidth }));
   expect(after.scroll).toBeLessThanOrEqual(after.client);
 });

@@ -168,3 +168,20 @@ test('resizing Advanced with its handle persists', async ({ page }) => {
   // (Nothing is selected after a reload, so it settles to its bar and note, not to the earlier height.)
   await expect.poll(async () => (await page.getByTestId('dock-panel-advanced').boundingBox())!.height).toBeLessThan(after - 100);
 });
+
+test('the Comps bar holds the comp actions, and a new comp is numbered with a colour of its own', async ({ page }) => {
+  await openArrange(page);
+  const bar = page.getByTestId('comps-titlebar');
+  await expect(bar.getByTestId('grouping-comp')).toBeVisible();
+  await expect(bar.getByTestId('grouping-menu')).toBeVisible();
+  const tabs = page.getByTestId('arrangement-tabs');
+  await expect(tabs.getByTestId('grouping-comp')).toHaveCount(0);
+  await expect(tabs.getByTestId('grouping-add')).toBeVisible();
+
+  await tabs.getByTestId('grouping-add').click();
+  await tabs.getByTestId('grouping-add').click();
+  const names = await tabs.locator('[role="tab"] .arr-tab-name').allInnerTexts();
+  expect(names.slice(-2)).toEqual(['1', '2']);
+  const colours = await tabs.locator('[role="tab"]').evaluateAll(list => list.map(item => getComputedStyle(item).backgroundColor));
+  expect(new Set(colours).size).toBe(colours.length);
+});
