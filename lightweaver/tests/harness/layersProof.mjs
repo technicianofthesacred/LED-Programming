@@ -37,13 +37,11 @@ export default async function proof(page, { out }) {
   await layer(page, 'Right wing').click({ modifiers: ['Shift'] });
   await page.getByTestId('layer-new').click();
   await name(page, 'Canopy');
-  // Mirror from the bottom bar: select two layers and they go into a Mirror group.
-  // The upper one plays the pattern, the lower one copies it.
+  // Mirror from the bottom bar: select two layers, the lower mirrors the upper.
   await layer(page, 'Left wing').click();
   await layer(page, 'Right wing').click({ modifiers: ['Shift'] });
   await page.getByTestId('layer-mirror').click();
   steps.mirror = await layer(page, 'Right wing').innerText();
-  steps.mirrorGroups = await page.locator('[data-testid^="layer-fx-mirror-"]').count();
   const right = await layer(page, 'Right wing').boundingBox();
   await layer(page, 'Right wing').click();
   await page.mouse.dblclick(right.x + right.width - 46, right.y + right.height / 2);
@@ -66,7 +64,7 @@ export default async function proof(page, { out }) {
   };
   await dragSwatch('ocean', layer(page, 'Canopy'));
   await dragSwatch('fire', strip(page, 'West leaves'));          // a loose strip takes its own pattern
-  await dragSwatch('aurora', layer(page, 'Right wing'), 'drag'); // a copy inside a Mirror group: the source takes it, both sides change
+  await dragSwatch('aurora', layer(page, 'Right wing'), 'drag'); // a mirror layer: its source takes it, both sides change
   steps.effects = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('[data-testid^="layer-effect-"]')].slice(0, 11)
     .map(node => [node.closest('[data-layer-ref]').querySelector('.lyr-name')?.textContent, node.dataset.pattern || null])));
   steps.tree = await tree(page);

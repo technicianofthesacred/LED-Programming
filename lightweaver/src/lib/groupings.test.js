@@ -5,7 +5,6 @@ import {
   insertStripAfter, layerRef, mirrorChoices, mirrorSource, moveNodes, normalizeGroupings, releaseNodes, parentOf, parseRef, removeGrouping,
   removeLayer, renameLayer, seedGrouping, selectGrouping, setLayerLook, setLayerMirror, setLayerMirrorFlip, setStripLook, stripIdsIn, stripLookOf, stripRef, unsortedStripIds,
   addBlankGrouping, mirrorLayerHalves, customSwatches, duplicateLayer, duplicateSwatch, groupingsAreEmpty, removeSwatch, resolveGrouping, resolveLook, resolvedActiveGrouping, swatchOf, swatchUsage, updateSwatch,
-  addMirrorGroup, removeMirrorEffect, refreshMirrorFlips, syncMirrorGroups, isMirrorGroup,
 } from './groupings.js';
 import { applyGroupingToPreviewSegments } from './groupingPreview.js';
 
@@ -95,10 +94,7 @@ test('normalize: invalid mirror links are dropped', () => {
     { id: 'l4', children: [] },
   ] }] });
   const links = Object.fromEntries(flattenGrouping(grouping(state)).filter(row => row.type === 'layer').map(row => [row.layer.id, row.layer.mirrorOf]));
-  assert.deepEqual(links, { l1: null, l2: null, l3: 'l6', l5: null, l4: null, l6: null });
-  // The sibling link l3 -> l4 is wrapped in a Mirror group when the record is read: the
-  // group takes l4's id (it had no pattern of its own) and the source moves to l6.
-  assert.equal(findLayer(grouping(state), 'l4').effect, 'mirror');
+  assert.deepEqual(links, { l1: null, l2: null, l3: 'l4', l5: null, l4: null });
   // A mirror never keeps its own look.
   assert.equal(findLayer(grouping(state), 'l3').look, null);
 });
@@ -491,10 +487,7 @@ test('a layer effect can be switched off and on without losing it, and a layer d
   assert.equal(roots[1].mirrorOf, top.layerId);
   assert.deepEqual(roots[1].children.map(node => [node.name, node.look?.swatchId, node.children.length]), [['Core', 'fire', 0]]);
   assert.notEqual(roots[1].children[0].id, inner.layerId);
-  // Read back, the sibling link is wrapped in a Mirror group; reading again changes nothing more.
-  const read = normalizeGroupings(copy.state, strips);
-  assert.deepEqual(activeGrouping(read).layers.map(layer => [layer.effect, layer.children.map(node => node.name)]), [['mirror', ['Tree', 'Tree copy']]]);
-  assert.deepEqual(normalizeGroupings(read, strips), read);
+  assert.deepEqual(normalizeGroupings(copy.state, strips), copy.state);
 });
 
 // ---- a single strip can take its own pattern
@@ -1054,7 +1047,7 @@ test('mirrorLayerHalves splits a layer into two sublayers and links the second t
   const { state, layer } = wholeLayer();
   const out = mirrorLayerHalves(state, 'g1', layer, { first: ['c', 'a'], second: ['b'], flip: true });
   assert.notEqual(out.state, state);
-  assert.deepEqual(shape(out.state), [['Whole', [['Whole', [['Left', ['c', 'a']], ['Right', ['b']]]], 'd']]]);
+  assert.deepEqual(shape(out.state), [['Whole', [['Left', ['c', 'a']], ['Right', ['b']], 'd']]]);
   const right = findLayer(grouping(out.state), out.secondId);
   assert.equal(right.mirrorOf, out.firstId);
   assert.equal(right.mirrorFlip, true);
@@ -1066,7 +1059,7 @@ test('mirrorLayerHalves splits a layer into two sublayers and links the second t
 test('mirrorLayerHalves names the halves, and leaves out the flip when not asked', () => {
   const { state, layer } = wholeLayer();
   const out = mirrorLayerHalves(state, 'g1', layer, { first: ['a'], second: ['d'], names: ['Top', 'Bottom'] });
-  assert.deepEqual(shape(out.state), [['Whole', [['Whole', [['Top', ['a']], ['Bottom', ['d']]]], 'b', 'c']]]);
+  assert.deepEqual(shape(out.state), [['Whole', [['Top', ['a']], ['Bottom', ['d']], 'b', 'c']]]);
   assert.equal('mirrorFlip' in findLayer(grouping(out.state), out.secondId), false);
 });
 
@@ -1093,224 +1086,4 @@ test('mirrorLayerHalves changes nothing for a missing layer, a mirror, or an emp
   const refused = mirrorLayerHalves(linked, 'g1', layer, { first: ['a'], second: ['b'] });
   assert.equal(refused.state, linked);
   assert.equal(refused.firstId, null);
-});
-
-// ---- Mirror groups
-
-// A Mirror group of two sides (a | b) at the root; `c` and `d` stay unsorted.
-function twoSides() {
-  const made = addMirrorGroup(fresh(), 'g1', [stripRef('a'), stripRef('b')], { stripNames: { a: 'Left', b: 'Right' } });
-  const group = findLayer(grouping(made.state), made.layerId);
-  const [source, copy] = group.children;
-  return { state: made.state, group: made.layerId, source: source.id, copy: copy.id };
-}
-
-test('addMirrorGroup wraps strips as sides: the first plays, the rest copy it', () => {
-  const { state, group, source, copy } = twoSides();
-  assert.equal(findLayer(grouping(state), group).effect, 'mirror');
-  assert.equal(findLayer(grouping(state), group).name, 'Mirror');
-  assert.deepEqual(shape(state), [['Mirror', [['Left', ['a']], ['Right', ['b']]]]]);
-  assert.equal(findLayer(grouping(state), source).mirrorOf, null);
-  assert.equal(findLayer(grouping(state), copy).mirrorOf, source);
-  assert.deepEqual(normalizeGroupings(state, strips), state);
-});
-
-test('addMirrorGroup with layers keeps them, takes the first one\'s place, and refuses bad refs', () => {
-  let state = fresh();
-  const one = addLayer(state, 'g1', { name: 'One', refs: [stripRef('a')] });
-  const mid = addLayer(one.state, 'g1', { name: 'Mid', refs: [stripRef('b')] });
-  const two = addLayer(mid.state, 'g1', { name: 'Two', refs: [stripRef('c')] });
-  const out = addMirrorGroup(two.state, 'g1', [layerRef(one.layerId), layerRef(two.layerId)], { name: 'Pair' });
-  assert.deepEqual(shape(out.state), [['Pair', [['One', ['a']], ['Two', ['c']]]], ['Mid', ['b']]]);
-  assert.equal(findLayer(grouping(out.state), two.layerId).mirrorOf, one.layerId);
-  // A copy inside a group cannot be wrapped again, nor can a layer with one of its own descendants.
-  assert.equal(addMirrorGroup(out.state, 'g1', [layerRef(two.layerId)]).layerId, null);
-  assert.equal(addMirrorGroup(out.state, 'g1', [layerRef(out.layerId), layerRef(one.layerId)]).layerId, null);
-  assert.equal(addMirrorGroup(out.state, 'g1', [layerRef(out.layerId), stripRef('a')]).layerId, null);
-  assert.equal(addMirrorGroup(out.state, 'g1', [layerRef(two.layerId)]).state, out.state);
-  // Nothing selected: an empty group at the root.
-  const empty = addMirrorGroup(state, 'g1', []);
-  assert.deepEqual(shape(empty.state), [['Mirror', []]]);
-  assert.equal(addMirrorGroup(state, 'nope', []).layerId, null);
-});
-
-test('addMirrorGroup puts the group where the first ref was, inside a shared parent', () => {
-  const { state, top, mid } = nested();
-  const out = addMirrorGroup(state, 'g1', [stripRef('a'), layerRef(mid)]);
-  assert.deepEqual(shape(out.state), [['Top', [['Mirror', [['Side 1', ['a']], ['Mid', ['b', ['Deep', ['c']]]]]]]]]);
-  assert.equal(parentOf(grouping(out.state), out.layerId).id, top);
-});
-
-test('a Mirror group keeps its links in step: reorder, a third side, a look on the group', () => {
-  const { state, group, source, copy } = twoSides();
-  // Reorder: the second side leads, so the old source becomes the copy.
-  const swapped = moveNodes(state, 'g1', [layerRef(copy)], { parentId: group, beforeRef: layerRef(source) });
-  assert.equal(findLayer(grouping(swapped), copy).mirrorOf, null);
-  assert.equal(findLayer(grouping(swapped), source).mirrorOf, copy);
-  // A third side joins as another copy of the lead.
-  const third = addLayer(swapped, 'g1', { parentId: group, name: 'Back', refs: [stripRef('c')] });
-  assert.equal(findLayer(grouping(third.state), third.layerId).mirrorOf, copy);
-  // A look set on the group lands on the source and clears from the group.
-  const looked = setLayerLook(third.state, 'g1', group, look('fire'));
-  assert.deepEqual(findLayer(grouping(looked), copy).look, stored('fire'));
-  assert.equal(findLayer(grouping(looked), group).look, null);
-  // A look set on a copy goes to the source too.
-  const viaCopy = setLayerLook(third.state, 'g1', source, look('ocean'));
-  assert.deepEqual(findLayer(grouping(viaCopy), copy).look, stored('ocean'));
-  assert.equal(findLayer(grouping(viaCopy), source).look, null);
-  // A group look written straight into a record moves to the source on sync.
-  const raw = JSON.parse(JSON.stringify(state));
-  findLayer(raw.groupings[0], group).look = { swatchId: 'fire' };
-  const moved = syncMirrorGroups(raw.groupings[0].layers);
-  assert.equal(findLayer({ layers: moved }, group).look, null);
-  assert.deepEqual(findLayer({ layers: moved }, source).look, { swatchId: 'fire' });
-});
-
-test('syncMirrorGroups hands back the same array when nothing changes, and keeps a copy\'s direction', () => {
-  const { state, group, source, copy } = twoSides();
-  const layers = grouping(state).layers;
-  assert.equal(syncMirrorGroups(layers), layers);
-  const flipped = setLayerMirrorFlip(state, 'g1', copy, true);
-  assert.equal(findLayer(grouping(flipped), copy).mirrorFlip, true);
-  assert.equal(syncMirrorGroups(grouping(flipped).layers), grouping(flipped).layers);
-  // A new link drops the old direction.
-  const relinked = moveNodes(flipped, 'g1', [layerRef(copy)], { parentId: group, beforeRef: layerRef(source) });
-  assert.equal(findLayer(grouping(relinked), source).mirrorFlip, undefined);
-  assert.equal(syncMirrorGroups([]).length, 0);
-  assert.equal(isMirrorGroup(findLayer(grouping(state), group)), true);
-});
-
-test('strips cannot be moved straight into a Mirror group; layers can', () => {
-  const { state, group } = twoSides();
-  assert.equal(canMoveNodes(grouping(state), [stripRef('c')], { parentId: group }), false);
-  assert.equal(moveNodes(state, 'g1', [stripRef('c')], { parentId: group }), state);
-  const made = addLayer(state, 'g1', { name: 'Loose' });
-  assert.equal(canMoveNodes(grouping(made.state), [layerRef(made.layerId)], { parentId: group }), true);
-  const moved = moveNodes(made.state, 'g1', [layerRef(made.layerId)], { parentId: group });
-  assert.equal(findLayer(grouping(moved), made.layerId).mirrorOf != null, true);
-  // A new layer inside the group may take strips: they sit in the new side.
-  const inside = addLayer(state, 'g1', { parentId: group, name: 'Back', refs: [stripRef('c')] });
-  assert.deepEqual(stripIdsIn(findLayer(grouping(inside.state), inside.layerId)), ['c']);
-});
-
-test('removeMirrorEffect leaves ordinary layers behind', () => {
-  const { state, group, source, copy } = twoSides();
-  const flipped = setLayerMirrorFlip(state, 'g1', copy, true);
-  const out = removeMirrorEffect(flipped, 'g1', group);
-  assert.equal('effect' in findLayer(grouping(out), group), false);
-  assert.equal(findLayer(grouping(out), copy).mirrorOf, null);
-  assert.equal('mirrorFlip' in findLayer(grouping(out), copy), false);
-  assert.deepEqual(shape(out), shape(state));
-  assert.equal(removeMirrorEffect(out, 'g1', group), out);
-  assert.equal(findLayer(grouping(out), source).mirrorOf, null);
-});
-
-test('mirrorLayerHalves makes the layer the group when the halves fill it, else wraps them', () => {
-  let state = fresh();
-  const only = addLayer(state, 'g1', { name: 'Pair', refs: [stripRef('a'), stripRef('b')] });
-  const out = mirrorLayerHalves(only.state, 'g1', only.layerId, { first: ['a'], second: ['b'], names: ['L', 'R'] });
-  assert.equal(findLayer(grouping(out.state), only.layerId).effect, 'mirror');
-  assert.deepEqual(shape(out.state), [['Pair', [['L', ['a']], ['R', ['b']]]]]);
-  assert.equal(findLayer(grouping(out.state), out.secondId).mirrorOf, out.firstId);
-  const { state: whole, layer } = wholeLayer();
-  const wrapped = mirrorLayerHalves(whole, 'g1', layer, { first: ['a'], second: ['b'] });
-  const outer = findLayer(grouping(wrapped.state), layer);
-  assert.equal('effect' in outer, false);
-  assert.equal(outer.children[0].effect, 'mirror');
-  assert.equal(outer.children[0].name, 'Whole');
-  assert.equal(new Set([layer, outer.children[0].id, wrapped.firstId, wrapped.secondId]).size, 4);
-});
-
-test('refreshMirrorFlips sets the direction of new links only, and keeps identity otherwise', () => {
-  const base = twoSides();
-  const before = removeMirrorEffect(base.state, 'g1', base.group);
-  const relinked = setLayerMirror(before, 'g1', base.copy, base.source);
-  const out = refreshMirrorFlips(relinked, before, () => true);
-  assert.equal(findLayer(grouping(out), base.copy).mirrorFlip, true);
-  // Seeing the result again as "before": nothing is new.
-  assert.equal(refreshMirrorFlips(out, out, () => true), out);
-  assert.equal(refreshMirrorFlips(out, relinked, () => true), out);
-  const keep = refreshMirrorFlips(relinked, before, () => false);
-  assert.equal(keep, relinked);
-  assert.equal(refreshMirrorFlips(base.state, base.state, () => true), base.state);
-});
-
-test('legacy sibling links are wrapped in a Mirror group when read, deterministically', () => {
-  const raw = () => ({ groupings: [{ id: 'g1', layers: [
-    { id: 'l1', name: 'Src', look: { patternId: 'fire' }, children: [{ stripId: 'a' }] },
-    { id: 'l2', name: 'Other', children: [{ stripId: 'c' }] },
-    { id: 'l3', name: 'Twin', mirrorOf: 'l1', mirrorFlip: true, children: [{ stripId: 'b' }] },
-  ] }] });
-  const before = grouping({ ...raw(), groupings: raw().groupings, version: 3 });
-  const read = normalizeGroupings(raw(), strips);
-  assert.deepEqual(shape(read), [['Src', [['Src', ['a']], ['Twin', ['b']]]], ['Other', ['c']]]);
-  const group = grouping(read).layers[0];
-  assert.equal(group.effect, 'mirror');
-  assert.deepEqual(group.children.map(node => node.id), ['l1', 'l3']);
-  assert.equal(findLayer(grouping(read), 'l3').mirrorFlip, true);
-  assert.deepEqual(read, normalizeGroupings(raw(), strips));
-  assert.deepEqual(normalizeGroupings(read, strips), read);
-  assert.equal(new Set(['l1', 'l2', 'l3', group.id]).size, 4);
-  void before;
-  // Same mirrors on the card compile as before the wrap.
-  const legacy = { id: 'g1', layers: normalizeGroupings(raw(), strips).groupings[0].layers };
-  const legacyFlat = { ...legacy, layers: [
-    { id: 'l1', name: 'Src', mirrorOf: null, look: { swatchId: 'fire' }, children: [{ stripId: 'a' }] },
-    { id: 'l2', name: 'Other', mirrorOf: null, look: null, children: [{ stripId: 'c' }] },
-    { id: 'l3', name: 'Twin', mirrorOf: 'l1', mirrorFlip: true, look: null, children: [{ stripId: 'b' }] },
-  ], stripLooks: {} };
-  const pieces = state => compileGroupingMap(resolveGrouping(read, state), strips).mirrors.map(m => [m.ofLayerId, m.runs, m.sourceRuns, m.flip]);
-  assert.deepEqual(pieces(grouping(read)), pieces(legacyFlat));
-  assert.equal(pieces(grouping(read)).length, 1);
-});
-
-test('legacy links that are not siblings stay as links', () => {
-  const raw = { groupings: [{ id: 'g1', layers: [
-    { id: 'l1', name: 'Src', children: [{ stripId: 'a' }] },
-    { id: 'l2', name: 'Box', children: [{ id: 'l3', name: 'Twin', mirrorOf: 'l1', children: [{ stripId: 'b' }] }] },
-  ] }] };
-  const read = normalizeGroupings(raw, strips);
-  assert.deepEqual(shape(read), [['Src', ['a']], ['Box', [['Twin', ['b']]]]]);
-  assert.equal(findLayer(grouping(read), 'l3').mirrorOf, 'l1');
-  // Two copies, one outside the list: all stay.
-  const split = normalizeGroupings({ groupings: [{ id: 'g1', layers: [
-    { id: 'l1', name: 'Src', children: [] },
-    { id: 'l2', name: 'A', mirrorOf: 'l1', children: [] },
-    { id: 'l4', name: 'Box', children: [{ id: 'l3', name: 'B', mirrorOf: 'l1', children: [] }] },
-  ] }] });
-  assert.equal(grouping(split).layers.some(layer => layer.effect === 'mirror'), false);
-});
-
-test('sibling links wrap with ids unique across every grouping, and several copies join one group', () => {
-  const raw = { groupings: [
-    { id: 'g1', layers: [
-      { id: 'l1', name: 'S', children: [] },
-      { id: 'l2', name: 'C1', mirrorOf: 'l1', children: [] },
-      { id: 'l3', name: 'C2', mirrorOf: 'l1', children: [] },
-    ] },
-    { id: 'g2', layers: [{ id: 'l4', name: 'Other', children: [] }, { id: 'l5', name: 'Y', mirrorOf: 'l4', children: [] }] },
-  ] };
-  const read = normalizeGroupings(raw);
-  const ids = read.groupings.flatMap(item => flattenGrouping(item).filter(row => row.type === 'layer').map(row => row.layer.id));
-  assert.equal(new Set(ids).size, ids.length);
-  assert.deepEqual(read.groupings[0].layers[0].children.map(node => node.name), ['S', 'C1', 'C2']);
-  assert.equal(read.groupings[0].layers.length, 1);
-  assert.equal(read.groupings[1].layers[0].effect, 'mirror');
-});
-
-test('a legacy source with no pattern of its own hands its id to the group, so the card config stays the same', () => {
-  const raw = { groupings: [{ id: 'g1', layers: [
-    { id: 'l1', name: 'Left', children: [{ stripId: 'a' }] },
-    { id: 'l2', name: 'Right', mirrorOf: 'l1', mirrorFlip: true, children: [{ stripId: 'b' }] },
-  ] }] };
-  const read = normalizeGroupings(raw, strips);
-  const group = grouping(read).layers[0];
-  assert.equal(group.id, 'l1');
-  assert.equal(group.effect, 'mirror');
-  const [source, copy] = group.children;
-  assert.notEqual(source.id, 'l1');
-  assert.equal(copy.id, 'l2');
-  assert.equal(copy.mirrorOf, source.id);
-  assert.equal(copy.mirrorFlip, true);
-  assert.deepEqual(normalizeGroupings(read, strips), read);
 });
