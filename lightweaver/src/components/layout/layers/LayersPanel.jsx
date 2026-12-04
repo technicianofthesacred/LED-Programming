@@ -2068,7 +2068,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
         const choose = change => { closeMenu(true); update(current => setKaleidoscope(current, grouping.id, layer.id, change)); };
         return (
           <div className="arr-menu lyr-ctx lyr-kalmenu" ref={menuListRef} role="menu" data-arr-menu data-testid="kaleidoscope-menu" aria-label="Kaleidoscope"
-               style={{ left: Math.max(4, Math.min(kalMenu.x, window.innerWidth - 190)), top: Math.max(4, Math.min(kalMenu.y, window.innerHeight - 250)) }}
+               style={{ left: Math.max(4, Math.min(kalMenu.x, window.innerWidth - 190)), top: Math.max(4, Math.min(kalMenu.y, window.innerHeight - 280)) }}
                onKeyDown={menuKeyDown}>
             {KALEIDOSCOPE_SIDES.map(n => (
               <button key={n} type="button" role="menuitem" className="arr-item" data-testid={`kaleidoscope-sides-${n}`}
