@@ -60,14 +60,16 @@ const CORNER_NAMES = ['top left', 'top right', 'bottom right', 'bottom left'];
 // The frame: drag the move handle, drag a corner to size it, arrow keys
 // nudge it. Everything is in artwork units, so it stays put when the view
 // zooms; only the line weights and handle sizes follow the screen.
-export function PlacedLookFrame({ look, svgRef, scale, spaceRef }) {
+// `onChange`, when given, receives each new look (an overlay's picture is
+// edited this way); without it the frame edits the placed look try-out.
+export function PlacedLookFrame({ look, svgRef, scale, spaceRef, onChange = null }) {
   const dragRef = useRef(null);
   const { x, y, halfWidth, halfHeight, turn } = look.frame;
   const pointAt = event => {
     const matrix = svgRef.current?.getScreenCTM()?.inverse();
     return matrix ? new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix) : null;
   };
-  const setFrame = frame => setPlacedLookPreview(normalizePlacedLook({ ...look, frame: { ...look.frame, ...frame } }));
+  const setFrame = frame => (onChange || setPlacedLookPreview)(normalizePlacedLook({ ...look, frame: { ...look.frame, ...frame } }));
   const begin = kind => event => {
     // Space-drag still pans the view.
     if (spaceRef?.current || event.button > 0) return;

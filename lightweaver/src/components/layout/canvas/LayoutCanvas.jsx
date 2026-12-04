@@ -26,6 +26,8 @@ import { symmetryEchoes } from '../../../lib/symmetryTurns.js';
 import { requestSymmetryReveal, setSymmetryFocus, useMirrorEchoFocus, usePlacedLookPreview, useSymmetryFocus } from './mirrorEcho.js';
 import { placedLookFrame } from '../../../lib/placedLook.js';
 import { PlacedLookFrame, PlacedLookPicture, usePlacedLookClock } from './PlacedLookOverlay.jsx';
+import { mixOverlays } from '../../../lib/overlays.js';
+import { useOverlayCanvas } from './useOverlayCanvas.js';
 import { SvgJumperLines, SvgWirePorts } from './SvgLayerWiringOverlay.jsx';
 import { LedStyleStrip, readLedStyle } from './LedStyles.jsx';
 import { AddStripReadout } from './AddStripTray.jsx';
@@ -162,18 +164,29 @@ export function LayoutCanvas({
   const dropHoverIds = useMemo(() => new Set(patternDrop?.hoverStripIds || []), [patternDrop]);
   // A placed look being tried on the artwork takes over the LED colours: each
   // dot shows the colour under it in the frame (lib/placedLook.js).
+  // The older inspector's try-out (a build switch) still takes over every LED.
   const placedLook = usePlacedLookPreview();
   const placedActive = Boolean(placedLook) && draw.mode === 'draw' && !draw.drawMode;
-  const placedTime = usePlacedLookClock(placedActive);
+  // The open arrangement's overlays play over the strip patterns: inside a
+  // frame the picture mixes in, outside it the patterns keep playing.
+  const overlayCanvas = useOverlayCanvas({ strips, enabled: !placedActive && draw.mode === 'draw' && !draw.drawMode });
+  const overlayActive = overlayCanvas.active;
+  const placedTime = usePlacedLookClock(placedActive || overlayActive);
   const placedFrame = useMemo(
     () => (placedActive ? placedLookFrame(placedLook, strips.filter(strip => !hidden[strip.id]), placedTime, { symmetry }).byStrip : null),
     [placedActive, placedLook, strips, hidden, placedTime, symmetry],
   );
+  const overlayFrame = useMemo(
+    () => (overlayActive && overlayCanvas.showing.length
+      ? mixOverlays({ baseByStrip: patternFrame, overlays: overlayCanvas.showing, strips: strips.filter(strip => !hidden[strip.id]), t: placedTime, symmetry, grouping: overlayCanvas.grouping })
+      : null),
+    [overlayActive, overlayCanvas.showing, overlayCanvas.grouping, patternFrame, strips, hidden, placedTime, symmetry],
+  );
   // (The look designer used to colour these dots too; it lives in Looks › Design now.)
-  const litActive = placedActive;
+  const litActive = placedActive || overlayActive;
   const effectiveShowLight = litActive || lightShown;
   const showLeds = litActive || ledsShown;
-  const layoutPatternFrame = placedFrame || patternFrame;
+  const layoutPatternFrame = placedFrame || overlayFrame || patternFrame;
   // The Arrange "On the lights" stream reads this very frame, so the strip shows what the artwork shows.
   if (liveFrameRef) liveFrameRef.current = layoutPatternFrame;
   const {
@@ -532,7 +545,7 @@ export function LayoutCanvas({
             onDoubleClick={handleSvgDblClick}
             onPointerMove={handleSvgMouseMove}
             onPointerDown={firstLedPicker ? undefined : handleCanvasPointerDown}
-            onPointerDownCapture={firstLedPicker ? handleCanvasPointerDown : addStrip?.pointerToolActive ? addStrip.onPointerDownCapture : placedActive ? event => {
+            onPointerDownCapture={firstLedPicker ? handleCanvasPointerDown : addStrip?.pointerToolActive ? addStrip.onPointerDownCapture : placedActive || overlayCanvas.selected ? event => {
               // The placed look leaves strip paths exposed. Space-drag through
               // its frame still belongs to the camera, even over a strip.
               if (!spaceRef.current) return;
@@ -680,6 +693,9 @@ export function LayoutCanvas({
 
             {/* ── Placed look: the picture the lights are looking at, faint ── */}
             {placedActive && <PlacedLookPicture look={placedLook} time={placedTime}/>}
+            {overlayActive && overlayCanvas.showing.map(overlay => (
+              <PlacedLookPicture key={overlay.id} look={overlay.picture} time={placedTime}/>
+            ))}
 
             {/* ── Light visualization ── */}
             {effectiveShowLight && !litActive && (
@@ -1165,6 +1181,10 @@ export function LayoutCanvas({
                    symmetry centre mark, so the mark still drags. ── */}
             {placedActive && !isEditingGesture && (
               <PlacedLookFrame look={placedLook} svgRef={svgRef} scale={annotationScale} spaceRef={spaceRef}/>
+            )}
+            {overlayActive && overlayCanvas.selected && !isEditingGesture && (
+              <PlacedLookFrame look={overlayCanvas.selected.picture} svgRef={svgRef} scale={annotationScale} spaceRef={spaceRef}
+                               onChange={overlayCanvas.onFrameChange}/>
             )}
 
             {/* ── Symmetry by eye: side 1 copied onto the other sides, the

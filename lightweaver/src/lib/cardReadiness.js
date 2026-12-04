@@ -131,6 +131,15 @@ export function normalizeCardReadiness(raw = {}) {
     source: runtimeSource,
     outputs: Array.isArray(source.outputs) && source.outputs.length <= 16 ? source.outputs.map(output => ({
       id: cleanText(output?.id, 64), pin: nonNegativeInteger(output?.pin ?? output?.gpio), pixels: positiveInteger(output?.pixels ?? output?.count),
+      // The strip runs on this output, when the card says them. Only written
+      // when present, so readiness from a card that does not keep its shape.
+      ...(Array.isArray(output?.segments) && output.segments.length > 0 && output.segments.length <= 64
+        ? { segments: output.segments.map(segment => ({
+            id: cleanText(segment?.id, 64),
+            count: nonNegativeInteger(segment?.count),
+            direction: segment?.direction === 'reverse' ? 'reverse' : 'forward',
+          })) }
+        : {}),
     })) : null,
     currentPatternId: cleanText(source.currentPatternId, 96),
     outputSourceClass: cleanText(source.lwOutput?.sourceClass ?? source.outputSourceClass, 32),

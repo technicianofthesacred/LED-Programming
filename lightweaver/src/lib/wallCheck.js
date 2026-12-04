@@ -23,6 +23,7 @@
 // plays, or after the look changed under the read, says nothing about the
 // wall; it is read again (three tries), and then the check says so.
 import { mirrorSource } from './groupings.js';
+import { compareCardWiring } from './cardWiringMatch.js';
 
 export const FRAME_MAGIC = 'LWF1';
 export const FRAME_MAX_COUNT = 2048;
@@ -175,6 +176,20 @@ export function checkStaticColours(pixels, zones = [], expected = {}, tolerance 
   return { ok: true, checked, problem: '' };
 }
 
+/**
+ * The wiring line of the wall check: do the pins, strip order, counts and
+ * directions the card reports match what this project sends? The zones the
+ * rest of the check reads are laid over those outputs, so a card with earlier
+ * wiring makes every later answer meaningless and this sentence wins.
+ * `known` is false when the card did not report its outputs (nothing said).
+ */
+export function wallWiringLine(statusOutputs, expectedOutputs) {
+  if (!Array.isArray(statusOutputs) || !Array.isArray(expectedOutputs) || !expectedOutputs.length) return { known: false, ok: true, sentence: '' };
+  const result = compareCardWiring(statusOutputs, expectedOutputs);
+  if (result.matches) return { known: true, ok: true, sentence: result.sentence };
+  return { known: true, ok: false, sentence: `${result.sentence.replace(/\.$/, '')}. Save to card to send this wiring.`, differences: result.differences };
+}
+
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 // What identifies "the same look is still playing", from whatever the status carries.
@@ -220,6 +235,8 @@ export async function runWallCheck({
     let settledAs = '';
     for (let attempt = 1; attempt <= tries; attempt += 1) {
       const before = await readStatus();
+      const wiring = wallWiringLine(before?.outputs, expectedConfig?.led?.outputs);
+      if (!wiring.ok) return fail(wiring.sentence, { wiring, tries: attempt });
       if (!(Number(before?.capabilities?.frameReadback) >= 1)) {
         return fail('This card cannot show what its lights hold yet; update its firmware to check the wall.', { tries: attempt });
       }
@@ -246,7 +263,8 @@ export async function runWallCheck({
       const parts = [`${plural(drawn, 'part')} in the right place`];
       if (mirrors.checked) parts.push(`${plural(mirrors.checked, 'mirror')} copying pixel for pixel`);
       if (colours.checked) parts.push(`${plural(colours.checked, 'part')} showing the right colour`);
-      return { ok: true, sentence: `The wall matches Studio: ${parts.join(', ')}.`, structure, mirrors, colours, tries: attempt };
+      const lead = wiring.known ? `${wiring.sentence} ` : '';
+      return { ok: true, sentence: `${lead}The wall matches Studio: ${parts.join(', ')}.`, wiring, structure, mirrors, colours, tries: attempt };
     }
     return fail(`The wall could not be checked because ${settledAs || 'the card kept changing'}; try again in a moment.`, { tries });
   } catch (error) {

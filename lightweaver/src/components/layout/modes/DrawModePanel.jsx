@@ -47,7 +47,7 @@ import {
   starterLedCountFromProject,
 } from '../../../lib/discoveryCommit.js';
 import { CARD_HARDWARE_CAPABILITIES } from '../../../lib/cardRuntimeContract.js';
-import { groupOutputPins, moveStripRunsInOutputOrder, stripMoveTarget } from '../../../lib/wiringModel.js';
+import { groupOutputPins, moveStripRunsInOutputOrder, reconcileWiringToStrips, stripMoveTarget } from '../../../lib/wiringModel.js';
 import { normalizeCardLedType } from '../../../lib/cardHardwareContract.js';
 import { DEFAULT_STANDALONE_LED } from '../../../lib/standaloneController.js';
 import { activeBoardGpios, assignWiringRunsToPin } from '../../../lib/gpioAssignments.js';
@@ -632,16 +632,6 @@ export function DrawModePanel({
   const physicalStripCount = strips.length - sectionFamilies.reduce(
     (sum, family) => sum + Math.max(0, family.memberIds.length - 1), 0);
 
-  const makeRunForStrip = strip => ({
-    id: `run-${strip.id}`,
-    type: 'strip',
-    source: { stripId: strip.id, from: 0, to: Math.max(0, strip.pixelCount - 1) },
-    directionPolicy: 'flexible',
-    physicalDirection: 'source-forward',
-    seamLed: null,
-    verified: false,
-  });
-
   // Division is an occasional action; retain each strip's draft while the
   // disclosure is closed, but never carry an open editor into a new selection.
   const [divideOpen, setDivideOpen] = useState(false);
@@ -789,73 +779,11 @@ export function DrawModePanel({
     return '';
   };
   // "11, 10, 10, 10 LEDs" — the answer to "what will I get?" before committing.
-  // The visible Wire editor owns reconciliation. Test & Install only reports
-  // an incomplete plan; opening it must never repair or assign physical runs.
-  useEffect(() => {
-    if (wiring.locked) return;
-    const stripIds = new Set(strips.map(strip => strip.id));
-    const validStripRuns = wiring.runs.filter(run => run.type === 'strip' && stripIds.has(run.source?.stripId));
-    const staleRunIds = new Set(wiring.runs.filter(run => run.type === 'strip' && !stripIds.has(run.source?.stripId)).map(run => run.id));
-    const referencedRunIds = new Set(wiring.outputs.flatMap(output => output.runIds));
-    const orphanedStripRuns = validStripRuns.filter(run => !referencedRunIds.has(run.id));
-    const coveredStripIds = new Set(validStripRuns.map(run => run.source.stripId));
-    const missingStrips = strips.filter(strip => !coveredStripIds.has(strip.id));
-    const knownRunIds = new Set(wiring.runs.map(run => run.id));
-    const hasStaleReferences = wiring.outputs.some(output => output.runIds.some(runId => !knownRunIds.has(runId) || staleRunIds.has(runId)));
-    if (wiring.outputs.length && !staleRunIds.size && !orphanedStripRuns.length && !missingStrips.length && !hasStaleReferences) return;
-
-    updateWiring(draft => {
-      draft.runs = draft.runs.filter(run => !staleRunIds.has(run.id));
-      const retainedRunIds = new Set(draft.runs.map(run => run.id));
-      draft.outputs.forEach(output => {
-        output.runIds = output.runIds.filter(runId => retainedRunIds.has(runId));
-      });
-      if (!draft.outputs.length) draft.outputs.push({ id: 'out1', name: 'Output 1', pin: 16, runIds: [] });
-      const primary = draft.outputs[0];
-      const assignedRunIds = new Set(draft.outputs.flatMap(output => output.runIds));
-      for (const run of orphanedStripRuns) {
-        if (!retainedRunIds.has(run.id) || assignedRunIds.has(run.id)) continue;
-        primary.runIds.push(run.id);
-        assignedRunIds.add(run.id);
-      }
-      for (const strip of missingStrips) {
-        if (draft.runs.some(run => run.type === 'strip' && run.source?.stripId === strip.id)) continue;
-        const run = makeRunForStrip(strip);
-        const baseId = run.id;
-        let suffix = 2;
-        while (draft.runs.some(item => item.id === run.id)) run.id = `${baseId}-${suffix++}`;
-        draft.runs.push(run);
-        primary.runIds.push(run.id);
-      }
-    }, { changeKind: 'geometry', recordHistory: false });
-  }, [strips, updateWiring, wiring.locked, wiring.runs, wiring.outputs]);
-
+  // The project reducer keeps the wiring whole on every strips change and on
+  // load (reconcileWiringToStrips). This is the same function, applied to a
+  // draft, so a handler never works from a plan that is out of step.
   const ensureRunsForAllStrips = draft => {
-    const known = new Set(draft.runs.filter(run => run.type === 'strip').map(run => run.source?.stripId));
-    const primary = draft.outputs[0];
-    const stripsById = new Map(strips.map(strip => [strip.id, strip]));
-    draft.runs.forEach(run => {
-      if (run.type !== 'strip') return;
-      const strip = stripsById.get(run.source?.stripId);
-      if (!strip) return;
-      const lastLed = Math.max(0, strip.pixelCount - 1);
-      // The default, whole-strip run must track manual LED-count corrections.
-      // Advanced split runs keep their range, but are clamped if it now falls
-      // beyond the shortened strip.
-      if (run.id === `run-${strip.id}`) {
-        run.source = { ...run.source, from: 0, to: lastLed };
-        return;
-      }
-      const from = Math.min(lastLed, Math.max(0, Number(run.source?.from) || 0));
-      const to = Math.min(lastLed, Math.max(from, Number(run.source?.to) || from));
-      run.source = { ...run.source, from, to };
-    });
-    strips.forEach(strip => {
-      if (known.has(strip.id)) return;
-      const run = makeRunForStrip(strip);
-      draft.runs.push(run);
-      primary.runIds.push(run.id);
-    });
+    Object.assign(draft, reconcileWiringToStrips(draft, strips));
   };
 
   const nextOutputId = outputs => {
@@ -914,7 +842,8 @@ export function DrawModePanel({
       ensureRunsForAllStrips(draft);
       const members = new Set(svgLayerMembers(stripId));
       const runs = draft.runs.filter(item => item.type === 'strip' && members.has(item.source?.stripId));
-      const runIds = members.size > 1 ? runs.map(run => run.id) : runs.slice(0, 1).map(run => run.id);
+      // Every run of a split strip moves with it.
+      const runIds = runs.map(run => run.id);
       assignWiringRunsToPin(draft, {
         runIds,
         pin: selectedPin,
