@@ -284,7 +284,12 @@ export function createDefaultProject() {
       physicalControls: DEFAULT_WLED_PHYSICAL_CONTROLS,
       controllerProfiles: [],
       activeControllerId: '',
-      standaloneController: defaultStandaloneController(),
+      // A new project plays screen-matched colour (gamma 2.2), so a pale
+      // colour like Ember's gold stays gold on the strip instead of reading
+      // white (2026-12-04). Saved projects keep what they hold, so a card
+      // already installed still matches; Card Home's Strip colour row
+      // switches them over.
+      standaloneController: defaultStandaloneController({ led: { outputGammaEnabled: true } }),
     },
   };
 }

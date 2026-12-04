@@ -412,8 +412,15 @@ export function previewResponseUsedZoneFallback(response) {
 
 export function buildLiveHardwareControlPayload(settings = {}) {
   const colorOrder = String(settings.colorOrder || '').toUpperCase();
+  const calibration = settings.outputCalibration;
+  const channel = value => Math.max(0, Math.min(1, Math.round(Number(value) * 1000) / 1000));
+  const balanced = calibration && typeof calibration === 'object'
+    && ['red', 'green', 'blue'].every(key => Number.isFinite(Number(calibration[key])));
   return {
     ...(COLOR_ORDER_OPTIONS.has(colorOrder) ? { colorOrder } : {}),
+    // A white balance tried on the strip right now. The card holds it until
+    // the next live command; Save to card makes it permanent.
+    ...(balanced ? { outputCalibration: { red: channel(calibration.red), green: channel(calibration.green), blue: channel(calibration.blue) } } : {}),
   };
 }
 
