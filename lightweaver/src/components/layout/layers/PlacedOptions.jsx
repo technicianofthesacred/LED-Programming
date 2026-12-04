@@ -7,7 +7,9 @@ import { PlacedLookControl } from '../modes/PlacedLookControl.jsx';
 // the lights are the ones the Advanced inspector has. The box sits at the right,
 // over the side panel, with no dimming, so the artwork stays in view while the
 // dials turn. Done and Escape close it.
-export function PlacedOptions({ strips, hidden, symmetry, compiledWiring, artworkCentre, onClose }) {
+// With `overlay` ({ look, onChange, title }) the box edits that overlay's
+// picture instead of the placed look try-out.
+export function PlacedOptions({ strips, hidden, symmetry, compiledWiring, artworkCentre, onClose, overlay = null }) {
   const dialogRef = useRef(null);
 
   // Open modally once, on mount; the native dialog handles Escape and focus.
@@ -22,9 +24,10 @@ export function PlacedOptions({ strips, hidden, symmetry, compiledWiring, artwor
             onClose={onClose} onCancel={() => { /* Escape closes it; the close event follows. */ }}
             onClick={event => { if (event.target === dialogRef.current) dialogRef.current.close(); }}>
       <div className="lopt-card">
-        <h2 id="plopt-title" className="lopt-title">Placed look options</h2>
+        <h2 id="plopt-title" className="lopt-title">{overlay?.title || 'Placed look options'}</h2>
         <div className="lopt-placed-body">
-          <PlacedLookControl strips={strips} hidden={hidden} symmetry={symmetry} compiledWiring={compiledWiring} artworkCentre={artworkCentre}/>
+          <PlacedLookControl strips={strips} hidden={hidden} symmetry={symmetry} compiledWiring={compiledWiring} artworkCentre={artworkCentre}
+                             overlay={overlay}/>
         </div>
         <div className="lopt-foot">
           <button type="button" className="btn primary" data-testid="placed-options-done" onClick={() => dialogRef.current?.close()}>Done</button>

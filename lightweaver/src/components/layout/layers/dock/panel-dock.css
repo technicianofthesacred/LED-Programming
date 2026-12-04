@@ -59,6 +59,8 @@
 .dock-menu-btn:hover, .dock-menu-btn[aria-expanded="true"] { background: color-mix(in oklch, var(--text-hi) 14%, transparent); color: var(--text-hi); }
 .dock-panel .pnl-fold:focus-visible, .dock-menu-btn:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
 
+.dock-panel .pnl-bar .arr-wire { align-self: stretch; }
+
 /* Comps: its actions sit in the bar, so the row below is all tabs. Each tab wears a colour of its own. */
 .dock-panel .pnl-bar .arr-btn-bar { width: 22px; height: calc(var(--space-1) * 5.5); border-radius: var(--r-md); color: var(--text-hi); }
 .dock-panel .pnl-bar .arr-btn-bar:hover, .dock-panel .pnl-bar .arr-btn-bar[aria-expanded="true"] { background: color-mix(in oklch, var(--text-hi) 14%, transparent); }
@@ -130,3 +132,6 @@ body.is-dock-resizing, body.is-dock-resizing * { cursor: row-resize !important; 
 @media (prefers-reduced-motion: reduce) {
   .dock-resize > span, .dock-panel .ptn-resize::after { transition: none; }
 }
+
+/* The spec-only Arrange hook is one pixel and no more, so it never sits over a row or a tab. */
+.la-mode-hooks .la-mode-hook { height: calc(var(--space-1) * 0.25); min-height: 0; max-width: 1px; overflow: hidden; }

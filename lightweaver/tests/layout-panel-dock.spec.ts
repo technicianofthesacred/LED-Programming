@@ -20,7 +20,7 @@ async function openArrange(page: any) {
   await page.setInputFiles('input[accept=".svg"]', {
     name: 'four-layers.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(FOUR_LAYER_ARTWORK),
   });
-  await expect(page.getByTestId('mode-wiring')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('mode-arrange')).toBeAttached();
   await page.getByTestId('mode-arrange').click();
   await expect(page.getByTestId('layers-panel')).toBeVisible();
   await expect(page.locator('.lyr-scroll [data-testid^="layer-row-"]')).toHaveCount(4);
@@ -184,4 +184,20 @@ test('the Comps bar holds the comp actions, and a new comp is numbered with a co
   expect(names.slice(-2)).toEqual(['1', '2']);
   const colours = await tabs.locator('[role="tab"]').evaluateAll(list => list.map(item => getComputedStyle(item).backgroundColor));
   expect(new Set(colours).size).toBe(colours.length);
+});
+
+test('Wiring stays in reach: a folded Comps bar keeps the Wiring tab, and Wiring always shows the tabs', async ({ page }) => {
+  await openArrange(page);
+  await page.getByTestId('comps-fold').click();
+  await expect(page.getByTestId('arrangement-tabs')).toHaveCount(0);
+  const wiring = page.getByTestId('comps-titlebar').getByTestId('mode-wiring');
+  await expect(wiring).toBeVisible();
+  await wiring.click();
+  await expect(page.getByTestId('wiring-panel')).toBeVisible();
+  // In Wiring the tabs are the way back, so they show even though Comps was folded.
+  const tabs = page.getByTestId('arrangement-tabs');
+  await expect(tabs).toBeVisible();
+  await tabs.locator('[role="tab"].arr-tab').first().click();
+  await expect(page.getByTestId('wiring-panel')).toHaveCount(0);
+  await expect(page.getByTestId('comps-fold')).toHaveAttribute('aria-expanded', 'false');
 });

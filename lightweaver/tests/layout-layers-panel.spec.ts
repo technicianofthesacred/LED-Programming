@@ -119,7 +119,7 @@ test('importing a four-layer SVG into an empty piece wires each layer to its own
   await page.setInputFiles('input[accept=".svg"]', {
     name: 'four-layers.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(FOUR_LAYER_ARTWORK),
   });
-  await expect(page.getByTestId('mode-wiring')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('mode-wiring')).toHaveAttribute('aria-selected', 'true');
   const headers = page.locator('[data-wire-pin-head]');
   await expect(headers).toHaveCount(4);
   const ids = await headers.evaluateAll((items: HTMLElement[]) => items.map(item => item.getAttribute('data-testid')));
@@ -134,7 +134,7 @@ test('Wiring marks the picked strip with white chips, a blue first pixel and a r
   await page.setInputFiles('input[accept=".svg"]', {
     name: 'four-layers.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(FOUR_LAYER_ARTWORK),
   });
-  await expect(page.getByTestId('mode-wiring')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('mode-wiring')).toHaveAttribute('aria-selected', 'true');
 
   const first = page.locator('[data-wire-row]').first();
   const stripId = await first.getAttribute('data-wire-row');
@@ -188,7 +188,7 @@ test('Mirror halves splits a layer into Left and Right, links Right with a rever
   await page.setInputFiles('input[accept=".svg"]', {
     name: 'four-layers.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(FOUR_LAYER_ARTWORK),
   });
-  await expect(page.getByTestId('mode-wiring')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('mode-wiring')).toHaveAttribute('aria-selected', 'true');
   await page.getByTestId('mode-arrange').click();
   await expect(page.getByTestId('layers-panel')).toBeVisible();
 
@@ -230,7 +230,7 @@ async function arrangeFourLayers(page: any) {
   await page.setInputFiles('input[accept=".svg"]', {
     name: 'four-layers.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(FOUR_LAYER_ARTWORK),
   });
-  await expect(page.getByTestId('mode-wiring')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('mode-wiring')).toHaveAttribute('aria-selected', 'true');
   await page.getByTestId('mode-arrange').click();
   await expect(page.getByTestId('layers-panel')).toBeVisible();
   const rows = page.locator('.lyr-scroll [data-testid^="layer-row-"]');
@@ -324,7 +324,9 @@ test('a placed swatch puts the frame on the artwork and the status line in the p
   await swatch.click();
   await expect(swatch).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('placed-look-frame')).toBeVisible();
-  await expect(page.getByTestId('placed-status')).toContainText('Placed look on');
+  await expect(page.getByTestId('placed-status')).toBeVisible();
+  // The new strip is selected, so the overlay plays on it.
+  await expect(page.getByTestId('overlay-on')).toContainText('Line');
   await expect(page.getByTestId('placed-look-picture')).toHaveAttribute('data-mode', 'sweep');
 
   await swatch.click();
@@ -385,7 +387,7 @@ test('a double-click on a strip opens Advanced, with no dialog and nothing the r
   await page.getByTestId('strip-advanced-fold').click();
   await expect(page.getByTestId('strip-advanced-fold')).toHaveAttribute('aria-expanded', 'false');
   const row = page.locator('.lyr-scroll [data-testid^="layer-strip-"]').first();
-  await row.locator('.lyr-tab').dblclick();
+  await row.locator('[data-testid^="layer-pixels-"]').dblclick();
   await expect(page.getByTestId('layer-options-dialog')).toHaveCount(0);
   await expect(page.getByTestId('strip-advanced-fold')).toHaveAttribute('aria-expanded', 'true');
   const advanced = page.getByTestId('strip-advanced');
@@ -433,7 +435,7 @@ test('Advanced duplicates a strip', async ({ page }) => {
   await openArrange(page);
   const rows = page.locator('.lyr-scroll [data-testid^="layer-strip-"]');
   await expect(rows).toHaveCount(1);
-  await rows.first().locator('.lyr-tab').dblclick();
+  await rows.first().locator('[data-testid^="layer-pixels-"]').dblclick();
   await page.getByTestId('sadv-duplicate').click();
   await expect(rows).toHaveCount(2);
 });
@@ -458,7 +460,7 @@ test('Advanced lengthens a strip by 10 percent, and Wiring shows the new pixel c
 
 test('Advanced edits the parts of a divided strip and merges them', async ({ page }) => {
   await openArrange(page);
-  await page.locator('.lyr-scroll [data-testid^="layer-strip-"]').first().locator('.lyr-tab').dblclick();
+  await page.locator('.lyr-scroll [data-testid^="layer-strip-"]').first().locator('[data-testid^="layer-pixels-"]').dblclick();
   await page.getByTestId('sadv-divide-count').fill('3');
   await page.getByTestId('sadv-divide').click();
 
@@ -480,7 +482,7 @@ test('Advanced edits the parts of a divided strip and merges them', async ({ pag
 
 test('Alt with the arrow keys moves a focused Wiring row one step along the wire', async ({ page }) => {
   await openArrange(page);
-  await page.locator('.lyr-scroll [data-testid^="layer-strip-"]').first().locator('.lyr-tab').dblclick();
+  await page.locator('.lyr-scroll [data-testid^="layer-strip-"]').first().locator('[data-testid^="layer-pixels-"]').dblclick();
   await page.getByTestId('sadv-duplicate').click();
   await page.getByTestId('mode-wiring').click();
   const rows = page.locator('[data-wire-row]');
@@ -878,7 +880,7 @@ test('Advanced divides a strip after a chosen LED, and one Undo puts it back', a
   await expect(rows).toHaveCount(1);
   const total = Number(await rows.first().locator('[data-testid^="layer-pixels-"]').innerText());
   expect(total).toBeGreaterThan(5);
-  await rows.first().locator('.lyr-tab').dblclick();
+  await rows.first().locator('[data-testid^="layer-pixels-"]').dblclick();
   await page.getByTestId('sadv-divide-at').fill('5');
   await page.getByTestId('sadv-divide-here').click();
   await expect(rows).toHaveCount(2);
@@ -1006,33 +1008,96 @@ test('a strip dragged onto an empty new GPIO moves there, and an unused new GPIO
   await expect(page.getByTestId(`wire-pin-total-${first}`)).toBeVisible();
 });
 
-test('Walk the wire shows a pin\'s strips one after another in wire order, then the whole pin', async ({ page }) => {
+test('Test lights: the scope follows the selection, and Up and Down walk the wire without turning it off', async ({ page }) => {
   await arrangeFourLayers(page);
   await page.getByTestId('mode-wiring').click();
-  const walk = page.locator('[data-testid^="wire-pin-walk-"]').first();
-  const pin = String(await walk.getAttribute('data-testid')).replace('wire-pin-walk-', '');
+  const bar = page.getByTestId('wire-testbar');
+  const check = page.getByTestId('wire-check');
+  await expect(bar).toBeVisible();
+  await expect(page.locator('[data-testid^="wire-pin-test-"], [data-testid^="wire-pin-walk-"]')).toHaveCount(0);
+  const scope = page.getByTestId('wire-test-scope');
+  // The first strip starts picked; Escape on the page clears the selection.
+  await page.locator('body').press('Escape');
+  await expect(scope).toHaveText('whole piece');
+  await expect(check).toHaveAttribute('aria-pressed', 'false');
+
+  // Nothing selected: the whole piece. (No card here, so it only marks the artwork.)
+  await check.click();
+  await expect(check).toHaveAttribute('aria-pressed', 'true');
+  await expect(scope).toHaveText('whole piece');
+
+  // A GPIO selected: that pin, and every strip on it.
+  const heads = page.locator('[data-wire-pin-head]');
+  const pin = String(await heads.first().getAttribute('data-wire-pin-head'));
   const group = page.getByRole('group', { name: `GPIO ${pin}`, exact: true });
-  const total = await group.locator('.lyr-wire-row').count();
-  expect(total).toBeGreaterThan(1);
-  const testing = () => group.locator('.lyr-wire-row.is-testing .lyr-name').allTextContents();
-  const names = await group.locator('.lyr-wire-row .lyr-name').allTextContents();
+  const onPin = await group.locator('.lyr-wire-row').count();
+  await heads.first().click();
+  await expect(scope).toHaveText(`GPIO ${pin}`);
+  await expect(group.locator('.lyr-wire-row.is-testing')).toHaveCount(onPin);
+  await expect(check).toHaveAttribute('aria-pressed', 'true');
 
-  await walk.click();
-  // Watch what is shown while it walks: one strip at a time in the listed order, then the whole pin.
-  const seen: string[] = [];
-  for (let i = 0; i < 60; i += 1) {
-    const now = (await testing()).join('|');
-    if (now && seen[seen.length - 1] !== now) seen.push(now);
-    if (now === names.slice(0, total).join('|')) break;
-    await page.waitForTimeout(100);
-  }
-  expect(seen).toEqual([...names.slice(0, total), names.slice(0, total).join('|')]);
-  await expect(walk).toHaveAttribute('aria-pressed', 'false');
-  await expect(page.getByTestId(`wire-pin-test-${pin}`)).toHaveAttribute('aria-pressed', 'true');
+  // A strip selected: that strip only. Changing selection re-scopes, it does not stop.
+  const rows = page.locator('.lyr-wire-row');
+  const firstName = String(await rows.first().locator('.lyr-name').textContent());
+  await rows.first().locator('.lyr-name').click();
+  await expect(scope).toHaveText(firstName);
+  await expect(page.locator('.lyr-wire-row.is-testing')).toHaveCount(1);
+  await expect(rows.first()).toHaveClass(/is-testing/);
 
-  // Picking a row ends the test.
-  await group.locator('.lyr-wire-row').first().click();
+  // Down walks to the next strip along the wire.
+  await rows.first().focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(rows.nth(1)).toHaveClass(/is-testing/);
+  await expect(page.locator('.lyr-wire-row.is-testing')).toHaveCount(1);
+  await page.keyboard.press('ArrowUp');
+  await expect(rows.first()).toHaveClass(/is-testing/);
+  await expect(check).toHaveAttribute('aria-pressed', 'true');
+
+  await check.click();
+  await expect(check).toHaveAttribute('aria-pressed', 'false');
   await expect(page.locator('.lyr-wire-row.is-testing')).toHaveCount(0);
+});
+
+test('a GPIO row is selectable: its settings (LEDs per meter, lock total) show in Advanced, and the pin chip opens a popover in place', async ({ page }) => {
+  await arrangeFourLayers(page);
+  await page.getByTestId('mode-wiring').click();
+  const head = page.locator('[data-wire-pin-head]').first();
+  const pin = String(await head.getAttribute('data-wire-pin-head'));
+  await expect(page.getByTestId('pin-advanced')).toHaveCount(0);
+  await expect(head).toHaveAttribute('aria-selected', 'false');
+  // The head row carries no plug button, density text, bolt, dots or padlock.
+  await expect(head.locator('button')).toHaveCount(2); // the eye and the chip
+  await head.locator('.lyr-wire-pinname').click();
+  await expect(head).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('strip-advanced')).toHaveCount(0);
+  const advanced = page.getByTestId('pin-advanced');
+  await expect(advanced).toContainText(`GPIO ${pin}`);
+  await expect(advanced.getByTestId('pin-density')).toBeVisible();
+  const lock = advanced.getByTestId(`wire-pin-lock-${pin}`);
+  await lock.click();
+  await expect(lock).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId(`wire-pin-total-${pin}`)).toHaveAttribute('readonly', '');
+
+  // Picking a strip takes the selection off the GPIO and brings the strip's own Advanced back.
+  await page.locator('.lyr-wire-row').first().locator('.lyr-name').click();
+  await expect(head).toHaveAttribute('aria-selected', 'false');
+  await expect(page.getByTestId('pin-advanced')).toHaveCount(0);
+  await expect(page.getByTestId('strip-advanced')).toBeVisible();
+
+  // The chip opens a small popover under the row, not a modal; Escape closes it.
+  await page.getByTestId(`wire-pin-change-${pin}`).click();
+  const pop = page.getByTestId('wire-new-gpio-dialog');
+  await expect(pop).toBeVisible();
+  expect(await pop.evaluate(element => element.tagName)).toBe('DIV');
+  const headBox = (await head.boundingBox())!;
+  const popBox = (await pop.boundingBox())!;
+  expect(popBox.y).toBeGreaterThanOrEqual(headBox.y + headBox.height - 4);
+  await page.keyboard.press('Escape');
+  await expect(pop).toHaveCount(0);
+  await page.getByTestId(`wire-pin-change-${pin}`).click();
+  await expect(pop).toBeVisible();
+  await page.getByTestId('wiring-panel').locator('.lyr-scroll').click({ position: { x: 5, y: 5 } });
+  await expect(pop).toHaveCount(0);
 });
 
 test('counting on the lights: in a strip\'s LED box the strip is the one shown, and Up and Down move it one LED at a time', async ({ page }) => {
@@ -1062,7 +1127,7 @@ test('counting on the lights: in a strip\'s LED box the strip is the one shown, 
   await expect(page.locator('.lyr-wire-row.is-testing')).toHaveCount(0);
 });
 
-test('every strip has minus and plus; with the total locked an LED moves to or from the next strip; Reverse sits by LED 1', async ({ page }) => {
+test('every strip shows its LED range; minus and plus only on the picked strip; with the total locked an LED moves to or from the next strip; Reverse sits by LED 1', async ({ page }) => {
   await arrangeFourLayers(page);
   await page.getByTestId('mode-wiring').click();
   const rows = page.locator('[data-testid^="wire-strip-"]');
@@ -1073,9 +1138,16 @@ test('every strip has minus and plus; with the total locked an LED moves to or f
   test.skip((await rows.nth(1).getAttribute('data-wire-pin')) !== pin, 'needs two strips on one pin');
   const box = (id: string) => page.getByTestId(`wire-pixels-${id}`);
   const total = page.getByTestId(`wire-pin-total-${pin}`);
-  // No ranges or order numbers; a stepper on every row, in the same place.
-  await expect(page.locator('[data-testid^="wire-range-"]')).toHaveCount(0);
-  await expect(page.locator('[data-testid^="wire-step-up-"]')).toHaveCount(await rows.count());
+  // Every row says where it sits on the wire. Minus and plus show only on the picked row.
+  await expect(page.locator('[data-testid^="wire-range-"]')).toHaveCount(await rows.count());
+  await expect(page.getByTestId(`wire-range-${first}`)).toHaveText(`1-${await box(first).inputValue()}`);
+  await expect(page.locator('[data-testid^="wire-step-up-"]')).toHaveCount(1);
+  await rows.nth(1).locator('.lyr-name').click();
+  await expect(page.locator('[data-testid^="wire-step-up-"]')).toHaveCount(1);
+  await expect(page.getByTestId(`wire-step-up-${second}`)).toBeVisible();
+  await expect(page.getByTestId(`wire-step-up-${first}`)).toHaveCount(0);
+  await rows.nth(0).locator('.lyr-name').click();
+  await expect(page.getByTestId(`wire-step-up-${first}`)).toBeVisible();
   const a0 = Number(await box(first).inputValue());
   const b0 = Number(await box(second).inputValue());
   const t0 = Number(await total.inputValue());
@@ -1086,8 +1158,11 @@ test('every strip has minus and plus; with the total locked an LED moves to or f
   await expect(total).toHaveValue(String(t0 + 1));
   await expect(rows.nth(0)).toHaveClass(/is-testing/);
   // Locked total: plus takes one from the next strip; the total holds.
+  // The lock lives in the GPIO's Advanced: select the GPIO, lock, then pick the strip again.
+  await page.getByTestId(`wire-pin-${pin}`).click();
   await page.getByTestId(`wire-pin-lock-${pin}`).click();
   await expect(page.getByTestId(`wire-pin-lock-${pin}`)).toHaveAttribute('aria-pressed', 'true');
+  await rows.nth(0).locator('.lyr-name').click();
   await page.getByTestId(`wire-step-up-${first}`).click();
   await expect(box(first)).toHaveValue(String(a0 + 2));
   await expect(box(second)).toHaveValue(String(b0 - 1));
@@ -1109,6 +1184,7 @@ test('clicking a GPIO name moves every strip on it to another free pin, in the s
   const pin = [...new Set(pins)].sort((x, y) => pins.filter(p => p === y).length - pins.filter(p => p === x).length)[0];
   const names = await onPin(pin);
   expect(names.length).toBeGreaterThan(1);
+  await page.getByTestId(`wire-pin-${pin}`).click();
   await page.getByTestId(`wire-pin-lock-${pin}`).click();
   await page.getByTestId(`wire-pin-change-${pin}`).click();
   const dialog = page.getByTestId('wire-new-gpio-dialog');
@@ -1122,6 +1198,7 @@ test('clicking a GPIO name moves every strip on it to another free pin, in the s
   await expect.poll(() => onPin(to)).toEqual(names);
   await expect(page.locator(`[data-testid="wire-pin-${pin}"]`)).toHaveCount(0);
   // The locked total went with it.
+  await page.getByTestId(`wire-pin-${to}`).click();
   await expect(page.getByTestId(`wire-pin-lock-${to}`)).toHaveAttribute('aria-pressed', 'true');
 });
 
@@ -1141,7 +1218,7 @@ test('a pin total is typed in its GPIO row and shared among its strips; strip ro
   // No number on any strip row; the GPIO row carries it.
   for (const text of await page.locator('.lyr-wire-row .lyr-tab').allTextContents()) expect(text.trim()).toBe('');
   await expect(page.locator('.lyr-foot [data-testid="wire-new-gpio"]')).toBeVisible();
-  await expect(page.getByTestId('wire-total-leds')).toHaveCount(0);
+  await expect(page.getByTestId('wire-totals')).toContainText(/\d+\s*LEDs? · \d+ pins?/);
 
   const total = page.getByTestId(`wire-pin-total-${pin}`);
   const before = Number(await total.inputValue());

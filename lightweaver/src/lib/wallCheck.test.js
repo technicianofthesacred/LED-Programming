@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { compareStructure, checkMirrorPixels, checkStaticColours, parseCardFrame, runWallCheck } from './wallCheck.js';
+import { compareStructure, checkMirrorPixels, checkStaticColours, parseCardFrame, runWallCheck, wallWiringLine } from './wallCheck.js';
 import { mirrorSource } from './groupings.js';
 
 const TOTAL = 12;
@@ -121,4 +121,30 @@ test('a frame read mid-fade, streaming or after a look change is read again, the
   const settled = await runWallCheck(readers({ statuses }));
   assert.equal(settled.ok, true);
   assert.equal(settled.tries, 2);
+});
+
+const wiredConfig = { ...config, led: { pixels: TOTAL, outputs: [{ id: 'out1', pin: 16, pixels: 8, segments: [{ id: 'a', count: 8, direction: 'forward' }] }, { id: 'out2', pin: 17, pixels: 4, segments: [{ id: 'b', count: 4, direction: 'forward' }] }] } };
+const heldOutputs = [{ id: 'out1', pin: 16, pixels: 8, segments: [{ id: 'a', count: 8, direction: 'forward' }] }, { id: 'out2', pin: 17, pixels: 4, segments: [{ id: 'b', count: 4, direction: 'forward' }] }];
+
+test('the wiring line says what matches, and says nothing when the card did not report outputs', () => {
+  assert.deepEqual(wallWiringLine(undefined, wiredConfig.led.outputs), { known: false, ok: true, sentence: '' });
+  assert.deepEqual(wallWiringLine(heldOutputs, undefined), { known: false, ok: true, sentence: '' });
+  const same = wallWiringLine(heldOutputs, wiredConfig.led.outputs);
+  assert.equal(same.ok, true);
+  assert.equal(same.sentence, 'The card matches this wiring: 2 pins, 2 strips, 12 LEDs.');
+  const flipped = wallWiringLine(heldOutputs, [{ ...wiredConfig.led.outputs[0], segments: [{ id: 'a', count: 8, direction: 'reverse' }] }, wiredConfig.led.outputs[1]]);
+  assert.equal(flipped.ok, false);
+  assert.match(flipped.sentence, /runs the other way on the card. Save to card to send this wiring.$/);
+});
+
+test('the wall check leads with the wiring, and a wiring difference wins over the zones', async () => {
+  const good = await runWallCheck({ ...readers({ statuses: [status({ outputs: heldOutputs })] }), expectedConfig: wiredConfig });
+  assert.equal(good.ok, true);
+  assert.equal(good.sentence, 'The card matches this wiring: 2 pins, 2 strips, 12 LEDs. The wall matches Studio: 3 parts in the right place, 1 mirror copying pixel for pixel.');
+
+  const earlier = [{ ...heldOutputs[0], pixels: 6, segments: [{ id: 'a', count: 6, direction: 'forward' }] }, heldOutputs[1]];
+  // Even with zones that would fail, and a card too old to read frames, the wiring sentence is the answer.
+  const bad = await runWallCheck({ ...readers({ statuses: [status({ outputs: earlier, capabilities: {} })], zones: config.zones.slice(0, 2) }), expectedConfig: wiredConfig });
+  assert.equal(bad.ok, false);
+  assert.equal(bad.sentence, 'The card still has the earlier wiring: GPIO 16 has 6 LEDs on the card and 8 here. Save to card to send this wiring.');
 });

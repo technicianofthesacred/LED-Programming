@@ -61,6 +61,22 @@
 /* Arrangement tabs: one 26px row under the Layers title bar. Never scrolls sideways:
    tabs shrink to 64px, then the last ones move into the overflow menu. */
 .arr-wrap { position: relative; flex: none; }
+/* The one tab row of the side panel: Wiring pinned first, then the arrangements. */
+.arr-wrap.is-top { position: relative; }
+.arr-wire { display: flex; flex: none; align-items: center; box-sizing: border-box; height: var(--control-h-sm); border-bottom: 1px solid var(--border-hair); border-right: 1px solid var(--border-hair); background: var(--bg-elev); color: var(--text-lo); }
+.arr-wire:hover { color: var(--text-hi); }
+.arr-wire.is-open { border-top: 2px solid var(--accent-hi); border-bottom-color: var(--bg-panel); background: var(--bg-panel); color: var(--text-hi); }
+.arr-wire-tab { display: inline-flex; align-items: center; align-self: stretch; gap: var(--space-1); padding: 0 var(--space-1) 0 var(--space-2); border: 0; border-radius: 0; background: transparent; color: inherit; font-size: var(--text-small); font-weight: 500; white-space: nowrap; }
+.arr-wire-icon, .arr-wire-lock { display: inline-grid; place-items: center; flex: none; }
+.arr-wire svg { width: 13px; aspect-ratio: 1; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+.arr-wire-lock { box-sizing: border-box; align-self: stretch; width: 22px; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--text-lo); }
+.arr-wire-lock:hover { color: var(--text-hi); }
+.arr-wire-lock[aria-pressed="true"] { color: var(--accent-hi); }
+.arr-wire-tab:focus-visible, .arr-wire-lock:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: -2px; }
+/* A pixel in the corner for specs and scripts that only navigate. */
+.la-mode-hooks { position: relative; flex: none; height: 0; }
+.la-mode-hooks .la-mode-hook { position: absolute; top: 25px; left: 0; z-index: 6; width: 1px; aspect-ratio: 1; min-width: 0; padding: 0; border: 0; opacity: 0; }
+.la-mode-hooks .la-side-switch-hidden { position: absolute; width: 1px; aspect-ratio: 1; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); border: 0; pointer-events: none; }
 .arr-tabs { display: flex; box-sizing: border-box; height: 26px; overflow: hidden; background: var(--bg-elev); }
 .arr-strip { display: flex; flex: 1 1 auto; min-width: 0; overflow: hidden; }
 .arr-tab {
@@ -154,6 +170,10 @@
   line-height: 1;
 }
 .lyr-tab.is-mix { background: var(--bg-elev-2); color: var(--text-mid); }
+/* In an arrangement row the GPIO tab is a button: it opens that strip in Wiring. */
+button.lyr-tab.lyr-pin { padding: 0; border: 0; border-radius: 0; cursor: pointer; }
+button.lyr-tab.lyr-pin:hover { box-shadow: inset 0 0 0 1px var(--text-hi); }
+button.lyr-tab.lyr-pin:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: -2px; }
 .lyr-tab.is-empty { background: var(--bg-elev); }
 
 .lyr-indent { flex: none; width: calc(var(--depth, 0) * 14px); }
@@ -228,6 +248,10 @@
 .lyr-foot-leds::-webkit-outer-spin-button, .lyr-foot-leds::-webkit-inner-spin-button { appearance: none; margin: 0; }
 .lyr-foot-leds:hover { border-color: var(--text-lo); }
 .lyr-foot-leds:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
+/* The card still holds earlier wiring: one line, held-back lights, a way to fix it. */
+.lyr-wire-differs { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); margin: 0; padding: var(--space-1) var(--space-2); border-top: 1px solid var(--border-hair); background: var(--bg-panel); color: var(--text-hi); font-size: var(--text-caption); }
+.lyr-wire-differs > span { flex: 1 1 12em; min-width: 0; }
+.lyr-link-quiet { background: none; border: 0; padding: 0; color: var(--text-lo); font: inherit; text-decoration: underline; cursor: pointer; }
 .lyr-foot-error { margin: 0; padding: 4px var(--space-2); border-top: 1px solid var(--border-hair); background: var(--bg-panel); color: color-mix(in oklch, var(--danger) 70%, var(--text-hi)); font-size: var(--text-caption); }
 .lyr-foot .lyr-icon[data-drop] { border-color: var(--accent-hi); border-style: dashed; background: var(--bg-sel); color: var(--text-hi); }
 .lyr-foot .lyr-icon:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
@@ -278,7 +302,7 @@
   .lyr-tab { width: 30px; }
   .lyr-arrow { width: 28px; height: 28px; }
   .lyr-arrow-gap { width: 28px; }
-  .arr-tabs, .arr-tab { height: var(--control-h); }
+  .arr-tabs, .arr-tab, .arr-wire { height: var(--control-h); }
   .arr-btn { height: var(--control-h); }
   .arr-btn { width: 36px; }
   .arr-overflow { width: 40px; }
@@ -715,6 +739,8 @@
 .lyr-foot-arrange .lyr-foot-count { gap: 4px; }
 .lyr-foot-arrange .lyr-foot-count [data-testid="layer-total-leds"] { color: var(--text-hi); font-variant-numeric: tabular-nums; }
 .lyr-foot-unit { color: var(--text-lo); }
+.lyr-foot .lyr-wire-totals { flex: 1 1 auto; justify-content: flex-end; gap: 4px; }
+.lyr-wire-totals [data-testid="wire-totals-leds"] { color: var(--text-hi); font-variant-numeric: tabular-nums; }
 @media (pointer: coarse), (max-width: 600px) {
   .lyr-foot.lyr-foot-arrange { height: auto; min-height: 36px; }
   .lyr-foot-arrange .lyr-icon { width: 32px; height: 32px; }
@@ -834,18 +860,23 @@ button.lopt-pin:hover, button.lopt-pin:focus-visible { border-color: var(--accen
 
 /* Minus, count, plus on every Wiring strip: one joined control, same place on
    every row, so nothing moves when a row is picked or dragged. */
-.lyr-wire-stepper { display: inline-grid; grid-template-columns: 24px 24px 38px 24px; align-items: stretch; height: calc(var(--control-h-sm) - var(--space-1)); margin-left: auto; margin-right: 6px; flex: none;
-  border: 1px solid var(--border); border-radius: 3px; overflow: hidden; background: var(--bg-app); }
-.lyr-wire-step { display: grid; place-items: center; padding: 0; border: 0; background: transparent; color: var(--text-hi); font: 600 13px var(--font-mono); cursor: pointer; }
+.lyr-wire-stepper { display: inline-flex; align-items: stretch; height: calc(var(--control-h-sm) - var(--space-1)); margin-left: auto; margin-right: 6px; flex: none;
+  border: 1px solid transparent; border-radius: 3px; overflow: hidden; }
+.lyr-wire-range + .lyr-wire-stepper { margin-left: 0; }
+.lyr-row.is-selected .lyr-wire-stepper { border-color: var(--border); background: var(--bg-app); }
+/* The LED range this strip covers on its pin's wire: quiet, so the names and counts read first. */
+.lyr-wire-range { flex: none; margin-left: auto; padding: 0 var(--space-2); color: var(--text-lo); font: 10.5px var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lyr-wire-dens + .lyr-wire-range { margin-left: 4px; }
+.lyr-wire-step { display: grid; place-items: center; width: 24px; padding: 0; border: 0; background: transparent; color: var(--text-hi); font: 600 13px var(--font-mono); cursor: pointer; }
 .lyr-wire-step:hover:not(:disabled) { background: var(--bg-elev-2); }
 .lyr-wire-step:disabled { color: var(--text-lo); opacity: 0.4; cursor: default; }
 .lyr-wire-stepper .lyr-wire-px { width: 38px; block-size: 100%; margin: 0; border: 0; border-inline: 1px solid var(--border); border-radius: 0; text-align: center; background: transparent; color: var(--text-hi); }
 .lyr-wire-lock[aria-pressed="true"] { color: var(--text-hi); }
 /* Flip sits first, beside the minus, split off by a hairline. On when the strip plays from its other end. */
-.lyr-wire-flip { border-inline-end: 1px solid var(--border); color: var(--text-lo); }
+.lyr-wire-flip { color: var(--text-lo); }
 .lyr-wire-flip svg { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
 .lyr-wire-flip.is-on { color: var(--accent, var(--text-hi)); background: var(--bg-elev-2); }
-@media (pointer: coarse) { .lyr-wire-stepper { grid-template-columns: 34px 34px 40px 34px; height: var(--control-h); } }
+@media (pointer: coarse) { .lyr-wire-stepper { height: var(--control-h); } .lyr-wire-step { width: 34px; } }
 
 /* The GPIO name on its row is a button: it moves the whole pin to another one. */
 .lyr-wire-pinbtn { display: inline-flex; align-items: center; gap: var(--space-1); min-width: 0; padding: 0 var(--space-1); border: 1px solid transparent; border-radius: var(--r-sm); background: transparent; color: inherit; font: inherit; cursor: pointer; }
@@ -862,3 +893,44 @@ button.lopt-pin:hover, button.lopt-pin:focus-visible { border-color: var(--accen
 .lyr-wire-head input.lyr-wire-total:read-only { cursor: default; }
 /* New GPIO sits in the footer, below every pin. */
 .lyr-foot .lyr-wire-add { width: auto; height: calc(var(--control-h-sm) - var(--space-1)); padding: 0 var(--space-2); border-radius: var(--r-sm); white-space: nowrap; }
+
+/* GPIO head: eye, the coloured pin chip (the change-pin button), name, total. */
+.lyr-wire-head { cursor: pointer; }
+.lyr-wire-head.is-selected { box-shadow: inset 0 0 0 1px var(--accent-hi); }
+button.lyr-wire-pinchip { padding: 0; border: 0; border-radius: 0; cursor: pointer; }
+button.lyr-wire-pinchip:hover:not(:disabled) { box-shadow: inset 0 0 0 1px var(--text-hi); }
+button.lyr-wire-pinchip:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: -2px; }
+button.lyr-wire-pinchip:disabled { cursor: default; }
+.lyr-wire-pinname { flex: 0 1 auto; font-weight: 600; }
+
+/* The pin picker: a small popover in place, under the GPIO row or above the footer. */
+.lyr-wire-pop { position: absolute; z-index: 12; left: var(--space-2); right: var(--space-2); box-sizing: border-box; padding: var(--space-2); border: 1px solid var(--border); background: var(--bg-elev-2); box-shadow: 0 6px 18px color-mix(in oklab, black 55%, transparent); }
+.lyr-wire-group { position: relative; }
+.lyr-wire-group > .lyr-wire-pop { top: 100%; margin-top: -2px; }
+.lyr-wire-pop.is-above { bottom: 100%; margin-bottom: 4px; }
+.lyr-wire-pop-title { margin: 0 0 2px; color: var(--text-hi); font-size: var(--text-small); font-weight: 600; }
+.lyr-wire-pop-help { margin: 0 0 var(--space-1); color: var(--text-lo); font-size: var(--text-caption); }
+.lyr-wire-pop-grid { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: var(--space-1); }
+.lyr-wire-pop-pin { display: inline-grid; place-items: center; box-sizing: border-box; width: 30px; height: calc(var(--control-h-sm) - var(--space-1)); padding: 0; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--bg-elev); color: var(--text-hi); font: 500 var(--text-small) var(--font-mono); font-variant-numeric: tabular-nums; }
+button.lyr-wire-pop-pin { cursor: pointer; }
+button.lyr-wire-pop-pin:hover, button.lyr-wire-pop-pin:focus-visible { border-color: var(--accent-hi); background: var(--bg-sel); outline: none; }
+.lyr-wire-pop-pin.is-taken { border-style: dashed; color: var(--text-lo); }
+.lyr-wire-pop-pin.is-current { border-style: solid; border-color: var(--accent-hi); color: var(--accent-hi); }
+@media (pointer: coarse), (max-width: 600px) { .lyr-wire-pop-pin { width: 40px; height: var(--control-h); } }
+
+/* One Test lights switch, directly under the tab row. */
+.lyr-wire-testbar { display: flex; flex: none; align-items: center; gap: var(--space-2); height: var(--control-h-sm); padding: 0 var(--space-2); border-bottom: 1px solid var(--border-hair); background: var(--bg-panel); color: var(--text-mid); font-size: var(--text-caption); }
+.lyr-wire-testbtn { display: inline-flex; align-items: center; gap: var(--space-1); flex: none; height: calc(var(--control-h-sm) - var(--space-1)); padding: 0 var(--space-2); border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--bg-elev); color: var(--text-hi); font-size: var(--text-small); white-space: nowrap; }
+.lyr-wire-testbtn svg { width: 13px; aspect-ratio: 1; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+.lyr-wire-testbtn:hover:not(:disabled) { border-color: var(--text-lo); }
+.lyr-wire-testbtn.is-on { border-color: var(--accent-hi); background: var(--accent-hi); color: var(--bg-canvas); font-weight: 600; }
+.lyr-wire-testbtn:disabled { opacity: 0.4; }
+.lyr-wire-testbtn:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
+.lyr-wire-scope { min-width: 0; overflow: hidden; font-family: var(--font-mono); text-overflow: ellipsis; white-space: nowrap; }
+.lyr-wire-legend { display: inline-flex; flex: none; align-items: center; gap: 4px; margin-left: auto; color: var(--text-lo); white-space: nowrap; }
+.lyr-wire-legend i { display: inline-block; width: 7px; aspect-ratio: 1; border-radius: 50%; }
+.lyr-wire-legend i + i, .lyr-wire-legend i:not(:first-child) { margin-left: 4px; }
+/* The lights always show these two colours, in every theme. */
+.lyr-wire-legend .is-first { background: var(--physical-start-marker); }
+.lyr-wire-legend .is-last { background: var(--physical-end-marker); }
+@media (pointer: coarse) { .lyr-wire-testbar { height: var(--control-h); } .lyr-wire-testbtn { height: calc(var(--control-h) - var(--space-2)); } }

@@ -134,8 +134,7 @@ int main() {
   assert(!changesWiring(singleOutput(60, 16, true), installed, ok));  // direction
   assert(ok);
 
-  // Topology still stages: GPIO, added outputs, chipset, and splitting a run
-  // into more segments.
+  // A moved data wire still stages: GPIO, added outputs, chipset.
   assert(changesWiring(singleOutput(60, 17), installed, ok));    // GPIO
 
   RuntimeConfig added = singleOutput(60, 16);
@@ -169,7 +168,22 @@ int main() {
   resegmented.outputs[0].segments[0].count = 30;
   resegmented.outputs[0].segments[1].id = String("out-1-b");
   resegmented.outputs[0].segments[1].count = 30;
-  assert(changesWiring(resegmented, installed, ok));  // segmentation
+  // Cuts, joins and reordering save directly (segmentsSaveDirectly): the
+  // light check cannot show them, and the wires are already proven.
+  assert(!changesWiring(resegmented, installed, ok));  // a cut
+  assert(ok);
+  RuntimeConfig joined = singleOutput(60, 16);
+  assert(!changesWiring(joined, resegmented, ok));  // a join
+  assert(ok);
+  RuntimeConfig reordered = resegmented;
+  reordered.outputs[0].segments[0].id = resegmented.outputs[0].segments[1].id;
+  reordered.outputs[0].segments[1].id = resegmented.outputs[0].segments[0].id;
+  assert(!changesWiring(reordered, resegmented, ok));  // reordered along one wire
+  assert(ok);
+  RuntimeConfig renamed = singleOutput(60, 16);
+  renamed.outputs[0].id = String("renamed");
+  assert(!changesWiring(renamed, installed, ok));  // output name on the same GPIO
+  assert(ok);
 
   // An installed card that later loses every output (a wipe) is blank again,
   // and the next config is once more a first config.

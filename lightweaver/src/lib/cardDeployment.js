@@ -4,6 +4,7 @@ import { runtimeConfigUsesKaleidoscope } from './cardKaleidoscope.js';
 import { normalizeCardKaleidoscopeMappings } from './cardRuntimeContract.js';
 import { connectCardTransport } from './cardTransport.js';
 import { assertCardOutputCapacity } from './cardHardwareContract.js';
+import { cardRewire } from './cardRewireRule.js';
 
 export function prepareCardDeployment(project = {}, cardEvidence = {}) {
   const needsFingerprint = Number.isSafeInteger(project.projectRevision) && project.projectRevision >= 0 && !project.projectFingerprint;
@@ -158,33 +159,26 @@ export function isCardAlreadyCurrent(prepared, status = {}) {
     && status.outputReady === true;
 }
 
-// A card that reports capability powerSavesDirectly saves a change to the
-// current ceiling alone without staging it: the ceiling sets how bright the
-// card may drive, not where pixels are or their colour, so a light check
-// proves nothing new. Older cards still stage it, so they still get the test.
+// Whether a save is a rewire the card stages for the light test is decided by
+// cardRewire (cardRewireRule.js), which mirrors the firmware for the
+// capabilities the card reports (powerSavesDirectly, directionSavesDirectly,
+// later segmentsSaveDirectly). Older cards stage more, so they get the test.
+// The groups are the words for what changed; a colour or calibration change
+// alone saves directly on every card and needs no light test.
 export function classifyCardChanges(previousConfig, nextConfig, capabilities = null) {
   if (!previousConfig) return { kind: 'hardware', requiresPhysicalTest: true, groups: ['Wiring'] };
+  const rewire = cardRewire(previousConfig, nextConfig, capabilities);
   const previous = hardwareFacts(previousConfig);
   const next = hardwareFacts(nextConfig);
   const groups = [];
-  if (stableJson(previous.outputs) !== stableJson(next.outputs)) groups.push('Wiring');
-  if (stableJson(previous.power) !== stableJson(next.power)) groups.push('Power');
+  const structural = rewire.reasons.some(reason => reason !== 'power');
+  if (structural) groups.push('Wiring');
+  else if (rewire.directionChanged) groups.push('Direction');
+  if (rewire.powerChanged || stableJson(previous.power) !== stableJson(next.power)) groups.push('Power');
   if (stableJson(previous.color) !== stableJson(next.color)) groups.push('Calibration');
-  if (groups.length === 1 && groups[0] === 'Power' && Number(capabilities?.powerSavesDirectly) >= 1) {
-    return { kind: 'visual', requiresPhysicalTest: false, groups: ['Power'] };
-  }
-  // A card that reports directionSavesDirectly saves a flipped run without
-  // staging it, exactly as the firmware decides: same outputs, pins and run
-  // boundaries, only which way a run plays. Flipping changes no pin or count,
-  // and a staged flip that nobody confirmed was quietly restored.
-  const groupsLeft = groups.filter(group => group !== 'Wiring' || !directionOnlyChange(previousConfig, nextConfig, capabilities));
-  if (groupsLeft.length < groups.length) {
-    if (!groupsLeft.length || (groupsLeft.length === 1 && groupsLeft[0] === 'Power' && Number(capabilities?.powerSavesDirectly) >= 1)) {
-      return { kind: 'visual', requiresPhysicalTest: false, groups: ['Direction', ...groupsLeft] };
-    }
-  }
+  if (rewire.staged) return { kind: 'hardware', requiresPhysicalTest: true, groups };
   return groups.length
-    ? { kind: 'hardware', requiresPhysicalTest: true, groups }
+    ? { kind: 'visual', requiresPhysicalTest: false, groups }
     : { kind: 'visual', requiresPhysicalTest: false, groups: ['Playback'] };
 }
 
@@ -192,6 +186,7 @@ export function cardStatusAsConfig(status = {}) {
   const led = status.led || {};
   return {
     led: {
+      ...(status.ledType || led.type ? { type: status.ledType || led.type } : {}),
       outputs: (status.outputs || []).map((output, index) => {
         const segments = Array.isArray(output.segments) ? output.segments : [];
         const directions = new Set(segments.map(segment => segment.direction || 'forward'));
@@ -500,37 +495,9 @@ function optionalWiringIdentityMatches(config, status) {
   return leftRevision > 0 && leftRevision === rightRevision && Boolean(leftDigest) && leftDigest === rightDigest;
 }
 
-function directionOnlyChange(previousConfig, nextConfig, capabilities) {
-  if (!(Number(capabilities?.directionSavesDirectly) >= 1)) return false;
-  const layout = config => (config?.led?.outputs || []).map(output => ({
-    id: output.id ?? null,
-    pin: output.pin,
-    pixels: output.pixels,
-    segments: (Array.isArray(output.segments) ? output.segments : []).map(segment => ({ id: segment.id ?? null, count: segment.count })),
-  }));
-  return stableJson(layout(previousConfig)) === stableJson(layout(nextConfig))
-    && (previousConfig?.led?.type ?? null) === (nextConfig?.led?.type ?? null);
-}
-
 function hardwareFacts(config = {}) {
   const led = config.led || {};
   return {
-    outputs: (led.outputs || []).map(output => {
-      const segments = Array.isArray(output.segments) ? output.segments : [];
-      const directions = new Set(segments.map(segment => segment.direction || 'forward'));
-      const direction = directions.size > 1
-        ? 'mixed'
-        : output.direction || [...directions][0] || 'forward';
-      return {
-        pin: output.pin,
-        direction,
-        // Boundaries between same-direction runs do not alter electrical
-        // output. Preserve the split only when direction changes physically.
-        segments: direction === 'mixed'
-          ? segments.map(segment => ({ count: segment.count, direction: segment.direction || 'forward' }))
-          : [],
-      };
-    }),
     power: { maxMilliamps: led.maxMilliamps },
     color: {
       colorOrder: led.colorOrder,

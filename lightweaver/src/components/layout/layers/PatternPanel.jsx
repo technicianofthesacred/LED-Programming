@@ -301,13 +301,14 @@ export function PatternPanel({ groupings, groupingId, target, update, recent = [
             {customSwatches(groupings).map(customSwatch)}
           </div>
 
-          {placed?.look && (
+          {placed?.look && placed.settings}
+          {placed?.look && !placed.settings && (
             <div className="ptn-preview ptn-placed-status" data-testid="placed-status">
               <div className="ptn-placed-fill" aria-hidden="true" style={{ background: placedLookGradient(placed.look) }}/>
-              <span className="ptn-name">Placed look on</span>
+              <span className="ptn-name">Overlay selected</span>
               <span className="ptn-placed-buttons">
                 <button type="button" className="ptn-text-button" data-testid="placed-edit" onClick={placed.onOpen}>Edit</button>
-                <button type="button" className="ptn-text-button" data-testid="placed-off" onClick={placed.onOff}>Off</button>
+                <button type="button" className="ptn-text-button" data-testid="placed-off" title="Remove this overlay" onClick={placed.onOff}>Remove</button>
               </span>
             </div>
           )}
