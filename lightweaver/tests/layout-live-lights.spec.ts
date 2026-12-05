@@ -450,3 +450,58 @@ test('Test lights with no card connected says why in text, not only in a tooltip
   await expect(page.getByTestId('wire-check-lights-state')).toHaveText('Connect the card to see this on the strips.');
   await expect(page.getByTestId('wire-check-lights-state')).toBeVisible();
 });
+
+test('Two windows: when another window takes the lights this one says so and stops sending, and Take back hands them back', async ({ context }) => {
+  test.setTimeout(120_000);
+  const FOLLOWING = 'The lights are following another Studio window.';
+  const pageA = await context.newPage();
+  const { card } = await openLayoutWithCard(pageA);
+  const pageB = await context.newPage();
+  await card.install(pageB);
+  await seedKnownCard(pageB);
+  await pageB.goto('/#screen=layout', { waitUntil: 'domcontentloaded' });
+  await waitForCardProject(pageB);
+  const directorState = (page: Page) => page.evaluate(async () => {
+    const { lightsDirector } = await import('/src/lib/lightsDirector.js');
+    return lightsDirector.getState().state;
+  });
+  const startTest = async (page: Page) => {
+    await page.getByTestId('mode-wiring').click();
+    await expect(page.getByTestId('wire-live')).toBeEnabled({ timeout: 15_000 });
+    await page.getByTestId('wire-check').click();
+    await expect(page.getByTestId('wire-check-lights-state')).toHaveText('On the lights', { timeout: 15_000 });
+  };
+
+  // Window A is on the lights.
+  await startTest(pageA);
+  await expect.poll(() => isTestFrame(card.frames.at(-1))).toBe(true);
+  await expect(pageA.getByTestId('wire-check-lights-take-back')).toHaveCount(0);
+
+  // Window B starts its own Test lights. A's line changes and A offers to take them back.
+  await startTest(pageB);
+  const lineA = pageA.getByTestId('wire-check-lights-state');
+  await expect(lineA).toContainText(FOLLOWING, { timeout: 15_000 });
+  await expect(pageA.getByTestId('wire-check-lights-take-back')).toBeVisible();
+  await expect(pageA.getByTestId('wire-check')).toHaveAttribute('aria-pressed', 'true');
+  expect(await directorState(pageA)).toBe('stood-down');
+  expect(await directorState(pageB)).toBe('live');
+
+  // A does not take them back by itself, and sends nothing while B has them.
+  const sentByA: string[] = [];
+  pageA.on('request', request => { if (/\/api\/(stream|control)/.test(request.url())) sentByA.push(request.url()); });
+  const framesBefore = card.frames.length;
+  await pageA.waitForTimeout(3000);
+  expect(sentByA).toEqual([]);
+  expect(card.frames.length, 'B keeps the lights going').toBeGreaterThan(framesBefore);
+  expect(await directorState(pageA)).toBe('stood-down');
+  await expect(lineA).toContainText(FOLLOWING);
+
+  // One click takes them back: A is on the lights, B stands down.
+  await pageA.getByTestId('wire-check-lights-take-back').click();
+  await expect(lineA).toHaveText('On the lights', { timeout: 15_000 });
+  await expect(pageA.getByTestId('wire-check-lights-take-back')).toHaveCount(0);
+  await expect(pageB.getByTestId('wire-check-lights-state')).toContainText(FOLLOWING, { timeout: 15_000 });
+  await expect(pageB.getByTestId('wire-check-lights-take-back')).toBeVisible();
+  expect(await directorState(pageB)).toBe('stood-down');
+  expect(await directorState(pageA)).toBe('live');
+});

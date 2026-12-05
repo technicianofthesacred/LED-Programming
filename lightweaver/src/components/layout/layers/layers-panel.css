@@ -949,6 +949,8 @@ button.lyr-wire-pop-pin:hover, button.lyr-wire-pop-pin:focus-visible { border-co
 .lyr-lights-state { flex: none; margin: 0; padding: var(--space-1) var(--space-2); color: var(--text-mid); font-size: var(--text-caption); }
 .lyr-lights-state.is-live { color: var(--ok); }
 .lyr-lights-state.is-reconnecting, .lyr-lights-state.is-refused { color: var(--warn); }
+.lyr-lights-state.is-window { display: flex; align-items: baseline; gap: var(--space-2); color: var(--warn); }
+.lyr-lights-take-back { flex: none; margin: 0; padding: 0 var(--space-1); border: 0; background: none; color: var(--accent, currentColor); font: inherit; text-decoration: underline; cursor: pointer; }
 .la-live-btn.is-blocked { opacity: 0.55; cursor: default; }
 
 /* A selected overlay's quick settings float beside the side panel, over the

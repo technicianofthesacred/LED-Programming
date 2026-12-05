@@ -14,7 +14,8 @@ import { useCardStatus } from '../../../hooks/useCardStatus.js';
 import { wiringMarkerPhysicalFrame } from '../../../lib/wiringMarker.js';
 import { CardWiringDiffersLine, useCardWiringGuard } from './CardWiringGuard.jsx';
 import { claimLiveStream, releaseLiveStream, useLiveFrameStream, useLiveStreamOwner } from '../hooks/useLiveFrameStream.js';
-import { liveStreamProblem, RECONNECTING_LINE, lightsStateOf } from '../../../lib/lightsStateLine.js';
+import { liveStreamProblem, RECONNECTING_LINE, FOLLOWING_WINDOW_LINE, lightsStateOf } from '../../../lib/lightsStateLine.js';
+import { TakeBackButton } from './TakeBackButton.jsx';
 
 // The Wiring mode of the Layers panel: the physical truth, one group per GPIO
 // pin, strips in the order they are wired. Everything here is a fact about the
@@ -85,11 +86,16 @@ const LIVE_ICON = <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy
 export const PIN_WORD = 'GPIO';
 export const pinName = pin => `${PIN_WORD} ${pin}`;
 
-export { liveStreamProblem, RECONNECTING_LINE, lightsStateOf };
+export { liveStreamProblem, RECONNECTING_LINE, FOLLOWING_WINDOW_LINE, lightsStateOf };
 
 export function LightsStateLine({ testId, state }) {
   if (!state) return null;
-  return <p className={`lyr-lights-state is-${state.tone}`} role="status" data-testid={testId} data-lights-state={state.tone}>{state.text}</p>;
+  return (
+    <p className={`lyr-lights-state is-${state.tone}`} role="status" data-testid={testId} data-lights-state={state.tone}>
+      <span>{state.text}</span>
+      {state.takeBack && <TakeBackButton testId={String(testId).replace(/-state$/, '-take-back')}/>}
+    </p>
+  );
 }
 
 // A refusal the owner just earned by clicking a control that cannot play: kept

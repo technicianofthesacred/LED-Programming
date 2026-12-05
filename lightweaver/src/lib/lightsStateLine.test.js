@@ -25,3 +25,24 @@ test('reconnecting is not a problem and a superseded stream is', () => {
   assert.equal(liveStreamProblem({ state: 'reconnecting' }), '');
   assert.ok(liveStreamProblem({ state: 'superseded', error: new Error('Another Studio window took the lights.') }));
 });
+
+test('a stream taken by another window is not a problem: the line says so and offers to take it back', () => {
+  const taken = { state: 'superseded', otherWindow: true, error: new Error('Another Studio window took the lights') };
+  assert.equal(liveStreamProblem(taken), '');
+  assert.deepEqual(lightsStateOf({ wanted: true, live: taken }), {
+    tone: 'window', text: 'The lights are following another Studio window.', takeBack: true,
+  });
+});
+
+test('a let-go by Stop, Recover or a hidden window is still a problem with its own words, and has no take back', () => {
+  const hidden = { state: 'superseded', error: new Error('Studio let go of the lights while this window was hidden') };
+  assert.match(liveStreamProblem(hidden), /while this window was hidden/);
+  const line = lightsStateOf({ wanted: true, live: hidden });
+  assert.equal(line, null, 'the control turns itself off and shows the reason, not this line');
+});
+
+test('a stream taken by a screen of this window is not offered back as another window', () => {
+  const screen = { state: 'superseded', error: new Error('Another screen took over the lights') };
+  assert.match(liveStreamProblem(screen), /another screen/i);
+  assert.equal(lightsStateOf({ wanted: true, live: screen }), null);
+});
