@@ -74,6 +74,7 @@ section.lw-facts.is-compact .lw-fact .btn.lw-fact-act {
 
 /* second lines: only live status and warnings */
 section.lw-facts.is-compact .lw-fact > .lw-fact-note,
+section.lw-facts.is-compact .lw-fact > .lw-balance,
 section.lw-facts.is-compact .lw-fact > p.hh {
   flex: 1 1 100%;
   margin: 0 0 2px;
@@ -250,3 +251,15 @@ section.lw-facts.is-compact .lw-fact-checks > p { margin: 2px 0 var(--space-2); 
 }
 
 section.lw-facts.is-compact .lw-name-input { width: 14ch; max-width: 100%; text-align: left; }
+
+/* ── strip colour: white balance faders under the row ─────────────── */
+section.lw-facts.is-compact .lw-fact > .lw-balance {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+section.lw-facts.is-compact .lw-balance > .lw-fact-note { padding-left: 0; margin: 0; font-size: var(--text-small); color: var(--text-lo); }
+section.lw-facts.is-compact .lw-balance-row { display: flex; align-items: center; gap: var(--space-2); }
+section.lw-facts.is-compact .lw-balance-name { flex: 0 0 var(--lw-facts-label); font-size: var(--text-caption); }
+section.lw-facts.is-compact .lw-balance > .btn { align-self: flex-start; }
+section.lw-facts.is-compact .lw-fact > .lw-ibtn[aria-expanded="true"] .lw-chev { transform: rotate(180deg); }

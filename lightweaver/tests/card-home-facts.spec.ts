@@ -479,3 +479,38 @@ test('Card Home names a power limit the card holds and can lift it on the next s
   await ceiling.getByRole('button', { name: 'Keep the limit' }).click();
   await expect(ceiling).toContainText('Limit: 2 A.');
 });
+
+// Pale colours played white because the card sent screen values straight to
+// the LEDs (Ember sweep, 2026-12-04). An older project shows Raw with a
+// warning; Screen switches it over, and a white balance is tried live.
+test('the Strip colour row switches an older project to screen colour and tries a white balance on the strip', async ({ page }) => {
+  const spec = cardState('installed-match');
+  const card = await seedCardAndDraft(page, spec, {});
+  await page.goto('/#screen=card&section=overview', { waitUntil: 'domcontentloaded' });
+  await expect(page.getByTestId('setup-progress')).toHaveText('Installed project', { timeout: 20000 });
+  await page.keyboard.press('Escape');
+
+  const row = page.getByTestId('fact-strip-colour');
+  const keys = row.getByTestId('fact-gamma-keys');
+  await expect(keys.getByRole('button', { name: 'Raw', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(row).toContainText('pale colours look white');
+  await keys.getByRole('button', { name: 'Screen', exact: true }).click();
+  await expect(keys.getByRole('button', { name: 'Screen', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(row).toContainText('Like the screen');
+  await expect.poll(async () => {
+    const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('lw_autosave_v3') || '{}'));
+    return stored.devices?.standaloneController?.led?.outputGammaEnabled;
+  }, { timeout: 10000 }).toBe(true);
+
+  await row.getByTestId('fact-white-balance-toggle').click();
+  const controlPostsBefore = card.requests.filter(entry => entry.method === 'POST' && entry.path === '/api/control').length;
+  await row.getByTestId('fact-balance-green').fill('70');
+  await expect(row).toContainText('70%');
+  await expect.poll(() => card.requests.filter(entry => entry.method === 'POST' && entry.path === '/api/control').length, { timeout: 10000 }).toBeGreaterThan(controlPostsBefore);
+  const sent = card.requests.filter(entry => entry.method === 'POST' && entry.path === '/api/control').at(-1);
+  expect(JSON.stringify(sent?.body)).toContain('outputCalibration');
+  await expect.poll(async () => {
+    const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('lw_autosave_v3') || '{}'));
+    return stored.devices?.standaloneController?.led?.calibration?.green;
+  }, { timeout: 10000 }).toBe(0.7);
+});

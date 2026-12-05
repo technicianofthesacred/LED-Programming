@@ -175,13 +175,18 @@ test('Pattern Lab Stop leaves a newer manual card selection in place', async ({ 
   expect(await preview.status()).toMatchObject({ currentLookId: 'aurora', streaming: false, lwOutput: { sourceClass: 'local' } });
 });
 
-test('Layout Stop leaves a different installed card project alone', async ({ page }, info) => {
+// A plain frame stream no longer reads the card back before it lets go (see
+// lightsDirectorSession.js), so it cannot notice that the installed project
+// changed. What it still guarantees: it only ever sends the release of its own
+// stream, and restores no look, zone or brightness onto the new project.
+test('Layout Stop on a different installed card project sends only the release', async ({ page }, info) => {
   const preview = await openPreview(page, 'Layout');
   preview.card.state.projectRevision += 1;
   await preview.stop();
-  await expect(preview.note).toContainText('installed project');
+  await expect(preview.note).toContainText("The card's own look is back.");
   await attachEvidence(page, info, preview);
-  expect(preview.commands()).toEqual([]);
+  expect(preview.commands()).toEqual([{ cancelStream: true }]);
+  expect(await preview.zoneState()).toMatchObject({ syncZones: false, zones });
 });
 
 test('Layout keeps preview running when discovery finds another address for the paired card', async ({ page }, info) => {

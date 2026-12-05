@@ -1,5 +1,6 @@
 import { noteCardRestartPlanned, noteCardRestartSettled } from './cardLink.js';
 import { savedPatternMetadata } from './cardSavedControls.js';
+import { lightsHeld, suspendLights } from './lightsHold.js';
 import {
   canPushDirectlyToCard,
   cardHostToUrl,
@@ -412,9 +413,25 @@ export function previewResponseUsedZoneFallback(response) {
 
 export function buildLiveHardwareControlPayload(settings = {}) {
   const colorOrder = String(settings.colorOrder || '').toUpperCase();
+  const calibration = settings.outputCalibration;
+  const channel = value => Math.max(0, Math.min(1, Math.round(Number(value) * 1000) / 1000));
+  const balanced = calibration && typeof calibration === 'object'
+    && ['red', 'green', 'blue'].every(key => Number.isFinite(Number(calibration[key])));
   return {
     ...(COLOR_ORDER_OPTIONS.has(colorOrder) ? { colorOrder } : {}),
+    // A white balance tried on the strip right now. The card holds it until
+    // the next live command; Save to card makes it permanent.
+    ...(balanced ? { outputCalibration: { red: channel(calibration.red), green: channel(calibration.green), blue: channel(calibration.blue) } } : {}),
   };
+}
+
+// A pattern or section command asks the card to drop a running frame stream
+// so the look shows. While this window holds the lights with its own stream,
+// that would knock it off: the card still updates the look underneath, and it
+// shows when the stream is released. Stop and Recover lights are deliberate
+// and let go of the lights first.
+function releaseUnlessHeld() {
+  return lightsHeld() ? {} : { cancelStream: true };
 }
 
 export function buildLivePreviewControlPayload(look = {}, options = {}) {
@@ -453,10 +470,10 @@ export function buildLivePreviewControlPayload(look = {}, options = {}) {
       if (!field || controlPayload[field.wire] === undefined) throw new CardPushError('invalid-control-patch', 'Unsupported card control.');
       return [field.wire, controlPayload[field.wire]];
     }));
-    return { ...payload, ...(patch.patternId ? { cancelStream: true, syncZones: true } : {}) };
+    return { ...payload, ...(patch.patternId ? { ...releaseUnlessHeld(), syncZones: true } : {}) };
   }
   return {
-    cancelStream: true,
+    ...releaseUnlessHeld(),
     // Transient firmware contract: apply the Studio profile to
     // this live preview only; never write it to card configuration.
     outputCalibration: readStudioStripProfile(),
@@ -1643,6 +1660,7 @@ export async function identifyCardLights(options = {}) {
 
 export async function recoverCardLights(look = {}, options = {}) {
   const host = options.host || readStoredCardHost();
+  await (options.suspendLightsImpl || suspendLights)('recover');
   const useBridge = recoveryUsesBridge(options);
   // The wiring-safety reads below take the same route as the recovery send;
   // they used to guess from the page protocol on their own.
@@ -1721,6 +1739,7 @@ export async function recoverCardLights(look = {}, options = {}) {
 
 export async function stopCardLights(options = {}) {
   const host = options.host || readStoredCardHost();
+  await (options.suspendLightsImpl || suspendLights)('stop');
   const pushImpl = options.pushImpl || pushLivePreviewToCard;
   const readStatusImpl = options.readStatusImpl || readCardStatusEnvelope;
   const readZonesImpl = options.readZonesImpl || readCardZonesFromCard;

@@ -4,18 +4,18 @@ import {
   clampFloating, defaultDock, dockedOrder, dockPanel, floatPanel, insertionIndex, moveDocked, normaliseDock, resetDock, setHeight,
 } from './panelDock.js';
 
-test('the default order is patterns, comps, layers, advanced', () => {
-  assert.deepEqual(defaultDock().order, ['patterns', 'comps', 'layers', 'advanced']);
+test('the default order is layers, comps, patterns, advanced', () => {
+  assert.deepEqual(defaultDock().order, ['layers', 'comps', 'patterns', 'advanced']);
   assert.deepEqual(resetDock(), defaultDock());
 });
 
 test('normalise drops unknown ids, repeats, and adds missing panels in their default place', () => {
   const state = normaliseDock({ order: ['advanced', 'bogus', 'layers', 'advanced'] });
-  // advanced and layers keep the saved order; the missing two go back in front of them.
-  assert.deepEqual(state.order, ['patterns', 'comps', 'advanced', 'layers']);
-  // comps follows patterns when patterns is present
-  assert.deepEqual(normaliseDock({ order: ['patterns', 'layers', 'advanced'] }).order, ['patterns', 'comps', 'layers', 'advanced']);
-  assert.deepEqual(normaliseDock({ order: ['layers', 'advanced'] }).order, ['patterns', 'comps', 'layers', 'advanced']);
+  // advanced and layers keep the saved order; the missing two go back after layers.
+  assert.deepEqual(state.order, ['advanced', 'layers', 'comps', 'patterns']);
+  // comps follows layers when layers is present
+  assert.deepEqual(normaliseDock({ order: ['patterns', 'layers', 'advanced'] }).order, ['patterns', 'layers', 'comps', 'advanced']);
+  assert.deepEqual(normaliseDock({ order: ['layers', 'advanced'] }).order, ['layers', 'comps', 'patterns', 'advanced']);
 });
 
 test('normalise survives garbage and clamps numbers', () => {
@@ -34,12 +34,12 @@ test('normalise survives garbage and clamps numbers', () => {
 
 test('moveDocked reorders and un-floats', () => {
   let state = defaultDock();
-  state = moveDocked(state, 'patterns', 2);
-  assert.deepEqual(state.order, ['comps', 'layers', 'patterns', 'advanced']);
+  state = moveDocked(state, 'layers', 2);
+  assert.deepEqual(state.order, ['comps', 'patterns', 'layers', 'advanced']);
   state = floatPanel(state, 'comps', { x: 5, y: 5, w: 300, h: null });
-  assert.deepEqual(dockedOrder(state), ['layers', 'patterns', 'advanced']);
+  assert.deepEqual(dockedOrder(state), ['patterns', 'layers', 'advanced']);
   state = dockPanel(state, 'comps', 0);
-  assert.deepEqual(dockedOrder(state), ['comps', 'layers', 'patterns', 'advanced']);
+  assert.deepEqual(dockedOrder(state), ['comps', 'patterns', 'layers', 'advanced']);
   assert.equal(state.floating.comps, undefined);
   assert.deepEqual(moveDocked(state, 'bogus', 0), state);
 });
@@ -47,7 +47,7 @@ test('moveDocked reorders and un-floats', () => {
 test('moveDocked counts only docked panels for the index', () => {
   let state = floatPanel(defaultDock(), 'comps', { x: 5, y: 5, w: 300, h: null });
   state = moveDocked(state, 'advanced', 1);
-  assert.deepEqual(dockedOrder(state), ['patterns', 'advanced', 'layers']);
+  assert.deepEqual(dockedOrder(state), ['layers', 'advanced', 'patterns']);
 });
 
 test('setHeight sets, clamps and clears', () => {

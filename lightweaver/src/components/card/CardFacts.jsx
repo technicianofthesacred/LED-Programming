@@ -12,6 +12,7 @@ import { readCardCommissioningVerification } from '../../lib/cardInstallGate.js'
 import { cardCrashLine, formatCardCrashDetails, parseCardCrashReport } from '../../lib/cardCrashReport.js';
 import { isDevelopmentFirmwareBuildId } from '../../lib/footerFirmwareStatus.js';
 import { formatGpio } from '../../lib/cardPinout.js';
+import { writeStudioStripProfile } from '../../lib/patternLabPreviewCalibration.js';
 import { saveCardHomeName } from '../../lib/cardHomeName.js';
 import { CARD_NAME_MAX_BYTES } from '../../lib/cardNameRules.js';
 import { useCardHomeName } from '../../v3/useCardHomeName.js';
@@ -249,6 +250,62 @@ export function CardFacts({
       });
   };
 
+  // ── strip colour: screen match (gamma) and white balance ────────────
+  // The card turns screen colour into LED light when Screen is on (gamma
+  // 2.2). Raw, a pale gold such as Ember's reads white on the strip. New
+  // projects start on Screen; older ones keep Raw until switched here, so a
+  // card that already holds them still matches. White balance trims a strip whose white leans green or blue. Both
+  // save with Save to card, directly, with no light check.
+  const gammaOn = led.outputGammaEnabled === true;
+  const balance = {
+    red: Number.isFinite(Number(led.calibration?.red)) ? Number(led.calibration.red) : 1,
+    green: Number.isFinite(Number(led.calibration?.green)) ? Number(led.calibration.green) : 1,
+    blue: Number.isFinite(Number(led.calibration?.blue)) ? Number(led.calibration.blue) : 1,
+  };
+  const balanceNeutral = balance.red === 1 && balance.green === 1 && balance.blue === 1;
+  const [balanceOpen, setBalanceOpen] = useState(false);
+  const [toneStatus, setToneStatus] = useState({ kind: '', text: '' });
+  const toneSeq = useRef(0);
+  const setGamma = on => {
+    setStandaloneController(prev => ({
+      ...(prev || {}),
+      led: { ...((prev || {}).led || {}), outputGammaEnabled: on },
+    }));
+    setToneStatus({ kind: '', text: on
+      ? 'Colours match the screen. Save to card to keep it.'
+      : 'Raw colours: pale colours look white on the strip. Save to card to keep it.' });
+  };
+  const tryBalance = next => {
+    const directPush = cardLoadMethodForProtocol(typeof window !== 'undefined' ? window.location.protocol : 'https:').directPush;
+    if (!directPush || !(cardLink?.card?.id || cardLink?.readiness?.cardId)) return;
+    const seq = ++toneSeq.current;
+    const options = { ...cardConnectionOptionsFor(cardLink, cardHost), timeoutMs: 4500, autoDiscover: false };
+    pushLiveHardwareToCard({ outputCalibration: next }, options)
+      .then(response => {
+        if (seq !== toneSeq.current) return;
+        setToneStatus(response?.ok === true
+          ? { kind: 'ok', text: 'On the strip now. Save to card to keep it.' }
+          : { kind: 'err', text: 'Set in Studio, but the card did not show it.' });
+      })
+      .catch(() => { if (seq === toneSeq.current) setToneStatus({ kind: 'err', text: 'Set in Studio, but the card did not answer.' }); });
+  };
+  const setBalance = (channelName, percent) => {
+    const value = Math.max(0.3, Math.min(1, Number(percent) / 100));
+    const next = { ...balance, [channelName]: Math.round(value * 100) / 100 };
+    setStandaloneController(prev => ({ ...(prev || {}), led: { ...((prev || {}).led || {}), calibration: next } }));
+    // Live previews from Patterns and Pattern Lab use the same balance.
+    writeStudioStripProfile(next);
+    setToneStatus({ kind: '', text: 'Save to card to keep it.' });
+    tryBalance(next);
+  };
+  const resetBalance = () => {
+    const next = { red: 1, green: 1, blue: 1 };
+    setStandaloneController(prev => ({ ...(prev || {}), led: { ...((prev || {}).led || {}), calibration: next } }));
+    writeStudioStripProfile(next);
+    setToneStatus({ kind: '', text: 'White balance reset. Save to card to keep it.' });
+    tryBalance(next);
+  };
+
   // ── power and brightness, in the row ────────────────────────────────
   const setSupplyAmps = value => {
     const amps = Number.parseFloat(value);
@@ -400,6 +457,46 @@ export function CardFacts({
                   onClick={() => setColorOrder(order)}
                 >{order}</button>
               ))}
+            </div>
+          </Row>
+          <Row
+            label="Strip colour"
+            hint={gammaOn ? (balanceNeutral ? 'Like the screen' : 'Like the screen, white balanced') : 'Raw: pale colours look white'}
+            hintTone={gammaOn ? '' : 'warn'}
+            testId="fact-strip-colour"
+            action={<button type="button" className="lw-ibtn" aria-label="White balance" title="White balance" aria-expanded={balanceOpen} data-testid="fact-white-balance-toggle" onClick={() => setBalanceOpen(open => !open)}><Icon.Chevron /></button>}
+            note={(
+              <>
+                {balanceOpen && (
+                  <div className="lw-balance" role="group" aria-label="White balance" data-testid="fact-white-balance">
+                    <p className="hh lw-fact-note">If white on the strip leans green or blue, lower that colour until it looks white.</p>
+                    {[['red', 'Red'], ['green', 'Green'], ['blue', 'Blue']].map(([key, label]) => (
+                      <label key={key} className="lw-balance-row">
+                        <span className="lw-balance-name">{label}</span>
+                        <input
+                          className="lw-fader"
+                          type="range"
+                          min="30"
+                          max="100"
+                          step="1"
+                          aria-label={`${label} balance`}
+                          data-testid={`fact-balance-${key}`}
+                          value={Math.round(balance[key] * 100)}
+                          onChange={event => setBalance(key, event.target.value)}
+                        />
+                        <span className="lw-rv">{Math.round(balance[key] * 100)}%</span>
+                      </label>
+                    ))}
+                    {!balanceNeutral && <button type="button" className="btn ghost-sm" data-testid="fact-balance-reset" onClick={resetBalance}>Reset</button>}
+                  </div>
+                )}
+                {toneStatus.text && <p role="status" className={`hh lw-fact-note${toneStatus.kind === 'err' ? ' is-warn' : ''}`} data-testid="fact-strip-colour-status">{toneStatus.text}</p>}
+              </>
+            )}
+          >
+            <div className="lw-keys" role="group" aria-label="Strip colour" data-testid="fact-gamma-keys">
+              <button type="button" className={`lw-key${gammaOn ? ' on' : ''}`} aria-pressed={gammaOn} title="The strip shows the colours you see on screen" onClick={() => setGamma(true)}>Screen</button>
+              <button type="button" className={`lw-key${gammaOn ? '' : ' on'}`} aria-pressed={!gammaOn} title="Colours go to the strip unchanged; pale colours look white" onClick={() => setGamma(false)}>Raw</button>
             </div>
           </Row>
           <Row label="Outputs" testId="fact-outputs" block>

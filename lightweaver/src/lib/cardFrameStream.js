@@ -323,7 +323,9 @@ export function createDirectFrameTransport(host = '', { WebSocketImpl, fetchImpl
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ cancelStream: true }),
       }, doFetch, binding);
-      return response?.json ? response.json().catch(() => ({ ok: true })) : { ok: true };
+      const body = response?.json ? await response.json().catch(() => ({ ok: true })) : { ok: true };
+      // A refusal (the card answered, but not with yes) is not a release.
+      return response?.ok === false ? { ...body, ok: false, status: response.status } : body;
     },
     close() {
       try { ws?.close(); } catch { /* noop */ }
@@ -923,7 +925,12 @@ export function createCardFrameStream({
         // and this ordering guarantees cancel is the last command to land.
         if (pendingSend) await pendingSend;
         if (ownsCard()) {
-          await (cancel ? cancel(ownsCard, wire.kind === 'http' ? () => wire.sendCancel() : null) : wire.sendCancel());
+          if (cancel) await cancel(ownsCard, wire.kind === 'http' ? () => wire.sendCancel() : null);
+          else {
+            const reply = await wire.sendCancel();
+            // The card refusing the release must not read as the look being back.
+            if (bridgeReplyFailed(reply)) throw Object.assign(new Error('The card did not accept the release of the lights'), { reason: 'release-refused', status: reply.status });
+          }
         }
       } catch (error) {
         lastError = error;

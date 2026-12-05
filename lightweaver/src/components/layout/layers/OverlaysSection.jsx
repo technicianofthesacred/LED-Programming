@@ -68,7 +68,7 @@ function armSecondPress(event, open) {
  * mark; `onSelect` clears the layer selection; `dragHandlers` lifts it.
  */
 export function OverlayRow({
-  overlay, grouping, update, selected = false, onOpen, onSelect = null, dragHandlers = null, onRef = null, depth = 0, names = null,
+  overlay, grouping, update, selected = false, onOpen, onSelect = null, dragHandlers = null, onRef = null, depth = 0, names = null, onContext = null,
 }) {
   const amount = Math.round(overlay.amount * 100);
   const others = onRef ? (overlay.targets || []).filter(ref => ref !== onRef) : [];
@@ -91,6 +91,7 @@ export function OverlayRow({
            if (event.detail === 1) armSecondPress(event, open);
          }}
          onDoubleClick={event => { if (!busy(event.target)) open(); }}
+         onContextMenu={event => { if (!onContext) return; pick(); onContext(event, overlay); }}
          onKeyDown={event => {
            if (event.target !== event.currentTarget) return;
            const run = { F2: open, Enter: open, ' ': pick, Delete: remove, Backspace: remove }[event.key];

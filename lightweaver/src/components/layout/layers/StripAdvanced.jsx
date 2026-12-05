@@ -125,7 +125,8 @@ export function StripAdvanced({ strip, selectionCount = 0, actionsRef, update, w
       const made = actions.divide?.(strip.id, count, counts);
       if (!made || made.error) { run(made?.error || 'This strip could not be divided.'); return; }
       // Each new section sits right after the one before it, in every arrangement.
-      update(current => made.ids.reduce((state, id, index) => insertStripAfter(state, index ? made.ids[index - 1] : strip.id, id), current));
+      // Part of the same edit as the divide, so one Undo takes both back.
+      update(current => made.ids.reduce((state, id, index) => insertStripAfter(state, index ? made.ids[index - 1] : strip.id, id), current), { history: false });
       run('');
     };
     const divideHere = () => {
@@ -142,7 +143,7 @@ export function StripAdvanced({ strip, selectionCount = 0, actionsRef, update, w
     const duplicateStrip = () => {
       const id = actions.duplicate?.(strip.id);
       if (!id) { run('This strip could not be duplicated.'); return; }
-      update(current => insertStripAfter(current, strip.id, id));
+      update(current => insertStripAfter(current, strip.id, id), { history: false });
       run('');
     };
     const removeStrip = () => {
@@ -151,7 +152,7 @@ export function StripAdvanced({ strip, selectionCount = 0, actionsRef, update, w
     const splitPart = part => {
       const made = actions.split?.(part.id);
       if (!made) { run(part.splitReason || 'This part could not be split.'); return; }
-      update(current => insertStripAfter(current, part.id, made));
+      update(current => insertStripAfter(current, part.id, made), { history: false });
       run('');
     };
 

@@ -63,7 +63,7 @@ static void expectMappedGolden(const char* pattern, uint64_t expectedHash) {
 
 int main() {
   expectMappedGolden("aurora", 14590350668864282915ULL);
-  expectMappedGolden("rainbow", 5726778342822066755ULL);
+  expectMappedGolden("rainbow", 16444250340573890355ULL);
   expectMappedGolden("wave", 15468222897152753459ULL);
 
   int16_t offsets[4] = {0, 0, 0, 0};

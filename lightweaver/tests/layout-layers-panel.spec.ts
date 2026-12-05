@@ -35,6 +35,12 @@ async function addArrangement(page: any, name: string) {
   await expect(tab(page, name)).toHaveAttribute('aria-selected', 'true');
 }
 
+// The overlay pictures live in the Overlays tab of the Pattern panel.
+const overlaysTab = async (page: any) => {
+  await page.getByTestId('pattern-tab-overlays').click();
+  await expect(page.getByTestId('pattern-placed')).toBeVisible();
+};
+
 test('arrangement tabs always fit: no sideways scroll, the open tab stays visible, the rest sit in a menu', async ({ page }) => {
   await openArrange(page, 280);
   // The row is all tabs but the plus, so it takes more of them before any go to the menu.
@@ -150,11 +156,15 @@ test('Wiring marks the picked strip with white chips, a blue first pixel and a r
   expect(count).toBeGreaterThan(2);
   await expect(chips.nth(Math.floor(count / 2))).toHaveAttribute('data-marker', 'white');
 
-  // No card is connected: the Live key is there, not pressed and disabled, and says why.
+  // No card is connected: the Live key is there, not pressed and marked unavailable, and says why
+  // when it is clicked (it stays clickable so the reason shows as text, not only as a tooltip).
   const live = page.getByTestId('wire-live');
   await expect(live).toBeVisible();
   await expect(live).toHaveAttribute('aria-pressed', 'false');
-  await expect(live).toBeDisabled();
+  await expect(live).toHaveAttribute('aria-disabled', 'true');
+  await live.click({ force: true }); // marked unavailable, not disabled: the click is what shows the reason
+  await expect(live).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByTestId('wire-live-lights-state')).toHaveText('Connect the card to see this on the strips.');
 });
 
 test('a playlist entry names its arrangement, and that arrangement tab counts it', async ({ page }) => {
@@ -331,9 +341,10 @@ test('a new rings starter lands inside what the canvas shows, as three strips', 
 });
 
 // The placed look is a movable frame over the artwork, turned on from its own
-// line of swatches under Recent in the Pattern panel.
+// swatches in the Overlays tab of the Pattern panel.
 test('a placed swatch puts the frame on the artwork and the status line in the panel, and a second click takes both away', async ({ page }) => {
   await openArrange(page);
+  await overlaysTab(page);
   const swatch = page.getByTestId('placed-swatch-sweep-ember');
   await expect(swatch).toHaveAttribute('aria-pressed', 'false');
   await expect(page.getByTestId('placed-look-frame')).toHaveCount(0);
@@ -359,6 +370,7 @@ test('a placed swatch puts the frame on the artwork and the status line in the p
 
 test('with a placed look on, another swatch changes only its mode and colours and keeps the frame', async ({ page }) => {
   await openArrange(page);
+  await overlaysTab(page);
   await page.getByTestId('placed-swatch-sweep-ember').click();
   const frame = page.getByTestId('placed-look-frame');
   await expect(frame).toBeVisible();
@@ -379,6 +391,7 @@ test('with a placed look on, another swatch changes only its mode and colours an
 
 test('Options... opens Overlay options over the side panel with the whole control, and Done closes it', async ({ page }) => {
   await openArrange(page);
+  await overlaysTab(page);
   await page.getByTestId('placed-swatch-rings-moss').click();
   await expect(page.getByTestId('placed-edit')).toHaveText('Options...');
   await page.getByTestId('placed-edit').click();
@@ -519,8 +532,11 @@ test('Arrange has a Live key in the toolbar that waits for a card', async ({ pag
   const live = page.getByTestId('arrange-live');
   await expect(live).toBeVisible();
   await expect(live).toHaveAttribute('aria-pressed', 'false');
-  await expect(live).toBeDisabled();
+  await expect(live).toHaveAttribute('aria-disabled', 'true');
   await expect(live).toHaveAttribute('title', 'Connect the card to see this on the strips.');
+  await live.click({ force: true });
+  await expect(live).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByTestId('arrange-live-lights-state')).toHaveText('Connect the card to see this on the strips.');
 });
 
 test('the Arrange footer is a total and three icon buttons, and Live sits in the toolbar beside LEDs', async ({ page }) => {

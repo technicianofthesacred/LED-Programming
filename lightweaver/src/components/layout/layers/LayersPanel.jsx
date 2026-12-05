@@ -2,7 +2,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useCal
 import './layers-panel.css';
 import { useProject } from '../../../state/ProjectContext.jsx';
 import {
-  activeGrouping, addBlankGrouping, addGrouping, addKaleidoscope, insertStripAfter, addLayer, canMoveNodes, findLayer, flattenGrouping, isKaleidoscope, KALEIDOSCOPE_SIDES,
+  activeGrouping, addBlankGrouping, addEmptyGrouping, addGrouping, addKaleidoscope, duplicateSwatch, insertStripAfter, removeSwatch, addLayer, canMoveNodes, findLayer, flattenGrouping, isKaleidoscope, KALEIDOSCOPE_SIDES,
   kaleidoscopeReflects, kaleidoscopeSidesOf, layerRef, removeKaleidoscope, setKaleidoscope,
   compileGroupingMap, duplicateLayer, moveNodes, playsOwnLook, releaseNodes, removeGrouping, removeLayer, renameGrouping, renameLayer, seedGrouping,
   resolveGrouping, selectGrouping, setLayerLook, setLayerLookOn, setStripLook, stripIdsIn, stripLookOf, stripRef, swatchOf, unsortedStripIds,
@@ -15,7 +15,7 @@ import { REAL_PATTERN_BY_ID } from '../../../v3/v3-data.js';
 import { svgLayerStripId } from '../../../lib/svgLayerWiring.js';
 import { isPlacedSwatchOn, placedFitStrips, placedLookFromSwatch, presetSwatches } from '../../../lib/placedSwatches.js';
 import { setPlacedLookPreview, setPlacedLookSavedAs, usePlacedLookPreview, usePlacedLookSavedAs } from '../canvas/mirrorEcho.js';
-import { addOverlay, overlayDefaultName, removeOverlay, updateOverlay } from '../../../lib/overlays.js';
+import { addOverlay, overlayDefaultName, removeOverlay, setOverlayHidden, updateOverlay } from '../../../lib/overlays.js';
 import { normalizePlacedLook } from '../../../lib/placedLook.js';
 import { overlayPresetPatch, presetAsPatch, savedOverlayPresets } from '../../../lib/overlayPresets.js';
 import { normalizeOverlayEffects } from '../../../lib/overlayEffects.js';
@@ -39,7 +39,7 @@ import { OverlayOptions } from './OverlayOptions.jsx';
 import { SymmetryOptions } from './SymmetryOptions.jsx';
 import { DockBarTools, DockPanel, PanelDock } from './dock/PanelDock.jsx';
 import { useCompsCollapsed } from './dock/useCompsCollapsed.js';
-import { LiveSwitch, liveStreamProblem, NameField, WiringPanel, pinName, useTimedMessage } from './WiringPanel.jsx';
+import { LiveSwitch, LightsStateLine, lightsStateOf, liveStreamProblem, NameField, WiringPanel, pinName, useLightsRefusal, useTimedMessage } from './WiringPanel.jsx';
 import { useCardStatus } from '../../../hooks/useCardStatus.js';
 import { hasArtworkPaths, isCardPlaceholderStrip } from '../../../lib/cardPlaceholderStrip.js';
 import { layoutPhysicalFrame } from '../../../lib/layoutLiveFrame.js';
@@ -237,7 +237,23 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
   useEffect(() => { if (!liveWanted) releaseLiveStream('arrange'); }, [liveWanted]);
   useEffect(() => () => releaseLiveStream('arrange'), []);
   useEffect(() => { setLiveWanted(false); }, [projectId, cardId]);
-  useEffect(() => { if (mode === 'wiring') setLiveWanted(false); }, [mode]);
+  // Live follows the tab in front. Arrange live that is on when the owner opens
+  // Wiring is handed to the wiring marker with no gap (WiringPanel takes it on
+  // mount), and goes back to Arrange when the owner returns. Live that was off
+  // stays off. The ref is set in the render that changes the tab, so the Wiring
+  // panel sees it on its first render.
+  const resumeArrange = useRef(false);
+  const lastMode = useRef(mode);
+  if (lastMode.current !== mode) {
+    if (mode === 'wiring') resumeArrange.current = liveWanted;
+    lastMode.current = mode;
+  }
+  useEffect(() => {
+    if (mode === 'wiring') { setLiveWanted(false); return; }
+    if (!resumeArrange.current) return;
+    resumeArrange.current = false;
+    switchLive(true);
+  }, [mode]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (liveWanted && !compiledWiring?.ok) setLiveWanted(false); }, [liveWanted, compiledWiring]);
   // A stream that fails says so and stands down: the key never claims the
   // strip is following when nothing is reaching it.
@@ -252,6 +268,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
   const liveReason = !card.connected
     ? 'Connect the card to see this on the strips.'
     : !compiledWiring?.ok ? 'The wiring is not complete yet, so the lights cannot follow it.' : '';
+  const [refusal, setRefusal] = useLightsRefusal(liveReason);
   const switchLive = on => {
     setLiveProblem('');
     if (on) {
@@ -271,7 +288,11 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     setLiveOffState(off);
     try { window.localStorage.setItem('lw_layout_arrange_live', off ? '0' : '1'); } catch { /* Kept for this visit. */ }
   };
-  const chooseLive = on => { setLiveOff(!on); switchLive(on); };
+  const chooseLive = on => {
+    if (on && liveReason) { setRefusal({ text: liveReason }); return; }
+    setLiveOff(!on);
+    switchLive(on);
+  };
   const autoLive = liveArmed && mode !== 'wiring' && liveAllowed && !liveOff && !liveWanted && !liveProblem && !streamOwner && live?.state !== 'stopping';
   useEffect(() => { if (autoLive) switchLive(true); }, [autoLive]); // eslint-disable-line react-hooks/exhaustive-deps
   const panelRef = useRef(null);
@@ -416,6 +437,11 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     return () => window.removeEventListener('keydown', onKey, true);
   }, [swatchDragging]);
   const seededFor = useRef(new Set());
+  const trashRef = useRef(null);
+  const overTrash = point => {
+    const box = trashRef.current?.getBoundingClientRect();
+    return Boolean(box && point && point.x >= box.left && point.x <= box.right && point.y >= box.top && point.y <= box.bottom);
+  };
   const actions = () => actionsRef?.current || {};
 
   // The tree, flattened once: where each node sits, and which rows show.
@@ -494,19 +520,34 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     return selection.includes(ref) ? selection : [ref];
   };
 
-  // Imported artwork makes layers: one per vector layer, once.
+  // A comp nobody has arranged yet starts as one layer per GPIO pin, once, so
+  // every project opens with the By GPIO comp ready to use. A layer whose strips
+  // are exactly one artwork layer's takes that layer's name. Without pins yet,
+  // imported artwork gives one layer per vector layer instead. An Empty comp is
+  // marked seeded when it is made, so it is never filled.
   useEffect(() => {
     if (grouping.layers.length || grouping.seeded || !strips.length || seededFor.current.has(grouping.id)) return;
     const vectorOf = strip => svgLayerStripId(strip) ?? strip.sourceLayerId ?? null;
-    if (!strips.some(vectorOf)) return;
-    const buckets = (vectorLayers || [])
-      .map(vector => ({ name: vector.name, stripIds: wireOrder.filter(strip => vectorOf(strip) === vector.layerId).map(strip => strip.id) }))
-      .filter(bucket => bucket.stripIds.length);
+    const vectorName = new Map((vectorLayers || []).map(vector => [vector.layerId, vector.name]));
+    const vectorCount = new Map();
+    for (const strip of strips) { const key = vectorOf(strip); if (key != null) vectorCount.set(key, (vectorCount.get(key) || 0) + 1); }
+    const byStrip = new Map(strips.map(strip => [strip.id, strip]));
+    let buckets = pinBuckets().map(bucket => {
+      const keys = new Set(bucket.stripIds.map(id => vectorOf(byStrip.get(id) || {})));
+      const [only] = keys;
+      const named = keys.size === 1 && only != null && vectorName.get(only) && vectorCount.get(only) === bucket.stripIds.length;
+      return named ? { ...bucket, name: vectorName.get(only) } : bucket;
+    });
+    if (!buckets.length) {
+      buckets = (vectorLayers || [])
+        .map(vector => ({ name: vector.name, stripIds: wireOrder.filter(strip => vectorOf(strip) === vector.layerId).map(strip => strip.id) }))
+        .filter(bucket => bucket.stripIds.length);
+    }
     if (!buckets.length) return;
     seededFor.current.add(grouping.id);
-    // Filling the first arrangement from the artwork is not the owner's edit: no Undo step.
+    // Filling a comp nobody has arranged is not the owner's edit: no Undo step.
     update(current => seedGrouping(current, grouping.id, buckets), { history: false });
-  }, [grouping.id, grouping.layers.length, grouping.seeded, strips, vectorLayers, wireOrder]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [grouping.id, grouping.layers.length, grouping.seeded, strips, vectorLayers, wireOrder, gpioColors]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Escape or Done in Swatch options hands focus back to the swatch that was edited.
   useEffect(() => {
@@ -574,6 +615,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     resolve: (kind, refs, x, y) => {
       const element = document.elementFromPoint(x, y);
       if (!element || !panelRef.current?.contains(element)) return null;
+      if (element.closest('[data-layer-trash]')) return { kind: 'trash' };
       if (element.closest('[data-layer-new]')) return { kind: 'new' };
       if (element.closest('[data-layer-unsorted]')) return { kind: 'unsorted' };
       if (element.closest('[data-layer-inert]')) return null;
@@ -613,6 +655,8 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
         return drop.parentId != null || refs.every(isLayerRef);
       }
       if (drop.kind === 'move' && drop.parentId != null && isLocked(layerRef(drop.parentId))) return false;
+      // The bin deletes layers (their strips go back to Loose strips) and takes strips out of their layer.
+      if (drop.kind === 'trash') return refs.some(ref => !isLocked(ref) && (isLayerRef(ref) || info.get(ref)?.parentId));
       if (drop.kind === 'new') return allStrips;
       if (drop.kind === 'unsorted') return allStrips && canMoveNodes(grouping, refs, { parentId: null, beforeRef: null });
       if (drop.kind === 'tail') return refs.every(isLayerRef) && canMoveNodes(grouping, refs, { parentId: null, beforeRef: null });
@@ -630,6 +674,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
         copyRowsTo(refs, drop.kind === 'move' ? { parentId: drop.parentId, beforeRef: drop.beforeRef } : { parentId: null, beforeRef: null });
         return;
       }
+      if (drop.kind === 'trash') { trashRows(refs); return; }
       if (drop.kind === 'new') {
         update(current => {
           const made = addLayer(current, grouping.id, { refs });
@@ -896,6 +941,17 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     if (rows.length) update(current => releaseNodes(current, grouping.id, rows));
   };
   const deleteRows = refs => deleteLayers(refs.filter(isLayerRef).map(idOfRef));
+  // Rows dropped on the bin: layers are deleted, strips leave their layer. One Undo step.
+  const trashRows = refs => {
+    const free = topRefs(refs).filter(ref => !isLocked(ref));
+    const layerIds = free.filter(isLayerRef).map(idOfRef);
+    const strips = free.filter(ref => !isLayerRef(ref) && info.get(ref)?.parentId);
+    update(current => {
+      const released = strips.length ? releaseNodes(current, grouping.id, strips) : current;
+      return layerIds.reduce((next, id) => removeLayer(next, grouping.id, id), released);
+    });
+    setLayerSel(new Set());
+  };
 
   // ---- Kaleidoscope: one footer button and one menu item do the right thing for the selection
   // Remove when exactly one Kaleidoscope is picked; make a plain layer into one; wrap several
@@ -941,7 +997,34 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     setCtx({ x: event.clientX, y: event.clientY, ref, refs: actRefs(ref) });
     setMenu('ctx');
   };
+  // A right-click menu with its own items, for rows that are not layers or strips.
+  const openMenuAt = (event, items) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setCtx({ x: event.clientX, y: event.clientY, items });
+    setMenu('ctx');
+  };
+  const overlayMenu = (event, overlay) => openMenuAt(event, [
+    { id: 'options', label: 'Options...', run: () => openOverlayOptions(overlay.id) },
+    { id: 'hide', label: overlay.hidden ? 'Show' : 'Hide', run: () => update(current => setOverlayHidden(current, grouping.id, overlay.id, !overlay.hidden)) },
+    { id: 'delete', label: 'Delete', run: () => { if (selectedOverlay?.id === overlay.id) selectOverlay(null); update(current => removeOverlay(current, grouping.id, overlay.id)); } },
+  ]);
+  const compMenu = (event, item) => {
+    openArrangement(item.id);
+    openMenuAt(event, [
+      { id: 'rename', label: 'Rename', run: () => setRenaming({ kind: 'grouping', id: item.id }) },
+      { id: 'duplicate', label: 'Duplicate', run: () => duplicateArrangement() },
+      { id: 'empty', label: 'New empty comp', run: () => emptyArrangement() },
+      { id: 'delete', label: 'Delete', disabled: arrangementCount < 2, run: () => deleteArrangement(item) },
+    ]);
+  };
+  const swatchMenu = (event, entry) => openMenuAt(event, [
+    { id: 'edit', label: 'Edit...', run: () => setEditingSwatch(entry.id) },
+    { id: 'duplicate', label: 'Make a copy', run: () => update(current => duplicateSwatch(current, entry.id).state || current) },
+    { id: 'delete', label: 'Delete', disabled: !entry.custom, run: () => update(current => removeSwatch(current, entry.id)) },
+  ]);
   const ctxItems = () => {
+    if (ctx.items) return ctx.items;
     const { refs } = ctx;
     const layerRefs = refs.filter(isLayerRef);
     const unlocked = refs.filter(ref => !isLocked(ref));
@@ -1313,6 +1396,16 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     window.setTimeout(() => { swatchSuppressClick.current = false; }, current.hold ? 120 : 0);
     setSwatchDrag(null);
     if (cancelled || current.cancelled) return;
+    // On the bin: an overlay row is deleted, and so is a swatch of your own.
+    if (document.elementFromPoint(event.clientX, event.clientY)?.closest('[data-layer-trash]')) {
+      if (current.overlayId) {
+        if (selectedOverlay?.id === current.overlayId) selectOverlay(null);
+        update(state => removeOverlay(state, grouping.id, current.overlayId));
+      } else if (!current.placed && swatchOf(groupings, current.swatchId)?.custom) {
+        update(state => removeSwatch(state, current.swatchId));
+      }
+      return;
+    }
     const hit = resolveSwatchRow(event.clientX, event.clientY);
     // An overlay row dropped on a row plays there (Alt or Option adds it); on the pinned group, everywhere.
     if (current.overlayId) {
@@ -1382,7 +1475,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
   const overlayHandlers = overlay => liftHandlers(overlayLiftItem(overlay));
   const overlayChoices = useMemo(() => overlayTargetChoices(grouping, strips), [grouping, strips]);
   const overlayNames = useMemo(() => new Map(overlayChoices.map(choice => [choice.ref, choice.name])), [overlayChoices]);
-  const overlayRowProps = overlay => ({ update, selected: overlay.id === selectedOverlay?.id, onOpen: openOverlayOptions,
+  const overlayRowProps = overlay => ({ update, selected: overlay.id === selectedOverlay?.id, onOpen: openOverlayOptions, onContext: overlayMenu,
     onSelect: clearSelection, dragHandlers: overlayHandlers(overlay), names: overlayNames });
   const overlayRowsOf = (ref, depth) => overlayRowsUnder(grouping, ref).map(overlay => (
     <OverlayRow key={overlay.id} overlay={overlay} grouping={grouping} onRef={ref} depth={depth} {...overlayRowProps(overlay)}/>
@@ -1637,6 +1730,19 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
     update(current => addGrouping(current, nextCompNumber(current.groupings)));
   }
 
+  // An Empty comp holds no layers and is never filled: every strip plays on
+  // its own, as wired, which is what lies underneath any comp.
+  function emptyArrangement() {
+    setMenu(null);
+    if (mode !== 'arrange') onMode?.('arrange');
+    update(current => {
+      const taken = new Set(current.groupings.map(item => item.name));
+      let name = 'Empty';
+      for (let n = 2; taken.has(name); n += 1) name = `Empty ${n}`;
+      return addEmptyGrouping(current, name);
+    });
+  }
+
   // A new arrangement with one layer per GPIO pin, as one undo step. It is named By GPIO, then By GPIO 2, 3...
   function arrangementFromPins() {
     setMenu(null);
@@ -1783,6 +1889,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
                              tabIndex={open ? 0 : -1} style={{ '--arr-tint': layerTint(index) }} data-testid={`grouping-${item.id}`} title={item.name} data-has-uses={useCounts.get(item.id) ? 'true' : undefined}
                              onClick={() => { if (mode !== 'arrange') tabFocusRef.current = item.id; openArrangement(item.id); }}
                              onDoubleClick={() => setRenaming({ kind: 'grouping', id: item.id })}
+                             onContextMenu={event => compMenu(event, item)}
                              aria-keyshortcuts="F2"
                              onKeyDown={event => {
                                if (event.key === 'F2') { event.preventDefault(); setRenaming({ kind: 'grouping', id: item.id }); return; }
@@ -1818,6 +1925,8 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
                       aria-label={menu === 'more' ? 'Arrangement actions' : 'More arrangements'}
                       onKeyDown={menuKeyDown}>
           {menu === 'more' ? <>
+            <button type="button" role="menuitem" className="arr-item" data-testid="grouping-empty" onClick={emptyArrangement}
+                    title="A comp with no layers: every strip plays on its own, as wired">New empty comp</button>
             <button type="button" role="menuitem" className="arr-item" data-testid="grouping-from-pins" onClick={arrangementFromPins}>New from GPIO pins</button>
             <button type="button" role="menuitem" className="arr-item" data-testid="arrange-symmetry"
                     onClick={() => { closeMenu(); openSymmetryOptions(); }}>Symmetry</button>
@@ -1843,19 +1952,20 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
         <SelectionSection state={state}/>
         <WiringPanel state={state} actionsRef={actionsRef} locked={wiringLocked} reveal={wiringReveal} selectedPin={selectedPin} onSelectPin={setSelectedPin} liveSlot={liveSlot} livePhone={livePhone} onGuideStrip={onGuideStrip}
                      onLock={onLockWiring} onUnlock={onUnlockWiring}
+                     continueLive={resumeArrange.current} onOwnerLiveOff={() => { resumeArrange.current = false; }}
                      onOpenOptions={revealStripAdvanced}
                      onCombine={stripIds => {
                        // The combined strip takes the place of the first one in every arrangement.
                        const made = actionsRef?.current?.combine?.(stripIds);
                        if (!made || made.error) return made?.error || 'These strips could not be combined.';
-                       update(current => insertStripAfter(current, stripIds[0], made.id));
+                       update(current => insertStripAfter(current, stripIds[0], made.id), { history: false });
                        return '';
                      }}
                      onSplit={stripId => {
                        // Split where the wiring is set up; the new half stays beside its strip in every arrangement.
                        const made = actionsRef?.current?.split?.(stripId);
                        if (!made) return actionsRef?.current?.splitReason?.(stripId) || 'This strip could not be split.';
-                       update(current => insertStripAfter(current, stripId, made));
+                       update(current => insertStripAfter(current, stripId, made), { history: false });
                        // Keep the new half right after its strip on the wire, once the project knows it.
                        requestAnimationFrame(() => requestAnimationFrame(() => {
                          actionsRef?.current?.moveStripsInGpioOrder?.([made], stripId, 'after');
@@ -1878,19 +1988,19 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
   }
 
   return (
-    <section ref={panelRef} className={`lyr${drag || swatchDrag ? ' is-dragging' : ''}`} data-testid="layers-panel" aria-label="Layers">
+    <section ref={panelRef} className={`lyr${drag || swatchDrag ? ' is-dragging' : ''}`} data-testid="layers-panel" aria-label="Layers"
+             onContextMenu={event => { if (!event.defaultPrevented && !event.target.closest?.('input, textarea, [contenteditable="true"]')) event.preventDefault(); }}>
       {modeRow}
-      <SelectionSection state={state}/>
       <PanelDock>
-      <DockPanel id="patterns" title="Pattern" resize={false}>
+      <DockPanel id="patterns" title="Pattern">
       <PatternPanel groupings={groupings} groupingId={grouping.id} target={patternTarget} update={update}
-                    recent={recent} onPicked={patternClicked} onEditSwatch={setEditingSwatch}
+                    recent={recent} onPicked={patternClicked} onEditSwatch={setEditingSwatch} onSwatchContext={swatchMenu}
                     swatchDrag={{ handlers: swatchHandlers, suppressClickRef: swatchSuppressClick, draggingId: swatchDrag?.swatchId }}
                     placed={{ look: placedLook, onToggle: placedToggled, onEdit: placedEdited, onOpen: openPlacedOptions, onOff: removeSelectedOverlay,
                               settings: selectedOverlay && <OverlaySettings overlay={selectedOverlay} grouping={grouping} update={update}
                                                                             onOpen={openPlacedOptions} onRemove={removeSelectedOverlay}/>,
                               presets: presetSwatches(savedOverlayPresets(groupings)),
-                              handlers: placedHandlers, draggingId: swatchDrag?.swatchId }}/>
+                              handlers: placedHandlers, draggingId: swatchDrag?.swatchId, overlayId: selectedOverlay?.id || null }}/>
       </DockPanel>
 
       <DockPanel id="comps" title="Comps" resize={false}>
@@ -1960,8 +2070,12 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
         <div className="lyr-tail" data-layer-tail data-drop={drag?.allowed && drag.drop?.kind === 'tail' ? 'tail' : undefined}/>
       </div>}
 
+      {/* Selected artwork lines list here, under the tree, so the rows above never move. */}
+      <SelectionSection state={state}/>
       {ledError && <p className="lyr-foot-error" role="alert">{ledError}</p>}
       {mode !== 'wiring' && wiringGuard.showLine(liveWanted) && <CardWiringDiffersLine guard={wiringGuard}/>}
+      {mode !== 'wiring' && <LightsStateLine testId="arrange-live-lights-state"
+        state={lightsStateOf({ wanted: liveWanted, live, reason: refusal?.text || '' })}/>}
 
       <div className="lyr-foot lyr-foot-arrange">
         <span className="lyr-foot-count" data-testid="layer-totals" title="Every LED in the project">
@@ -1977,7 +2091,9 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
           {Icon.kaleidoscope}
         </button>
         {/* With an overlay selected (and no layer), the bin removes that overlay. */}
-        <button type="button" className="lyr-icon lyr-trash" data-testid="layer-delete" disabled={!liveLayerSel.length && !selectedOverlay}
+        <button type="button" className="lyr-icon lyr-trash" data-testid="layer-delete" data-layer-trash ref={trashRef}
+                data-drop={(drag?.allowed && drag.drop?.kind === 'trash') || (swatchDrag && overTrash(swatchDrag)) || undefined}
+                disabled={!liveLayerSel.length && !selectedOverlay}
                 aria-label={!liveLayerSel.length && selectedOverlay ? `Remove ${selectedOverlay.name}` : 'Delete selected layers'}
                 title={!liveLayerSel.length && selectedOverlay ? 'Remove the selected overlay' : 'Delete the selected layers. Their strips go back to Loose strips.'}
                 onClick={() => (!liveLayerSel.length && selectedOverlay ? removeSelectedOverlay() : deleteLayers(liveLayerSel))}>{Icon.trash}</button>
@@ -1991,7 +2107,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
       </PanelDock>
       <LiveSwitch slot={liveSlot} phone={livePhone} testId="arrange-live" on={liveWanted}
                   sending={liveWanted && live?.state === 'live' && live?.delivered === true} problem={liveProblem}
-                  disabled={Boolean(liveReason) || live?.state === 'stopping'}
+                  disabled={live?.state === 'stopping'} blocked={Boolean(liveReason) && !liveWanted}
                   title={liveReason || (liveProblem ? `The lights are not following: ${liveProblem}. Click to try again.` : liveWanted
                     ? 'Live is on: the real strip follows the artwork. Click to stop.'
                     : 'Live: play what the artwork shows on the real strip')}

@@ -1,25 +1,7 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { createPatternLabPreviewSession } from '../../../lib/patternLabPreviewSession.js';
-import { getActiveCardTransportAuthority } from '../../../lib/cardTransport.js';
-import { canPushDirectlyToCard } from '../../../lib/cardConnection.js';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { ensureLiveStreamPermission, getLightsDirector } from '../../../lib/lightsDirector.js';
 
-// A card reached directly (not through its own page) takes live frames only
-// from a caller holding its owner permission, which lasts a minute. Without it
-// the stream falls back to the card-page bridge, which a direct connection
-// does not have, and nothing reaches the strip. Ask before starting and again
-// while the stream runs. A page served over plain http streams over the card's
-// own socket and needs none. Returns false when this connection needs none.
-const PERMISSION_RENEW_MS = 40_000;
-export async function ensureLiveStreamPermission(host, { getAuthority = getActiveCardTransportAuthority, socketOpen = canPushDirectlyToCard() } = {}) {
-  if (socketOpen) return false;
-  const authority = getAuthority(host);
-  if (!authority?.issueOwnerCapability || !['direct-lna', 'local-origin'].includes(authority.transport)) return false;
-  await authority.issueOwnerCapability({
-    commissioningProof: 'owner-confirmed-physical-control',
-    expectedProjectHead: String(authority.readiness?.projectHead || ''),
-  });
-  return true;
-}
+export { ensureLiveStreamPermission };
 
 // One card shows one stream. Whoever owns it ('placed' look, 'wiring' marker or
 // 'arrange', the artwork as it is)
@@ -46,57 +28,63 @@ export function useLiveStreamOwner() {
 
 export const LIVE_FPS = 18;
 
-// Every stop is awaited before the next start, across both owners, so the
-// card's own look is back before another stream takes the lights.
-let transition = Promise.resolve();
+let hookCount = 0;
+const subscribeToLights = listener => getLightsDirector().subscribe(listener);
 
-// While `running`, stream frames to the card: `getFrame(secondsSinceStart)`
+// While `running`, this control holds a claim on the lights: `getFrame(secondsSinceStart)`
 // returns hex colours in the card's physical order, read fresh every tick, so
-// a change shows at once. Stopping (running goes false, or the screen
-// unmounts) puts the card's own look back, through the same session Pattern
-// Lab's live preview uses. Returns that session's status (or null).
-export function useLiveFrameStream({ running, getFrame, host, cardId, projectId, fps = LIVE_FPS }) {
-  const [status, setStatus] = useState(null);
+// a change shows at once. One session is shared by every control in this
+// window (see lightsDirector.js), so switching from one to another changes the
+// frame source without stopping the stream. Releasing the last claim
+// releases the stream, and the card's own playback resumes by itself. Returns this control's status (or null). After the claim is released the status
+// keeps saying 'stopping' until the director has really let go of the lights,
+// then 'restored' (or the error), until the next run. If another claim keeps
+// the session alive it says 'handed-over': the card's own look is not back.
+//
+// `level` ('screen', the default, or 'test') says how firmly this claim holds
+// the lights: a test (the wiring marker, a pin count) beats a screen claim. It
+// is read fresh, so changing it never re-claims.
+export function useLiveFrameStream({ running, getFrame, host, cardId, projectId, level = 'screen', fps = LIVE_FPS }) {
+  const id = useRef(null);
+  if (id.current === null) id.current = `live-stream-${hookCount += 1}`;
   const selection = useRef({ host, cardId, projectId });
   selection.current = { host, cardId, projectId };
   const latest = useRef(getFrame);
   latest.current = getFrame;
+  const levelRef = useRef(level);
+  levelRef.current = level;
+  const handle = useRef(null);
+  // With a card connected and nothing running yet, get the permission ready so
+  // the first claim does not wait for it. This sends nothing to the lights.
+  useEffect(() => {
+    if (running || !host) return;
+    void getLightsDirector().prewarm({ host });
+  }, [running, host]);
+  useEffect(() => { handle.current?.setLevel(level); }, [level]);
   useEffect(() => {
     if (!running) return undefined;
-    let cancelled = false;
-    // A new run never inherits the last run's ending.
-    setStatus({ state: 'starting' });
-    const started = Date.now();
-    const frameNow = () => latest.current((Date.now() - started) / 1000);
-    const makeSession = () => createPatternLabPreviewSession({
-      host: selection.current.host, fps,
-      validateCurrent: () => selection.current.projectId === projectId && selection.current.cardId === cardId,
-      onStateChange: next => { if (!cancelled) setStatus(next); },
+    const claim = getLightsDirector().claim({
+      id: id.current,
+      level: levelRef.current,
+      getFrame: seconds => latest.current(seconds),
+      host: selection.current.host,
+      cardId: selection.current.cardId,
+      projectId: selection.current.projectId,
     });
-    let session = null;
-    const timer = setInterval(() => { session?.push(frameNow()); }, Math.round(1000 / fps));
-    const renew = setInterval(() => { void ensureLiveStreamPermission(selection.current.host).catch(() => {}); }, PERMISSION_RENEW_MS);
-    void transition.then(async () => {
-      if (cancelled) return;
-      // The session picks its route to the card when it is made, so the
-      // permission has to be in hand first.
-      await ensureLiveStreamPermission(selection.current.host);
-      if (cancelled) return;
-      session = makeSession();
-      await session.start(frameNow());
-    }).catch(error => { if (!cancelled) setStatus({ ...(session?.status() || {}), state: 'error', error }); });
-    return () => {
-      clearInterval(timer);
-      clearInterval(renew);
-      cancelled = true;
-      if (!session) { setStatus(null); return; }
-      const ending = session;
-      setStatus({ state: 'stopping' });
-      transition = ending.stop('user').then(() => setStatus(ending.status()))
-        .catch(error => setStatus({ ...ending.status(), state: 'error', error }));
-    };
+    handle.current = claim;
+    return () => { if (handle.current === claim) handle.current = null; claim.release(); };
     // Discovery may find the same card at another address. Keep the session
     // on its starting address while the paired card and project stay the same.
   }, [running, cardId, projectId]);
-  return status;
+  // Declared after the claim effect so it cleans up after the release on unmount.
+  useEffect(() => () => getLightsDirector().forget(id.current), []);
+  return useSyncExternalStore(
+    subscribeToLights,
+    () => {
+      const status = getLightsDirector().statusFor(id.current);
+      // A new run never inherits the last run's ending.
+      return running && status?.released ? null : status;
+    },
+    () => null,
+  );
 }

@@ -308,6 +308,19 @@ export function createPracticeCard(
   const timing = new TimingController(profile, { seed, overrides });
   if (name === 'fast') return { card, timing, profile: name };
 
+  // A real restart or Wi-Fi drop closes the frame-stream socket, refuses a new
+  // one until the card is back, and the card is no longer streaming when it
+  // returns. (The HTTP routes above only model replies; the socket needs this.)
+  card.frameSocketGate = () => timing.state().silent;
+  const previousChange = timing.onChange;
+  let wasSilent = false;
+  timing.onChange = () => {
+    previousChange?.();
+    const silent = timing.state().silent;
+    if (silent && !wasSilent) card.dropFrameSockets();
+    wasSilent = silent;
+  };
+
   const install = card.install.bind(card);
   card.install = async (page: Page) => {
     await install(page);

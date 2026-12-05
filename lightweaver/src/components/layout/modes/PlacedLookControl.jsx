@@ -63,6 +63,8 @@ const LIVE_WORDS = {
   stopping: "Putting the card's own look back…",
   restored: "The card's own look is back.",
   superseded: 'Another screen took over the lights.',
+  'handed-over': 'This look is off. Another control is still showing on the lights.',
+  reconnecting: 'Reconnecting to the card. The lights will follow again by themselves.',
 };
 
 // While "Show it on the lights" is ticked, stream the look to the card as it
@@ -257,7 +259,9 @@ export function PlacedLookControl({ strips, hidden = {}, symmetry = null, compil
                 : !compiledWiring?.ok
                 ? 'Finish the wiring in Wire first: the lights follow the order they are wired in.'
                 : liveWanted
-                ? (live?.state === 'error' ? `The lights could not follow: ${live.error?.message?.replace(/\.$/, '') || 'the card did not take the stream'}.` : LIVE_WORDS[live?.state] || LIVE_WORDS.starting)
+                ? (live?.state === 'error' ? `The lights could not follow: ${live.error?.message?.replace(/\.$/, '') || 'the card did not take the stream'}.`
+                  : live?.state === 'live' && live.delivered !== true ? 'Starting'
+                  : LIVE_WORDS[live?.state] || LIVE_WORDS.starting)
                 : live?.state === 'superseded' ? live.error?.message || LIVE_WORDS.superseded
                 : LIVE_WORDS[live?.state] && live?.state !== 'stopped' ? LIVE_WORDS[live.state]
                 : live?.state === 'error' ? `The card's own look could not be put back: ${live.error?.message?.replace(/\.$/, '') || 'no answer'}. Recover lights on Card Home.`
