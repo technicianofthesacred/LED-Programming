@@ -294,6 +294,42 @@ test('Test lights: a pattern command sent from this window while the test is on 
   expect(isTestFrame(card.frames.at(-1))).toBe(true);
 });
 
+test('Arrange live: a pattern click on Patterns right after leaving Layout shows at once, and Layout sends nothing more', async ({ page }) => {
+  const { card, status } = await openLayoutWithCard(page);
+  await page.getByTestId('mode-arrange').click();
+  const live = page.getByTestId('arrange-live');
+  await expect(live).toBeEnabled({ timeout: 15_000 });
+  await page.locator('.lyr-scroll .lyr-row').first().click();
+  await page.getByTestId('pattern-swatch-plasma').click();
+  await expect(live).toHaveAttribute('aria-pressed', 'true', { timeout: 15_000 });
+  await expect.poll(() => card.frames.length).toBeGreaterThan(0);
+  expect(await status()).toMatchObject({ streaming: true });
+
+  // The owner moves to Patterns and clicks a pattern in the same breath, before
+  // Layout's stream has finished letting go. Layout is not in front, so it no
+  // longer counts as holding the lights and the click asks the card to drop the stream.
+  const controlsBefore = card.requests.filter(entry => entry.path === '/api/control').length;
+  const held = await page.evaluate(async () => {
+    window.location.hash = '#screen=pattern';
+    await new Promise(resolve => setTimeout(resolve, 50));
+    const hold = await import('/src/lib/lightsHold.js');
+    const heldAtClick = hold.lightsHeld();
+    const live = await import('/src/lib/cardLiveControl.js');
+    await live.pushLivePreviewToCard({ patternId: 'fire', brightness: 0.8 }, { latestOnly: false, autoDiscover: false });
+    return heldAtClick;
+  });
+  expect(held, 'Layout does not hold the lights once Patterns is in front').toBe(false);
+  const controls = card.requests.filter(entry => entry.path === '/api/control').slice(controlsBefore);
+  expect(controls.some(entry => (entry.body as { patternId?: string }).patternId === 'fire'
+    && (entry.body as { cancelStream?: boolean }).cancelStream === true)).toBe(true);
+  await expect.poll(async () => (await status()).streaming, { timeout: 5000 }).toBe(false);
+  expect(await status()).toMatchObject({ currentLookId: 'fire' });
+  const framesAfter = card.frames.length;
+  await page.waitForTimeout(1000);
+  expect(card.frames.length, 'no frame from Layout reached the card after the click').toBe(framesAfter);
+  expect(await status()).toMatchObject({ streaming: false });
+});
+
 test('Test lights: with a playlist playing, the test takes the lights and the playlist is still playing when it is switched off', async ({ page }) => {
   const { card, status } = await openLayoutWithCard(page, REAL);
   Object.assign(card.state, {
@@ -344,10 +380,13 @@ test('Test lights: a card restart while the test is on keeps the button on, says
   await expect.poll(() => isTestFrame(card.frames.at(-1)), { timeout: 3000 }).toBe(true);
   await expect(page.getByTestId('wire-check-lights-state')).toHaveText('On the lights');
 
+  const restartedAt = Date.now();
   timing.restart();
   // Frames stop reaching the card; the button does not let go and the line says why.
+  // The line must say so while the card is still gone, well before the lean session gives up at 5 seconds.
   const line = page.getByTestId('wire-check-lights-state');
   await expect(line).toHaveText('Reconnecting to the card. The lights will follow again by themselves.', { timeout: 25_000 });
+  expect(Date.now() - restartedAt, 'the line stopped saying "On the lights" within 4 seconds of the card going quiet').toBeLessThan(4000);
   await expect(check).toHaveAttribute('aria-pressed', 'true');
   expect(await page.getByTestId('wire-live').getAttribute('aria-pressed')).toBe('true');
 
@@ -410,4 +449,59 @@ test('Test lights with no card connected says why in text, not only in a tooltip
   await page.getByTestId('wire-check').click();
   await expect(page.getByTestId('wire-check-lights-state')).toHaveText('Connect the card to see this on the strips.');
   await expect(page.getByTestId('wire-check-lights-state')).toBeVisible();
+});
+
+test('Two windows: when another window takes the lights this one says so and stops sending, and Take back hands them back', async ({ context }) => {
+  test.setTimeout(120_000);
+  const FOLLOWING = 'The lights are following another Studio window.';
+  const pageA = await context.newPage();
+  const { card } = await openLayoutWithCard(pageA);
+  const pageB = await context.newPage();
+  await card.install(pageB);
+  await seedKnownCard(pageB);
+  await pageB.goto('/#screen=layout', { waitUntil: 'domcontentloaded' });
+  await waitForCardProject(pageB);
+  const directorState = (page: Page) => page.evaluate(async () => {
+    const { lightsDirector } = await import('/src/lib/lightsDirector.js');
+    return lightsDirector.getState().state;
+  });
+  const startTest = async (page: Page) => {
+    await page.getByTestId('mode-wiring').click();
+    await expect(page.getByTestId('wire-live')).toBeEnabled({ timeout: 15_000 });
+    await page.getByTestId('wire-check').click();
+    await expect(page.getByTestId('wire-check-lights-state')).toHaveText('On the lights', { timeout: 15_000 });
+  };
+
+  // Window A is on the lights.
+  await startTest(pageA);
+  await expect.poll(() => isTestFrame(card.frames.at(-1))).toBe(true);
+  await expect(pageA.getByTestId('wire-check-lights-take-back')).toHaveCount(0);
+
+  // Window B starts its own Test lights. A's line changes and A offers to take them back.
+  await startTest(pageB);
+  const lineA = pageA.getByTestId('wire-check-lights-state');
+  await expect(lineA).toContainText(FOLLOWING, { timeout: 15_000 });
+  await expect(pageA.getByTestId('wire-check-lights-take-back')).toBeVisible();
+  await expect(pageA.getByTestId('wire-check')).toHaveAttribute('aria-pressed', 'true');
+  expect(await directorState(pageA)).toBe('stood-down');
+  expect(await directorState(pageB)).toBe('live');
+
+  // A does not take them back by itself, and sends nothing while B has them.
+  const sentByA: string[] = [];
+  pageA.on('request', request => { if (/\/api\/(stream|control)/.test(request.url())) sentByA.push(request.url()); });
+  const framesBefore = card.frames.length;
+  await pageA.waitForTimeout(3000);
+  expect(sentByA).toEqual([]);
+  expect(card.frames.length, 'B keeps the lights going').toBeGreaterThan(framesBefore);
+  expect(await directorState(pageA)).toBe('stood-down');
+  await expect(lineA).toContainText(FOLLOWING);
+
+  // One click takes them back: A is on the lights, B stands down.
+  await pageA.getByTestId('wire-check-lights-take-back').click();
+  await expect(lineA).toHaveText('On the lights', { timeout: 15_000 });
+  await expect(pageA.getByTestId('wire-check-lights-take-back')).toHaveCount(0);
+  await expect(pageB.getByTestId('wire-check-lights-state')).toContainText(FOLLOWING, { timeout: 15_000 });
+  await expect(pageB.getByTestId('wire-check-lights-take-back')).toBeVisible();
+  expect(await directorState(pageB)).toBe('stood-down');
+  expect(await directorState(pageA)).toBe('live');
 });

@@ -13,6 +13,14 @@ import { readStudioStripProfile } from './patternLabPreviewCalibration.js';
 // How long frames may keep failing before the session gives up and says so.
 export const LEAN_FAILURE_GRACE_MS = 5000;
 
+// How long a live stream may go without one delivered frame before the session
+// says so. Frames are sent about every 55 ms, so this is far above normal, and
+// far below the failure grace above. A request that hangs (a card that is
+// restarting does not refuse, it goes quiet) never reports a failure, so the
+// only honest signal is the time since the last frame the card took.
+export const LEAN_STALL_MS = 1500;
+const STALL_CHECK_MS = 250;
+
 // Same choice the Pattern Lab session makes: keep only an authority the
 // current transport needs or a leased frame stream holds.
 function leanAuthority(host) {
@@ -30,6 +38,10 @@ export function createLeanLightsSession({
   createStream = options => createCardFrameStream(options),
   getColorProfile = readStudioStripProfile,
   failureGraceMs = LEAN_FAILURE_GRACE_MS,
+  stallMs = LEAN_STALL_MS,
+  now = () => Date.now(),
+  setIntervalImpl = (...args) => setInterval(...args),
+  clearIntervalImpl = (...args) => clearInterval(...args),
 } = {}) {
   let state = 'idle';
   let stream = null;
@@ -37,12 +49,41 @@ export function createLeanLightsSession({
   let lastError = null;
   let restored = null;
   let stopPromise = null;
+  let lastDeliveredAt = null; // when the card last took a frame; null until the first one
+  let otherWindow = false; // the stream was taken by another browser window, not by a screen here
+  let stalledMs = 0; // how long no frame has been taken, once past stallMs, else 0
+  let stallTimer = null;
   const selectedCard = readPersistedCardIdentity()?.id;
   const selectedHost = normalizeCardHost(readStoredCardHost());
 
+  function stopStallWatch() {
+    if (stallTimer !== null) { clearIntervalImpl(stallTimer); stallTimer = null; }
+    stalledMs = 0;
+  }
+  // Time since the last delivered frame, but only for a stream that has had one:
+  // a stream still waiting for its first frame is starting, not reconnecting.
+  function measureStall() {
+    if (state !== 'live' || lastDeliveredAt === null) return 0;
+    const quiet = now() - lastDeliveredAt;
+    return quiet > stallMs ? quiet : 0;
+  }
+  function checkStall() {
+    if (state !== 'live' || stopPromise) return;
+    const quiet = measureStall();
+    // Report on entering the stall and then once a second, not on every check.
+    if (quiet === 0 || (stalledMs !== 0 && Math.floor(quiet / 1000) === Math.floor(stalledMs / 1000))) return;
+    stalledMs = quiet;
+    delivered = false;
+    setState('live');
+  }
+  function watchStall() {
+    if (stallTimer === null) stallTimer = setIntervalImpl(checkStall, STALL_CHECK_MS);
+  }
+
   function setState(next) {
     state = next;
-    try { onStateChange?.({ state, active: state === 'live', error: lastError, restored, delivered }); } catch { /* a listener must not break the session */ }
+    if (state !== 'live') stopStallWatch();
+    try { onStateChange?.({ state, active: state === 'live', error: lastError, restored, delivered, stalledMs, otherWindow }); } catch { /* a listener must not break the session */ }
   }
 
   function currentSelection() {
@@ -67,6 +108,7 @@ export function createLeanLightsSession({
   function onHealth(health) {
     if (state !== 'live' || stopPromise) return;
     if (health?.reason === 'stream-superseded' || health?.reason === 'stream-reclaimed') {
+      otherWindow = health.otherWindow === true || health.lastError?.otherWindow === true;
       lastError = health.lastError || Object.assign(new Error('Another Studio window took the lights'), { reason: health.reason });
       delivered = false;
       void yieldToNewOwner();
@@ -75,6 +117,8 @@ export function createLeanLightsSession({
     if (health?.delivered === true) {
       delivered = true;
       lastError = null;
+      lastDeliveredAt = now();
+      stalledMs = 0;
       setState('live');
       return;
     }
@@ -85,7 +129,7 @@ export function createLeanLightsSession({
     const failingFor = Number(stats.failingForMs ?? health.failingForMs) || 0;
     const failing = Number(stats.consecutiveFailures ?? health.consecutiveFailures) || 0;
     lastError = health.lastError || stats.lastError || Object.assign(new Error('The card did not take the live frames'), { reason: health.reason || 'delivery-failed' });
-    if (delivered) { delivered = false; setState('live'); }
+    if (delivered) { delivered = false; stalledMs = measureStall(); setState('live'); }
     if (failing > 0 && failingFor > failureGraceMs) {
       const ending = stream;
       stopPromise = (async () => {
@@ -108,6 +152,7 @@ export function createLeanLightsSession({
         });
         if (stream.start() === false) throw new Error('The live frame stream could not start');
         setState('live');
+        watchStall();
         if (initialFrame) stream.push(initialFrame);
         return true;
       } catch (error) {
@@ -153,7 +198,7 @@ export function createLeanLightsSession({
       return { restored };
     },
     status() {
-      return { state, active: state === 'live', delivered, error: lastError, restored };
+      return { state, active: state === 'live', delivered, error: lastError, restored, stalledMs, otherWindow };
     },
   };
 }

@@ -18,6 +18,7 @@ function fakeStream(options, extras = {}) {
 }
 
 function setup(extras = {}) {
+  const clock = { time: 0, timers: [], tick(ms) { clock.time += ms; clock.timers.forEach(t => t?.fn()); } };
   const calls = [];
   const states = [];
   const streams = [];
@@ -28,8 +29,11 @@ function setup(extras = {}) {
     createStream: options => { calls.push('createStream'); const s = fakeStream(options, extras); streams.push(s); return s; },
     getColorProfile: () => null,
     failureGraceMs: 5000,
+    now: () => clock.time,
+    setIntervalImpl: (fn, ms) => { clock.timers.push({ fn, ms }); return clock.timers.length; },
+    clearIntervalImpl: id => { clock.timers[id - 1] = null; },
   });
-  return { session, calls, states, streams };
+  return { session, calls, states, streams, clock };
 }
 
 test('start makes the stream, goes live and sends the first frame, with nothing read first', async () => {
@@ -170,4 +174,92 @@ test('with the real frame stream, a release the card refuses is an error and nev
   await assert.rejects(() => session.stop('user'), /did not accept the release/);
   assert.equal(session.status().state, 'error');
   assert.equal(session.status().restored, false);
+});
+
+test('a hanging request counts as not delivered: after 1.5 s without a frame the session says stalled, and the next frame clears it', async () => {
+  const { session, states, streams, clock } = setup();
+  await session.start(['#111111']);
+  streams[0].options.onHealth({ delivered: true });
+  assert.equal(session.status().stalledMs, 0);
+  // No health report at all: the request is hanging, not failing.
+  clock.tick(1400);
+  assert.equal(session.status().delivered, true, 'not yet past 1.5 s');
+  clock.tick(300);
+  assert.equal(session.status().delivered, false);
+  assert.equal(session.status().state, 'live');
+  assert.ok(session.status().stalledMs > 1500, 'stalledMs says how long');
+  assert.equal(states.at(-1).delivered, false);
+  assert.ok(states.at(-1).stalledMs > 1500);
+  streams[0].options.onHealth({ delivered: true });
+  assert.equal(session.status().delivered, true);
+  assert.equal(session.status().stalledMs, 0);
+  assert.equal(states.at(-1).stalledMs, 0);
+});
+
+test('a stream that has not yet delivered its first frame is starting, never stalled', async () => {
+  const { session, clock } = setup();
+  await session.start(['#111111']);
+  clock.tick(4000);
+  assert.equal(session.status().stalledMs, 0);
+  assert.equal(session.status().delivered, false);
+});
+
+test('a stall reports once a second, not on every check, and stops when the session ends', async () => {
+  const { session, states, streams, clock } = setup();
+  await session.start(['#111111']);
+  streams[0].options.onHealth({ delivered: true });
+  clock.tick(1750);
+  const reports = states.length;
+  clock.tick(100);
+  assert.equal(states.length, reports, 'no new report inside the same second');
+  clock.tick(250);
+  assert.equal(states.length, reports + 1);
+  await session.stop('user');
+  assert.ok(clock.timers.every(timer => timer === null), 'the watch is cleared');
+});
+
+test('a rejected frame after delivery reports delivered false with the time since the last frame', async () => {
+  const { session, streams, clock } = setup();
+  await session.start(['#111111']);
+  streams[0].options.onHealth({ delivered: true });
+  clock.time += 2000;
+  streams[0].stats = { consecutiveFailures: 1, failingForMs: 10, lastError: new Error('refused') };
+  streams[0].options.onHealth({ delivered: false });
+  assert.equal(session.status().delivered, false);
+  assert.ok(session.status().stalledMs >= 2000);
+});
+
+test('a stream taken by another window says so, and one taken by a screen of this window does not', async () => {
+  const { createCardFrameStream, createFrameOwnershipCoordinator } = await import('./cardFrameStream.js');
+  async function run(makeRival) {
+    const channels = new Set();
+    class FakeChannel {
+      constructor() { channels.add(this); }
+      postMessage(message) { for (const other of channels) if (other !== this) other.onmessage?.({ data: message }); }
+      close() { channels.delete(this); }
+    }
+    const mine = createFrameOwnershipCoordinator({ BroadcastChannelImpl: FakeChannel, instanceId: 'window-a' });
+    const wire = { kind: 'custom', sendFrame: async () => ({ ok: true }), sendCancel: async () => {}, close() {} };
+    const states = [];
+    const session = createLeanLightsSession({
+      host: 'card.local', authority: { transport: 'local-origin' }, onStateChange: next => states.push(next),
+      createStream: options => createCardFrameStream({
+        ...options, transport: wire, ownershipCoordinator: mine, setIntervalImpl: () => 1, clearIntervalImpl: () => {},
+      }),
+      getColorProfile: () => null,
+    });
+    await session.start(['#111111']);
+    makeRival(mine, FakeChannel);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    return states.at(-1);
+  }
+  const fromAnotherWindow = await run((_mine, Channel) => {
+    const other = createFrameOwnershipCoordinator({ BroadcastChannelImpl: Channel, instanceId: 'window-b' });
+    other.claim({ host: 'card.local', startedAt: Date.now() + 10_000 });
+  });
+  assert.equal(fromAnotherWindow.state, 'superseded');
+  assert.equal(fromAnotherWindow.otherWindow, true);
+  const fromThisWindow = await run(mine => { mine.claim({ host: 'card.local', startedAt: Date.now() + 10_000 }); });
+  assert.equal(fromThisWindow.state, 'superseded');
+  assert.equal(fromThisWindow.otherWindow, false);
 });

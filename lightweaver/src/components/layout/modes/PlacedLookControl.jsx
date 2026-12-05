@@ -8,6 +8,8 @@ import {
   placedLookPhysicalFrame,
 } from '../../../lib/placedLook.js';
 import { CardWiringDiffersLine, useCardWiringGuard } from '../layers/CardWiringGuard.jsx';
+import { TakeBackButton } from '../layers/TakeBackButton.jsx';
+import { FOLLOWING_WINDOW_LINE } from '../../../lib/lightsStateLine.js';
 import { claimLiveStream, releaseLiveStream, useLiveFrameStream, useLiveStreamOwner } from '../hooks/useLiveFrameStream.js';
 import { useCardStatus } from '../../../hooks/useCardStatus.js';
 import { stripsBoundsCentre } from '../../../lib/mirrorPartners.js';
@@ -259,13 +261,15 @@ export function PlacedLookControl({ strips, hidden = {}, symmetry = null, compil
                 : !compiledWiring?.ok
                 ? 'Finish the wiring in Wire first: the lights follow the order they are wired in.'
                 : liveWanted
-                ? (live?.state === 'error' ? `The lights could not follow: ${live.error?.message?.replace(/\.$/, '') || 'the card did not take the stream'}.`
-                  : live?.state === 'live' && live.delivered !== true ? 'Starting'
+                ? (live?.state === 'superseded' && live.otherWindow === true ? FOLLOWING_WINDOW_LINE
+                  : live?.state === 'error' ? `The lights could not follow: ${live.error?.message?.replace(/\.$/, '') || 'the card did not take the stream'}.`
+                  : live?.state === 'live' && live.delivered !== true ? (live.stalledMs > 0 ? LIVE_WORDS.reconnecting : 'Starting')
                   : LIVE_WORDS[live?.state] || LIVE_WORDS.starting)
                 : live?.state === 'superseded' ? live.error?.message || LIVE_WORDS.superseded
                 : LIVE_WORDS[live?.state] && live?.state !== 'stopped' ? LIVE_WORDS[live.state]
                 : live?.state === 'error' ? `The card's own look could not be put back: ${live.error?.message?.replace(/\.$/, '') || 'no answer'}. Recover lights on Card Home.`
                 : 'Nothing is sent to the card until you tick this.'}
+              {liveWanted && live?.state === 'superseded' && live.otherWindow === true && <> <TakeBackButton testId="placed-look-lights-take-back"/></>}
             </p>}
             <button type="button" className="btn la-placed-quiet" data-testid="placed-look-centre"
                     onClick={() => write(normalizePlacedLook(placedLookOnCentre(look, centre())))}>

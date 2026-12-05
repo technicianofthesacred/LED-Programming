@@ -44,7 +44,11 @@ const subscribeToLights = listener => getLightsDirector().subscribe(listener);
 // `level` ('screen', the default, or 'test') says how firmly this claim holds
 // the lights: a test (the wiring marker, a pin count) beats a screen claim. It
 // is read fresh, so changing it never re-claims.
-export function useLiveFrameStream({ running, getFrame, host, cardId, projectId, level = 'screen', fps = LIVE_FPS }) {
+//
+// `screen` names the Studio screen the control lives on (these controls are all
+// in Layout). The claim drives only while that screen is in front (see
+// lightsDirector.setFrontScreen), and parks while the owner is elsewhere.
+export function useLiveFrameStream({ running, getFrame, host, cardId, projectId, level = 'screen', screen = 'layout', fps = LIVE_FPS }) {
   const id = useRef(null);
   if (id.current === null) id.current = `live-stream-${hookCount += 1}`;
   const selection = useRef({ host, cardId, projectId });
@@ -66,6 +70,7 @@ export function useLiveFrameStream({ running, getFrame, host, cardId, projectId,
     const claim = getLightsDirector().claim({
       id: id.current,
       level: levelRef.current,
+      screen,
       getFrame: seconds => latest.current(seconds),
       host: selection.current.host,
       cardId: selection.current.cardId,

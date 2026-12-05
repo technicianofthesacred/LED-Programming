@@ -590,6 +590,11 @@ export function createFrameOwnershipCoordinator({
   }
 
   return {
+    // True when a claim came from another coordinator (another tab or window).
+    isForeign(candidate) {
+      const ownerId = String(candidate?.ownerId || '');
+      return Boolean(ownerId) && !ownerId.startsWith(`${instanceId}:`);
+    },
     claim({ host = '', startedAt = Date.now(), onSuperseded } = {}) {
       const normalizedHost = normalizeCardHost(host);
       const existing = owners.get(normalizedHost);
@@ -784,6 +789,7 @@ export function createCardFrameStream({
         failingForMs: failingSince ? now() - failingSince : 0,
         lastDeliveredAt,
         lastError,
+        otherWindow: lastError?.otherWindow === true,
         // Existing consumers all gate on delivered/consecutiveFailures before
         // reading reason, so surfacing the truncation cause here reaches the
         // UI without changing any failure path.
@@ -809,6 +815,9 @@ export function createCardFrameStream({
       ? 'Recover lights reclaimed this card from active browser frame streams.'
       : 'Another tab or Lightweaver screen took control of this card stream.');
     error.reason = reclaimed ? 'stream-reclaimed' : 'stream-superseded';
+    // A claim made by this very window (another screen, a test tool) is told
+    // apart from one made in another browser tab, which the owner can take back.
+    error.otherWindow = ownershipCoordinator?.isForeign?.(nextClaim) === true;
     lastError = error;
     consecutiveFailures = Math.max(1, consecutiveFailures);
     undeliveredFrames += 1;

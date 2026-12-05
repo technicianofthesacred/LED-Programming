@@ -48,7 +48,7 @@ const STATUS_STATE = {
 // restarted, Wi-Fi dropped), the director tries again by itself at these gaps,
 // the last one repeating, until a frame is delivered or nobody wants the lights.
 export const RECONNECT_DELAYS_MS = Object.freeze([1000, 2000, 4000]);
-const SNAPSHOT_FIELDS = ['state', 'driver', 'delivered', 'error', 'restored'];
+const SNAPSHOT_FIELDS = ['state', 'driver', 'delivered', 'error', 'restored', 'stalledMs', 'otherWindow'];
 
 const keyOf = claim => `${claim.host || ''}|${claim.cardId || ''}|${claim.projectId || ''}`;
 const sameFields = (a, b, fields) => fields.every(field => a[field] === b[field]);
@@ -74,7 +74,7 @@ export function createLightsDirector({
   const statusCache = new Map();
   const tails = new Set(); // ids whose claim was released and whose ending is still being reported
   let sequence = 0;
-  let snapshot = Object.freeze({ state: 'idle', driver: null, delivered: false, error: null, restored: null });
+  let snapshot = Object.freeze({ state: 'idle', driver: null, delivered: false, error: null, restored: null, stalledMs: 0, otherWindow: false });
   let session = null;
   let current = null; // the token of the running session
   let sessionKey = '';
@@ -85,6 +85,7 @@ export function createLightsDirector({
   let chain = Promise.resolve();
   let parked = null; // { reason, driver, error } while the lights are let go on purpose
   let hiddenTimer = null;
+  let frontScreen = null; // the screen the owner is looking at; null until the app says
   let retryTimer = null; // the pending retry while 'reconnecting'
   let retryDue = false; // a retry may start now
   let retryCount = 0; // attempts since the last delivered frame
@@ -107,15 +108,25 @@ export function createLightsDirector({
   const emit = () => { for (const listener of [...listeners]) { try { listener(); } catch { /* a listener must not stop the others */ } } };
   function commit(patch) {
     const next = { ...snapshot, ...patch };
+    // Only a live stream that is not taking frames has stalled.
+    if (!('otherWindow' in patch) && next.state !== 'stood-down') next.otherWindow = false;
+    if (!('stalledMs' in patch) && (next.state !== 'live' || next.delivered === true)) next.stalledMs = 0;
     if (sameFields(snapshot, next, SNAPSHOT_FIELDS)) return;
     snapshot = Object.freeze(next);
     emit();
   }
   const enqueue = work => { chain = chain.then(work).catch(() => {}); return chain; };
 
+  // A claim made for a screen drives only while that screen is in front. A claim
+  // that names no screen, or a director that was told no screen, always may.
+  function eligible(claim) {
+    if (!claim.screens || !frontScreen) return true;
+    return claim.screens.includes(frontScreen);
+  }
   function pickWinner() {
     let best = null;
     for (const claim of claims.values()) {
+      if (!eligible(claim)) continue;
       if (!best || claim.level > best.level || (claim.level === best.level && claim.seq > best.seq)) best = claim;
     }
     return best;
@@ -166,7 +177,7 @@ export function createLightsDirector({
     permissionAt.clear();
     prewarmAt.clear();
   }
-  const wantsLights = () => claims.size > 0 && !parked && snapshot.state !== 'stood-down';
+  const wantsLights = () => pickWinner() !== null && !parked && snapshot.state !== 'stood-down';
   function scheduleRetry() {
     if (retryTimer !== null || retryDue) return;
     const delay = RECONNECT_DELAYS_MS[Math.min(retryCount, RECONNECT_DELAYS_MS.length - 1)];
@@ -204,7 +215,12 @@ export function createLightsDirector({
         // nothing is restored from here.
         dropSession();
         forgetRetry();
-        commit({ state: 'stood-down', delivered: false, restored: false, error: new Error('Another Studio window took the lights') });
+        // Another browser window can be told to give the lights back; a tool in
+        // this window that took them is not something to take back from.
+        commit({
+          state: 'stood-down', delivered: false, restored: false, otherWindow: next.otherWindow === true,
+          error: new Error(next.otherWindow === true ? 'Another Studio window took the lights' : 'Another screen took over the lights'),
+        });
         break;
       case 'error':
         dropSession();
@@ -222,7 +238,11 @@ export function createLightsDirector({
         // While reconnecting, only a delivered frame brings it back to live.
         if (snapshot.state === 'reconnecting' && next.delivered !== true) break;
         if (next.delivered === true) { retryCount = 0; clearRetryTimer(); }
-        commit({ state: 'live', delivered: next.delivered === true, ...(next.delivered === true ? { error: null } : {}) });
+        commit({
+          state: 'live', delivered: next.delivered === true,
+          stalledMs: next.delivered === true ? 0 : Number(next.stalledMs) || 0,
+          ...(next.delivered === true ? { error: null } : {}),
+        });
         break;
       case 'starting':
       case 'stopping':
@@ -310,7 +330,13 @@ export function createLightsDirector({
   async function settle() {
     for (let round = 0; round < 8; round += 1) {
       const winner = pickWinner();
-      if (!winner || parked) return;
+      if (parked) return;
+      if (!winner) {
+        // Every claim belongs to a screen that is not in front: the lights go
+        // back to the card's own look until one of them is in front again.
+        if (claims.size > 0 && session) { await stopSession(); continue; }
+        return;
+      }
       if (snapshot.state === 'stood-down' || snapshot.state === 'error') return;
       // Between retries nothing starts until the timer, a new claim or takeBack says so.
       if (snapshot.state === 'reconnecting' && !session && !retryDue) return;
@@ -345,9 +371,11 @@ export function createLightsDirector({
     }
   }
 
-  function claim({ id, level = LIGHTS_LEVEL.screen, getFrame, host = '', cardId = '', projectId = '' } = {}) {
+  // `screen` (a name, or a list of names) is the screen this claim belongs to.
+  function claim({ id, level = LIGHTS_LEVEL.screen, getFrame, host = '', cardId = '', projectId = '', screen = null } = {}) {
     if (id === undefined || id === null) throw new Error('A lights claim needs an id');
-    const entry = { id, level: levelNumber(level), getFrame, host, cardId, projectId, seq: (sequence += 1), startedAt: now() };
+    const screens = screen ? [].concat(screen).map(String) : null;
+    const entry = { id, level: levelNumber(level), getFrame, host, cardId, projectId, screens, seq: (sequence += 1), startedAt: now() };
     claims.set(id, entry);
     tails.delete(id);
     statusCache.delete(id);
@@ -358,7 +386,7 @@ export function createLightsDirector({
     if (snapshot.state === 'reconnecting') retryAtOnce();
     else resetStoppedState();
     const changed = syncDriver();
-    if (snapshot.state === 'idle' && !session) commit({ state: 'starting' });
+    if (snapshot.state === 'idle' && !session && pickWinner()) commit({ state: 'starting' });
     if (changed) pushNow();
     emit();
     void kick();
@@ -400,9 +428,9 @@ export function createLightsDirector({
 
   function takeBack() {
     parked = null;
-    if (snapshot.state === 'reconnecting' && claims.size) retryAtOnce();
+    if (snapshot.state === 'reconnecting' && pickWinner()) retryAtOnce();
     else resetStoppedState();
-    if (claims.size && snapshot.state === 'idle' && !session) commit({ state: 'starting' });
+    if (pickWinner() && snapshot.state === 'idle' && !session) commit({ state: 'starting' });
     return kick();
   }
 
@@ -416,7 +444,7 @@ export function createLightsDirector({
     const busy = ['starting', 'live', 'reconnecting', 'stopping'].includes(snapshot.state) || session || graceTimer !== null || winding;
     if (busy) return { state: 'stopping', active: false, released: true, delivered: false, error: null, restored: null };
     if (snapshot.state === 'error') return { state: 'error', active: false, released: true, delivered: false, error: snapshot.error, restored: false };
-    if (snapshot.state === 'stood-down') return { state: 'superseded', active: false, released: true, delivered: false, error: snapshot.error, restored: false };
+    if (snapshot.state === 'stood-down') return { state: 'superseded', active: false, released: true, delivered: false, error: snapshot.error, restored: false, ...(snapshot.otherWindow ? { otherWindow: true } : {}) };
     return { state: 'restored', active: false, released: true, delivered: false, error: null, restored: true };
   }
 
@@ -442,7 +470,12 @@ export function createLightsDirector({
       let delivered = snapshot.delivered;
       // This claim wants another card or project than the live session has.
       if (snapshot.state === 'live' && sessionKey && sessionKey !== keyOf(entry)) { state = 'starting'; delivered = false; }
-      next = { state, active: state === 'live', delivered, error: snapshot.error, restored: snapshot.restored };
+      // How long a live stream has gone without a delivered frame, or 0.
+      const stalledMs = state === 'live' && delivered !== true ? snapshot.stalledMs : 0;
+      next = {
+        state, active: state === 'live', delivered, error: snapshot.error, restored: snapshot.restored, stalledMs,
+        ...(state === 'superseded' && snapshot.otherWindow ? { otherWindow: true } : {}),
+      };
     }
     const previous = statusCache.get(id);
     if (previous && Object.keys(next).length === Object.keys(previous).length
@@ -465,6 +498,20 @@ export function createLightsDirector({
       commit({ state: 'idle', driver: null, delivered: false, error: null, restored: null });
       emit();
     });
+  }
+
+  // The screen the owner is looking at. Claims for other screens park (the
+  // session stops and the card plays its own look) and resume when their
+  // screen is in front again.
+  function setFrontScreen(name) {
+    const next = name ? String(name) : null;
+    if (next === frontScreen) return;
+    frontScreen = next;
+    syncDriver();
+    if (snapshot.state === 'reconnecting' && !session) retryAtOnce();
+    pushNow();
+    emit();
+    void kick();
   }
 
   // Ask for the permission ahead of the first claim. Sends nothing to the lights.
@@ -498,6 +545,8 @@ export function createLightsDirector({
     takeBack,
     suspend,
     prewarm,
+    setFrontScreen,
+    getFrontScreen: () => frontScreen,
     getState: () => snapshot,
     subscribe(listener) {
       listeners.add(listener);
@@ -509,7 +558,8 @@ export function createLightsDirector({
     whenSettled: () => chain,
   };
   registerLightsHolder({
-    isHeld: () => ['starting', 'live', 'reconnecting'].includes(snapshot.state),
+    // Held only while a claim of the screen in front is the one driving.
+    isHeld: () => ['starting', 'live', 'reconnecting'].includes(snapshot.state) && pickWinner() !== null,
     suspend,
   });
   return director;
@@ -535,6 +585,8 @@ export function getLightsDirector() {
 export const lightsDirector = {
   claim: options => getLightsDirector().claim(options),
   takeBack: () => getLightsDirector().takeBack(),
+  setFrontScreen: name => getLightsDirector().setFrontScreen(name),
+  getFrontScreen: () => getLightsDirector().getFrontScreen(),
   suspend: reason => getLightsDirector().suspend(reason),
   prewarm: options => getLightsDirector().prewarm(options),
   getState: () => getLightsDirector().getState(),

@@ -3,8 +3,9 @@
    keeps the mockup markup; data/handlers are threaded in from project state. */
 import { readFirstRunGuideDone } from '../lib/firstRunGuide.js';
 import { cardNeedsTouch } from '../lib/cardNeedsTouch.js';
+import { lightsDirector } from '../lib/lightsDirector.js';
 import { confirmedBoardProfile } from '../lib/boardLedPins.js';
-import React, { Component, lazy, Suspense, useState, useEffect, useCallback, useMemo, useRef, useSyncExternalStore } from 'react';
+import React, { Component, lazy, Suspense, useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef, useSyncExternalStore } from 'react';
 import { FirstInstallCheckSheet } from '../components/card/FirstInstallCheckSheet.jsx';
 import { cardChangedSinceSeen } from '../lib/patternGate.js';
 import { ProjectProvider, useProject } from '../state/ProjectContext.jsx';
@@ -935,6 +936,9 @@ function Shell({ offlineUpdateController = null }) {
   const routeHash = useSyncExternalStore(routeStore.subscribe, routeStore.read, routeStore.read);
   const view = useMemo(() => studioViewFromHash(routeHash, viewOptions()), [routeHash]);
   const cardRoute = useMemo(() => cardRouteFromHash(routeHash), [routeHash]);
+  // The lights follow the screen in front: a stream that belongs to another
+  // screen parks until its screen is back, and a pattern click on this one shows.
+  useLayoutEffect(() => { lightsDirector.setFrontScreen(view); }, [view]);
   const cardSetupReturnHashRef = useRef('#screen=layout');
   const cardSetupHashRef = useRef('#screen=discovery');
   const cardSetupOpenerRef = useRef(null);

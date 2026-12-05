@@ -1018,6 +1018,18 @@ function ShowScreen({
       }
       return;
     }
+    // Something newer took the card's stream (a test or preview on another
+    // screen, or another Studio window). This stream is already over, so say so
+    // and let go, instead of waiting out the failure timer and claiming the lights.
+    if (health.reason === 'stream-superseded' || health.reason === 'stream-reclaimed') {
+      void stopLights({
+        kind: 'info',
+        text: health.otherWindow === true
+          ? 'Live sound stopped: another Studio window took the lights.'
+          : 'Live sound stopped: another screen took over the lights.',
+      });
+      return;
+    }
     const bridgeGone = health.reason === 'bridge-missing';
     // A healthy card can go quiet for 4–12 s while its Wi-Fi re-associates
     // (todo/plans/false-failures.md, follow-up F-B4). Before 3 s say nothing;
