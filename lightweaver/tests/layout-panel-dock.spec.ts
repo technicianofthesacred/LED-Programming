@@ -42,7 +42,7 @@ const bar = (page: any, id: string) => page.getByTestId(`dock-panel-${id}`).loca
 
 async function dragBar(page: any, id: string, to: { x: number; y: number }, release = true) {
   const box = await bar(page, id).boundingBox();
-  // Held by its grip: the Pattern bar's title is its Patterns and Overlays tabs, which are buttons.
+  // Held by its grip: the Pattern bar's title is its Swatches and Overlays tabs, which are buttons.
   const from = { x: box!.x + 12, y: box!.y + box!.height / 2 };
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
