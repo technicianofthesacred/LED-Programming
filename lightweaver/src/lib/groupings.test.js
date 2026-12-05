@@ -4,7 +4,7 @@ import {
   activeGrouping, addGrouping, addLayer, canMirror, canMoveNodes, compileGroupingMap, findLayer, flattenGrouping, groupingLines,
   insertStripAfter, layerRef, mirrorChoices, mirrorSource, moveNodes, normalizeGroupings, releaseNodes, parentOf, parseRef, removeGrouping,
   removeLayer, renameLayer, seedGrouping, selectGrouping, setLayerLook, setLayerMirror, setLayerMirrorFlip, setStripLook, stripIdsIn, stripLookOf, stripRef, unsortedStripIds,
-  addBlankGrouping, mirrorLayerHalves, customSwatches, duplicateLayer, duplicateSwatch, groupingsAreEmpty, removeSwatch, resolveGrouping, resolveLook, resolvedActiveGrouping, swatchOf, swatchUsage, updateSwatch,
+  addBlankGrouping, addEmptyGrouping, mirrorLayerHalves, customSwatches, duplicateLayer, duplicateSwatch, groupingsAreEmpty, removeSwatch, resolveGrouping, resolveLook, resolvedActiveGrouping, swatchOf, swatchUsage, updateSwatch,
 } from './groupings.js';
 import { applyGroupingToPreviewSegments } from './groupingPreview.js';
 
@@ -1218,4 +1218,13 @@ test('kaleidoscope preview: repeat copies in order; four sides cut the line in f
   assert.deepEqual(four[0].echo.map(item => [`${item.stripId}${item.sourceLed}`, item.ledIndex]), [
     ['x2', 1], ['x3', 0], ['y0', 0], ['y1', 1], ['y2', 1], ['y3', 0],
   ]);
+});
+
+test('addEmptyGrouping makes an open comp with no layers that seeding never fills', () => {
+  const made = addEmptyGrouping(normalizeGroupings(null), 'Empty');
+  const empty = made.groupings.find(item => item.id === made.activeId);
+  assert.equal(empty.name, 'Empty');
+  assert.equal(empty.seeded, true);
+  assert.deepEqual(empty.layers, []);
+  assert.equal(seedGrouping(made, made.activeId, [{ name: 'GPIO 1', stripIds: ['a'] }]), made);
 });

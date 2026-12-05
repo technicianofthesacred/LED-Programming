@@ -951,3 +951,19 @@ button.lyr-wire-pop-pin:hover, button.lyr-wire-pop-pin:focus-visible { border-co
 .lyr-lights-state.is-live { color: var(--ok); }
 .lyr-lights-state.is-reconnecting, .lyr-lights-state.is-refused { color: var(--warn); }
 .la-live-btn.is-blocked { opacity: 0.55; cursor: default; }
+
+/* A selected overlay's quick settings float beside the side panel, over the
+   canvas edge, so opening them never pushes Comps or Layers down. */
+.ptn-float-anchor { position: relative; }
+.ptn-float { position: fixed; z-index: 60; box-sizing: border-box;
+  border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-panel);
+  box-shadow: 0 10px 24px color-mix(in srgb, var(--bg-canvas) 70%, transparent); }
+.ptn-float > * { margin: 0; }
+
+/* The lock column always shows its padlock, faint until it is locked, so it can be found. */
+.lyr-row .lyr-lock svg { opacity: 0.28; }
+.lyr-row:hover .lyr-lock svg { opacity: 0.7; }
+.lyr-row .lyr-lock.is-locked svg { opacity: 1; }
+
+/* The bin lights up while something is carried over it. */
+.lyr-icon.lyr-trash[data-drop] { background: color-mix(in oklch, var(--danger) 35%, transparent); color: var(--text-hi); opacity: 1; }

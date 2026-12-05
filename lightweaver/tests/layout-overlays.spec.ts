@@ -463,3 +463,45 @@ test('Save as preset makes a swatch in the Placed row; dropped on a layer it mak
   await expect.poll(async () => 'overlayPresets' in ((await saved(page))?.layout?.groupings || {})).toBe(false);
   expect((await overlaysSaved(page))[0].effects).toEqual({ trails: 1.5, soften: 0.15 });
 });
+
+test('a selected overlay\'s quick settings float beside the panel and push nothing down; right-click and the bin delete overlays', async ({ page }) => {
+  await openArrange(page);
+  const compsTop = async () => (await page.getByTestId('comps-titlebar').boundingBox())!.y;
+  await page.getByTestId('placed-swatch-sweep-ember').click();
+  await expect(page.getByTestId('overlay-quick')).toBeVisible();
+  const before = await compsTop();
+  // Deselect and select again: the Comps bar does not move.
+  await page.getByTestId('overlay-row-o1').click();
+  await expect(page.getByTestId('overlay-quick')).toBeVisible();
+  expect(await compsTop()).toBe(before);
+  const quick = (await page.getByTestId('overlay-quick').boundingBox())!;
+  const side = (await page.getByTestId('layers-panel').boundingBox())!;
+  expect(quick.x + quick.width).toBeLessThanOrEqual(side.x);
+
+  // Studio's own right-click menu, not the browser's.
+  await page.getByTestId('overlay-row-o1').click({ button: 'right' });
+  await expect(page.getByTestId('layer-menu')).toBeVisible();
+  await page.getByTestId('layer-menu-delete').click();
+  await expect.poll(async () => (await overlaysSaved(page)).length).toBe(0);
+
+  // An overlay row carried onto the bin is deleted.
+  await page.getByTestId('placed-swatch-sweep-tide').click();
+  await expect.poll(async () => (await overlaysSaved(page)).length).toBe(1);
+  const row = (await page.locator('[data-testid^="overlay-row-"]').first().boundingBox())!;
+  const bin = (await page.getByTestId('layer-delete').boundingBox())!;
+  await page.mouse.move(row.x + 100, row.y + row.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(row.x + 110, row.y + 30, { steps: 4 });
+  await page.mouse.move(bin.x + bin.width / 2, bin.y + bin.height / 2, { steps: 12 });
+  await expect(page.getByTestId('layer-delete')).toHaveAttribute('data-drop', 'true');
+  await page.mouse.up();
+  await expect.poll(async () => (await overlaysSaved(page)).length).toBe(0);
+});
+
+test('a comp tab has its own right-click menu', async ({ page }) => {
+  await openArrange(page);
+  await page.locator('[data-testid^="grouping-g"]').first().click({ button: 'right' });
+  await expect(page.getByTestId('layer-menu').getByRole('menuitem')).toHaveText(['Rename', 'Duplicate', 'New empty comp', 'Delete']);
+  await page.getByTestId('layer-menu-empty').click();
+  await expect(page.getByTestId('arrangement-tabs').locator('[role="tab"][aria-selected="true"] .arr-tab-name')).toHaveText('Empty');
+});

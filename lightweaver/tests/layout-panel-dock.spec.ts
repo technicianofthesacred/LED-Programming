@@ -181,7 +181,7 @@ test('the Comps bar holds the comp actions, and a new comp is numbered with a co
   await bar.getByTestId('grouping-comp').click();
   await expect(bar.getByTestId('grouping-comp')).toHaveAttribute('aria-pressed', 'false');
   await bar.getByTestId('grouping-menu').click();
-  await expect(page.getByTestId('grouping-menu-list').getByRole('menuitem')).toHaveText(['New from GPIO pins', 'Symmetry', 'Delete']);
+  await expect(page.getByTestId('grouping-menu-list').getByRole('menuitem')).toHaveText(['New empty comp', 'New from GPIO pins', 'Symmetry', 'Delete']);
   await page.keyboard.press('Escape');
   const tabs = page.getByTestId('arrangement-tabs');
   await expect(tabs.getByTestId('grouping-comp')).toHaveCount(0);
@@ -214,4 +214,23 @@ test('the Wiring and Arrange switch is fixed on top: it is outside the dock and 
   await page.getByTestId('mode-arrange-tab').click();
   await expect(page.getByTestId('wiring-panel')).toHaveCount(0);
   await expect(page.getByTestId('mode-arrange-tab')).toHaveAttribute('aria-selected', 'true');
+});
+
+test('a piece opens on the By GPIO comp, one layer per pin, and New empty comp holds no layers so every strip plays as wired', async ({ page }) => {
+  await openArrange(page);
+  const tabs = page.getByTestId('arrangement-tabs');
+  await expect(tabs.locator('[role="tab"][aria-selected="true"] .arr-tab-name')).toHaveText('By GPIO');
+  // Each artwork layer sits on its own pin, so each GPIO layer keeps the artwork's name.
+  await expect(page.locator('.lyr-scroll [data-testid^="layer-row-"] .lyr-layer-name')).toHaveText(['Outer ring', 'Branches', 'Trunk', 'Roots']);
+
+  await page.getByTestId('comps-titlebar').getByTestId('grouping-menu').click();
+  await page.getByTestId('grouping-empty').click();
+  await expect(tabs.locator('[role="tab"][aria-selected="true"] .arr-tab-name')).toHaveText('Empty');
+  await expect(page.locator('.lyr-scroll [data-testid^="layer-row-"]')).toHaveCount(0);
+  await expect(page.locator('.lyr-scroll [data-testid^="layer-strip-"]')).toHaveCount(7);
+
+  // It stays empty after a reload: nothing fills it with GPIO layers.
+  await reloadArrange(page);
+  await expect(tabs.locator('[role="tab"][aria-selected="true"] .arr-tab-name')).toHaveText('Empty');
+  await expect(page.locator('.lyr-scroll [data-testid^="layer-row-"]')).toHaveCount(0);
 });
