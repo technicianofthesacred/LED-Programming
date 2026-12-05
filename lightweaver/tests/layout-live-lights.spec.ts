@@ -294,6 +294,42 @@ test('Test lights: a pattern command sent from this window while the test is on 
   expect(isTestFrame(card.frames.at(-1))).toBe(true);
 });
 
+test('Arrange live: a pattern click on Patterns right after leaving Layout shows at once, and Layout sends nothing more', async ({ page }) => {
+  const { card, status } = await openLayoutWithCard(page);
+  await page.getByTestId('mode-arrange').click();
+  const live = page.getByTestId('arrange-live');
+  await expect(live).toBeEnabled({ timeout: 15_000 });
+  await page.locator('.lyr-scroll .lyr-row').first().click();
+  await page.getByTestId('pattern-swatch-plasma').click();
+  await expect(live).toHaveAttribute('aria-pressed', 'true', { timeout: 15_000 });
+  await expect.poll(() => card.frames.length).toBeGreaterThan(0);
+  expect(await status()).toMatchObject({ streaming: true });
+
+  // The owner moves to Patterns and clicks a pattern in the same breath, before
+  // Layout's stream has finished letting go. Layout is not in front, so it no
+  // longer counts as holding the lights and the click asks the card to drop the stream.
+  const controlsBefore = card.requests.filter(entry => entry.path === '/api/control').length;
+  const held = await page.evaluate(async () => {
+    window.location.hash = '#screen=pattern';
+    await new Promise(resolve => setTimeout(resolve, 50));
+    const hold = await import('/src/lib/lightsHold.js');
+    const heldAtClick = hold.lightsHeld();
+    const live = await import('/src/lib/cardLiveControl.js');
+    await live.pushLivePreviewToCard({ patternId: 'fire', brightness: 0.8 }, { latestOnly: false, autoDiscover: false });
+    return heldAtClick;
+  });
+  expect(held, 'Layout does not hold the lights once Patterns is in front').toBe(false);
+  const controls = card.requests.filter(entry => entry.path === '/api/control').slice(controlsBefore);
+  expect(controls.some(entry => (entry.body as { patternId?: string }).patternId === 'fire'
+    && (entry.body as { cancelStream?: boolean }).cancelStream === true)).toBe(true);
+  await expect.poll(async () => (await status()).streaming, { timeout: 5000 }).toBe(false);
+  expect(await status()).toMatchObject({ currentLookId: 'fire' });
+  const framesAfter = card.frames.length;
+  await page.waitForTimeout(1000);
+  expect(card.frames.length, 'no frame from Layout reached the card after the click').toBe(framesAfter);
+  expect(await status()).toMatchObject({ streaming: false });
+});
+
 test('Test lights: with a playlist playing, the test takes the lights and the playlist is still playing when it is switched off', async ({ page }) => {
   const { card, status } = await openLayoutWithCard(page, REAL);
   Object.assign(card.state, {

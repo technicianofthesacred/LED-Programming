@@ -50,6 +50,7 @@ export function createLeanLightsSession({
   let restored = null;
   let stopPromise = null;
   let lastDeliveredAt = null; // when the card last took a frame; null until the first one
+  let otherWindow = false; // the stream was taken by another browser window, not by a screen here
   let stalledMs = 0; // how long no frame has been taken, once past stallMs, else 0
   let stallTimer = null;
   const selectedCard = readPersistedCardIdentity()?.id;
@@ -82,7 +83,7 @@ export function createLeanLightsSession({
   function setState(next) {
     state = next;
     if (state !== 'live') stopStallWatch();
-    try { onStateChange?.({ state, active: state === 'live', error: lastError, restored, delivered, stalledMs }); } catch { /* a listener must not break the session */ }
+    try { onStateChange?.({ state, active: state === 'live', error: lastError, restored, delivered, stalledMs, otherWindow }); } catch { /* a listener must not break the session */ }
   }
 
   function currentSelection() {
@@ -107,6 +108,7 @@ export function createLeanLightsSession({
   function onHealth(health) {
     if (state !== 'live' || stopPromise) return;
     if (health?.reason === 'stream-superseded' || health?.reason === 'stream-reclaimed') {
+      otherWindow = health.otherWindow === true || health.lastError?.otherWindow === true;
       lastError = health.lastError || Object.assign(new Error('Another Studio window took the lights'), { reason: health.reason });
       delivered = false;
       void yieldToNewOwner();
@@ -196,7 +198,7 @@ export function createLeanLightsSession({
       return { restored };
     },
     status() {
-      return { state, active: state === 'live', delivered, error: lastError, restored, stalledMs };
+      return { state, active: state === 'live', delivered, error: lastError, restored, stalledMs, otherWindow };
     },
   };
 }

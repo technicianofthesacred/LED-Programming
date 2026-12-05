@@ -184,7 +184,7 @@ test('a superseded session stands down, does not restart itself, and takeBack re
   const { director, clock, log, sessions } = setup();
   const handle = claimOf(director, 'arrange', '#111111');
   await director.whenSettled();
-  sessions[0].emit({ state: 'superseded' });
+  sessions[0].emit({ state: 'superseded', otherWindow: true });
   await director.whenSettled();
   await clock.advance(2000);
   assert.equal(director.getState().state, 'stood-down');
@@ -193,6 +193,7 @@ test('a superseded session stands down, does not restart itself, and takeBack re
   const status = director.statusFor('arrange');
   assert.equal(status.state, 'superseded');
   assert.match(status.error.message, /another studio window/i);
+  assert.equal(status.otherWindow, true);
   await director.takeBack();
   assert.equal(sessions.length, 2);
   assert.equal(director.getState().state, 'live');
@@ -646,4 +647,95 @@ test('a status object is reused while nothing about the stall changes', async ()
   sessions[0].emit({ state: 'live', delivered: false, stalledMs: 1800 });
   const first = director.statusFor('wiring');
   assert.equal(director.statusFor('wiring'), first);
+});
+
+test('a stream taken by a screen of this window is not another window, and reads differently', async () => {
+  const { director, sessions } = setup();
+  claimOf(director, 'arrange', '#111111');
+  await director.whenSettled();
+  sessions[0].emit({ state: 'superseded', otherWindow: false });
+  const status = director.statusFor('arrange');
+  assert.equal(status.state, 'superseded');
+  assert.equal('otherWindow' in status, false);
+  assert.match(status.error.message, /another screen/i);
+  assert.equal(director.getState().otherWindow, false);
+});
+
+test('a claim for a screen that is not in front does not drive, and lightsHeld says so', async () => {
+  const { director, sessions } = setup();
+  director.setFrontScreen('layout');
+  claimOf(director, 'layout-test', '#111111', { screen: 'layout' });
+  await director.whenSettled();
+  assert.equal(director.getState().driver, 'layout-test');
+  assert.equal(lightsHeld(), true);
+  director.setFrontScreen('pattern');
+  assert.equal(lightsHeld(), false, 'false at once, before the session has even stopped');
+  assert.equal(director.getState().driver, null);
+  assert.equal(director.statusFor('layout-test').state, 'waiting');
+  await director.whenSettled();
+  assert.equal(director.getState().state, 'idle');
+  assert.equal(sessions.length, 1);
+  assert.equal(lightsHeld(), false);
+});
+
+test('a parked claim resumes by itself when its screen is in front again', async () => {
+  const { director, sessions, log } = setup();
+  director.setFrontScreen('layout');
+  claimOf(director, 'layout-test', '#111111', { screen: 'layout' });
+  await director.whenSettled();
+  director.setFrontScreen('pattern');
+  await director.whenSettled();
+  assert.ok(log.includes('stop:user'));
+  director.setFrontScreen('layout');
+  await director.whenSettled();
+  assert.equal(sessions.length, 2, 'a fresh session starts');
+  assert.equal(director.getState().state, 'live');
+  assert.equal(director.getState().driver, 'layout-test');
+  assert.equal(lightsHeld(), true);
+});
+
+test('only claims of the front screen compete, and a claim naming several screens drives on any of them', async () => {
+  const { director } = setup();
+  claimOf(director, 'layout-arrange', '#111111', { screen: 'layout' });
+  claimOf(director, 'lab', '#222222', { screen: ['pattern-lab', 'show'], level: 'test' });
+  await director.whenSettled();
+  director.setFrontScreen('layout');
+  assert.equal(director.getState().driver, 'layout-arrange', 'the test level claim sits out while its screens are behind');
+  director.setFrontScreen('show');
+  assert.equal(director.getState().driver, 'lab');
+  director.setFrontScreen(null);
+  assert.equal(director.getState().driver, 'lab', 'with no front screen named everything may drive, best claim first');
+});
+
+test('a claim that names no screen drives whatever is in front', async () => {
+  const { director } = setup();
+  director.setFrontScreen('pattern');
+  claimOf(director, 'anywhere', '#111111');
+  await director.whenSettled();
+  assert.equal(director.getState().state, 'live');
+  assert.equal(lightsHeld(), true);
+});
+
+test('a claim made for a screen that is behind never opens a session', async () => {
+  const { director, sessions } = setup();
+  director.setFrontScreen('pattern');
+  claimOf(director, 'layout-test', '#111111', { screen: 'layout' });
+  await director.whenSettled();
+  assert.equal(sessions.length, 0);
+  assert.equal(director.getState().state, 'idle');
+  assert.equal(lightsHeld(), false);
+});
+
+test('a reconnecting claim does not retry while its screen is behind, and retries at once when it returns', async () => {
+  const { director, clock, sessions } = setup({ failStart: new Error('down') });
+  director.setFrontScreen('layout');
+  claimOf(director, 'layout-test', '#111111', { screen: 'layout' });
+  await director.whenSettled();
+  assert.equal(director.getState().state, 'reconnecting');
+  director.setFrontScreen('pattern');
+  await clock.advance(20_000);
+  assert.equal(sessions.length, 1);
+  director.setFrontScreen('layout');
+  await director.whenSettled();
+  assert.equal(sessions.length, 2, 'back in front, the retry does not wait for its timer');
 });

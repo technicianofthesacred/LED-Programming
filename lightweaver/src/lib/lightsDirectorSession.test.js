@@ -228,3 +228,38 @@ test('a rejected frame after delivery reports delivered false with the time sinc
   assert.equal(session.status().delivered, false);
   assert.ok(session.status().stalledMs >= 2000);
 });
+
+test('a stream taken by another window says so, and one taken by a screen of this window does not', async () => {
+  const { createCardFrameStream, createFrameOwnershipCoordinator } = await import('./cardFrameStream.js');
+  async function run(makeRival) {
+    const channels = new Set();
+    class FakeChannel {
+      constructor() { channels.add(this); }
+      postMessage(message) { for (const other of channels) if (other !== this) other.onmessage?.({ data: message }); }
+      close() { channels.delete(this); }
+    }
+    const mine = createFrameOwnershipCoordinator({ BroadcastChannelImpl: FakeChannel, instanceId: 'window-a' });
+    const wire = { kind: 'custom', sendFrame: async () => ({ ok: true }), sendCancel: async () => {}, close() {} };
+    const states = [];
+    const session = createLeanLightsSession({
+      host: 'card.local', authority: { transport: 'local-origin' }, onStateChange: next => states.push(next),
+      createStream: options => createCardFrameStream({
+        ...options, transport: wire, ownershipCoordinator: mine, setIntervalImpl: () => 1, clearIntervalImpl: () => {},
+      }),
+      getColorProfile: () => null,
+    });
+    await session.start(['#111111']);
+    makeRival(mine, FakeChannel);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    return states.at(-1);
+  }
+  const fromAnotherWindow = await run((_mine, Channel) => {
+    const other = createFrameOwnershipCoordinator({ BroadcastChannelImpl: Channel, instanceId: 'window-b' });
+    other.claim({ host: 'card.local', startedAt: Date.now() + 10_000 });
+  });
+  assert.equal(fromAnotherWindow.state, 'superseded');
+  assert.equal(fromAnotherWindow.otherWindow, true);
+  const fromThisWindow = await run(mine => { mine.claim({ host: 'card.local', startedAt: Date.now() + 10_000 }); });
+  assert.equal(fromThisWindow.state, 'superseded');
+  assert.equal(fromThisWindow.otherWindow, false);
+});
