@@ -963,3 +963,10 @@ button.lyr-wire-pop-pin:hover, button.lyr-wire-pop-pin:focus-visible { border-co
 .ptn[data-tabbed] .ptn-overlay-swatches[data-rows="0"] { display: grid; height: var(--ptn-recent-h); padding: var(--space-1) var(--space-2) 0; overflow: hidden; border-bottom: 0; }
 .ptn-overlay-hint { display: flex; align-items: center; background: transparent; border-style: dashed; }
 .ptn-overlay-hint .ptn-name { background: transparent; color: var(--text-mid); font-weight: 500; }
+/* When the dock gives the Pattern panel a fixed height (a sized, docked panel),
+   the open tab fills it: its swatch box takes the spare room and the rest keeps
+   its own height, and the panel body scrolls if that is still too tall. Only a
+   sized, docked panel matches, so a panel that sizes itself is unchanged. */
+.dock-panel[data-sized]:not([data-floating]) .ptn-tabpanel:not([hidden]) { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
+.dock-panel[data-sized]:not([data-floating]) .ptn-tabpanel > :not(.ptn-swatches) { flex: none; }
+.dock-panel[data-sized]:not([data-floating]) .ptn-tabpanel > .ptn-swatches { flex: 1 1 auto; height: auto; max-height: none; min-height: calc(var(--space-1) * 10); }
