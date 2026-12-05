@@ -486,6 +486,7 @@ test('Save as preset makes a swatch in the Overlays tab; dropped on a layer it m
 test('a selected overlay\'s quick settings float beside the panel and push nothing down; right-click and the bin delete overlays', async ({ page }) => {
   await openArrange(page);
   const compsTop = async () => (await page.getByTestId('comps-titlebar').boundingBox())!.y;
+  await page.getByTestId('pattern-tab-overlays').click();
   await page.getByTestId('placed-swatch-sweep-ember').click();
   await expect(page.getByTestId('overlay-quick')).toBeVisible();
   const before = await compsTop();
