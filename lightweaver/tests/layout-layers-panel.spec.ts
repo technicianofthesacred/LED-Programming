@@ -35,6 +35,12 @@ async function addArrangement(page: any, name: string) {
   await expect(tab(page, name)).toHaveAttribute('aria-selected', 'true');
 }
 
+// The overlay pictures live in the Overlays tab of the Pattern panel.
+const overlaysTab = async (page: any) => {
+  await page.getByTestId('pattern-tab-overlays').click();
+  await expect(page.getByTestId('pattern-placed')).toBeVisible();
+};
+
 test('arrangement tabs always fit: no sideways scroll, the open tab stays visible, the rest sit in a menu', async ({ page }) => {
   await openArrange(page, 280);
   // The row is all tabs but the plus, so it takes more of them before any go to the menu.
@@ -331,9 +337,10 @@ test('a new rings starter lands inside what the canvas shows, as three strips', 
 });
 
 // The placed look is a movable frame over the artwork, turned on from its own
-// line of swatches under Recent in the Pattern panel.
+// swatches in the Overlays tab of the Pattern panel.
 test('a placed swatch puts the frame on the artwork and the status line in the panel, and a second click takes both away', async ({ page }) => {
   await openArrange(page);
+  await overlaysTab(page);
   const swatch = page.getByTestId('placed-swatch-sweep-ember');
   await expect(swatch).toHaveAttribute('aria-pressed', 'false');
   await expect(page.getByTestId('placed-look-frame')).toHaveCount(0);
@@ -359,6 +366,7 @@ test('a placed swatch puts the frame on the artwork and the status line in the p
 
 test('with a placed look on, another swatch changes only its mode and colours and keeps the frame', async ({ page }) => {
   await openArrange(page);
+  await overlaysTab(page);
   await page.getByTestId('placed-swatch-sweep-ember').click();
   const frame = page.getByTestId('placed-look-frame');
   await expect(frame).toBeVisible();
@@ -379,6 +387,7 @@ test('with a placed look on, another swatch changes only its mode and colours an
 
 test('Options... opens Overlay options over the side panel with the whole control, and Done closes it', async ({ page }) => {
   await openArrange(page);
+  await overlaysTab(page);
   await page.getByTestId('placed-swatch-rings-moss').click();
   await expect(page.getByTestId('placed-edit')).toHaveText('Options...');
   await page.getByTestId('placed-edit').click();

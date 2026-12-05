@@ -651,9 +651,8 @@ button.lyr-tab.lyr-pin:focus-visible { outline: 2px solid var(--accent-hi); outl
   .lyr-row[data-held="true"], .ptn-swatch[data-held="true"] { transform: scale(1.02); transition: transform 120ms ease-out; }
 }
 
-/* Placed look: its own swatch line under Recent, the status line that stands
+/* Placed look: its pictures in the Overlays tab, the status line that stands
    where the preview strip is, and the options box that sits over the side panel. */
-.ptn-placed-row { border-top: 1px solid var(--border-hair); }
 .ptn-swatch.is-placed { background-size: 100% 100%; }
 .ptn-placed-status { display: block; }
 .ptn-placed-fill { width: 100%; height: 100%; }
@@ -945,3 +944,43 @@ button.lyr-wire-pop-pin:hover, button.lyr-wire-pop-pin:focus-visible { border-co
 .lyr-wire-legend .is-first { background: var(--physical-start-marker); }
 .lyr-wire-legend .is-last { background: var(--physical-end-marker); }
 @media (pointer: coarse) { .lyr-wire-testbar { height: var(--control-h); } .lyr-wire-testbtn { height: calc(var(--control-h) - var(--space-2)); } }
+
+/* Patterns | Overlays: two tabs in the Pattern panel's title bar, in the
+   language of the Wiring and Arrange tabs. The open tab is a raised, brighter
+   tab with a bright top edge; the other is plain text on the bar. */
+.ptn { --ptn-recent-h: 24px; }
+.ptn-recent-row { height: var(--ptn-recent-h); }
+.ptn-tabs { display: flex; align-self: stretch; align-items: flex-end; flex: none; gap: 2px; }
+.ptn-tab {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 22px;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-top: 2px solid transparent;
+  border-radius: var(--r-sm) var(--r-sm) 0 0;
+  background: transparent;
+  color: color-mix(in oklch, var(--text-hi) 72%, var(--dock-bar, var(--bg-elev)));
+  font-size: var(--text-small);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ptn-tab:hover { background: color-mix(in oklch, var(--text-hi) 12%, transparent); color: var(--text-hi); }
+.ptn-tab.is-open { border-top-color: var(--text-hi); background: color-mix(in oklch, var(--text-hi) 24%, var(--dock-bar, var(--bg-elev))); color: var(--text-hi); font-weight: 600; }
+:root:not([data-theme="daylight"]) .ptn-tab.is-open { color: color-mix(in oklch, var(--text-hi) 70%, white); }
+:root[data-theme="daylight"] .ptn-tab.is-open { border-top-color: var(--accent-hi); background: var(--bg-panel); box-shadow: 0 0 0 1px color-mix(in oklch, black 18%, var(--dock-bar, var(--bg-elev))); }
+.ptn-tab:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: -2px; }
+/* The target's name, set apart from the tabs by a hairline so it never reads as a third tab. */
+.ptn-tabs + .pnl-sub { flex: 1; margin-left: var(--space-1); padding-left: var(--space-2); border-left: 1px solid color-mix(in oklch, var(--text-hi) 28%, transparent); }
+/* Both tabs hold the same box at the same height: the overlay pictures take the
+   Recent line's room too, so switching tabs never moves the panel's edge. */
+.ptn[data-tabbed] .ptn-swatches { height: calc(var(--ptn-swatch-h, 66px) + 12px); }
+.ptn[data-tabbed] .ptn-overlay-swatches { height: calc(var(--ptn-swatch-h, 66px) + 12px + var(--ptn-recent-h)); max-height: none; }
+.ptn[data-tabbed] .ptn-overlay-swatches[data-rows="0"] { display: grid; height: var(--ptn-recent-h); padding: 4px var(--space-2) 0; overflow: hidden; border-bottom: 0; }
+.ptn-overlay-hint { display: flex; align-items: center; background: transparent; border-style: dashed; }
+.ptn-overlay-hint .ptn-name { background: transparent; color: var(--text-mid); font-weight: 500; }
+@media (pointer: coarse), (max-width: 600px) {
+  .ptn-tab { height: 32px; }
+}
