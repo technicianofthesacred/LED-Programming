@@ -1,23 +1,31 @@
 /* Layout · the panel dock. Panels reorder by their title bars, tear off to
    float over the canvas, and fold and resize, like Illustrator's. */
 
-.dock { flex: 1 1 auto; display: flex; flex-direction: column; min-height: min-content; }
+.dock { flex: 1 1 0; display: flex; flex-direction: column; min-height: 0; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
 .dock-panel { position: relative; display: flex; flex: none; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg-panel); }
-/* Layers fills what the others leave, whenever it is docked and open. It keeps its
-   full height when the side is short, and the side scrolls, as it always did. */
-.dock-panel[data-dock-panel="layers"]:not([data-floating]) { flex: 1 0 auto; }
+/* Layers takes what the others leave and scrolls inside itself. The others hold
+   one height each (the owner's, or the default), so a click that fills a panel
+   moves nothing. Only on a very short side does the dock itself scroll. */
+.dock-panel[data-dock-panel="layers"]:not([data-floating]) { flex: 1 1 0; min-height: auto; }
+/* The tree keeps room for six rows; what Layers holds besides (the Selection list) adds to that. */
+.dock-panel[data-dock-panel="layers"]:not([data-floating]) > .lyr-scroll { min-height: calc(var(--space-1) * 40); }
 /* A folded panel is only its bar. */
-.dock-panel:has(.pnl-fold[aria-expanded="false"]):not([data-floating]) { flex: none !important; height: auto !important; }
+.dock-panel:has(.pnl-fold[aria-expanded="false"]):not([data-floating]) { flex: none !important; min-height: 0; height: auto !important; }
 .dock-panel:has(.pnl-fold[aria-expanded="false"]) > .dock-resize { display: none; }
 .dock-panel[data-dragging] { opacity: 0.45; }
 .dock-panel[data-dragging][data-floating] { opacity: 0.85; }
 
 /* A panel with a height of its own: the body scrolls inside it. */
-.dock-panel[data-sized] > section { flex: 1 1 auto; min-height: 0; overflow: hidden; }
+.dock-panel[data-sized] > section { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; overflow: hidden; }
+.dock-panel[data-sized] > section > .pnl-bar { flex: none; }
 .dock-panel .sadv { max-height: none; flex: 1 1 auto; min-height: 0; }
-/* Advanced keeps its old limit, now of the dock: half of it, unless the owner sized it. */
-.dock-panel[data-dock-panel="advanced"]:not([data-sized]):not([data-floating]) { max-height: calc(100% / 2); }
-.dock-panel[data-sized] .ptn-body, .dock-panel[data-floating] .ptn-body { min-height: 0; overflow-y: auto; }
+.dock-panel[data-sized] .ptn-body, .dock-panel[data-floating] .ptn-body { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+.dock-panel[data-sized] .ptn-body > * { flex: none; }
+/* The swatches take the spare room; the panel's own edge is the one handle. */
+.dock-panel[data-sized]:not([data-floating]) .ptn-swatches { flex: 1 1 auto; max-height: none; min-height: calc(var(--space-1) * 10); }
+.dock-panel[data-sized]:not([data-floating]) .ptn-resize { display: none; }
+/* The Selection list sits under the tree and takes its room from the tree. */
+.dock-panel .sel { border-top: 1px solid var(--border); border-bottom: 0; }
 
 /* ---- title bars: a band, brighter than the body, in both themes ---- */
 .dock-panel .pnl-bar {

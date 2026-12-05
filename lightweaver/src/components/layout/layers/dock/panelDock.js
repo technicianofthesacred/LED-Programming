@@ -2,8 +2,13 @@
 // they sit in, which ones float over the canvas, and any heights the owner set.
 // No React here; PanelDock.jsx holds this in state and saves it.
 
-export const DOCK_IDS = ['patterns', 'comps', 'layers', 'advanced'];
-export const DOCK_KEY = 'lw_layout_panel_dock_v1';
+// Layers sits on top, so nothing above it can push it down.
+export const DOCK_IDS = ['layers', 'comps', 'patterns', 'advanced'];
+// v2: Layers first. An arrangement saved before that starts again from the new order.
+export const DOCK_KEY = 'lw_layout_panel_dock_v2';
+// A docked panel keeps one height whatever it holds, and scrolls inside it.
+// These are the heights before the owner drags one. Comps is only its tab row.
+export const DOCKED_DEFAULT_H = { patterns: 150, advanced: 196 };
 
 export const FLOAT_MIN_W = 220;
 export const FLOAT_MAX_W = 560;

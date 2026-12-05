@@ -1880,9 +1880,8 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
   return (
     <section ref={panelRef} className={`lyr${drag || swatchDrag ? ' is-dragging' : ''}`} data-testid="layers-panel" aria-label="Layers">
       {modeRow}
-      <SelectionSection state={state}/>
       <PanelDock>
-      <DockPanel id="patterns" title="Pattern" resize={false}>
+      <DockPanel id="patterns" title="Pattern">
       <PatternPanel groupings={groupings} groupingId={grouping.id} target={patternTarget} update={update}
                     recent={recent} onPicked={patternClicked} onEditSwatch={setEditingSwatch}
                     swatchDrag={{ handlers: swatchHandlers, suppressClickRef: swatchSuppressClick, draggingId: swatchDrag?.swatchId }}
@@ -1960,6 +1959,8 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
         <div className="lyr-tail" data-layer-tail data-drop={drag?.allowed && drag.drop?.kind === 'tail' ? 'tail' : undefined}/>
       </div>}
 
+      {/* Selected artwork lines list here, under the tree, so the rows above never move. */}
+      <SelectionSection state={state}/>
       {ledError && <p className="lyr-foot-error" role="alert">{ledError}</p>}
       {mode !== 'wiring' && wiringGuard.showLine(liveWanted) && <CardWiringDiffersLine guard={wiringGuard}/>}
 
