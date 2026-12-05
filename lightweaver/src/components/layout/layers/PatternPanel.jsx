@@ -328,7 +328,7 @@ export function PatternPanel({ groupings, groupingId, target, update, recent = [
                 aria-label={collapsed ? 'Open the Pattern panel' : 'Fold the Pattern panel away'} title={collapsed ? 'Open the Pattern panel' : 'Fold the Pattern panel away'}
                 onClick={() => setCollapsed(!collapsed)} onDoubleClick={event => event.stopPropagation()}>{Icon.chevron}</button>
         {tabbed ? (
-          <div className="ptn-tabs" role="tablist" aria-label="Patterns or Overlays" data-testid="pattern-tabs" onKeyDown={tabKey}>
+          <div className="ptn-tabs" role="tablist" aria-label="Pick patterns or overlays" data-testid="pattern-tabs" onKeyDown={tabKey}>
             {TABS.map(item => (
               <button key={item.id} ref={node => { tabRefs.current[item.id] = node; }} type="button" role="tab"
                       className={`ptn-tab${tab === item.id ? ' is-open' : ''}`} data-testid={`pattern-tab-${item.id}`}
@@ -356,7 +356,7 @@ export function PatternPanel({ groupings, groupingId, target, update, recent = [
                         style={{ background: patternGradient(entry.pattern, entry) }}>{marks(entry)}</button>
               ))}
             </div>
-            <div className="ptn-swatches" data-testid="pattern-swatches" role="group" aria-label="Patterns"
+            <div className="ptn-swatches" data-testid="pattern-swatches" role="group" aria-label="Pattern swatches"
                  ref={tab === 'patterns' ? swatchBoxRef : undefined} data-rows={swatchH === 0 ? '0' : undefined} style={swatchBoxStyle}>
               {noneSwatch}
               {REAL_PATTERNS.map(swatch)}
