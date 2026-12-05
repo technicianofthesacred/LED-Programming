@@ -51,34 +51,51 @@ async function dragBar(page: any, id: string, to: { x: number; y: number }, rele
   if (release) await page.mouse.up();
 }
 
-test('the dock starts in the order patterns, comps, layers, advanced', async ({ page }) => {
+test('Layers stays where it is, and no panel changes height, whatever is clicked', async ({ page }) => {
   await openArrange(page);
-  expect(await order(page)).toEqual(['patterns', 'comps', 'layers', 'advanced']);
+  const boxes = () => page.locator('.dock > .dock-panel').evaluateAll((items: HTMLElement[]) => items.map(item => {
+    const box = item.getBoundingClientRect();
+    return [item.dataset.dockPanel, Math.round(box.top), Math.round(box.height)];
+  }));
+  const idle = await boxes();
+  expect(idle[0][0]).toBe('layers');
+  // A layer, then a strip (Advanced fills with its settings), then a pattern swatch.
+  await page.locator('.lyr-scroll [data-testid^="layer-row-"]').first().click();
+  expect(await boxes()).toEqual(idle);
+  await page.locator('.lyr-scroll [data-testid^="layer-strip-"]').first().click();
+  await expect(page.getByTestId('dock-panel-advanced').locator('#sadv-content')).toBeVisible();
+  expect(await boxes()).toEqual(idle);
+  await page.getByTestId('pattern-swatches').locator('button').nth(2).click();
+  expect(await boxes()).toEqual(idle);
+});
+
+test('the dock starts in the order layers, comps, patterns, advanced', async ({ page }) => {
+  await openArrange(page);
+  expect(await order(page)).toEqual(['layers', 'comps', 'patterns', 'advanced']);
   // Title bars are no taller than before.
   expect((await bar(page, 'layers').boundingBox())!.height).toBe(26);
   await expect(page.getByTestId('comps-titlebar')).toContainText('Comps');
 });
 
-test('dragging the Pattern bar below Layers reorders the dock and survives a reload', async ({ page }) => {
+test('dragging the Pattern bar above Comps reorders the dock and survives a reload', async ({ page }) => {
   await openArrange(page);
-  const layers = await page.getByTestId('dock-panel-layers').boundingBox();
-  const advanced = await page.getByTestId('dock-panel-advanced').boundingBox();
-  await dragBar(page, 'patterns', { x: layers!.x + 100, y: advanced!.y - 2 }, false);
+  const comps = await page.getByTestId('dock-panel-comps').boundingBox();
+  await dragBar(page, 'patterns', { x: comps!.x + 100, y: comps!.y + 2 }, false);
   await expect(page.getByTestId('dock-insertion-line')).toBeVisible();
   await expect(page.getByTestId('dock-ghost')).toBeVisible();
   await page.mouse.up();
-  await expect.poll(() => order(page)).toEqual(['comps', 'layers', 'patterns', 'advanced']);
+  await expect.poll(() => order(page)).toEqual(['layers', 'patterns', 'comps', 'advanced']);
   await reloadArrange(page);
-  expect(await order(page)).toEqual(['comps', 'layers', 'patterns', 'advanced']);
+  expect(await order(page)).toEqual(['layers', 'patterns', 'comps', 'advanced']);
 });
 
 test('Escape cancels a drag and leaves the dock as it was', async ({ page }) => {
   await openArrange(page);
-  const advanced = await page.getByTestId('dock-panel-advanced').boundingBox();
-  await dragBar(page, 'patterns', { x: advanced!.x + 100, y: advanced!.y + 4 }, false);
+  const comps = await page.getByTestId('dock-panel-comps').boundingBox();
+  await dragBar(page, 'patterns', { x: comps!.x + 100, y: comps!.y + 2 }, false);
   await page.keyboard.press('Escape');
   await page.mouse.up();
-  expect(await order(page)).toEqual(['patterns', 'comps', 'layers', 'advanced']);
+  expect(await order(page)).toEqual(['layers', 'comps', 'patterns', 'advanced']);
   await expect(page.getByTestId('dock-ghost')).toHaveCount(0);
 });
 
@@ -87,7 +104,7 @@ test('dragging the Pattern bar onto the canvas floats it; a swatch dragged from 
   await dragBar(page, 'patterns', { x: 500, y: 300 });
   const floating = page.getByTestId('dock-panel-patterns');
   await expect(floating).toHaveAttribute('data-floating', 'true');
-  expect(await order(page)).toEqual(['comps', 'layers', 'advanced']);
+  expect(await order(page)).toEqual(['layers', 'comps', 'advanced']);
   // It floats over the canvas, on top: the point under its bar is the panel.
   const box = await floating.boundingBox();
   const top = await page.evaluate(({ x, y }: { x: number; y: number }) => document.elementFromPoint(x, y)?.closest('[data-dock-panel]')?.getAttribute('data-dock-panel') ?? null,
@@ -118,7 +135,7 @@ test('the panel menu docks a floating panel, and resets everything', async ({ pa
   await expect(page.getByTestId('dock-menu-up-patterns')).toHaveCount(0);
   await page.getByTestId('dock-menu-dock-patterns').click();
   await expect(page.getByTestId('dock-panel-patterns')).not.toHaveAttribute('data-floating', 'true');
-  expect(await order(page)).toEqual(['comps', 'layers', 'advanced', 'patterns']);
+  expect(await order(page)).toEqual(['layers', 'comps', 'advanced', 'patterns']);
 
   // The menu holds no reorder items: reordering is by dragging.
   await page.getByTestId('dock-menu-layers').click();
@@ -129,7 +146,7 @@ test('the panel menu docks a floating panel, and resets everything', async ({ pa
 
   await page.getByTestId('dock-menu-layers').click();
   await page.getByTestId('dock-menu-reset-layers').click();
-  expect(await order(page)).toEqual(['patterns', 'comps', 'layers', 'advanced']);
+  expect(await order(page)).toEqual(['layers', 'comps', 'patterns', 'advanced']);
 });
 
 test('Comps folds on its own, and folding Layers no longer hides the arrangement tabs', async ({ page }) => {
@@ -165,9 +182,8 @@ test('resizing Advanced with its handle persists', async ({ page }) => {
   expect(Math.abs((await page.getByTestId('dock-panel-advanced').boundingBox())!.height - after)).toBeLessThan(2);
   // Double-click puts it back.
   await page.getByTestId('dock-resize-advanced').dblclick();
-  await expect(page.getByTestId('dock-panel-advanced')).not.toHaveAttribute('data-sized', 'true');
-  // (Nothing is selected after a reload, so it settles to its bar and note, not to the earlier height.)
-  await expect.poll(async () => (await page.getByTestId('dock-panel-advanced').boundingBox())!.height).toBeLessThan(after - 100);
+  // Back to the height it starts with, which it holds whether or not a strip is selected.
+  await expect.poll(async () => Math.round((await page.getByTestId('dock-panel-advanced').boundingBox())!.height)).toBe(Math.round(before));
 });
 
 test('the Comps bar holds the comp actions, and a new comp is numbered with a colour of its own', async ({ page }) => {

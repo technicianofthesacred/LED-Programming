@@ -5,7 +5,7 @@ import './panel-dock.css';
 import {
   DOCKED_MIN_H, FLOAT_MAX_W, FLOAT_MIN_H, FLOAT_MIN_W,
   clampFloating, dockedOrder, floatPanel, insertionIndex, moveDocked, readDock, resetDock, setHeight, writeDock,
-} from './panelDock.js';
+ DOCKED_DEFAULT_H } from './panelDock.js';
 
 // An Illustrator-style dock for the Layout side panel. Panels reorder by their
 // title bars, tear off to float over the canvas, and fold and resize. The
@@ -108,7 +108,8 @@ export function DockPanel({ id, title, resize = true, children }) {
   const { state, stateRef, commit, dockRef, overlay, narrow } = dock;
   const rect = state.floating[id] || null;
   const floating = Boolean(rect);
-  const height = state.heights[id] ?? null;
+  // Unsized panels still hold one height (the default), so a click that fills one moves nothing.
+  const height = state.heights[id] ?? (narrow ? null : DOCKED_DEFAULT_H[id] ?? null);
   const layersDocked = !state.floating.layers;
   const layersAt = state.order.indexOf('layers');
   const myAt = state.order.indexOf(id);
