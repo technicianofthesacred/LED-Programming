@@ -21,6 +21,14 @@ import { DockBarTools } from './dock/PanelDock.jsx';
 //   Hue shift  -128 to 128, step 1, shown as the plain number
 
 const COLLAPSED_KEY = 'lw_layout_pattern_panel_collapsed';
+// Which tab is open, Swatches or Overlays, remembered per browser like the fold.
+// The tab changes only when it is clicked, as in Illustrator's panel groups,
+// with one exception: selecting an overlay opens Overlays so its settings show.
+const TAB_KEY = 'lw_layout_pattern_panel_tab';
+const TABS = [
+  { id: 'swatches', label: 'Swatches' },
+  { id: 'overlays', label: 'Overlays' },
+];
 const RECENT_KEY = 'lw_layout_recent_patterns';
 const RECENT_MAX = 12;
 // The swatch box is resizable, in rows of swatches. The stored size counts a row as 33px
@@ -43,6 +51,12 @@ function readCollapsed() {
 }
 function writeCollapsed(value) {
   try { window.localStorage.setItem(COLLAPSED_KEY, value ? '1' : '0'); } catch { /* Kept in memory for this visit. */ }
+}
+function readTab() {
+  try { return window.localStorage.getItem(TAB_KEY) === 'overlays' ? 'overlays' : 'swatches'; } catch { return 'swatches'; }
+}
+function writeTab(value) {
+  try { window.localStorage.setItem(TAB_KEY, value); } catch { /* Kept in memory for this visit. */ }
 }
 function readRecent() {
   try {
@@ -129,12 +143,18 @@ export function LookSliders({ prefix, look, disabled, testIds = true, onChange }
 //
 // placed is the placed look (lib/placedLook.js), which plays over the artwork
 // and belongs to no layer: { look, onToggle(swatch), onEdit(swatch), onOpen(), onOff(),
-// handlers(swatch), draggingId }. Its swatches have their own line under Recent,
-// and while one is on a status line stands where the preview strip is.
+// handlers(swatch), draggingId, overlayId }. Its pictures have a tab of their own,
+// Overlays, beside Swatches in the title bar, and the selected overlay's settings
+// show only there. Without `placed` there are no tabs.
 export function PatternPanel({ groupings, groupingId, target, update, recent = [], onPicked, swatchDrag, onEditSwatch, onSwatchContext = null, placed = null }) {
   const [collapsed, setCollapsedState] = useState(readCollapsed);
   const [hoverId, setHoverId] = useState(null);
   const [swatchH, setSwatchHState] = useState(readSwatchH);
+  const [tabState, setTabState] = useState(readTab);
+  const tabbed = Boolean(placed);
+  const tab = tabbed ? tabState : 'swatches';
+  const setTab = value => { setTabState(value); writeTab(value); };
+  const tabRefs = useRef({});
   const resizing = useRef(null); // { startY, startH, pointerId } while the handle is held
   const swatchBoxRef = useRef(null);
   const [rowPitch, setRowPitch] = useState(SWATCH_ROW); // real px per row: swatch height + gap
@@ -159,13 +179,14 @@ export function PatternPanel({ groupings, groupingId, target, update, recent = [
     const observer = new ResizeObserver(measure);
     observer.observe(box);
     return () => observer.disconnect();
-  }, [collapsed]);
+  }, [collapsed, tab]);
 
   // A selected overlay's quick settings sit beside the side panel, over the
   // canvas edge, level with this bar: nothing in the panel moves or is covered.
+  // They belong to the Overlays tab, so they show only while it is open.
   const floatAnchorRef = useRef(null);
   const [floatAt, setFloatAt] = useState(null);
-  const floatOpen = Boolean(placed?.look && placed?.settings && !collapsed);
+  const floatOpen = Boolean(placed?.look && placed?.settings && !collapsed && tab === 'overlays');
   useLayoutEffect(() => {
     if (!floatOpen) { setFloatAt(null); return undefined; }
     const place = () => {
@@ -194,6 +215,37 @@ export function PatternPanel({ groupings, groupingId, target, update, recent = [
   const canPick = target.kind === 'layer' ? !mirrors : isStrip;
 
   const setCollapsed = value => { setCollapsedState(value); writeCollapsed(value); };
+
+  // The one automatic switch: an overlay selected (none before, or a different
+  // one) opens Overlays. Nothing switches back; the tab is the owner's to click.
+  // While a swatch is being dragged the switch waits, so the drag keeps the
+  // swatch it lifted.
+  const overlayKey = placed?.look ? placed.overlayId || 'on' : '';
+  const dragging = Boolean(swatchDrag?.draggingId || placed?.draggingId);
+  const seenOverlay = useRef(overlayKey);
+  useEffect(() => {
+    if (!tabbed || dragging) return;
+    const before = seenOverlay.current;
+    seenOverlay.current = overlayKey;
+    if (overlayKey && overlayKey !== before) setTab('overlays');
+  }, [tabbed, dragging, overlayKey]);
+
+  const pickTab = (value, focus = false) => {
+    setTab(value);
+    if (collapsed) setCollapsed(false);
+    if (focus) tabRefs.current[value]?.focus();
+  };
+  const tabKey = event => {
+    const index = TABS.findIndex(item => item.id === tab);
+    let next = null;
+    if (event.key === 'ArrowRight') next = TABS[(index + 1) % TABS.length].id;
+    else if (event.key === 'ArrowLeft') next = TABS[(index - 1 + TABS.length) % TABS.length].id;
+    else if (event.key === 'Home') next = TABS[0].id;
+    else if (event.key === 'End') next = TABS[TABS.length - 1].id;
+    if (!next) return;
+    event.preventDefault();
+    pickTab(next, true);
+  };
 
   // A hover left behind by a swatch that went away must not stick.
   const hoverKey = layer?.id || stripId || '';
@@ -279,6 +331,8 @@ export function PatternPanel({ groupings, groupingId, target, update, recent = [
   );
   const recentEntries = recent.map(entryOf).filter(Boolean);
 
+  const swatchBoxStyle = { '--ptn-swatch-h': `${(swatchH / SWATCH_ROW) * rowPitch}px` };
+
   const placedSwatch = swatch => (
     <button key={swatch.id} type="button" className="ptn-swatch is-placed" aria-label={swatch.label} title={swatch.title}
             aria-pressed={isPlacedSwatchOn(placed.look, swatch)} data-testid={`placed-swatch-${swatch.id}`}
@@ -290,64 +344,50 @@ export function PatternPanel({ groupings, groupingId, target, update, recent = [
   );
 
   return (
-    <section className={`ptn${collapsed ? ' is-collapsed' : ''}`} data-testid="pattern-panel" aria-label="Pattern">
+    <section className={`ptn${collapsed ? ' is-collapsed' : ''}`} data-testid="pattern-panel" aria-label="Pattern" data-tabbed={tabbed ? '' : undefined}>
       <div className="pnl-bar" data-testid="pattern-titlebar" title="Double-click to fold or unfold"
            onDoubleClick={() => setCollapsed(!collapsed)}>
         <button type="button" className="pnl-fold" data-testid="pattern-fold" aria-expanded={!collapsed} aria-controls="ptn-body"
                 aria-label={collapsed ? 'Open the Pattern panel' : 'Fold the Pattern panel away'} title={collapsed ? 'Open the Pattern panel' : 'Fold the Pattern panel away'}
                 onClick={() => setCollapsed(!collapsed)} onDoubleClick={event => event.stopPropagation()}>{Icon.chevron}</button>
-        <span className="pnl-title">Pattern</span>
+        {tabbed ? (
+          <div className="ptn-tabs" role="tablist" aria-label="Swatches or overlays" data-testid="pattern-tabs" onKeyDown={tabKey}>
+            {TABS.map(item => (
+              <button key={item.id} ref={node => { tabRefs.current[item.id] = node; }} type="button" role="tab"
+                      className={`arr-tab ptn-tab${tab === item.id ? ' is-open' : ''}`} data-testid={`pattern-tab-${item.id}`}
+                      id={`ptn-tab-${item.id}`} aria-selected={tab === item.id} aria-controls={`ptn-panel-${item.id}`}
+                      tabIndex={tab === item.id ? 0 : -1}
+                      onClick={() => pickTab(item.id)} onDoubleClick={event => event.stopPropagation()}>
+                <span className="arr-tab-name">{item.label}</span>
+              </button>
+            ))}
+          </div>
+        ) : <span className="pnl-title">Pattern</span>}
         <span className="pnl-sub" title={targetName}>{targetName}</span>
         <DockBarTools/>
       </div>
 
       {!collapsed && (
         <div className="ptn-body" id="ptn-body">
-          {/* Recently used has its own line, so the swatches below never move. */}
-          <div className="ptn-recent-row" data-testid="pattern-recent" role="group" aria-label="Recently used">
-            <span className="ptn-recent-label">Recent</span>
-            {recentEntries.map(entry => (
-              <button key={entry.id} {...swatchProps(entry)} className={`ptn-swatch${entry.custom ? ' is-custom' : ''}`}
-                      aria-label={`Recent: ${entry.label}`} data-testid={`pattern-recent-${entry.id}`}
-                      style={{ background: patternGradient(entry.pattern, entry) }}>{marks(entry)}</button>
-            ))}
-          </div>
-          {placed && (
-            <div className="ptn-recent-row ptn-placed-row" data-testid="pattern-placed" role="group" aria-label="Placed looks">
-              <span className="ptn-recent-label">Placed</span>
-              {[...PLACED_SWATCHES, ...(placed.presets || [])].map(placedSwatch)}
+          {/* Both tabs keep their content mounted, so a swatch being dragged never loses its button. */}
+          <div className="ptn-tabpanel" role={tabbed ? 'tabpanel' : undefined} id="ptn-panel-swatches"
+               aria-labelledby={tabbed ? 'ptn-tab-swatches' : undefined} hidden={tab !== 'swatches'}>
+            {/* Recently used has its own line, so the swatches below never move. */}
+            <div className="ptn-recent-row" data-testid="pattern-recent" role="group" aria-label="Recently used">
+              <span className="ptn-recent-label">Recent</span>
+              {recentEntries.map(entry => (
+                <button key={entry.id} {...swatchProps(entry)} className={`ptn-swatch${entry.custom ? ' is-custom' : ''}`}
+                        aria-label={`Recent: ${entry.label}`} data-testid={`pattern-recent-${entry.id}`}
+                        style={{ background: patternGradient(entry.pattern, entry) }}>{marks(entry)}</button>
+              ))}
             </div>
-          )}
-          <div className="ptn-swatches" data-testid="pattern-swatches" role="group" aria-label="Patterns"
-               ref={swatchBoxRef} data-rows={swatchH === 0 ? '0' : undefined} style={{ '--ptn-swatch-h': `${(swatchH / SWATCH_ROW) * rowPitch}px` }}>
-            {noneSwatch}
-            {REAL_PATTERNS.map(swatch)}
-            {customSwatches(groupings).map(customSwatch)}
-          </div>
-
-          {/* A selected overlay's settings float over what is below, so nothing
-              under the Pattern panel moves. In the flow there is only the bar
-              the preview always takes. */}
-          {placed?.look && placed.settings && (
-            <div className="ptn-float-anchor" ref={floatAnchorRef}>
-              <div className="ptn-preview" aria-hidden="true">
-                <div className="ptn-placed-fill" style={{ background: placedLookGradient(placed.look) }}/>
-              </div>
-              <div className="ptn-float" data-testid="overlay-quick" style={floatAt || { visibility: 'hidden' }}>{placed.settings}</div>
+            <div className="ptn-swatches" data-testid="pattern-swatches" role="group" aria-label="Patterns"
+                 ref={tab === 'swatches' ? swatchBoxRef : undefined} data-rows={swatchH === 0 ? '0' : undefined} style={swatchBoxStyle}>
+              {noneSwatch}
+              {REAL_PATTERNS.map(swatch)}
+              {customSwatches(groupings).map(customSwatch)}
             </div>
-          )}
-          {placed?.look && !placed.settings && (
-            <div className="ptn-preview ptn-placed-status" data-testid="placed-status">
-              <div className="ptn-placed-fill" aria-hidden="true" style={{ background: placedLookGradient(placed.look) }}/>
-              <span className="ptn-name">Overlay selected</span>
-              <span className="ptn-placed-buttons">
-                <button type="button" className="ptn-text-button" data-testid="placed-edit" onClick={placed.onOpen}>Edit</button>
-                <button type="button" className="ptn-text-button" data-testid="placed-off" title="Remove this overlay" onClick={placed.onOff}>Remove</button>
-              </span>
-            </div>
-          )}
-          {!placed?.look && canPick && (
-            <>
+            {canPick && (
               <div className="ptn-preview" data-testid="pattern-preview-strip">
                 {shown && (
                   <div className="ptn-preview-fill" aria-hidden="true" style={{
@@ -358,7 +398,43 @@ export function PatternPanel({ groupings, groupingId, target, update, recent = [
                 )}
                 <span className="ptn-name" data-testid="pattern-name" aria-live="polite">{nameLine}</span>
               </div>
-            </>
+            )}
+          </div>
+          {tabbed && (
+            <div className="ptn-tabpanel" role="tabpanel" id="ptn-panel-overlays" aria-labelledby="ptn-tab-overlays" hidden={tab !== 'overlays'}>
+              {/* The same box as the pattern swatches, and as tall as Recent and the swatches together,
+                  so switching tabs never changes the panel's height. */}
+              <div className="ptn-swatches ptn-overlay-swatches" data-testid="pattern-placed" role="group" aria-label="Overlays"
+                   ref={tab === 'overlays' ? swatchBoxRef : undefined} data-rows={swatchH === 0 ? '0' : undefined} style={swatchBoxStyle}>
+                {[...PLACED_SWATCHES, ...(placed.presets || [])].map(placedSwatch)}
+              </div>
+              {/* A selected overlay's settings float over what is below, so nothing
+                  under the Pattern panel moves. In the flow there is only the bar
+                  the preview always takes. */}
+              {placed.look && placed.settings && (
+                <div className="ptn-float-anchor" ref={floatAnchorRef}>
+                  <div className="ptn-preview" aria-hidden="true">
+                    <div className="ptn-placed-fill" style={{ background: placedLookGradient(placed.look) }}/>
+                  </div>
+                  {floatOpen && <div className="ptn-float" data-testid="overlay-quick" style={floatAt || { visibility: 'hidden' }}>{placed.settings}</div>}
+                </div>
+              )}
+              {placed.look && !placed.settings && (
+                <div className="ptn-preview ptn-placed-status" data-testid="placed-status">
+                  <div className="ptn-placed-fill" aria-hidden="true" style={{ background: placedLookGradient(placed.look) }}/>
+                  <span className="ptn-name">Overlay selected</span>
+                  <span className="ptn-placed-buttons">
+                    <button type="button" className="ptn-text-button" data-testid="placed-edit" onClick={placed.onOpen}>Edit</button>
+                    <button type="button" className="ptn-text-button" data-testid="placed-off" title="Remove this overlay" onClick={placed.onOff}>Remove</button>
+                  </span>
+                </div>
+              )}
+              {!placed.look && canPick && (
+                <div className="ptn-preview ptn-overlay-hint" data-testid="placed-hint">
+                  <span className="ptn-name">Click a picture or drag it onto a layer</span>
+                </div>
+              )}
+            </div>
           )}
           <div className="ptn-resize" data-testid="pattern-layers-divider" role="separator" aria-orientation="horizontal" tabIndex={0}
                aria-label="Resize the Pattern and Layers panels" aria-valuemin={SWATCH_H_MIN} aria-valuemax={SWATCH_H_MAX} aria-valuenow={swatchH}

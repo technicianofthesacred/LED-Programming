@@ -2001,7 +2001,7 @@ export function LayersPanel({ state, actionsRef, liveFrameRef = null, mode, wiri
                               settings: selectedOverlay && <OverlaySettings overlay={selectedOverlay} grouping={grouping} update={update}
                                                                             onOpen={openPlacedOptions} onRemove={removeSelectedOverlay}/>,
                               presets: presetSwatches(savedOverlayPresets(groupings)),
-                              handlers: placedHandlers, draggingId: swatchDrag?.swatchId }}/>
+                              handlers: placedHandlers, draggingId: swatchDrag?.swatchId, overlayId: selectedOverlay?.id || null }}/>
       </DockPanel>
 
       <DockPanel id="comps" title="Comps" resize={false}>

@@ -651,9 +651,8 @@ button.lyr-tab.lyr-pin:focus-visible { outline: 2px solid var(--accent-hi); outl
   .lyr-row[data-held="true"], .ptn-swatch[data-held="true"] { transform: scale(1.02); transition: transform 120ms ease-out; }
 }
 
-/* Placed look: its own swatch line under Recent, the status line that stands
+/* Placed look: its pictures in the Overlays tab, the status line that stands
    where the preview strip is, and the options box that sits over the side panel. */
-.ptn-placed-row { border-top: 1px solid var(--border-hair); }
 .ptn-swatch.is-placed { background-size: 100% 100%; }
 .ptn-placed-status { display: block; }
 .ptn-placed-fill { width: 100%; height: 100%; }
@@ -967,3 +966,29 @@ button.lyr-wire-pop-pin:hover, button.lyr-wire-pop-pin:focus-visible { border-co
 
 /* The bin lights up while something is carried over it. */
 .lyr-icon.lyr-trash[data-drop] { background: color-mix(in oklch, var(--danger) 35%, transparent); color: var(--text-hi); opacity: 1; }
+
+/* Swatches | Overlays: a tab pair in the Pattern panel's title bar, like an
+   Illustrator panel group. The buttons are .arr-tab, the same tab as Wiring and
+   Arrange and the comp tabs, so they share its shape and its open-tab look;
+   here they only fill the bar's height and drop the row's bottom hairline. */
+.ptn { --ptn-recent-h: var(--space-6); }
+.ptn-recent-row { height: var(--ptn-recent-h); }
+.ptn-tabs { display: flex; align-self: stretch; flex: none; min-width: 0; }
+.pnl-bar .ptn-tab { align-self: stretch; height: auto; min-width: 0; border-bottom: 0; cursor: pointer; }
+.pnl-bar .ptn-tab:first-child { border-left: 1px solid var(--border-hair); }
+/* The target's name, set apart from the tabs by a hairline so it never reads as a third tab. */
+.ptn-tabs + .pnl-sub { flex: 1; margin-left: var(--space-1); padding-left: var(--space-2); border-left: 1px solid color-mix(in oklch, var(--text-hi) 28%, transparent); }
+/* Both tabs hold the same box at the same height: the overlay pictures take the
+   Recent line's room too, so switching tabs never moves the panel's edge. */
+.ptn[data-tabbed] .ptn-swatches { height: calc(var(--ptn-swatch-h, 66px) + var(--space-3)); }
+.ptn[data-tabbed] .ptn-overlay-swatches { height: calc(var(--ptn-swatch-h, 66px) + var(--space-3) + var(--ptn-recent-h)); max-height: none; }
+.ptn[data-tabbed] .ptn-overlay-swatches[data-rows="0"] { display: grid; height: var(--ptn-recent-h); padding: var(--space-1) var(--space-2) 0; overflow: hidden; border-bottom: 0; }
+.ptn-overlay-hint { display: flex; align-items: center; background: transparent; border-style: dashed; }
+.ptn-overlay-hint .ptn-name { background: transparent; color: var(--text-mid); font-weight: 500; }
+/* When the dock gives the Pattern panel a fixed height (a sized, docked panel),
+   the open tab fills it: its swatch box takes the spare room and the rest keeps
+   its own height, and the panel body scrolls if that is still too tall. Only a
+   sized, docked panel matches, so a panel that sizes itself is unchanged. */
+.dock-panel[data-sized]:not([data-floating]) .ptn-tabpanel:not([hidden]) { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
+.dock-panel[data-sized]:not([data-floating]) .ptn-tabpanel > :not(.ptn-swatches) { flex: none; }
+.dock-panel[data-sized]:not([data-floating]) .ptn-tabpanel > .ptn-swatches { flex: 1 1 auto; height: auto; max-height: none; min-height: calc(var(--space-1) * 10); }
