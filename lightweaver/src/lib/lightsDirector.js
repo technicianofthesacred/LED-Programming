@@ -48,7 +48,7 @@ const STATUS_STATE = {
 // restarted, Wi-Fi dropped), the director tries again by itself at these gaps,
 // the last one repeating, until a frame is delivered or nobody wants the lights.
 export const RECONNECT_DELAYS_MS = Object.freeze([1000, 2000, 4000]);
-const SNAPSHOT_FIELDS = ['state', 'driver', 'delivered', 'error', 'restored'];
+const SNAPSHOT_FIELDS = ['state', 'driver', 'delivered', 'error', 'restored', 'stalledMs'];
 
 const keyOf = claim => `${claim.host || ''}|${claim.cardId || ''}|${claim.projectId || ''}`;
 const sameFields = (a, b, fields) => fields.every(field => a[field] === b[field]);
@@ -74,7 +74,7 @@ export function createLightsDirector({
   const statusCache = new Map();
   const tails = new Set(); // ids whose claim was released and whose ending is still being reported
   let sequence = 0;
-  let snapshot = Object.freeze({ state: 'idle', driver: null, delivered: false, error: null, restored: null });
+  let snapshot = Object.freeze({ state: 'idle', driver: null, delivered: false, error: null, restored: null, stalledMs: 0 });
   let session = null;
   let current = null; // the token of the running session
   let sessionKey = '';
@@ -107,6 +107,8 @@ export function createLightsDirector({
   const emit = () => { for (const listener of [...listeners]) { try { listener(); } catch { /* a listener must not stop the others */ } } };
   function commit(patch) {
     const next = { ...snapshot, ...patch };
+    // Only a live stream that is not taking frames has stalled.
+    if (!('stalledMs' in patch) && (next.state !== 'live' || next.delivered === true)) next.stalledMs = 0;
     if (sameFields(snapshot, next, SNAPSHOT_FIELDS)) return;
     snapshot = Object.freeze(next);
     emit();
@@ -222,7 +224,11 @@ export function createLightsDirector({
         // While reconnecting, only a delivered frame brings it back to live.
         if (snapshot.state === 'reconnecting' && next.delivered !== true) break;
         if (next.delivered === true) { retryCount = 0; clearRetryTimer(); }
-        commit({ state: 'live', delivered: next.delivered === true, ...(next.delivered === true ? { error: null } : {}) });
+        commit({
+          state: 'live', delivered: next.delivered === true,
+          stalledMs: next.delivered === true ? 0 : Number(next.stalledMs) || 0,
+          ...(next.delivered === true ? { error: null } : {}),
+        });
         break;
       case 'starting':
       case 'stopping':
@@ -442,7 +448,9 @@ export function createLightsDirector({
       let delivered = snapshot.delivered;
       // This claim wants another card or project than the live session has.
       if (snapshot.state === 'live' && sessionKey && sessionKey !== keyOf(entry)) { state = 'starting'; delivered = false; }
-      next = { state, active: state === 'live', delivered, error: snapshot.error, restored: snapshot.restored };
+      // How long a live stream has gone without a delivered frame, or 0.
+      const stalledMs = state === 'live' && delivered !== true ? snapshot.stalledMs : 0;
+      next = { state, active: state === 'live', delivered, error: snapshot.error, restored: snapshot.restored, stalledMs };
     }
     const previous = statusCache.get(id);
     if (previous && Object.keys(next).length === Object.keys(previous).length

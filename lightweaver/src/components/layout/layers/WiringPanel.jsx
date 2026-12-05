@@ -14,6 +14,7 @@ import { useCardStatus } from '../../../hooks/useCardStatus.js';
 import { wiringMarkerPhysicalFrame } from '../../../lib/wiringMarker.js';
 import { CardWiringDiffersLine, useCardWiringGuard } from './CardWiringGuard.jsx';
 import { claimLiveStream, releaseLiveStream, useLiveFrameStream, useLiveStreamOwner } from '../hooks/useLiveFrameStream.js';
+import { liveStreamProblem, RECONNECTING_LINE, lightsStateOf } from '../../../lib/lightsStateLine.js';
 
 // The Wiring mode of the Layers panel: the physical truth, one group per GPIO
 // pin, strips in the order they are wired. Everything here is a fact about the
@@ -84,29 +85,7 @@ const LIVE_ICON = <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy
 export const PIN_WORD = 'GPIO';
 export const pinName = pin => `${PIN_WORD} ${pin}`;
 
-// Why a stream that was wanted is not reaching the strip, or '' while it is
-// fine. A stream that died after starting ends 'restored' with its error kept.
-// 'reconnecting' is not a problem: the director is trying again by itself, so
-// the control stays on and says so (see lightsStateOf).
-export function liveStreamProblem(live) {
-  const failed = live?.state === 'error' || live?.state === 'superseded' || (live?.state === 'restored' && live?.error);
-  if (!failed) return '';
-  return String(live.error?.message || 'The card did not take the live frames').replace(/\.$/, '');
-}
-
-export const RECONNECTING_LINE = 'Reconnecting to the card. The lights will follow again by themselves.';
-
-// The one short line that says what a lights control is doing, or null when it
-// has nothing to say. `reason` is why it cannot play (shown while the owner has
-// asked for it); otherwise it follows the control's status from the director.
-export function lightsStateOf({ wanted, live, reason = '' }) {
-  if (reason) return { tone: 'refused', text: reason };
-  if (!wanted || !live) return null;
-  if (live.state === 'reconnecting') return { tone: 'reconnecting', text: RECONNECTING_LINE };
-  if (live.state === 'live' && live.delivered === true) return { tone: 'live', text: 'On the lights' };
-  if (live.state === 'starting' || live.state === 'live') return { tone: 'starting', text: 'Starting' };
-  return null;
-}
+export { liveStreamProblem, RECONNECTING_LINE, lightsStateOf };
 
 export function LightsStateLine({ testId, state }) {
   if (!state) return null;

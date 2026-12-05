@@ -219,7 +219,7 @@ test('a start failure while the lights are wanted reconnects by itself, and rele
   assert.equal(director.getState().error, failure);
   assert.equal(sessions.length, 1);
   const status = director.statusFor('arrange');
-  assert.deepEqual({ ...status, error: null }, { state: 'reconnecting', active: false, delivered: false, error: null, restored: null });
+  assert.deepEqual({ ...status, error: null }, { state: 'reconnecting', active: false, delivered: false, error: null, restored: null, stalledMs: 0 });
   assert.equal(status.error, failure);
   await clock.advance(1000);
   assert.equal(sessions.length, 2, 'first retry after 1 s');
@@ -618,4 +618,32 @@ test('a release the card refused ends in error, not restored', async () => {
   assert.equal(ended.state, 'error');
   assert.equal(ended.error, boom);
   assert.equal(ended.restored, false);
+});
+
+test('a live session that stops taking frames shows delivered false with stalledMs, and the next delivered frame clears it', async () => {
+  const { director, sessions } = setup();
+  claimOf(director, 'wiring', '#222222');
+  await director.whenSettled();
+  assert.equal(director.statusFor('wiring').delivered, true);
+  assert.equal(director.statusFor('wiring').stalledMs, 0);
+  sessions[0].emit({ state: 'live', delivered: false, stalledMs: 1800 });
+  const status = director.statusFor('wiring');
+  assert.equal(status.state, 'live');
+  assert.equal(status.delivered, false);
+  assert.equal(status.stalledMs, 1800);
+  assert.equal(director.getState().stalledMs, 1800);
+  sessions[0].emit({ state: 'live', delivered: false, stalledMs: 2400 });
+  assert.equal(director.statusFor('wiring').stalledMs, 2400, 'the figure follows the session');
+  sessions[0].emit({ state: 'live', delivered: true, stalledMs: 0 });
+  assert.equal(director.statusFor('wiring').delivered, true);
+  assert.equal(director.statusFor('wiring').stalledMs, 0);
+});
+
+test('a status object is reused while nothing about the stall changes', async () => {
+  const { director, sessions } = setup();
+  claimOf(director, 'wiring', '#222222');
+  await director.whenSettled();
+  sessions[0].emit({ state: 'live', delivered: false, stalledMs: 1800 });
+  const first = director.statusFor('wiring');
+  assert.equal(director.statusFor('wiring'), first);
 });

@@ -344,10 +344,13 @@ test('Test lights: a card restart while the test is on keeps the button on, says
   await expect.poll(() => isTestFrame(card.frames.at(-1)), { timeout: 3000 }).toBe(true);
   await expect(page.getByTestId('wire-check-lights-state')).toHaveText('On the lights');
 
+  const restartedAt = Date.now();
   timing.restart();
   // Frames stop reaching the card; the button does not let go and the line says why.
+  // The line must say so while the card is still gone, well before the lean session gives up at 5 seconds.
   const line = page.getByTestId('wire-check-lights-state');
   await expect(line).toHaveText('Reconnecting to the card. The lights will follow again by themselves.', { timeout: 25_000 });
+  expect(Date.now() - restartedAt, 'the line stopped saying "On the lights" within 4 seconds of the card going quiet').toBeLessThan(4000);
   await expect(check).toHaveAttribute('aria-pressed', 'true');
   expect(await page.getByTestId('wire-live').getAttribute('aria-pressed')).toBe('true');
 

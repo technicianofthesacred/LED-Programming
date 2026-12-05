@@ -260,7 +260,7 @@ export function PlacedLookControl({ strips, hidden = {}, symmetry = null, compil
                 ? 'Finish the wiring in Wire first: the lights follow the order they are wired in.'
                 : liveWanted
                 ? (live?.state === 'error' ? `The lights could not follow: ${live.error?.message?.replace(/\.$/, '') || 'the card did not take the stream'}.`
-                  : live?.state === 'live' && live.delivered !== true ? 'Starting'
+                  : live?.state === 'live' && live.delivered !== true ? (live.stalledMs > 0 ? LIVE_WORDS.reconnecting : 'Starting')
                   : LIVE_WORDS[live?.state] || LIVE_WORDS.starting)
                 : live?.state === 'superseded' ? live.error?.message || LIVE_WORDS.superseded
                 : LIVE_WORDS[live?.state] && live?.state !== 'stopped' ? LIVE_WORDS[live.state]
